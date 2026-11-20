@@ -1,5 +1,11 @@
-# The clean-room distribution: the allowlisted tools.
+# The clean-room distribution: the allowlisted tools, and the VBIOS, PCI option ROM, built from
+# src/rom/ with NASM and run in the emulator.
 #   make tools NASM=/path/to/nasm-3.02
+#   make vbios-86c775 VENDOR=0x10B7 DEVICE=0x9055   (build/86c764p.ROM for a card's IDs)
+#   make vbios   (the same as make vbios-86c775)
+#   make vbios-86c775-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
+#   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
+# NASM 3.02 is needed (nasm 3.01 assembles "jmp near" as a short jump and shifts the ROM header).
 # the bundled NASM 3.02 (nasm/, or unpacked from the tarball if that is here) if present, else nasm
 # from PATH; the tarball is not in git (the ci_tools release asset)
 NASM_TGZ ?= nasm-3.02-linux-x86_64.tgz
@@ -13,8 +19,12 @@ INCS = $(wildcard $(COMMON)/*.inc)
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT build/ZIP.EXE
+VBIOS = build/86c764p.ROM
+# PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
+PAD ?= 64
+OFFSET ?= 0
 
-all: tools build/TOOLS.ZIP
+all: tools build/TOOLS.ZIP vbios-86c775
 
 # the bundled NASM 3.02: unpacked from the tarball once its SHA-256 matches
 $(NASM_LOCAL): $(NASM_TGZ)
@@ -22,12 +32,12 @@ $(NASM_LOCAL): $(NASM_TGZ)
 	tar xzf $(NASM_TGZ) $@
 	touch $@
 
-# the tools need NASM 3.02 (tools.md); the assembler is checked before the first one is built
+# the tools and the ROM need NASM 3.02 (tools.md); the assembler is checked before the first one is built
 nasm-check: $(if $(filter $(NASM_LOCAL),$(NASM)),$(NASM_LOCAL))
 	@"$(NASMBIN)" -v | grep -q 'version 3\.02' || \
 	  { echo "NASM 3.02 needed, $(NASM) is: $$("$(NASMBIN)" -v)" >&2; exit 1; }
 
-$(TOOLS): | nasm-check
+$(TOOLS) $(VBIOS): | nasm-check
 
 build:
 	mkdir -p build
@@ -71,7 +81,20 @@ build/TOOLS.ZIP: $(TOOLS)
 	rm -f $@
 	zip -j -q $@ $^
 
+# the VBIOS, PCI option ROM: one 32 KB image, FFh to PAD KB; VENDOR/DEVICE = the card's IDs
+$(VBIOS): src/rom/s3trio64.asm src/rom/build.py | build
+	python3 src/rom/build.py --nasm "$(NASMBIN)" -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+
+vbios-86c775: $(VBIOS)
+
+vbios: vbios-86c775
+
+vbios-86c775-test: $(VBIOS)
+	python3 src/emu/rom_test.py $(VBIOS)
+
+# empty build/ (the tools, the ROM and everything else in it);
+# without this, a stale build/86c764p.ROM makes "make all" say "Nothing to be done" forever
 clean:
 	rm -rf build
 
-.PHONY: all tools nasm-check clean
+.PHONY: all tools nasm-check clean vbios vbios-86c775 vbios-86c775-test

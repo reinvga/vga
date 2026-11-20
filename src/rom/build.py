@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the PoC PCI option ROM from src/poc-pci-rom/hello.asm.
+"""Build the VBIOS, PCI option ROM from src/rom/s3trio64.asm.
 
-Assembles hello.asm with NASM, pads the code with 00h to a 32 KB image
+Assembles s3trio64.asm with NASM, pads the code with 00h to a 32 KB image
 (ROM-3), patches the expansion ROM checksum (offset 06h) so the sum of all
 image bytes is 0 mod 256, optionally writes the vendor/device IDs into the
 PCI data structure, and writes the 32 KB image once at offset 0, padding the
@@ -32,7 +32,7 @@ import subprocess
 import sys
 import tempfile
 
-SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hello.asm")
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "s3trio64.asm")
 IMAGE_SIZE = 32 * 1024
 PAD_KB = 64
 

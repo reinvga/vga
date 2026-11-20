@@ -3,7 +3,7 @@
 What is emulated
   - 1 MB of RAM with the 64 KB ROM image at C0000; the ROM is started like a system BIOS does it
     (far call to C000:0003) and then serves INT 10h. The ROM window is read-only to the CPU, as on
-    a card where C0000h holds the option ROM: a write there is lost, not stored (#300), so the
+    a card where C0000h holds the option ROM: a write there is lost, not stored, so the
     image the system BIOS mapped stays what it was. The model's own writes (loading the image,
     snapshot restores) go through the API and are not affected.
   - A register-level model of the VGA and S3 ports: sequencer, CRTC (3D4/3B4), graphics controller,
@@ -20,8 +20,8 @@ What is emulated
   - One virtual clock in PIT counts (1.193182 MHz) for everything that measures time: it advances
     with every port access and every read of the BIOS tick. The PIT channels count from it, the tick
     at 0040:006C counts channel 0 periods, and the vertical retrace bit of 3DAh follows the frame period that
-    the programmed CRTC and clock registers give (with clock select 2, no clock source, it never asserts,
-    #297). So refresh rates the tools measure here equal the
+    the programmed CRTC and clock registers give (with clock select 2, no clock source, it never asserts).
+    So refresh rates the tools measure here equal the
     rate the registers define, and call durations are plausible, but not real: the emulation runs as
     fast as the host allows, there is no real-time pacing. Every planar write to A0000-AFFFF takes
     one count; a rep stos that writes the planar window with the plain write mode is emulated in one
@@ -142,7 +142,7 @@ class ComResult:
         self.synced = set()            # files DOS was asked to put on disk after their last write: a
                                        # commit of its handle (AH=68h) or a disk reset (AH=0Dh); a
                                        # close alone may leave them in DOS's buffers or a write-behind
-                                       # cache, lost at a reset (#158)
+                                       # cache, lost at a reset
 
 
 class _Plane:
@@ -197,7 +197,7 @@ class Machine:
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
         mu.mem_map(0, 0x110000)
         mu.mem_write(0xC0000, rom)
-        # the option ROM window is read-only to the CPU (writes are lost, as on a card, #300);
+        # the option ROM window is read-only to the CPU (writes are lost, as on a card);
         # UC_HOOK_MEM_WRITE_PROT returning True drops the write without a fault. The API writes
         # above and the snapshot restores below are not affected by the protection.
         mu.mem_protect(0xC0000, len(rom), UC_PROT_READ | UC_PROT_EXEC)
@@ -226,7 +226,7 @@ class Machine:
         if Machine.chip == 'v2':
             self.r['crtc'][0x37] = 0x04         # CR37 bit 2 powers up 1 on the Trio64V2: until the BIOS
                                                 # clears it, a PCI read of 2Ch returns the ROM bytes
-                                                # C000:0040-0043 itself (V2-PCI-1, #297)
+                                                # C000:0040-0043 itself (V2-PCI-1)
         self.dac = [[0, 0, 0] for _ in range(256)]
         # the display attached to the card: None (3C2h reads the constant 0x10) or a Monitor of
         # Machine.monitor's kind (monitor.py); set Machine.monitor before creating the Machine
@@ -269,7 +269,7 @@ class Machine:
     def _romwrite(self, uc, access, address, size, value, user):
         """A CPU write to the ROM window C0000h: on a card the option ROM is read-only there, the
         write is lost and execution continues (a tool that points DS at the ROM after reading a far
-        pointer from a BIOS data block writes there, #300). Returning True suppresses the fault and
+        pointer from a BIOS data block writes there). Returning True suppresses the fault and
         drops the write, so the mapped image stays intact."""
         self.rom_writes += 1
         return True
@@ -279,7 +279,7 @@ class Machine:
     def frame(self, xres=None):
         """Timing the programmed registers define: (Hz, pixels per line, frame period in PIT counts,
         total lines); all four are None when the clock source is unknown (clock select 2).
-        Same rules as VALIDATE's predict (its answer for clock select 2 is AX=0, unknown, #297)."""
+        Same rules as VALIDATE's predict (its answer for clock select 2 is AX=0, unknown)."""
         r = self.r
         seq, cr = r['seq'], r['crtc']
         csel = (r['misc'] >> 2) & 3
@@ -293,11 +293,11 @@ class Machine:
             clk = 14318180.0 * ((m & 0x7F) + 2) / (((n & 0x1F) + 2) * (1 << rr))
         else:
             return None, None, None, None   # clock select 2: no defined clock source, so no invented
-                                            # timing (VALIDATE's predict returns "unknown" for it, #297)
+                                            # timing (VALIDATE's predict returns "unknown" for it)
         if seq.get(1, 0) & 8:               # SR01 bit 3: the CRTC's character clock only (T32/64 14-6)
             clk /= 2
         if csel == 3 and seq.get(0x15, 0) & 0x10:
-            clk /= 2                         # SR15 bit 4: "Divide DCLK by 2" - of DCLK itself (T32/64 14-15), so the CRTC and VCLK both follow (card #247/#238)
+            clk /= 2                         # SR15 bit 4: "Divide DCLK by 2" - of DCLK itself (T32/64 14-15), so the CRTC and VCLK both follow (seen on a card)
         cw = 8 if seq.get(1, 0) & 1 else 9
         htot = cr.get(0, 0) + (256 if cr.get(0x5D, 0) & 1 else 0) + 5
         hdisp = cr.get(1, 0) + (256 if cr.get(0x5D, 0) & 2 else 0) + 1
@@ -323,7 +323,7 @@ class Machine:
             f = self._frame_cache = self.frame()
         period, vtot = f[2], f[3]
         if period is None:
-            return False                    # unknown clock source (clock select 2): no retrace (#297)
+            return False                    # unknown clock source (clock select 2): no retrace
         return (self.t % period) < max(60, period * 3 // max(vtot, 1))
 
     def _pit_count(self, ch):
@@ -337,7 +337,7 @@ class Machine:
     def _ci(self):
         """The CRTC register the index in 3D4h/3B4h selects. The Trio32/Trio64 decode index bits 6-0 only:
         on the DSP-3364P (Trio64) CR80-CRFF read back as CR00-CR7F (S3REGS, 31 October 2026), so CR90 is
-        CR10 there (#72). The later chips have registers above 7Fh (CR80-CR93 on the Trio64V2)."""
+        CR10 there. The later chips have registers above 7Fh (CR80-CR93 on the Trio64V2)."""
         i = self.r['ci']
         return i & 0x7F if Machine.chip in ('trio64', 'trio32') else i
 
@@ -363,7 +363,7 @@ class Machine:
             v = r['seq'].get(r['si'], 0)
             if r['si'] == 8 and Machine.chip == 'trio64':
                 # SR8 bits 7-4 are reserved and do not read back as written on the 86C764X card
-                # (06h written reads 46h, #237; T64-REG-1); bits 3-0, the lock key, read back as
+                # (06h written reads 46h; T64-REG-1); bits 3-0, the lock key, read back as
                 # written. The Trio64 model uses this card observation for its reserved bits.
                 # Only bits 3-0 are used for the lock check in _out.
                 return (v & 0x0F) | 0x40
@@ -469,7 +469,7 @@ class Machine:
                 if r['si'] >= 0x09 and (r['seq'].get(0x08, 0) & 0x0F) != 0x06:
                     pass        # the SR8 lock on every chip (REG-4: all; CLK-3 includes the V2, and the
                                 # V2 data book does not redefine SR8, so the inherited rule stands,
-                                # SR9-SR6F; #297): while SR8 does not hold the unlock code xxxx0110b,
+                                # SR9-SR6F): while SR8 does not hold the unlock code xxxx0110b,
                                 # writes to the extended sequencer registers are ignored.
                 else:
                     r['seq'][r['si']] = v
@@ -840,7 +840,7 @@ class Machine:
             # Trio64V2 subsystem IDs (datasheet section 3.8, docs/chip-rules.md V2-PCI-1): CR81-CR84, or
             # the ROM bytes C000:0040-0043 while CR37 bit 2 is 1 (the chip powers up with 1, so the model
             # starts with the bit set in __init__; the video BIOS copies C0040-C0043 to CR81-CR84 and
-            # clears the bit during POST, #297)
+            # clears the bit during POST)
             cr = self.r['crtc']
             if cr.get(0x37, 0) & 0x04:
                 return struct.unpack('<I', bytes(self.rom[0x40:0x44]))[0]
@@ -1202,7 +1202,7 @@ class Machine:
     def post(self, limit=None):
         """Run the ROM initialisation; returns the INT 10h vector (segment, offset). Raises RuntimeError
         when the ROM does not return to the caller's far call: a run that stops anywhere else (a loop
-        that used up the budget, a HLT) is not a POST that passed (#143)."""
+        that used up the budget, a HLT) is not a POST that passed."""
         limit = limit or Machine.post_limit
         self.mu.mem_write(STUB, b'\x9A\x03\x00\x00\xC0\xF4')          # call far C000:0003 ; hlt
         self._start(0, STUB, STUB + 5, limit)
@@ -1420,7 +1420,7 @@ class Machine:
         base = seg * 16
         mu.mem_write(base + 0x100, com)
         mu.mem_write(base + 0xFFFE, b'\0\0')
-        mu.ctl_remove_cache(base, base + 0x10000)      # code translated for an earlier program here (#159)
+        mu.ctl_remove_cache(base, base + 0x10000)      # code translated for an earlier program here
         for reg in (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS):
             mu.reg_write(reg, seg)
         mu.reg_write(UC_X86_REG_SP, 0xFFFE)
@@ -1451,7 +1451,7 @@ class Machine:
         if load + (size + 15) // 16 + minalloc > MEM_TOP:
             raise ValueError('program does not fit below %04X' % MEM_TOP)
         mu.mem_write(load * 16, bytes(img))
-        mu.ctl_remove_cache(seg * 16, load * 16 + len(img))   # code translated for an earlier program (#159)
+        mu.ctl_remove_cache(seg * 16, load * 16 + len(img))   # code translated for an earlier program
         mu.reg_write(UC_X86_REG_DS, seg)
         mu.reg_write(UC_X86_REG_ES, seg)
         mu.reg_write(UC_X86_REG_SS, load + ss)
