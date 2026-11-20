@@ -311,7 +311,7 @@ class Machine:
         if seq.get(1, 0) & 8:               # SR01 bit 3: the CRTC's character clock only (T32/64 14-6)
             clk /= 2
         if csel == 3 and seq.get(0x15, 0) & 0x10:
-            clk /= 2                         # SR15 bit 4: "Divide DCLK by 2" - of DCLK itself (T32/64 14-15), so the CRTC and VCLK both follow (card #247/#238)
+            clk /= 2                         # SR15 bit 4: "Divide DCLK by 2" - of DCLK itself (T32/64 14-15), so the CRTC and VCLK both follow (seen on a card, #247/#238)
         cw = 8 if seq.get(1, 0) & 1 else 9
         htot = cr.get(0, 0) + (256 if cr.get(0x5D, 0) & 1 else 0) + 5
         hdisp = cr.get(1, 0) + (256 if cr.get(0x5D, 0) & 2 else 0) + 1
@@ -913,6 +913,37 @@ class Machine:
         if ax is not None:
             uc.reg_write(UC_X86_REG_AX, ax)
 
+    def _zip_exe(self, tail):
+        """The ZIP.EXE call REPORT.COM makes: pack the named files into the archive in the
+        machine's file store, deflate (method 8), updating an archive that is already there.
+        Returns ZIP.EXE's exit code: 0 ok, 1 a name was not matched, 11 none was."""
+        import io, zipfile
+        c = self.com
+        toks = [t for t in tail.replace('\r', ' ').split(' ') if t]
+        args = [t for t in toks if not t.startswith('-')]
+        if not args:
+            return 12
+        archive, names = args[0].upper(), [t.upper() for t in args[1:]]
+        entries = {}
+        if archive in c.files:
+            try:
+                z = zipfile.ZipFile(io.BytesIO(bytes(c.files[archive])))
+                for i in z.infolist():
+                    entries[i.filename] = z.read(i.filename)
+            except Exception:
+                entries = {}                           # not an archive: start over
+        hit = 0
+        for n in names:
+            if n in c.files:
+                entries[n] = bytes(c.files[n])
+                hit += 1
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+            for n, data in entries.items():
+                z.writestr(n, data)
+        c.files[archive] = bytearray(buf.getvalue())
+        return 0 if hit == len(names) else (11 if hit == 0 else 1)
+
     @staticmethod
     def _dosname(uc, ds, dx):
         """The ASCIZ file name at DS:DX, uppercased (DOS names are case-insensitive)."""
@@ -1147,15 +1178,18 @@ class Machine:
         elif ah in (0x2A, 0x2C):
             uc.reg_write(UC_X86_REG_CX, 0)
             uc.reg_write(UC_X86_REG_DX, 0)
-        elif ah == 0x4B:                                # exec: only a child the test supplies runs (self.child)
+        elif ah == 0x4B:                                # exec: a child the test supplies (self.child), else ZIP.EXE (packed here)
             if (ax & 0xFF) == 0:
                 prog = self._dosname(uc, ds, dx).replace('\\', '/').split('/')[-1]
                 rc = None
-                if self.child:
+                if self.child or prog == 'ZIP.EXE':
                     toff, tseg = struct.unpack('<HH', uc.mem_read(es * 16 + bx + 2, 4))
                     n = uc.mem_read(tseg * 16 + toff, 1)[0]
                     tail = bytes(uc.mem_read(tseg * 16 + toff + 1, n)).decode('latin1')
-                    rc = self.child(self, prog, tail)
+                    if self.child:
+                        rc = self.child(self, prog, tail)
+                    if rc is None and prog == 'ZIP.EXE':
+                        rc = self._zip_exe(tail)
                 if rc is None:
                     cf = 1
                     uc.reg_write(UC_X86_REG_AX, 2)     # file not found

@@ -1,0 +1,53 @@
+# Builds the VBIOS (make vbios-86c775: build/86c764p.ROM) with NASM 3.02, the vendored nasm/
+# unpacked from the ci-files release asset (the tarball is not in git), and runs it in the emulator
+# (make vbios-86c775-test).
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  NASM_TGZ: nasm-3.02-linux-x86_64.tgz
+  NASM_SHA256: 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
+
+permissions:
+  contents: read
+
+jobs:
+  vbios:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch NASM 3.02
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ci-files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
+          echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
+          tar xzf "$NASM_TGZ"
+
+      - name: Check NASM version
+        run: nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
+
+      - name: Install the emulator dependencies
+        run: pip install .
+
+      - name: Build the VBIOS
+        run: make vbios-86c775
+
+      - name: Run the emulator tests
+        run: make vbios-86c775-test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 86c764
+          path: build/86c764p.ROM
+          if-no-files-found: error

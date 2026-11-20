@@ -3,7 +3,7 @@
 # Recorded toolchain: Python 3.12, unicorn 2.1.4, capstone 5.0.9.
 #
 #   python3 -m venv .venv
-#   .venv/bin/pip install .               (unicorn, for make check and make poc-rom-test)
+#   .venv/bin/pip install .               (unicorn, for make vbios-86c775-test)
 #   .venv/bin/pip install .[coverage]     (also capstone, for src/emu/codemap.py)
 #
 # This only installs the dependencies; the tests run from the source tree.

@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Emulator tests for the VBIOS, PCI option ROM (needs python3 and unicorn).
+
+    python3 src/emu/rom_test.py [ROM image, default build/86c764p.ROM] [-k name] [-v]
+    make vbios-86c775-test
+
+The Machine loads the image at C0000 and post() far-calls C000:0003 like a
+system BIOS (with CF clear - the emulator does not use the old PCI BIOS CF
+convention, and neither must the ROM). The tests watch what the ROM does on
+the way: the INT 10h calls it makes (the emulator's IRET stub stays behind
+the vector, so the text is recorded, not shown), the tones it programs into
+PIT channel 2 (ports 43h/42h), the speaker gate at port 61h and the machine
+time it spends. Each test prints PASS, FAIL (with the reason) or SKIP (with
+what the ROM does not have yet); the exit code is 1 when a test failed.
+
+Tests
+  header       55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (image
+               length = size byte, code type 0, last image), FFh padding with
+               no second image after the 32 KB
+  post         the init runs code and returns to the caller's far call
+  signon       the sign-on message on the INT 10h teletype (AH=0Eh): a title
+               line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
+  tones        four tones on PIT channel 2, each control word before its
+               count, and four speaker on/off pairs
+  image        the image sum is still 00h after POST (the ROM is not written,
+               ROM-6)
+  once         the done flag is at 0040:00FFh (not in the IVT) and a second
+               init call makes no new tones
+  int10_hook   INT 10h hooked into C000h (SKIP while the ROM has no INT 10h
+               handler)
+  int10_mode3  INT 10h AX=0003h returns and AH=0Fh reports mode 03h, 80
+               columns (SKIP while the ROM has no INT 10h handler)
+"""
+from __future__ import annotations
+from typing import Any, Callable
+
+import argparse
+import os
+import struct
+import sys
+import traceback
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,   # noqa: E402
+                               UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
+                               UC_X86_REG_IP)
+from vgaemu import Machine                       # noqa: E402
+
+IMAGE = 32 * 1024
+CALL = 0x7D00                                    # where the extra far calls are placed
+
+
+class Skip(Exception):
+    """The ROM does not have the functionality the test needs yet."""
+
+
+def check(cond: bool, msg: str) -> None:
+    if not cond:
+        raise AssertionError(msg)
+
+
+class Recorder(Machine):
+    """Machine that records port 42h/43h/61h writes and INT 10h calls. The
+    unicorn hooks hold the bound methods from __init__, so recording has to
+    happen in overrides, not by swapping attributes after the fact."""
+
+    def __init__(self, rom: bytes) -> None:
+        self.p43, self.p42, self.p61, self.raw = [], [], [], []
+        self.i10: list[int] = []                 # AH of every INT 10h call
+        self.tty = bytearray()                   # AL of every AH=0Eh call
+        super().__init__(rom)
+
+    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+        if port == 0x43:
+            self.p43.append(val)
+        elif port == 0x42:
+            self.p42.append(val)
+        elif port == 0x61:
+            self.p61.append(val)
+        if port in (0x42, 0x43):
+            self.raw.append((port, val))
+        return Machine._out(self, uc, port, size, val, ud)
+
+    def _intr(self, uc: Any, n: int, ud: Any) -> None:
+        if n == 0x10:
+            ax = uc.reg_read(UC_X86_REG_AX)
+            self.i10.append(ax >> 8)
+            if ax >> 8 == 0x0E:
+                self.tty.append(ax & 0xFF)
+        return Machine._intr(self, uc, n, ud)
+
+    def gate_pairs(self) -> int:
+        gate = [v & 3 for v in self.p61]
+        return sum(1 for i in range(0, len(gate) - 1, 2) if gate[i] == 3)
+
+    def far_call(self, code: bytes, limit: int = 50_000_000) -> None:
+        """Run code (ending in HLT) at 0000:7D00 on a fresh stack."""
+        self.mu.mem_write(CALL, code)
+        for reg, v in ((UC_X86_REG_CS, 0), (UC_X86_REG_SS, 0), (UC_X86_REG_SP, 0x7000),
+                       (UC_X86_REG_EFLAGS, 0x202)):
+            self.mu.reg_write(reg, v)
+        self.mu.emu_start(CALL, CALL + len(code) - 1, count=limit)
+        ip = self.mu.reg_read(UC_X86_REG_IP)
+        check(self.mu.reg_read(UC_X86_REG_CS) == 0 and ip == CALL + len(code) - 1,
+              'the call did not return (stopped at %04X:%04X)'
+              % (self.mu.reg_read(UC_X86_REG_CS), ip))
+
+
+class Ctx:
+    """The ROM file, and one machine that has run POST (shared by the tests that only look)."""
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        self.rom = data[:IMAGE]                  # the image the BIOS copies
+        self._m: Recorder | None = None
+        self._vec: tuple[int, int] | None = None
+        self.notes: list[str] = []
+
+    def posted(self) -> tuple[Recorder, tuple[int, int]]:
+        if self._m is None:
+            self._m = Recorder(self.rom)
+            self._vec = self._m.post()
+        assert self._vec is not None
+        return self._m, self._vec
+
+    def note(self, msg: str) -> None:
+        self.notes.append(msg)
+
+    def hooked(self) -> tuple[Recorder, tuple[int, int]]:
+        m, vec = self.posted()
+        if vec[0] != 0xC000:
+            raise Skip('the ROM has no INT 10h handler yet (vector %04X:%04X)' % vec)
+        return m, vec
+
+
+def pcir(rom: bytes) -> int:
+    return struct.unpack_from('<H', rom, 0x18)[0]
+
+
+def t_header(c: Ctx) -> None:
+    rom = c.rom
+    check(rom[:2] == b'\x55\xAA', 'no 55AAh signature')
+    check(rom[2] * 512 == IMAGE, 'size byte %02Xh, expected 40h (32 KB)' % rom[2])
+    check(sum(rom) & 0xFF == 0, 'byte sum is %02Xh, not 00h' % (sum(rom) & 0xFF))
+    p = pcir(rom)
+    check(p % 4 == 0 and p + 0x18 <= IMAGE and rom[p:p + 4] == b'PCIR',
+          'no DWORD-aligned PCIR structure at %04Xh' % p)
+    check(struct.unpack_from('<H', rom, p + 0x0A)[0] == 0x18, 'PCIR length is not 18h')
+    check(struct.unpack_from('<H', rom, p + 0x10)[0] == rom[2],
+          'PCIR image length %04Xh, the size byte says %02Xh'
+          % (struct.unpack_from('<H', rom, p + 0x10)[0], rom[2]))
+    check(rom[p + 0x14] == 0, 'PCIR code type %02Xh, not 00h (x86)' % rom[p + 0x14])
+    check(rom[p + 0x15] & 0x80, 'PCIR indicator %02Xh: not the last image' % rom[p + 0x15])
+    pad = c.data[IMAGE:]
+    check(pad == b'\xFF' * len(pad), 'the padding after the image is not all FFh')
+    c.note('%d KB file, PCIR at %04Xh, IDs %04X:%04X'
+           % (len(c.data) // 1024, p, *struct.unpack_from('<HH', rom, p + 4)))
+
+
+def t_post(c: Ctx) -> None:
+    m, vec = c.posted()                          # raises when the far call is not returned to
+    check(m.t > 0, 'the virtual clock did not move: no code ran')
+    c.note('returned after %.1f s of machine time, INT 10h vector %04X:%04X'
+           % (m.t / 1193182, *vec))
+
+
+def t_signon(c: Ctx) -> None:
+    m, _ = c.posted()
+    check(m.i10 and set(m.i10) == {0x0E}, 'INT 10h calls other than teletype: AH %s'
+          % sorted({'%02Xh' % a for a in m.i10}))
+    text = m.tty.decode('ascii', 'replace')
+    lines = text.split('\r\n')
+    check(len(lines) == 3 and lines[2] == '', 'expected two CR LF lines, got %r' % text)
+    title, card = lines[0], lines[1]
+    check(title.strip() and title.isprintable(), 'no printable title line: %r' % title)
+    vendor, device = struct.unpack_from('<HH', c.rom, pcir(c.rom) + 4)
+    want = 'Card %04X:%04X' % (vendor, device)
+    check(card == want, 'card line %r, expected %r' % (card, want))
+    c.note('%r / %r' % (title, card))
+
+
+def t_tones(c: Ctx) -> None:
+    m, _ = c.posted()
+    seq = [p for p, _ in m.raw]
+    first = next((i for i, (p, v) in enumerate(m.raw) if p == 0x43 and v == 0xB6), None)
+    check(first is not None, 'no channel 2 control word (B6h) written to port 43h')
+    check(0x42 not in seq[:first], 'a count was written to 42h before the control word')
+    check(m.p43.count(0xB6) == 4, 'expected four tones, got %d' % m.p43.count(0xB6))
+    check(m.gate_pairs() == 4, 'expected four speaker on/off pairs, got %d' % m.gate_pairs())
+    div = [m.p42[i] | (m.p42[i + 1] << 8) for i in range(0, len(m.p42) - 1, 2)]
+    check(all(div), 'a zero divisor')
+    c.note('Hz %s' % [round(1193182 / d) for d in div])
+
+
+def t_image(c: Ctx) -> None:
+    m, _ = c.posted()
+    check(m.mem(0xC0000, IMAGE) == c.rom, 'the image in C0000 changed during POST (ROM-6)')
+
+
+def t_once(c: Ctx) -> None:
+    m, _ = c.posted()
+    # 0040:00FFh (linear 4FFh), not 0000:00FFh (linear FFh), the top byte of INT 3Fh's vector,
+    # which is nonzero on a real machine and made the init return before printing or beeping
+    check(m.mem(0x4FF, 1)[0] == 1, 'the done flag is not set at 0040:00FFh')
+    check(m.mem(0xFF, 1)[0] == 0, 'the init wrote into the IVT at 0000:00FFh')
+    b6, g61, tty = m.p43.count(0xB6), len(m.p61), len(m.tty)
+    m.far_call(b'\x9A\x03\x00\x00\xC0\xF4')      # call far C000:0003 ; hlt
+    check(m.p43.count(0xB6) == b6 and len(m.p61) == g61,
+          'a second init call beeped again (%d -> %d tones)' % (b6, m.p43.count(0xB6)))
+    check(len(m.tty) == tty, 'a second init call printed again')
+
+
+def t_int10_hook(c: Ctx) -> None:
+    _, vec = c.hooked()
+    check(vec[0] == 0xC000, 'INT 10h vector %04X:%04X' % vec)
+
+
+def t_int10_mode3(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10'           # mov ax,0003h ; int 10h
+               b'\xB4\x0F\xCD\x10\xF4')          # mov ah,0Fh ; int 10h ; hlt
+    ax = m.mu.reg_read(UC_X86_REG_AX)
+    check(ax & 0x7F == 0x03, 'AH=0Fh reports mode %02Xh, expected 03h' % (ax & 0xFF))
+    check(ax >> 8 == 80, 'AH=0Fh reports %d columns, expected 80' % (ax >> 8))
+    check((m.mu.reg_read(UC_X86_REG_BX) >> 8) & 0xFF == 0, 'active page is not 0')
+
+
+TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('tones', t_tones),
+    ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
+    ('int10_mode3', t_int10_mode3),
+]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description='emulator tests for the VBIOS, PCI option ROM')
+    ap.add_argument('rom', nargs='?', default='build/86c764p.ROM', help='ROM file')
+    ap.add_argument('-k', action='append', help='run only these tests (repeatable)')
+    ap.add_argument('-v', action='store_true', help='print the traceback of a failure')
+    a = ap.parse_args()
+    with open(a.rom, 'rb') as f:
+        c = Ctx(f.read())
+    tests = [(n, fn) for n, fn in TESTS if not a.k or n in a.k]
+    if a.k and len(tests) != len(set(a.k)):
+        ap.error('unknown test in -k; tests: ' + ', '.join(n for n, _ in TESTS))
+    counts = {'PASS': 0, 'FAIL': 0, 'SKIP': 0}
+    for name, fn in tests:
+        c.notes = []
+        try:
+            fn(c)
+            res, why = 'PASS', '; '.join(c.notes)
+        except Skip as e:
+            res, why = 'SKIP', str(e)
+        except Exception as e:                   # an assertion, or POST that did not return
+            res, why = 'FAIL', str(e) or type(e).__name__
+            if a.v:
+                traceback.print_exc()
+        counts[res] += 1
+        print('%-4s %-12s %s' % (res, name, why))
+    print('%d passed, %d failed, %d skipped' % (counts['PASS'], counts['FAIL'], counts['SKIP']))
+    return 1 if counts['FAIL'] else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
