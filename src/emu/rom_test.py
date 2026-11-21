@@ -57,6 +57,9 @@ Tests
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
                cleared to 0720h; mode 07h has no 350-line entry and stays at 400
+  int10_ident  AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
+               AH kept; AX=1A00h returns AL = 1Ah, BX = 0008h; other BL and
+               AL come back as given
   int10_string in mode 03h: AH=13h writes a string with attribute BL (AL=0, the
                cursor unchanged) and with attribute bytes (AL=3, the cursor
                left after it); CR and LF act and are not written, a wrap on
@@ -555,12 +558,37 @@ def t_int10_string(c: Ctx) -> None:
     check(m.mem(0x452, 2) == b'\x02\x00' and m.mem(0x462, 1)[0] == 0,
           'page 1: cursor %r, active page %d' % (m.mem(0x452, 2), m.mem(0x462, 1)[0]))
 
+def t_int10_ident(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')           # mode 03h: the CRTC at 3D4h
+
+    def call(ax: int, bx: int) -> tuple[int, int, int]:
+        """INT 10h with AX, BX and CX = 1234h; the returned AX, BX, CX."""
+        m.far_call(bytes([0xB8]) + struct.pack('<H', ax) + bytes([0xBB]) + struct.pack('<H', bx)
+                   + b'\xB9\x34\x12\xCD\x10\xF4')
+        ax, bx, cx = (m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_EAX, UC_X86_REG_EBX,
+                                                           UC_X86_REG_ECX))
+        return ax, bx, cx
+
+    ax, bx, cx = call(0x1200, 0xFF10)            # BH = FFh: a caller's test that BH changed
+    check(bx == 0x0003 and cx == 0x0009 and ax >> 8 == 0x12,
+          'AH=12h BL=10h: AX %04X BX %04X CX %04X, expected AH 12h, BX 0003h, CX 0009h' % (ax, bx, cx))
+    ax, bx, cx = call(0x1200, 0xFF20)            # BL=20h: not there, as given
+    check(bx == 0xFF20 and cx == 0x1234, 'AH=12h BL=20h changed BX %04X CX %04X' % (bx, cx))
+    ax, bx, cx = call(0x1A00, 0xFFFF)
+    check(ax & 0xFF == 0x1A and bx == 0x0008, 'AX=1A00h: AX %04X BX %04X, expected AL 1Ah, BX 0008h'
+          % (ax, bx))
+    ax, bx, cx = call(0x1A02, 0xFFFF)            # AL=02h: unsupported, as given (B1A-1)
+    check(ax == 0x1A02 and bx == 0xFFFF, 'AX=1A02h: AX %04X BX %04X, expected as given' % (ax, bx))
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
+    ('int10_ident', t_int10_ident),
 ]
 
 
