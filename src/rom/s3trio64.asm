@@ -124,6 +124,7 @@ init:   pusha
         mov bp, sp              ; [bp+18] = AX at entry: the card's PCI bus, device/function
         push word 0             ; [bp-2] = POST flags (PF_ below)
         call post_chip          ; wake the chip, unlock and identify it (POST-1 to 5, 35)
+        call post_init          ; the data book's start-up: PCI, MCLK, memory, engine, S3 state
         call s3_lock            ; POST leaves the S3 registers locked (POST-8)
         in al, 0x61             ; remember the speaker gate as found
         push ax                 ; on the stack, not in the image
@@ -238,6 +239,7 @@ pit_read:
 ; In: BP = the init frame. Out: [bp-2] PF_TRIO64. Clobbers: AX, BX, DX.
 ; ---------------------------------------------------------------------------
 PF_TRIO64 equ 0x0001            ; POST flags: the chip is a Trio64 (POST-5)
+PF_PCI    equ 0x0002            ; the PCI address in AX at entry is a 5333h:8811h (POST-1)
 
 post_chip:
         mov dx, 0x46E8          ; wake-up (T32/64 11.1, 14.6): setup mode,
@@ -280,6 +282,293 @@ s3_lock:
         mov ax, 0x0039          ; CR39 = 00h
         call cr_set
         ret
+
+; ---------------------------------------------------------------------------
+; POST, step 2: the data book's start-up, in the order its preconditions need
+; (POST-40): the PCI command bits, the linear base registers, the MCLK, the
+; DRAM power-up, the memory size, the graphics engine, the S3 register state.
+; In: BP = the init frame, the S3 registers unlocked. Out: [bp-2] PF_PCI.
+; Clobbers: EAX, BX, ECX, DX, SI, DI, ES.
+; ---------------------------------------------------------------------------
+post_init:
+        ; POST-1, POST-9: the device at the PCI address the system BIOS gave in AX. If it is
+        ; ours, I/O and memory decoding on (command bits 0 and 1), keeping every other bit
+        mov bx, [bp+18]
+        xor cl, cl
+        call pci_read           ; vendor and device
+        cmp eax, 0x88115333
+        jne .clocks             ; not a Trio64 there: the PCI side is left as found
+        or word [bp-2], PF_PCI
+        mov cl, 0x04
+        call pci_read           ; command (bits 15-0), status (31-16)
+        mov dx, ax
+        and dx, 3
+        cmp dx, 3
+        je .clocks
+        or ax, 3
+        mov dx, 0x0CFC
+        out dx, ax              ; the command word alone (status bits are write-1-to-clear)
+
+        ; POST-11, POST-13: CR5A bits 6-0 = 0 (bit 7 is BAR0 bit 23, kept; CR59 not written);
+        ; CR58 bits 7, 4, 3 = 0 (no linear addressing, strapped RAS timing, no VL-Bus delay)
+.clocks:
+        mov ax, 0x7F5A
+        xor bl, bl
+        call cr_mod
+        mov ax, 0x9858
+        call cr_mod
+
+        ; POST-21 to POST-27: the MCLK, loaded at every POST. A fixed VGA clock is selected first
+        ; (MISC bit 3 = 0: 25.175 or 28.322 MHz, above half the PCI clock, POST-26); SR15 = 02h
+        ; (POST-25), then SR10/SR11 = 41h/28h, 50.11 MHz (POST-23), loaded by SR15 bit 0 written
+        ; 1 then 0 (POST-24). No settling wait is needed (open question 6, answered)
+        mov dx, 0x03CC
+        in al, dx
+        and al, 0xF7
+        mov dl, 0xC2
+        out dx, al
+        mov ax, 0xFD15          ; SR15: bit 1 = 1, every other bit 0
+        mov bl, 0x02
+        call sr_mod
+        mov ax, 0x4110          ; SR10 = 41h: N = 1, R = 2
+        call sr_set
+        mov ax, 0x2811          ; SR11 = 28h: M = 40
+        call sr_set
+        mov ax, 0x0015          ; SR15 bit 0 = 1: load the MCLK
+        mov bl, 0x01
+        call sr_mod
+        mov ax, 0x0115          ; and back to 0
+        xor bl, bl
+        call sr_mod
+
+        call mem_size           ; POST-41, POST-14 to POST-17
+
+        ; POST-30 to POST-33: the graphics engine. CR40 bit 0 = 1 opens the enhanced registers;
+        ; reset (42E8h bits 15-14 = 10b), then enabled (01b), with the interrupts off (bits 11-8 = 0)
+        ; and their status cleared (bits 3-0 = 1); 4AE8h = 0 (VGA, no linear addressing, no MMIO);
+        ; BEE8h index D and E at their power-on values. CR40 bit 0 goes back to 0 only when the
+        ; engine reports idle (9AE8h bit 9 = 0) within a bounded number of reads; else it stays 1
+        mov ax, 0x0040
+        mov bl, 0x01
+        call cr_mod
+        mov dx, 0x42E8
+        mov ax, 0x800F
+        out dx, ax
+        mov ax, 0x400F
+        out dx, ax
+        mov dx, 0x4AE8
+        xor ax, ax
+        out dx, ax
+        mov dx, 0xBEE8
+        mov ax, 0xD000
+        out dx, ax
+        mov ax, 0xE000
+        out dx, ax
+        mov dx, 0x9AE8
+        mov cx, 10000
+.idle:  in ax, dx
+        test ax, 0x0200
+        jz .unlock
+        dec cx
+        jnz .idle
+        jmp .state              ; never idle: CR40 bit 0 stays 1 (POST-33: no hang)
+.unlock:
+        mov ax, 0x0140          ; CR40 bit 0 = 0
+        xor bl, bl
+        call cr_mod
+
+        ; POST-36: the S3 registers after POST (the rows not set above)
+.state: mov si, post_cr
+        mov di, cr_mod
+        call reg_table
+        mov si, post_sr
+        mov di, sr_mod
+        call reg_table
+        ret
+
+; reg_table: apply a table of (index, bits to clear, bits to set) through the
+; routine at DI (cr_mod or sr_mod), up to the index FFh. In: SI, DI. Clobbers: AX, BL, SI.
+reg_table:
+.next:  mov al, [cs:si]
+        cmp al, 0xFF
+        je .done
+        mov ah, [cs:si+1]
+        mov bl, [cs:si+2]
+        call di
+        add si, 3
+        jmp .next
+.done:  ret
+
+; The S3 registers after POST (POST-36 rows b to z; the mode set of part B writes the rest).
+post_cr:
+        db 0x31, 0xFF, 0x00     ; CR31 = 00h: IBM mapping, no display start bits (36i)
+        db 0x32, 0xFF, 0x00     ; CR32 = 00h: no interrupt generation (36j)
+        db 0x33, 0xFF, 0x00     ; CR33 = 00h (36k)
+        db 0x35, 0xFF, 0x00     ; CR35 = 00h (36k)
+        db 0x34, 0x17, 0x00     ; CR34 bits 4, 2-0 = 0 (36l)
+        db 0x3A, 0xBF, 0x00     ; CR3A bits 7, 5-0 = 0: bursts on, VGA path, 3 refreshes (36m)
+        db 0x40, 0xC0, 0x20     ; CR40 bits 7-6 = 0, bit 5 = 1, bit 4 kept (36n)
+        db 0x42, 0xFF, 0x00     ; CR42 = 00h: non-interlaced (36o)
+        db 0x43, 0xFF, 0x00     ; CR43 = 00h (36o)
+        db 0x45, 0xFF, 0x00     ; CR45 = 00h: hardware cursor off (36p)
+        db 0x50, 0xFF, 0x00     ; CR50 = 00h (36q)
+        db 0x51, 0xFF, 0x00     ; CR51 = 00h (36q)
+        db 0x53, 0xFF, 0x00     ; CR53 = 00h: no MMIO (36r)
+        db 0x55, 0xFF, 0x00     ; CR55 = 00h: 3C8h reads the RAMDAC (36t)
+        db 0x56, 0xFF, 0x00     ; CR56 = 00h (36u)
+        db 0x57, 0xFF, 0x00     ; CR57 = 00h (36u)
+        db 0x63, 0xFF, 0x00     ; CR63 = 00h (36u)
+        db 0x66, 0xC0, 0x00     ; CR66 bits 7-6 = 0: no disconnects, pixel bus driven (36x)
+        db 0x67, 0xFF, 0x00     ; CR67 = 00h: colour mode 0 (36s)
+        db 0x69, 0xFF, 0x00     ; CR69 = 00h (36y)
+        db 0x6A, 0xFF, 0x00     ; CR6A = 00h (36y)
+        db 0xFF
+post_sr:
+        db 0x09, 0xFF, 0x00     ; SR09 = 00h (36b)
+        db 0x0A, 0x7F, 0x00     ; SRA bits 6-0 = 0: no 4 MB, so pin 50 is never RAS1 (36c)
+        db 0x0B, 0xFF, 0x00     ; SRB = 00h (36d)
+        db 0x0D, 0xFF, 0x00     ; SRD = 00h: syncs normal, feature connector off (36e)
+        db 0x14, 0xFF, 0x00     ; SR14 = 00h: both PLLs on (36g)
+        db 0x18, 0xFF, 0x00     ; SR18 = 00h (36h)
+        db 0xFF
+
+; ---------------------------------------------------------------------------
+; mem_size: the DRAM power-up and the memory size (POST-41, POST-14 to 17).
+; Power-up: at least 200 us since power-on (measured on the PIT here, as 600
+; count units: at least 250 us whether channel 0 counts by 1 or by 2), then
+; eight video memory reads before the first write relied on (decision A-1).
+; Each of them is a RAS cycle: memory is enabled (MISC bit 1) and mapped as a
+; 64 KB window, and the reads lie 8 KB apart, in different DRAM rows (a page
+; mode access inside one row would need no new RAS).
+; Size: a candidate holds when, with its code in CR36 bits 7-5, an 8-byte
+; pattern written to the first 64 KB page and another to the last page of
+; the candidate both read back (no wrap of the last page onto the first).
+; 2 MB, then 1 MB; if neither holds, the 1 MB code (decision A-5b). No 4 MB
+; candidate: no 4 MB Trio64 card was ever built and sold, so 1 and 2 MB are
+; the configurations supported (owner decision, 21 November 2026, narrowing
+; POST-15 and POST-17); SRA bit 6 stays 0. The pages are reached through A0000h with the
+; enhanced mapping (CR31 bit 3) and the page in CR6A (CR31 bit 0); CR31 and
+; CR6A are 00h again afterwards. CR36 bits 4-0 are kept (POST-14).
+; Clobbers: EAX, BX, CX, DX, SI, DI, ES.
+; ---------------------------------------------------------------------------
+mem_size:
+        mov cx, 600
+        call pit_delay
+        mov dx, 0x03CC          ; MISC bit 1 = 1: the CPU reaches video memory
+        in al, dx
+        or al, 0x02
+        mov dl, 0xC2
+        out dx, al
+        mov ax, 0x0F02          ; SR02 = 0Fh: all planes
+        call sr_set
+        mov ax, 0x0E04          ; SR04 = 0Eh: chain 4, extended memory, no odd/even
+        call sr_set
+        mov si, mem_gr          ; GR01, 03, 05, 06, 08: plain writes to a 64 KB window at A0000h
+        call gr_table
+        mov ax, 0x0931          ; CR31 = 09h: enhanced mapping, the page from CR6A
+        call cr_set
+        mov ax, 0x006A          ; CR6A = 00h: page 0
+        call cr_set
+        mov ax, 0xA000
+        mov es, ax
+        xor si, si              ; eight reads 8 KB apart: the DRAM initialisation cycles
+.ras:   mov al, [es:si]
+        add si, 0x2000
+        jnz .ras
+        mov ax, 0x1F80          ; 2 MB: code 100b, last page 31
+        call mem_try
+        jnc .found
+        mov ax, 0x0FC0          ; 1 MB: code 110b, last page 15
+        call mem_try            ; holds or not, the 1 MB code stays (decision A-5b)
+.found: mov ax, 0x0031          ; CR31 = 00h, CR6A = 00h: the POST values
+        call cr_set
+        mov ax, 0x006A
+        call cr_set
+        ret
+
+; mem_try: AL = the CR36 bits 7-5 code, AH = the last 64 KB page of the
+; candidate. Writes the code, then pattern B to page 0 and pattern A to the
+; last page, and reads both back. Out: CF = 0 if the candidate holds.
+; In: ES = A000h. Clobbers: EAX, BX, CX.
+mem_try:
+        mov cx, ax
+        mov ax, 0xE036          ; CR36 bits 7-5 = the code, bits 4-0 kept
+        mov bl, cl
+        call cr_mod
+        mov ax, 0x006A          ; page 0: pattern B
+        call cr_set
+        mov dword [es:0], 0x5AA5C33C
+        mov dword [es:4], 0x0FF0E11E
+        mov al, 0x6A            ; the last page: pattern A, the complement of B
+        mov ah, ch
+        call cr_set
+        mov dword [es:0], ~0x5AA5C33C
+        mov dword [es:4], ~0x0FF0E11E
+        cmp dword [es:0], ~0x5AA5C33C
+        jne .no
+        cmp dword [es:4], ~0x0FF0E11E
+        jne .no
+        mov ax, 0x006A          ; page 0 again: still B, so the last page did not wrap onto it
+        call cr_set
+        cmp dword [es:0], 0x5AA5C33C
+        jne .no
+        cmp dword [es:4], 0x0FF0E11E
+        jne .no
+        clc
+        ret
+.no:    stc
+        ret
+
+mem_gr: db 0x01, 0x00           ; GR01 = 00h: no set/reset
+        db 0x03, 0x00           ; GR03 = 00h: no rotate, no logical function
+        db 0x05, 0x00           ; GR05 = 00h: write mode 0, read mode 0
+        db 0x06, 0x05           ; GR06 = 05h: graphics, A0000h-AFFFFh
+        db 0x08, 0xFF           ; GR08 = FFh: every bit written
+        db 0xFF
+
+; gr_table: write the (index, value) pairs at CS:SI to the graphics controller,
+; up to the index FFh. Clobbers: AX, DX, SI.
+gr_table:
+        mov dx, 0x03CE
+.next:  mov ax, [cs:si]
+        cmp al, 0xFF
+        je .done
+        out dx, ax
+        add si, 2
+        jmp .next
+.done:  ret
+
+; pci_read: EAX = the PCI configuration dword CL (a multiple of 4) of the
+; device BX (bus in BH, device/function in BL), through mechanism 1 (0CF8h).
+; Leaves 0CF8h pointing at it. Clobbers: EAX, DX.
+pci_read:
+        movzx eax, bx
+        shl eax, 8
+        mov al, cl
+        or eax, 0x80000000
+        mov dx, 0x0CF8
+        out dx, eax
+        mov dl, 0xFC
+        in eax, dx
+        ret
+
+; pit_delay: wait until PIT channel 0 has counted at least CX units (it counts
+; down; a unit is 1/1193182 s, or half of that when channel 0 runs in mode 3).
+; No interrupt or BIOS tick is needed (CONV-6); a counter that does not move
+; ends the wait after 65535 reads. Clobbers: AX, BX, CX, DX, DI.
+pit_delay:
+        call pit_read
+        mov bx, ax
+        xor di, di
+.wait:  call pit_read
+        mov dx, bx
+        sub dx, ax              ; units since the last read (mod 65536)
+        mov bx, ax
+        sub cx, dx
+        jbe .done               ; counted down to (or past) zero
+        dec di
+        jnz .wait
+.done:  ret
 
 ; ---------------------------------------------------------------------------
 ; Register access. The CRTC is at 3D4h when MISC bit 0 = 1 and at 3B4h
