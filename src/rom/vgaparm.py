@@ -40,7 +40,7 @@ WHY = {
 }
 
 
-def parse(path):
+def parse(path: str) -> dict[tuple[int, bool], tuple[list[int], list[int]]]:
     """vgaref.inc entries: {(mode, 350 lines): (62 register values, 47 state block bytes)}."""
     lines = open(path).read().splitlines()
     out = {}
@@ -56,7 +56,7 @@ def parse(path):
     return out
 
 
-def dac_mono(path):
+def dac_mono(path: str) -> list[int]:
     """The first 64 entries (192 bytes) of vgaref.inc's dac_mon table."""
     t = open(path).read()
     i = t.index('dac_mon:')
@@ -65,7 +65,7 @@ def dac_mono(path):
     return vals
 
 
-def entry(regs, state):
+def entry(regs: list[int], state: list[int]) -> list[int]:
     """The 64-byte entry (TAB-13) from the register values and the AH=1Bh state block (offset 04h on)."""
     cols = state[0x05 - 4] | state[0x06 - 4] << 8
     page = state[0x07 - 4] | state[0x08 - 4] << 8
@@ -77,7 +77,7 @@ def entry(regs, state):
     return e
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--vgaref', default=os.path.join(HERE, '../../../tools/src/tools/validate/vgaref.inc'))
     ap.add_argument('-o', default=os.path.join(HERE, 'vgaparm.inc'))
