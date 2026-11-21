@@ -2,7 +2,9 @@
 """Run the clean ROM in 86Box on a scratch copy of the rein_1 VM (docs/86box-runs.md).
 
     rein86.py prepare            ROM tree + scratch VM in build/86box/, then check
-    rein86.py check              no video ROM but the clean ROM in any path 86Box searches
+    rein86.py check              no video ROM but the clean ROM in any path 86Box searches,
+                                 nor in the VM's or the scratch VM's config
+    rein86.py config [vm|scratch] the VM's (default) or scratch VM's config, summed up, checked
     rein86.py start              check, then launch 86Box held, automation on a UNIX socket
     rein86.py cmd <request...>   send one automation request, print the JSON reply
     rein86.py type <text>        type text on the US keyboard; \\n is Enter
@@ -38,6 +40,9 @@ CFG = SCRATCH / "86box.cfg"
 DISK = SCRATCH / "hdd.vhd"
 SOCK = OUT / "automation.sock"
 CARD_ROM = "video/s3/86c764x1.bin"  # the Phoenix Trio64's file name in 86Box
+CARD = "s3_trio64_pci"  # the only video card allowed: its ROM is the clean ROM, from ROMS
+HOSTS = {"ninja"}  # host boards checked to have no onboard video (docs/86box-runs.md)
+ROM_DIRS = ("video", "display")  # ROM set directories that may only hold the clean ROM
 
 # Set-1 make codes on the US layout: (unshifted, shifted) characters per key.
 KEYS = {0x02: "1!", 0x03: "2@", 0x04: "3#", 0x05: "4$", 0x06: "5%", 0x07: "6^", 0x08: "7&",
@@ -63,23 +68,98 @@ def rom_paths():
     return paths
 
 
+def ours(path):
+    """True if the file is the clean ROM, byte for byte."""
+    try:
+        return ROM.is_file() and Path(path).read_bytes() == ROM.read_bytes()
+    except OSError:
+        return False
+
+
 def video_dirs(path):
-    """Every directory named video under path, following links."""
+    """Every directory named video or display under path, following links."""
     return [Path(root) / d for root, dirs, _ in os.walk(path, followlinks=True)
-            for d in dirs if d.lower() == "video"]
+            for d in dirs if d.lower() in ROM_DIRS]
+
+
+def files_under(d):
+    return [Path(r) / f for r, _, fs in os.walk(d, followlinks=True) for f in fs]
 
 
 def check_rom_set():
-    """Fail unless no ROM path 86Box searches, but the clean ROM's tree, has a video directory.
+    """Fail unless the ROM set has no video ROM but the clean ROM (86BOX-HOST).
 
-    Run before every command: the video ROMs must be missing from the ROM set (86BOX-HOST)."""
+    Run before every command: no ROM path 86Box searches, but the clean ROM's tree, may have a
+    video or display directory holding anything but the clean ROM."""
     exe_roms = BOX86.resolve().parent / "roms"
     bad = [] if exe_roms.is_dir() else [f"{exe_roms} missing: 86Box has no ROM set"]
     for p in rom_paths()[1:]:
-        bad += [f"{d} ({sum(len(f) for _, _, f in os.walk(d, followlinks=True))} files)"
-                for d in video_dirs(p)]
+        for d in video_dirs(p):
+            bad += [f"{f}: not the clean ROM" for f in files_under(d) if not ours(f)]
     if bad:
         die("86BOX-HOST not met, video ROMs in the ROM set:\n  " + "\n  ".join(bad))
+
+
+def read_cfg(path):
+    """86box.cfg as {section: {key: value}}."""
+    cfg = {}
+    sec = cfg.setdefault("", {})
+    for line in Path(path).read_text().splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            sec = cfg.setdefault(line[1:-1], {})
+        elif "=" in line and not line.startswith(("#", ";")):
+            k, _, v = line.partition("=")
+            sec[k.strip()] = v.strip()
+    return cfg
+
+
+def rom_keys(cfg):
+    """(section, key, value) of every ROM file a device in the config loads (bios_fn...)."""
+    return [(s, k, v) for s, kv in cfg.items() for k, v in kv.items()
+            if k.startswith("bios_fn") or k.endswith("rom_fn")]
+
+
+def check_cfg(path, scratch=False):
+    """Fail if the config could load a video ROM that is not ours (86BOX-HOST)."""
+    cfg = read_cfg(path)
+    bad = []
+    machine = cfg.get("Machine", {}).get("machine", "")
+    if machine not in HOSTS:
+        bad.append(f"machine = {machine}: not a host board checked to have no onboard video"
+                   f" ({', '.join(sorted(HOSTS))})")
+    video = cfg.get("Video", {})
+    allowed = (CARD,) if scratch else ("none", CARD)
+    gfx = video.get("gfxcard", "internal")  # 86Box's default is the board's own video
+    if gfx not in allowed:
+        bad.append(f"gfxcard = {gfx}: its ROM is not the clean ROM (allowed: {', '.join(allowed)})")
+    bad += [f"{k} = {v}: a second video card" for k, v in video.items()
+            if k.startswith("gfxcard_") and v != "none"]
+    for s, k, v in rom_keys(cfg):
+        if v and not ours(v if Path(v).is_absolute() else Path(path).parent / v):
+            bad.append(f"[{s}] {k} = {v}: not the clean ROM")
+    if bad:
+        die(f"86BOX-HOST not met in {path}:\n  " + "\n  ".join(bad))
+
+
+def config(which):
+    """Sum up a VM config: what runs, which ROMs and media it loads; then check it."""
+    path = CFG if which == "scratch" else VM / "86box.cfg"
+    cfg = read_cfg(path)
+    m, v = cfg.get("Machine", {}), cfg.get("Video", {})
+    print(f"{path}")
+    print(f"  machine   {m.get('machine')}  cpu {m.get('cpu_family')} {m.get('cpu_speed')} Hz"
+          f"  mem {m.get('mem_size')} KB  time_sync {m.get('time_sync', 'enabled')}")
+    cards = "  ".join(f"{k} = {x}" for k, x in v.items() if k.startswith("gfxcard"))
+    print(f"  video     {cards or 'gfxcard unset (internal)'}")
+    for s, k, x in rom_keys(cfg):
+        print(f"  rom       [{s}] {k} = {x}")
+    for s in ("Hard disks", "Floppy and CD-ROM drives", "Network"):
+        for k, x in cfg.get(s, {}).items():
+            if k.endswith(("_fn", "image_path", "_card", "net_type")):
+                print(f"  {k.split('_')[0]:9} {k} = {x}")
+    check_cfg(path, scratch=which == "scratch")
+    print("  config check: no video ROM but the clean ROM")
 
 
 def check():
@@ -98,6 +178,9 @@ def check():
         bad.append(f"{clean} differs from {ROM} (run prepare)")
     if bad:
         die("86BOX-HOST not met:\n  " + "\n  ".join(bad))
+    check_cfg(VM / "86box.cfg")
+    if CFG.exists():
+        check_cfg(CFG, scratch=True)
     print(f"check: no video ROMs in the ROM set ({(BOX86.resolve().parent / 'roms').resolve()});"
           " the clean ROM is the only video ROM in", ", ".join(map(str, rom_paths())))
 
@@ -290,10 +373,15 @@ def main(argv):
         die(__doc__)
     cmd, rest = argv[0], argv[1:]
     check_rom_set()  # always, before anything else
+    check_cfg(VM / "86box.cfg")
+    if CFG.exists():
+        check_cfg(CFG, scratch=True)
     if cmd == "prepare":
         prepare()
     elif cmd == "check":
         check()
+    elif cmd == "config":
+        config(rest[0] if rest else "vm")
     elif cmd == "start":
         start()
     elif cmd == "cmd":
