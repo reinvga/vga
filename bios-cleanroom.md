@@ -17,8 +17,9 @@ it was exported from.
   ROM with no VGA code, assembled from `s3trio64.asm` by `build.py` and run in the emulator
   by `src/emu/rom_test.py`. It carries the 8x8, 8x14 and 8x16 ROM fonts from Joseph Gil's
   FNTCOL16 collection, which `src/rom/gilfonts.py` fetches from its public origin and checks
-  against the allowlist hashes, and the 9x14 and 9x16 alternate tables it builds from them: our
-  modification, not Gil's, as `src/rom/FONTS.TXT` says (no code uses them yet).
+  against the allowlist hashes, and the 8x16 font with 18 glyphs narrowed and the 9x14 and 9x16
+  alternate tables it builds from them (the narrowed 8x16 and the widened 9x14 glyphs are our
+  modification, not Gil's, as `src/rom/FONTS.TXT` says; the 9x16 table holds Gil's glyphs).
 
 ## Build and test
 

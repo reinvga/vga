@@ -1,16 +1,25 @@
 The fonts in this ROM
 =====================
 
-The 8x8, 8x14 and 8x16 fonts are VGA-ROM.F08, VGA-ROM.F14 and VGA-ROM.F16
-from Joseph (Yossi) Gil's EGA/VGA screen font collection, FNTCOL16.ZIP
-version 1.6, unmodified. Gil's notice, COPYLEFT.TXT, comes with them.
+The 8x8 and 8x14 fonts are VGA-ROM.F08 and VGA-ROM.F14 from Joseph (Yossi)
+Gil's EGA/VGA screen font collection, FNTCOL16.ZIP version 1.6, unmodified.
+Gil's notice, COPYLEFT.TXT, comes with them.
 
-The 9x14 and 9x16 alternate tables (INT 10h AX=1130h BH=05h and BH=07h) are
-NOT part of Gil's collection. They are our modification, made by the reinVGA
-project: the collection has no 9-dot fonts, so 18 glyphs of VGA-ROM.F14
-(the characters Gil draws 8 columns wide in VGA-ROM.F16 and 7 in
-VGA-ROM.F14) are widened by one column for the 9-dot text modes. The 9x16
-table is empty. Please do not take these widened glyphs for Gil's fonts.
+The 8x16 font is VGA-ROM.F16 from the same collection, but NOT unmodified:
+the reinVGA project narrowed 18 of its glyphs by one column (the characters
+Gil draws 8 columns wide in VGA-ROM.F16 and 7 in VGA-ROM.F14: M T V W X Y Z
+m v w x 0 and six others), so that they keep a gap to their neighbours in
+8-dot character cells, as a VGA's 8x16 font does. The other 238 glyphs are
+Gil's, unmodified.
 
-The rule that makes them is in src/rom/gilfonts.py of
+The 9x14 and 9x16 alternate tables (INT 10h AX=1130h BH=05h and BH=07h) hold
+the wider forms of those 18 characters, for the 9-dot text modes:
+- 9x14: NOT part of Gil's collection. Our modification: the 18 glyphs of
+  VGA-ROM.F14 widened by one column.
+- 9x16: Gil's own glyphs of VGA-ROM.F16 for those 18 characters, unmodified.
+
+Please do not take the narrowed 8x16 glyphs or the widened 9x14 glyphs for
+Gil's fonts.
+
+The rules that make them are in src/rom/gilfonts.py of
 https://github.com/reinvga/bios
