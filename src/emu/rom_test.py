@@ -29,7 +29,8 @@ Tests
   image        the image sum is still 00h after POST (the ROM is not written,
                ROM-6)
   once         the done flag is at 0040:00FFh (not in the IVT) and a second
-               init call does nothing (no new text)
+               init call does nothing (no new text); after a warm reset (the
+               flag kept, INT 10h the system BIOS's again) the init runs again
   int10_hook   INT 10h hooked into C000h (SKIP while the ROM has no INT 10h
                handler)
   int10_count  the handler counts its calls in the doubleword at 0040:00F8h:
@@ -255,6 +256,20 @@ def t_once(c: Ctx) -> None:
           'a second init call used the PIT or port 61h again (43h %d -> %d, 61h %d -> %d)'
           % (p43, len(m.p43), g61, len(m.p61)))
     check(len(m.tty) == tty, 'a second init call printed again')
+    # a warm reset (Ctrl+Alt+Del): RAM and the done flag survive, the system BIOS puts its own
+    # INT 10h vector back; the init must run again. On a machine of its own: the shared one
+    # keeps POST's INT 10h calls for int10_count
+    m = Recorder(c.rom)
+    m.post()
+    tty = len(m.tty)
+    ivt = m.mem(0x40, 4)
+    m.mu.mem_write(0x40, struct.pack('<HH', 0xF065, 0xF000))
+    m.mu.mem_write(0x449, b'\x07')
+    m.far_call(b'\x9A\x03\x00\x00\xC0\xF4', limit=200_000_000)
+    check(len(m.tty) > tty, 'after a warm reset the init did not run again (no sign-on)')
+    check(m.mem(0x42, 2) == b'\x00\xC0' and m.mem(0x449, 1) == b'\x03',
+          'after a warm reset: INT 10h %r, mode %r' % (m.mem(0x40, 4), m.mem(0x449, 1)))
+    check(m.mem(0x40, 4) == ivt, 'INT 10h %r after the warm reset, %r before' % (m.mem(0x40, 4), ivt))
 
 
 def t_int10_hook(c: Ctx) -> None:
