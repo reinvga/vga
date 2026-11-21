@@ -27,7 +27,7 @@ allowlist entry
 ([allowlist.md](https://github.com/reinvga/docs/blob/main/cleanroom-facts/s3/cleanroom/allowlist.md),
 "Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
 `FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download; CI uses the copy in the
-`ci-files` release.
+`ci_files` release.
 
 The collection has no 9-dot fonts, so `make fonts` also builds, by our own rules, the ROM's 8x16
 font and the 9x14 and 9x16 alternate tables (`ROM8X16.BIN`, `ALT9X14.BIN`, `ALT9X16.BIN`), in IBM's
@@ -60,7 +60,7 @@ image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 GitHub Actions (`.github/workflows/build.yml`) builds and tests the ROM on every push to `main`
 and on pull requests, and uploads `build/video/rein/86c764p.vbi` with `build/COPYLEFT.TXT` and `build/FONTS.TXT` as the `86c764`
 artifact (the ROM in `video/rein/` in it, the notices at its top). NASM 3.02 and
-Gil's `FNTCOL16.ZIP` come from the `ci-files` release.
+Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
 
 A second job, `emu-suite`, runs the full emulator suite (`src/emu/tests.py`) on a ROM built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the

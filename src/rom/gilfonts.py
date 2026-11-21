@@ -58,7 +58,7 @@ the hash of the zip. The downloaded zip is kept in the output folder and
 used again while its files pass the check.
 
 Usage: gilfonts.py -o OUTDIR [--zip PATH] [--url URL]
-The --zip copy may be named in any case (the ci-files release has FNTCOL16.ZIP).
+The --zip copy may be named in any case (the ci_files release has FNTCOL16.ZIP).
 """
 from __future__ import annotations
 from typing import NoReturn
