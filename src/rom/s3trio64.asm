@@ -1,14 +1,11 @@
-; Open PCI option ROM: a POST-time identity banner for any conventional PCI card
-; (PCI 2.1 and later; the image follows the expansion ROM header and PCI data
-; structure of PCI Local Bus Specification 2.1/2.3, section 6.3, and the
-; project's option ROM rules ROM-1 to ROM-4, docs/cleanroom/spec-a-post.md).
-; The BIOS maps the ROM, copies the image to RAM, far-calls the entry point
-; at offset 3 and the code prints its identity banner on the INT 10h teletype
-; (the name and version, then the card's vendor:device IDs read from the PCI
-; data structure, like a VGA BIOS printing its signoff) and
-; beeps high-low high-low (four tones: 1200 Hz, 600 Hz, 1200 Hz, 600 Hz) on
-; the PC speaker, holds the text for about 2 s more (the sign-on is up for
-; about 3.5 s in all) and returns with CF=0.
+; reinVGA, the clean-room video BIOS for the S3 Trio64 (86C764), a PCI option
+; ROM (PCI Local Bus Specification 2.1/2.3, section 6.3; the option ROM rules
+; ROM-1 to ROM-9 of docs/cleanroom-facts/s3/cleanroom/spec-a-post.md). The
+; system BIOS maps the ROM, copies the image to RAM at C0000h and far-calls
+; the entry point at offset 3. POST brings the chip up (the POST rules of
+; spec A), installs INT 10h, sets mode 03h, prints the sign-on (the ROM's name
+; and version; the chip, its memory and its clock, read from the chip) and
+; returns with CF=0 at once: no sound, no wait.
 ;
 ; Entry (init): AX = bus number in AH, device/function in AL; the routine
 ; preserves every register and returns by RETF, status in CF (0 = success,
@@ -20,12 +17,10 @@
 ; The work runs once per machine, not once per image copy: a 64 KB part
 ; carries the 32 KB image once plus FFh padding (PAD=64) and a BIOS that
 ; scans the ROM window for 55h AAh (or calls the entry twice, the old PCI
-; BIOS CF=0 convention) would otherwise run every copy and beep again. The
-; done flag
+; BIOS CF=0 convention) would otherwise run every copy again. The done flag
 ; therefore lives in the BIOS data area at 0040:00FFh (the inter-application
 ; communication area), which all shadow copies of the image share. The
-; image itself is never written: the port 61h value is kept on the stack,
-; and the image sum stays 00h (ROM-6).
+; image itself is never written, and its sum stays 00h (ROM-6).
 ;
 ; The image is exactly 32 KB (the Initialization Size byte 02h and the PCIR
 ; Image Length say so; build.py pads with 00h and fixes the checksum at
@@ -36,10 +31,10 @@
 ; the PCI data structure. A PCI 2.1 POST skips an image whose IDs do not
 ; match the card (section 6.3.2), so build another card's ROM with its IDs.
 ;
-; Beep via PIT channel 2 (ports 43h/42h/61h). The tone waits latch-read PIT
-; channel 0 (counter latch command, the channel is never reprogrammed) and
-; need no interrupt and no BIOS tick: the system BIOS may call the ROM with
-; interrupts off (CONV-6). Assembler: NASM 3.02, -f bin (src/rom/build.py).
+; Timing reads PIT channel 0 by latch (the channel is never reprogrammed) and
+; needs no interrupt and no BIOS tick: the system BIOS may call the ROM with
+; interrupts off (CONV-5, CONV-6). The teletype's BEL sounds PIT channel 2
+; (ports 43h/42h/61h). Assembler: NASM 3.02, -f bin (src/rom/build.py).
 ;
 ; INT 10h: the init points the INT 10h vector at int10 below and sets mode 03h through it.
 ; int10 counts the calls, in the doubleword at 0040:00F8h (the inter-application area, next
@@ -131,25 +126,6 @@ init:   pusha
         int 0x10                ; (POST-34)
         call signon             ; the chip, its memory and clock, read from it (POST-39)
         call s3_lock            ; POST leaves the S3 registers locked (POST-8)
-        in al, 0x61             ; remember the speaker gate as found
-        push ax                 ; on the stack, not in the image
-        mov si, tones           ; four tones: high, low, high, low
-        mov di, 4
-.beep:  lodsw                   ; AX = PIT channel 2 divisor
-        call speaker_on
-        mov cx, 5               ; tone: about 275 ms (5 PIT wraps of 54.9 ms)
-        call wait_pit
-        call speaker_off
-        mov cx, 2               ; gap: about 110 ms
-        call wait_pit
-        dec di
-        jnz .beep
-        pop ax                  ; the speaker gate as found
-        out 0x61, al
-        mov cx, 36              ; hold the sign-on on screen: about 2 s (36 PIT
-        call wait_pit           ; wraps of 54.9 ms) after the about 1.5 s of
-                                ; beeps, so it is up about 3.5 s before the
-                                ; system BIOS goes on and clears the screen
         mov sp, bp              ; drop the POST flags
 .ret:   pop es
         pop ds
@@ -177,18 +153,6 @@ speaker_on:
         in al, 0x61             ; gate and output on (bits 0 and 1)
         or al, 3
         out 0x61, al
-        ret
-
-; ---------------------------------------------------------------------------
-; speaker_off: PIT channel 2 gate off.
-; In: nothing. Out: nothing. Kept: BX, CX, SI, BP, DS.
-; ---------------------------------------------------------------------------
-speaker_off:
-        push ax
-        in al, 0x61
-        and al, 0xFC
-        out 0x61, al
-        pop ax
         ret
 
 ; ---------------------------------------------------------------------------
@@ -1729,7 +1693,6 @@ s_edo:  db " EDO", 0
 s_fpm:  db " FPM", 0
 s_mhz:  db "MHz", 0x0D, 0x0A, 0
 crlf:   db 0x0D, 0x0A, 0
-tones:  dw 994, 1989, 994, 1989  ; 1200 Hz, 600 Hz, 1200 Hz, 600 Hz
 
 
 ; ---------------------------------------------------------------------------
