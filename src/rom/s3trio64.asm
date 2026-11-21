@@ -878,8 +878,9 @@ sr_mod: push ax
 
 ; ---------------------------------------------------------------------------
 ; int10: the INT 10h handler. It counts every call in the doubleword at
-; 0040:00F8h, then carries out AH=00h (mode 03h only, AL = 03h or 83h) and
-; AH=0Fh; any other call returns as it came. Every register (all 32 bits),
+; 0040:00F8h, then carries out the milestone 1 set: AH=00h (text modes 00h-03h
+; and 07h), AH=01h-0Ah, 0Eh, 0Fh and 13h in the text modes, AH=12h BL=10h,
+; 30h-34h and 36h, and AX=1A00h; any other call returns as it came. Every register (all 32 bits),
 ; DS, ES and the flags come back as the caller gave them, except the outputs
 ; a function names (CONV-4): the registers are saved on entry (PUSHAD), a
 ; function writes its outputs into the saved copies, and they are restored
@@ -917,6 +918,8 @@ int10:  pushad
         je i10_shape
         cmp ah, 0x05
         je i10_page
+        cmp ah, 0x04
+        je i10_lpen
         cmp ah, 0x06
         je i10_scroll
         cmp ah, 0x07
@@ -1401,6 +1404,12 @@ i10_dcc:
         mov ax, [es:si+4+bx]    ; AL = active, AH = alternate
 .set:   mov [bp+F_EBX], ax
         mov byte [bp+F_EAX], 0x1A
+        jmp i10_done
+
+; AH=04h (B04-1, decision M1-LPEN): light pen handling is ignored, a VGA has
+; none: AH = 00h (not triggered), every other register as given.
+i10_lpen:
+        mov byte [bp+F_EAX+1], 0
         jmp i10_done
 
 ; AH=0Fh (B0F-1, B0F-2): AL = the mode (0040:0049h) with bit 7 from 0040:0087h
