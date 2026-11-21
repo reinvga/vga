@@ -751,6 +751,12 @@ int10:  pushad
         je i10_scroll
         cmp ah, 0x07
         je i10_scroll
+        cmp ah, 0x09
+        je i10_write
+        cmp ah, 0x0A
+        je i10_write
+        cmp ah, 0x08
+        je i10_read
         cmp ah, 0x0F
         je i10_getmode
 i10_done:
@@ -1066,6 +1072,40 @@ scroll_win:
         pop cx
         ret
 
+; AH=08h (B08-1, B08-7), text modes: AL = the character, AH = the attribute
+; of the cell at the cursor of page BH.
+i10_read:
+        call text_seg
+        jc i10_done
+        mov es, ax
+        call page_cell
+        mov ax, [es:di]
+        mov [bp+F_EAX], ax
+        jmp i10_done
+
+; AH=09h, 0Ah (B09-1 to B09-4, B0A-1), text modes: character AL CX times from
+; the cursor of page BH, the cells following each other in memory (past the
+; end of a row into the next); 09h with attribute BL, 0Ah keeps each cell's
+; attribute. Control codes are written as characters, and the cursor stays.
+i10_write:
+        call text_seg
+        jc i10_done
+        mov es, ax
+        call page_cell
+        mov cx, [bp+F_ECX]
+        jcxz .done
+        mov al, [bp+F_EAX]      ; AL = the character
+        mov ah, [bp+F_EBX]      ; AH = the attribute (09h)
+        cmp byte [bp+F_EAX+1], 0x0A
+        je .char
+        rep stosw
+        jmp i10_done
+.char:  mov [es:di], al         ; 0Ah: the character byte only
+        add di, 2
+        dec cx
+        jnz .char
+.done:  jmp i10_done
+
 ; AH=00h: mode 03h (AL = 03h, or 83h to keep video memory, B00-1, B00-4). The
 ; other modes are not there yet: such a call returns as it came.
 i10_mode:
@@ -1109,6 +1149,27 @@ cell_addr:
         add edi, edi
         add di, [0x4E]
         pop eax
+        ret
+
+; page_cell: DI = the offset of the cell at the cursor of page BH (from the
+; frame): BH * 0040:004Ch + 2 * (row * columns + column) (B08-1, B09-4).
+; Clobbers: EAX, BX, DX, DI.
+page_cell:
+        movzx bx, byte [bp+F_EBX+1]
+        and bx, 7
+        mov ax, [0x4C]
+        mul bx                  ; AX = the page's start
+        push ax
+        add bx, bx
+        mov dx, [0x50+bx]       ; DL = column, DH = row
+        movzx edi, dh
+        movzx eax, byte [0x4A]
+        imul edi, eax
+        movzx eax, dl
+        add edi, eax
+        add edi, edi
+        pop ax
+        add di, ax
         ret
 
 ; set_cursor: the cursor of page BX (0-7) = DX (BDA-6); for the active page in
