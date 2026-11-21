@@ -1,6 +1,8 @@
 # Builds the VBIOS (make vbios-86c775: build/86c764p.ROM) with NASM 3.02, the vendored nasm/
 # unpacked from the ci-files release asset (the tarball is not in git), and runs it in the emulator
-# (make vbios-86c775-test).
+# (make vbios-86c775-test). The ROM fonts come from Gil's FNTCOL16.ZIP, a copy of the archive at
+# its public origin kept in the ci-files release (src/rom/gilfonts.py checks the file hashes);
+# his notice ships with the ROM in the artifact, with FONTS.TXT (the 9-dot alternates are ours).
 name: build
 
 on:
@@ -12,6 +14,7 @@ on:
 env:
   NASM_TGZ: nasm-3.02-linux-x86_64.tgz
   NASM_SHA256: 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
+  FONT_ZIP: FNTCOL16.ZIP
 
 permissions:
   contents: read
@@ -34,6 +37,11 @@ jobs:
           echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
           tar xzf "$NASM_TGZ"
 
+      - name: Fetch Gil's FNTCOL16
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download ci-files -R "$GITHUB_REPOSITORY" -p "$FONT_ZIP"
+
       - name: Check NASM version
         run: nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
@@ -41,7 +49,7 @@ jobs:
         run: pip install .
 
       - name: Build the VBIOS
-        run: make vbios-86c775
+        run: make vbios-86c775 FONTZIP="$FONT_ZIP"
 
       - name: Run the emulator tests
         run: make vbios-86c775-test
@@ -49,5 +57,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: 86c764
-          path: build/86c764p.ROM
+          path: |
+            build/86c764p.ROM
+            build/COPYLEFT.TXT
+            build/FONTS.TXT
           if-no-files-found: error

@@ -1,0 +1,16 @@
+The fonts in this ROM
+=====================
+
+The 8x8, 8x14 and 8x16 fonts are VGA-ROM.F08, VGA-ROM.F14 and VGA-ROM.F16
+from Joseph (Yossi) Gil's EGA/VGA screen font collection, FNTCOL16.ZIP
+version 1.6, unmodified. Gil's notice, COPYLEFT.TXT, comes with them.
+
+The 9x14 and 9x16 alternate tables (INT 10h AX=1130h BH=05h and BH=07h) are
+NOT part of Gil's collection. They are our modification, made by the reinVGA
+project: the collection has no 9-dot fonts, so 18 glyphs of VGA-ROM.F14
+(the characters Gil draws 8 columns wide in VGA-ROM.F16 and 7 in
+VGA-ROM.F14) are widened by one column for the 9-dot text modes. The 9x16
+table is empty. Please do not take these widened glyphs for Gil's fonts.
+
+The rule that makes them is in src/rom/gilfonts.py of
+https://github.com/reinvga/bios

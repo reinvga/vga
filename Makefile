@@ -5,6 +5,8 @@
 #   make vbios   (the same as make vbios-86c775)
 #   make vbios-86c775-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
+#   make fonts   (fetch Gil's FNTCOL16 fonts into build/fonts/ and build the 9x14 and 9x16
+#                 alternate tables; FONTZIP=path uses a local copy of the archive)
 # NASM 3.02 is needed (nasm 3.01 assembles "jmp near" as a short jump and shifts the ROM header).
 # the bundled NASM 3.02 (nasm/, or unpacked from the tarball if that is here) if present, else nasm
 # from PATH; the tarball is not in git (the ci_tools release asset)
@@ -23,8 +25,11 @@ VBIOS = build/86c764p.ROM
 # PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
 PAD ?= 64
 OFFSET ?= 0
+FONTS = build/fonts/VGA-ROM.F08 build/fonts/VGA-ROM.F14 build/fonts/VGA-ROM.F16 \
+        build/fonts/ALT9X14.BIN build/fonts/ALT9X16.BIN
+NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
 
-all: tools build/TOOLS.ZIP vbios-86c775
+all: tools build/TOOLS.ZIP vbios-86c775 $(NOTICE)
 
 # the bundled NASM 3.02: unpacked from the tarball once its SHA-256 matches
 $(NASM_LOCAL): $(NASM_TGZ)
@@ -82,10 +87,26 @@ build/TOOLS.ZIP: $(TOOLS)
 	zip -j -q $@ $^
 
 # the VBIOS, PCI option ROM: one 32 KB image, FFh to PAD KB; VENDOR/DEVICE = the card's IDs
-$(VBIOS): src/rom/s3trio64.asm src/rom/build.py | build
-	python3 src/rom/build.py --nasm "$(NASMBIN)" -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+# the ROM fonts: Gil's FNTCOL16 from its public origin, checked against the allowlist hashes,
+# and the 9-dot alternate tables built from them
+# (one rule for all three files, grouped target)
+$(FONTS) build/fonts/COPYLEFT.TXT &: src/rom/gilfonts.py | build
+	python3 src/rom/gilfonts.py -o build/fonts $(if $(FONTZIP),--zip "$(FONTZIP)")
 
-vbios-86c775: $(VBIOS)
+fonts: $(FONTS)
+
+# Gil's notice ships next to the ROM, with FONTS.TXT: which fonts are his, unmodified, and that
+# the 9-dot alternates are our modification
+build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
+	cp $< $@
+
+build/FONTS.TXT: src/rom/FONTS.TXT | build
+	cp $< $@
+
+$(VBIOS): src/rom/s3trio64.asm src/rom/build.py $(FONTS) | build
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+
+vbios-86c775: $(VBIOS) $(NOTICE)
 
 vbios: vbios-86c775
 
@@ -97,4 +118,4 @@ vbios-86c775-test: $(VBIOS)
 clean:
 	rm -rf build
 
-.PHONY: all tools nasm-check clean vbios vbios-86c775 vbios-86c775-test
+.PHONY: all tools nasm-check clean fonts vbios vbios-86c775 vbios-86c775-test

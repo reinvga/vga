@@ -15,7 +15,10 @@ it was exported from.
   VGA register model.
 - The VBIOS, PCI option ROM (`src/rom/`): a generic option
   ROM with no VGA code, assembled from `s3trio64.asm` by `build.py` and run in the emulator
-  by `src/emu/rom_test.py`.
+  by `src/emu/rom_test.py`. It carries the 8x8, 8x14 and 8x16 ROM fonts from Joseph Gil's
+  FNTCOL16 collection, which `src/rom/gilfonts.py` fetches from its public origin and checks
+  against the allowlist hashes, and the 9x14 and 9x16 alternate tables it builds from them: our
+  modification, not Gil's, as `src/rom/FONTS.TXT` says (no code uses them yet).
 
 ## Build and test
 
