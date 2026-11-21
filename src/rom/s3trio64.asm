@@ -1189,8 +1189,14 @@ diag_tab:
 ; 3Dxh, 01h at 3Bxh; BL = the memory code, 0040:0087h bits 6-5 (03h, 256 KB,
 ; on a VGA); CH = 0040:0088h bits 7-4, CL = bits 3-0. AH is kept.
 i10_alt:
-        cmp byte [bp+F_EBX], 0x36
+        mov al, [bp+F_EBX]
+        cmp al, 0x36
         je i10_screen
+        cmp al, 0x30
+        jb .ega
+        cmp al, 0x34
+        jbe i10_alt3x
+.ega:
         cmp byte [bp+F_EBX], 0x10
         jne i10_done
         xor ah, ah              ; AH = BH: 00h colour
@@ -1207,6 +1213,76 @@ i10_alt:
         shr ah, 4               ; CH = the feature connector bits
         and al, 0x0F            ; CL = the switches
         mov [bp+F_ECX], ax
+        jmp i10_done
+
+; AH=12h BL=30h-34h: AL selects; the choice is kept for the next mode set
+; (30h, 31h, 33h, 34h) or takes effect at once (32h); AL = 12h. An AL the
+; subfunction does not define returns as it came (B12-1).
+; 30h (B12.30-1, B12.30-3): AL = 00h 200, 01h 350, 02h 400 scan lines in
+;     the text modes: 0040:0089h bits 7 and 4 = 10b, 00b, 01b; for 200 and
+;     350 lines the switch nibble 0040:0088h bits 3-0 = 8h (CGA emulation)
+;     or 9h (EGA). (200 lines set the 400-line mode until vgaparm.inc has
+;     the 200-line entries.)
+; 31h (B12.31-1): AL = 00h, 01h: default palette loading on, off, 0040:0089h
+;     bit 3 = AL.
+; 32h (B12.32-1, B12.32-2): AL = 00h, 01h: video on, off, at once: the
+;     Video Subsystem Enable register 46E8h, 08h (the address decoders on)
+;     or 00h (off; T32/64 14.6, POST-2).
+; 33h (B12.33-1): AL = 00h, 01h: grey summing on, off, 0040:0089h bit 1 =
+;     1, 0 (dac_rgb).
+; 34h (B12.34-1): AL = 00h, 01h: cursor emulation on, off, 0040:0087h bit 0
+;     = AL (i10_shape).
+i10_alt3x:
+        mov ah, [bp+F_EAX]      ; AH = the caller's AL
+        cmp al, 0x30
+        jne .pal
+        cmp ah, 0x02
+        ja i10_done
+        mov bl, 0x10            ; 400 lines: bit 4
+        mov bh, 0
+        cmp ah, 0x02
+        je .lines
+        mov bl, 0x00            ; 350 lines: 00b, the EGA switch nibble 9h
+        mov bh, 0x09
+        cmp ah, 0x01
+        je .lines
+        mov bl, 0x80            ; 200 lines: bit 7, the CGA emulation nibble 8h
+        mov bh, 0x08
+.lines: and byte [0x89], 0x6F
+        or [0x89], bl
+        or bh, bh
+        jz .ok
+        and byte [0x88], 0xF0
+        or [0x88], bh
+        jmp .ok
+.pal:   cmp ah, 0x01            ; 31h-34h: AL = 00h or 01h only
+        ja i10_done
+        cmp al, 0x31
+        jne .video
+        and byte [0x89], 0xF7
+        shl ah, 3
+        or [0x89], ah
+        jmp .ok
+.video: cmp al, 0x32
+        jne .grey
+        mov al, 0x08            ; 46E8h: 08h decoders on, 00h off
+        or ah, ah
+        jz .vout
+        xor al, al
+.vout:  mov dx, 0x46E8
+        out dx, al
+        jmp .ok
+.grey:  cmp al, 0x33
+        jne .cursor
+        or byte [0x89], 0x02    ; AL = 00h: on
+        or ah, ah
+        jz .ok
+        and byte [0x89], 0xFD
+        jmp .ok
+.cursor:                        ; 34h
+        and byte [0x87], 0xFE
+        or [0x87], ah
+.ok:    mov byte [bp+F_EAX], 0x12
         jmp i10_done
 
 ; AH=12h BL=36h (B12.36-1): AL = 00h screen on, 01h screen off, SR01 bit 5
@@ -2100,7 +2176,8 @@ seq_from:
 
 ; dac_ega: PEL mask FFh, DAC entries 00h-3Fh = the EGA palette (B00-11): for
 ; entry i, red = 2Ah if bit 2 + 15h if bit 5, green = 2Ah if bit 1 + 15h if
-; bit 4, blue = 2Ah if bit 0 + 15h if bit 3. Clobbers: AX, BX, CX, DX.
+; bit 4, blue = 2Ah if bit 0 + 15h if bit 3; grey with grey summing on
+; (dac_rgb). In: DS = 0040h. Clobbers: AX, BX, CX, DX.
 dac_ega:
         mov dx, 0x03C6
         mov al, 0xFF
@@ -2112,10 +2189,15 @@ dac_ega:
         xor bl, bl              ; BL = entry
 .entry: mov cl, 2               ; bit 2 and bit 5: red
         call .comp
+        mov bh, al
         mov cl, 1               ; bit 1 and bit 4: green
         call .comp
+        mov ah, al
         xor cl, cl              ; bit 0 and bit 3: blue
         call .comp
+        mov ch, al
+        mov al, bh
+        call dac_rgb
         inc bl
         cmp bl, 0x40
         jb .entry
@@ -2128,7 +2210,38 @@ dac_ega:
         bt bx, cx
         jnc .out
         add al, 0x15
+.out:   ret
+
+; dac_rgb: one DAC entry at 3C9h (DX): red AL, green AH, blue CH (6 bits).
+; With grey summing on (0040:0089h bit 1, B12.33-2) all three get the grey
+; value 0.30 red + 0.59 green + 0.11 blue, rounded. In: DS = 0040h.
+; Clobbers: AX, CH.
+dac_rgb:
+        test byte [0x89], 0x02
+        jz .out
+        push bx
+        push dx
+        movzx dx, al
+        imul dx, dx, 30
+        movzx bx, ah
+        imul bx, bx, 59
+        add dx, bx
+        movzx bx, ch
+        imul bx, bx, 11
+        add dx, bx
+        add dx, 50              ; rounded
+        mov ax, dx
+        mov bl, 100
+        div bl                  ; AL = grey
+        mov ah, al
+        mov ch, al
+        pop dx
+        pop bx
 .out:   out dx, al
+        mov al, ah
+        out dx, al
+        mov al, ch
+        out dx, al
         ret
 
 ; dac_mono: PEL mask FFh, DAC entries 00h-3Fh = the mono default palette, a
