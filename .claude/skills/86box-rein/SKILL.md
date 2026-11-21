@@ -120,7 +120,13 @@ C0000h.
    each `prepare`.
 5. `python3 $S start`: launches 86Box held (no emulated time passes until asked), with the
    automation socket at `build/86box-vm/automation.sock`, seed 1, `-R build`, log in
-   `build/86box-vm/86box.log`. A window opens.
+   `build/86box-vm/86box.log`, and `--assume_copied_vm`. A window opens.
+
+   `--assume_copied_vm` is needed: the scratch VM is a copy of `rein_1` (its `uuid`, in another
+   folder), and without it 86Box stops at a "This machine might have been moved or copied"
+   dialog before it runs, so automation requests get no answer. As a copy it gets a new `uuid`
+   and network MAC, so it never clashes with `rein_1` running at the same time. If 86Box does not
+   answer after `start`, look for a dialog on the screen and tell the user.
 6. Boot to the DOS prompt:
 
        python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
@@ -142,6 +148,21 @@ C0000h.
 7. `python3 $S verify`: C0000h-C7FFFh must equal the clean ROM's first 32 KB before any trace or
    result is used (86BOX-HOST).
 8. Work, then `python3 $S cmd quit`.
+
+## INT 10h information
+
+Reading INT 10h information from 86Box (the INT 10h, 1Fh, 43h and 6Dh vectors, the BIOS data
+area's video fields, traces of INT 10h calls, registers and memory around them) is allowed only
+while 86Box runs our clean ROM as the video ROM. It is not allowed if a vendor video ROM is
+loaded by 86Box: that is observing the vendor's ROM (dirty-side work, `clean-room.md` and
+86BOX-HOST in reinvga/docs).
+
+`python3 $S int10` reads it the allowed way: it runs `check` again, makes sure the running
+machine's card is `s3_trio64_pci`, runs `verify` (C0000h is the clean ROM), and only then reads
+the vectors and the BIOS data area; if any of them fails, nothing is read. Read INT 10h
+information by hand (`cmd memr`, `cmd regs`) only after the same three have passed in this run.
+Tested 21 November 2026: with the clean ROM, which has no INT 10h handler yet, INT 10h is still
+the system BIOS's (F000:F065), mode 7, CRTC at 3B4h.
 
 ## Automation requests
 
