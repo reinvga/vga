@@ -36,6 +36,10 @@ Tests
                back as given
   int10_mode3  INT 10h AX=0003h returns and AH=0Fh reports mode 03h, 80
                columns (SKIP while the handler carries out no function)
+  int10_tty    in mode 03h: AH=02h sets the cursor (BIOS data, CR0Eh/0Fh),
+               AH=0Eh writes characters and does CR and LF, a wrap in the
+               last cell scrolls the page up with the bottom line's first
+               attribute, AH=03h reads the cursor and shape back
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -273,10 +277,45 @@ def t_int10_mode3(c: Ctx) -> None:
     check((m.mu.reg_read(UC_X86_REG_BX) >> 8) & 0xFF == 0, 'active page is not 0')
 
 
+def i10(ah: int, al: int = 0, bh: int = 0, dx: int | None = None) -> bytes:
+    """mov bh,BH ; [mov dx,DX] ; mov ax,AH:AL ; int 10h"""
+    code = bytes([0xB7, bh])
+    if dx is not None:
+        code += bytes([0xBA]) + struct.pack('<H', dx)
+    return code + bytes([0xB8, al, ah, 0xCD, 0x10])
+
+
+def t_int10_tty(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mov ax,0003h ; int 10h ; hlt
+    if m.mem(0x449, 1)[0] != 3:
+        raise Skip('no mode 03h set yet')
+    cell = lambda row, col: m.mem(0xB8000 + 2 * (row * 80 + col), 2)
+    crtc = lambda: (m.r['crtc'].get(0x0E, 0) << 8) | m.r['crtc'].get(0x0F, 0)
+    m.far_call(i10(0x02, dx=0x0500) + i10(0x0E, ord('H')) + i10(0x0E, ord('i'))
+               + i10(0x0E, 0x0D) + i10(0x0E, 0x0A) + i10(0x0E, ord('Z')) + b'\xF4')
+    check(cell(5, 0) == b'H\x07' and cell(5, 1) == b'i\x07', 'row 5: %r %r' % (cell(5, 0), cell(5, 1)))
+    check(cell(6, 0)[0:1] == b'Z', 'CR LF did not put Z at row 6 column 0: %r' % cell(6, 0))
+    check(m.mem(0x450, 2) == b'\x01\x06', 'cursor in the BIOS data %r, expected row 6 column 1'
+          % m.mem(0x450, 2))
+    check(crtc() == 6 * 80 + 1, 'CR0E/0F = %d, expected %d' % (crtc(), 6 * 80 + 1))
+    # the last cell, then one more: the page scrolls up a line, the new bottom line in the
+    # attribute of the bottom line's first cell (set to 1Eh here)
+    m.mu.mem_write(0xB8000 + 2 * (24 * 80) + 1, b'\x1E')
+    m.far_call(i10(0x02, dx=0x184F) + i10(0x0E, ord('X')) + i10(0x0E, ord('Y')) + b'\xF4')
+    check(cell(23, 79)[0:1] == b'X', 'after the scroll, X is not at row 23 column 79: %r' % cell(23, 79))
+    check(cell(24, 0) == b'Y\x1E' and cell(24, 1) == b' \x1E',
+          'the new bottom line: %r %r, expected Y and a blank in 1Eh' % (cell(24, 0), cell(24, 1)))
+    check(cell(4, 0)[0:1] == b'H', 'row 5 did not move up to row 4: %r' % cell(4, 0))
+    m.far_call(i10(0x03) + b'\xF4')
+    dx, cx = m.mu.reg_read(UC_X86_REG_EDX) & 0xFFFF, m.mu.reg_read(UC_X86_REG_ECX) & 0xFFFF
+    check(dx == 0x1801 and cx == 0x0D0E, 'AH=03h: DX %04X CX %04X, expected 1801h 0D0Eh' % (dx, cx))
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('tones', t_tones),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
-    ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3),
+    ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
 ]
 
 
