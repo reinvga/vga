@@ -18,7 +18,7 @@ video, and the system BIOS is only run, never read, disassembled or compared.
 Our fork's `vid_s3.c` is modified on purpose: it has an entry of its own for the clean ROM, a
 Trio64 loading `roms/video/rein/86c764p.vbi`, so that no other ROM can be loaded by accident under
 a name 86Box already uses for a vendor ROM. Never reuse such a name for convenience. Until the
-entry is in, the skill copies the clean ROM under the Phoenix name into `build/86box/roms` (an
+entry is in, the skill copies the clean ROM under the Phoenix name into `build/86box-vm/roms` (an
 interim, guarded by the checks below).
 
 We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
@@ -60,7 +60,8 @@ link):
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
 | The clean ROM | `build/video/rein/86c764p.vbi` | `REIN_ROM` |
 
-Everything it writes goes to `build/86box/`: the ROM tree `roms/video/s3/86c764x1.bin` (the clean
+Everything it writes goes to `build/86box-vm/` (a scratch VM, not an 86Box build: 86Box is
+never built or copied into the bios repo; it is built in `../86Box`): the ROM tree `roms/video/s3/86c764x1.bin` (the clean
 ROM under the Phoenix Trio64's file name; 86Box maps its first 32 KB at C0000h) and the scratch VM
 `vm/` (the VM's config, CMOS and disk, copied). The VM itself is never run or changed. In the
 scratch config: `gfxcard = s3_trio64_pci`, `time_sync = disabled` (for repeatable runs), the disk
@@ -78,11 +79,11 @@ copy, and no floppy or CD image.
      `build/video/rein/86c764p.vbi` passes), and the executable's `roms/` must exist. The clean ROM's place
      is `video/rein/`: `make` builds it as `build/video/rein/86c764p.vbi`, so `-R build` (the bios
      repo's `build/`) is a ROM path with the clean ROM in it, once our fork's Trio64 entry loads
-     `roms/video/rein/86c764p.vbi`. Until then the card takes it from `build/86box/roms`, under
+     `roms/video/rein/86c764p.vbi`. Until then the card takes it from `build/86box-vm/roms`, under
      the Phoenix file name.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
-     whose ROM comes from `build/86box/roms`, with its BIOS choice left at Phoenix (`[S3 Trio64 PCI]`
+     whose ROM comes from `build/86box-vm/roms`, with its BIOS choice left at Phoenix (`[S3 Trio64 PCI]`
      `bios = px_trio64_pci`, the default; the others load other files); no second card (`gfxcard_2`...); and every ROM file
      a device loads (`bios_fn`..., e.g. an ISA ROM card) must be the clean ROM.
 
@@ -95,8 +96,8 @@ copy, and no floppy or CD image.
    since qemu-img writes its own. `prepare` starts from the VM's disk again, so run `tools` after
    each `prepare`.
 5. `python3 $S start`: launches 86Box held (no emulated time passes until asked), with the
-   automation socket at `build/86box/automation.sock`, seed 1, `-R build/86box/roms`, log in
-   `build/86box/86box.log`. A window opens.
+   automation socket at `build/86box-vm/automation.sock`, seed 1, `-R build/86box-vm/roms`, log in
+   `build/86box-vm/86box.log`. A window opens.
 6. Boot to the DOS prompt:
 
        python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
@@ -152,5 +153,5 @@ VM's own disk the same way (`REIN_VM` unchanged, then `prepare`, then `disk get`
 ## Don't
 
 - Run 86Box with a vendor video ROM, or a board with onboard video, or read the system BIOS.
-- Start `86Box` by hand without `-R build/86box/roms` and a passing `check`.
+- Start `86Box` by hand without `-R build/86box-vm/roms` and a passing `check`.
 - Run the VM `rein_1` itself: always the scratch copy.

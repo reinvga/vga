@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the clean ROM in 86Box on a scratch copy of the rein_1 VM (docs/86box-runs.md).
 
-    rein86.py prepare            ROM tree + scratch VM in build/86box/, then check
+    rein86.py prepare            ROM tree + scratch VM in build/86box-vm/, then check
     rein86.py check              no video ROM but the clean ROM in any path 86Box searches,
                                  nor in the VM's or the scratch VM's config
     rein86.py config [vm|scratch] the VM's (default) or scratch VM's config, summed up, checked
@@ -33,7 +33,7 @@ VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
 ROM = Path(os.environ.get("REIN_ROM", BIOS / "build/video/rein/86c764p.vbi"))
 TOOLS = Path(os.environ.get("REIN_TOOLS", BIOS.parent / "tools"))
-OUT = BIOS / "build/86box"
+OUT = BIOS / "build/86box-vm"  # the scratch VM and its ROM tree, not an 86Box build
 ROMS = OUT / "roms"
 SCRATCH = OUT / "vm"
 CFG = SCRATCH / "86box.cfg"
