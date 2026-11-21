@@ -951,6 +951,8 @@ i10_done:
 ; ---------------------------------------------------------------------------
 DIAG_KEEP equ 0x7FE0
 DIAG_POINT equ 0x7FD0           ; SR02 at the POST checkpoints 1-3 (diag_point)
+DIAG_TRACE equ 0x7FC0           ; previous call's AH, the call count (a cell each)
+DIAG_FROZEN equ 0x7FB0          ; at the first wrong SR02: previous AH, this AH, the count
 
 ; diag_point: SR02 now, kept for checkpoint AL (1-3) at B800:DIAG_POINT + 2 *
 ; AL (value, then 0D1h); diag shows them on row 24 from column 20 ("P1=03").
@@ -983,6 +985,13 @@ diag:   pushad
         jne .ret
         push word 0xB800
         pop es
+        ; the call trace (DIAG_TRACE): the calls since the last mode set cleared the buffer,
+        ; counted from the first one after it; the previous call's AH
+        cmp byte [es:DIAG_TRACE+1], 0xD1
+        je .counted
+        mov dword [es:DIAG_TRACE], 0xD100D100   ; previous AH 00h, count 0, both cells marked
+.counted:
+        inc byte [es:DIAG_TRACE+2]              ; the count (mod 256)
         mov dx, 0x03C4          ; the index registers as found
         in al, dx
         push ax
@@ -1017,10 +1026,21 @@ diag:   pushad
         je .next                ; one kept already
         mov [es:di], al
         mov byte [es:di+1], 0xD1
+        cmp di, DIAG_KEEP+2     ; SR02 (the second entry): freeze the trace
+        jne .next
+        mov bl, [es:DIAG_TRACE]         ; the previous call's AH
+        mov [es:DIAG_FROZEN], bl
+        mov bl, [bp+F_EAX+1]            ; this call's AH
+        mov [es:DIAG_FROZEN+2], bl
+        mov bl, [es:DIAG_TRACE+2]       ; the count (low byte)
+        mov [es:DIAG_FROZEN+4], bl
+        mov byte [es:DIAG_FROZEN+1], 0xD1
 .next:  add si, 8
         add di, 2
         cmp byte [cs:si], 0xFF
         jne .reg
+        mov bl, [bp+F_EAX+1]    ; the trace: this call's AH is the next one's previous
+        mov [es:DIAG_TRACE], bl
         mov dx, 0x03D4          ; CR38 and the index registers back
         mov al, 0x38
         out dx, al
@@ -1036,7 +1056,23 @@ diag:   pushad
         mov dl, 0xC4
         pop ax
         out dx, al
-        mov di, 2*(24*80+20)    ; row 24, column 20: the checkpoints kept, "P1=03 "
+        cmp byte [es:DIAG_FROZEN+1], 0xD1
+        jne .nofrz
+        mov di, 2*(24*80+0)     ; row 24, column 0: "aXX bYY #ZZ", the call after which SR02
+        mov ah, 0x4F            ; was first seen wrong, the call that saw it, the count
+        mov al, 'a'
+        stosw
+        mov cl, [es:DIAG_FROZEN]
+        call .byte
+        mov al, 'b'
+        stosw
+        mov cl, [es:DIAG_FROZEN+2]
+        call .byte
+        mov al, '#'
+        stosw
+        mov cl, [es:DIAG_FROZEN+4]
+        call .byte
+.nofrz: mov di, 2*(24*80+20)    ; row 24, column 20: the checkpoints kept, "P1=03 "
         mov bx, DIAG_POINT+2
         mov ah, 0x4F
         mov dl, '1'
@@ -1090,6 +1126,14 @@ diag:   pushad
         mov word [es:2*(24*80+79)], 0x4F44      ; "D"
 .ret:   pop es
         popad
+        ret
+.byte:  mov al, cl              ; CL as two hex digits and a blank, attribute AH
+        shr al, 4
+        call .hex
+        mov al, cl
+        call .hex
+        mov al, ' '
+        stosw
         ret
 .hex:   and al, 0x0F
         add al, '0'
