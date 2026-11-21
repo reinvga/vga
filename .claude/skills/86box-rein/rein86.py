@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run the clean ROM in 86Box on a scratch copy of the rein_1 VM (docs/86box-runs.md).
 
-    rein86.py prepare            scratch VM in build/86box-vm/, then check
+    rein86.py prepare [board]    scratch VM in build/86box-vm/, then check; board: one of
+                                 BOARDS (k6bv3p_a) instead of the VM's own (ninja)
     rein86.py check              no video ROM but the clean ROM in any path 86Box searches,
                                  nor in the VM's or the scratch VM's config
     rein86.py config [vm|scratch] the VM's (default) or scratch VM's config, summed up, checked
@@ -50,7 +51,13 @@ CARD = "s3_trio64_pci"  # the only video card allowed, with the BIOS choice belo
 # default, Phoenix, and the others load vendor ROM files
 # (86Box writes the card's section as "S3 Trio64 PCI #1", and reads it without the "#1" too)
 CARD_BIOS = ("S3 Trio64 PCI #1", "bios", "rein_trio64_pci", "reinVGA Trio64")
-HOSTS = {"ninja"}  # host boards checked to have no onboard video (docs/86box-runs.md)
+HOSTS = {"ninja", "k6bv3p_a"}  # host boards checked to have no onboard video (docs/86box-runs.md)
+# Boards prepare can put in the scratch VM instead of the VM's own, with the [Machine] settings
+# they need. k6bv3p_a, the DFI K6BV3+ (rev. A+): VIA Apollo MVP3, Award BIOS, the nearest to the
+# owner's EPoX MVP3GM-2 test machine; checked 21 November 2026 in our fork's machine_table.c:
+# vid_device NULL and no MACHINE_VIDEO flag. Its K6-2 needs the dynamic recompiler.
+BOARDS = {"k6bv3p_a": {"cpu_family": "k6_2", "cpu_speed": "400000000", "cpu_multi": "4",
+                       "cpu_use_dynarec": "1", "mem_size": "65536"}}
 ROM_DIRS = ("video", "display")  # ROM set directories that may only hold the clean ROM
 
 # Set-1 make codes on the US layout: (unshifted, shifted) characters per key.
@@ -228,6 +235,22 @@ def patch_cfg(text: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def set_board(text: str, board: str) -> str:
+    """The config with machine = board and the board's [Machine] settings of BOARDS."""
+    want = {"machine": board, **BOARDS[board]}
+    out: list[str] = []
+    current = ""
+    for line in text.splitlines():
+        if line.strip().startswith("["):
+            current = line.strip()
+        if current == "[Machine]" and line.split("=")[0].strip() in want:
+            continue
+        out.append(line)
+        if line.strip() == "[Machine]":
+            out += [f"{k} = {v}" for k, v in want.items()]
+    return "\n".join(out) + "\n"
+
+
 def hdd_path(cfg_text: str) -> Path:
     """The VM's first hard disk image (hdd_01_fn)."""
     for line in cfg_text.splitlines():
@@ -250,8 +273,11 @@ def running() -> bool:
         return False
 
 
-def prepare() -> None:
-    """A fresh scratch VM from the VM's config, disk and CMOS, then the check."""
+def prepare(board: str | None = None) -> None:
+    """A fresh scratch VM from the VM's config, disk and CMOS, then the check. With a board of
+    BOARDS, the scratch VM runs that board instead (its own CMOS: the VM's is for its board)."""
+    if board is not None and board not in BOARDS:
+        die(f"board {board}: not one of {', '.join(sorted(BOARDS))}")
     if not ROM.is_file():
         die(f"{ROM} missing: make vbios-86c764")
     if running():
@@ -260,8 +286,10 @@ def prepare() -> None:
     text = (VM / "86box.cfg").read_text()
     SCRATCH.mkdir(parents=True)
     shutil.copyfile(hdd_path(text), DISK)
-    if (VM / "nvr").is_dir():
+    if (VM / "nvr").is_dir() and board is None:
         shutil.copytree(VM / "nvr", SCRATCH / "nvr")
+    if board is not None:
+        text = set_board(text, board)
     CFG.write_text(patch_cfg(text))
     print(f"prepare: scratch VM {SCRATCH} (from {VM}), the clean ROM {ROM} through -R {ROMS}")
     check()
@@ -458,7 +486,7 @@ def main(argv: list[str]) -> None:
     if CFG.exists():
         check_cfg(CFG, scratch=True)
     if cmd == "prepare":
-        prepare()
+        prepare(rest[0] if rest else None)
     elif cmd == "check":
         check()
     elif cmd == "config":
