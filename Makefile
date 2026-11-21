@@ -1,9 +1,10 @@
 # The clean-room distribution: the allowlisted tools, and the VBIOS, PCI option ROM, built from
 # src/rom/ with NASM and run in the emulator.
 #   make tools NASM=/path/to/nasm-3.02
-#   make vbios-86c775 VENDOR=0x10B7 DEVICE=0x9055   (build/86c764p.ROM for a card's IDs)
-#   make vbios   (the same as make vbios-86c775)
-#   make vbios-86c775-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
+#   make vbios-86c764   (build/86c764p.ROM with the Trio64's PCI IDs, 5333:8811)
+#   make vbios-86c764 VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
+#   make vbios   (the same as make vbios-86c764)
+#   make vbios-86c764-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
 #   make fonts   (fetch Gil's FNTCOL16 fonts into build/fonts/ and build the 9x14 and 9x16
 #                 alternate tables; FONTZIP=path uses a local copy of the archive)
@@ -29,7 +30,7 @@ FONTS = build/fonts/VGA-ROM.F08 build/fonts/VGA-ROM.F14 build/fonts/VGA-ROM.F16 
         build/fonts/ALT9X14.BIN build/fonts/ALT9X16.BIN
 NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
 
-all: tools build/TOOLS.ZIP vbios-86c775 $(NOTICE)
+all: tools build/TOOLS.ZIP vbios-86c764 $(NOTICE)
 
 # the bundled NASM 3.02: unpacked from the tarball once its SHA-256 matches
 $(NASM_LOCAL): $(NASM_TGZ)
@@ -86,7 +87,8 @@ build/TOOLS.ZIP: $(TOOLS)
 	rm -f $@
 	zip -j -q $@ $^
 
-# the VBIOS, PCI option ROM: one 32 KB image, FFh to PAD KB; VENDOR/DEVICE = the card's IDs
+# the VBIOS, PCI option ROM: one 32 KB image, FFh to PAD KB; VENDOR/DEVICE = another card's IDs
+# (the image has the Trio64's, 5333:8811)
 # the ROM fonts: Gil's FNTCOL16 from its public origin, checked against the allowlist hashes,
 # and the 9-dot alternate tables built from them
 # (one rule for all three files, grouped target)
@@ -106,11 +108,11 @@ build/FONTS.TXT: src/rom/FONTS.TXT | build
 $(VBIOS): src/rom/s3trio64.asm src/rom/build.py $(FONTS) | build
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
-vbios-86c775: $(VBIOS) $(NOTICE)
+vbios-86c764: $(VBIOS) $(NOTICE)
 
-vbios: vbios-86c775
+vbios: vbios-86c764
 
-vbios-86c775-test: $(VBIOS)
+vbios-86c764-test: $(VBIOS)
 	python3 src/emu/rom_test.py $(VBIOS)
 
 # empty build/ (the tools, the ROM and everything else in it);
@@ -118,4 +120,4 @@ vbios-86c775-test: $(VBIOS)
 clean:
 	rm -rf build
 
-.PHONY: all tools nasm-check clean fonts vbios vbios-86c775 vbios-86c775-test
+.PHONY: all tools nasm-check clean fonts vbios vbios-86c764 vbios-86c764-test
