@@ -7,10 +7,35 @@ clean-room distribution: its contents, related repositories, and the emulator se
 
 ## make all
 
-`make all` (or just `make`) builds one file:
+`make all` (or just `make`) builds:
 
 - `build/86c764p.ROM`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
   from `src/rom/s3trio64.asm` by `src/rom/build.py`, checksum patched) followed by FFh padding.
+- `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
+- `build/FONTS.TXT`: which ROM fonts are Gil's (unmodified) and which are ours (the 9-dot
+  alternates), from `src/rom/FONTS.TXT`; it ships with the ROM too.
+
+## Fonts
+
+The ROM fonts (8x8, 8x14 and 8x16) are the VGA built-in fonts of Joseph (Yossi) Gil's EGA/VGA
+screen font collection, FNTCOL16.ZIP version 1.6. They are not stored here: `make fonts` (run by
+`make all`) downloads the archive from its public origin, the x2ftp mirror
+([fntcol16.zip](http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip)), checks
+`VGA-ROM.F08`, `VGA-ROM.F14`, `VGA-ROM.F16` and `COPYLEFT.TXT` against the SHA-256 hashes in the
+allowlist entry
+([allowlist.md](https://github.com/reinvga/docs/blob/main/cleanroom-facts/s3/cleanroom/allowlist.md),
+"Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
+`FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download; CI uses the copy in the
+`ci-files` release.
+
+The collection has no 9-dot fonts, so `make fonts` also builds the 9x14 and 9x16 alternate tables
+(`ALT9X14.BIN`, `ALT9X16.BIN`) by our own rule. They are **our modification, not Gil's fonts**: his
+notice asks that modified versions of his fonts not be passed off as his, so they are labelled as
+ours here, in `FONTS.TXT` and in the ROM source. The rule: a character that Gil draws 8 columns wide in one size
+and 7 in the other is widened by one column in the narrow size (the rule is in
+`src/rom/gilfonts.py`). That gives 18 characters in the 9x14 table; the 9x16 table is empty, since
+Gil's 8x16 glyphs are the wide ones already. Gil's notice governs the
+use of the fonts and is kept whole with them.
 
 `make all` and `make vbios` are the same as `make vbios-86c775`. Options: `VENDOR=0x.... DEVICE=0x....` write the
 card's PCI IDs into the image, `PAD=32|64|128` sets the file size in KB, and `OFFSET=` moves the
@@ -23,9 +48,11 @@ image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 
 - NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with `NASM=/path/to/nasm`.
 - Python 3.12 or later.
+- Network access to the x2ftp mirror for the first build after `make clean` (or `FONTZIP=`).
 
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) builds and tests the ROM on every push to `main`
-and on pull requests, and uploads `build/86c764p.ROM` as the `86c764` artifact. NASM 3.02 comes
-from the `ci-files` release.
+and on pull requests, and uploads `build/86c764p.ROM` with `build/COPYLEFT.TXT` and `build/FONTS.TXT` as the `86c764`
+artifact. NASM 3.02 and
+Gil's `FNTCOL16.ZIP` come from the `ci-files` release.

@@ -19,8 +19,12 @@ last blocks overwrite the image).
 A PCI 2.1 POST skips an image whose vendor/device IDs do not match the
 card (PCI 2.3 section 6.3.2), so pass the card's real IDs.
 
+The ROM fonts (Gil's VGA-ROM.F08/F14/F16, fetched and checked by
+gilfonts.py, and the ALT9X14.BIN/ALT9X16.BIN alternate tables it builds)
+are read from the --fonts folder, build/fonts by default.
+
 Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
-                [--pad 64] [--offset 0]
+                [--pad 64] [--offset 0] [--fonts build/fonts]
 Out: a --pad KB file: the image, then FFh padding, one valid checksum.
 """
 from __future__ import annotations
@@ -45,6 +49,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--nasm", default="nasm", help="NASM 3.02 binary")
     ap.add_argument("-o", "--out", required=True, help="output file (64 KB)")
+    ap.add_argument("--fonts", default=os.path.join("build", "fonts"),
+                    help="folder of the fonts and alternate tables (gilfonts.py -o)")
     ap.add_argument("--vendor", help="vendor ID to write (hex, e.g. 0x8086)")
     ap.add_argument("--device", help="device ID to write (hex, e.g. 0x1229)")
     ap.add_argument("--pad", type=int, default=PAD_KB,
@@ -64,9 +70,17 @@ def main() -> None:
         die("--offset must be a multiple of %d KB between 0 and --pad minus %d KB"
             % (IMAGE_SIZE // 1024, IMAGE_SIZE // 1024))
 
+    for name in ("VGA-ROM.F08", "VGA-ROM.F14", "VGA-ROM.F16",
+                 "ALT9X14.BIN", "ALT9X16.BIN"):
+        if not os.path.isfile(os.path.join(args.fonts, name)):
+            die("%s not found in %s: run src/rom/gilfonts.py -o %s first"
+                % (name, args.fonts, args.fonts))
+
     with tempfile.TemporaryDirectory() as td:
         binfile = os.path.join(td, "hello.bin")
-        r = subprocess.run([args.nasm, "-f", "bin", "-o", binfile, SRC])
+        r = subprocess.run([args.nasm, "-f", "bin",
+                            "-i", os.path.abspath(args.fonts) + os.sep,
+                            "-o", binfile, SRC])
         if r.returncode:
             die("NASM failed with exit code %d" % r.returncode)
         with open(binfile, "rb") as f:

@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Fetch Joseph (Yossi) Gil's FNTCOL16 font collection for the ROM fonts.
+
+The ROM fonts are the VGA built-in fonts of Gil's EGA/VGA screen font
+collection, FNTCOL16.ZIP version 1.6, taken from its public origin, the
+x2ftp mirror (docs: cleanroom-facts/s3/cleanroom/allowlist.md, "Public
+sources cleared to cross", owner decision 18 November 2026). This script
+downloads the archive (or reads a copy given with --zip), checks the files
+against the SHA-256 hashes of that entry and writes them to the output
+folder, where s3trio64.asm includes them:
+
+  VGA-ROM.F08   8x8, 256 glyphs of 8 bytes (2048 bytes)
+  VGA-ROM.F14   8x14, 256 glyphs of 14 bytes (3584 bytes)
+  VGA-ROM.F16   8x16, 256 glyphs of 16 bytes (4096 bytes)
+  COPYLEFT.TXT  Gil's notice, which governs the use of the fonts and is
+                kept whole with them (it ships next to the ROM)
+
+and builds the 9-dot alternate tables from them (bios-rules TAB-10: entries
+of one character code byte and 14 or 16 glyph bytes, ended by a 00h byte):
+
+  ALT9X14.BIN   9x14 alternates (AX=1130h BH=05h)
+  ALT9X16.BIN   9x16 alternates (AX=1130h BH=07h)
+
+The collection has no 9-dot fonts, so the alternates are our own, built by
+this rule. They are modified versions of Gil's glyphs, and his notice asks
+that modified versions of his fonts not cause confusion: they are labelled
+as ours wherever they appear (FONTS.TXT ships next to the ROM, see also
+README.md and s3trio64.asm), and his three fonts ship unmodified. In a 9-dot mode the VGA adds a ninth column, blank outside the
+line graphics codes C0h-DFh, so a glyph may then use all eight columns and
+still keep a gap to the next one. Gil draws some characters that wide in
+one size and narrow (column 7 blank) in the other: M T V W X Y Z m v w x 0
+and a few more are 8 columns wide in VGA-ROM.F16 and 7 in VGA-ROM.F14. The
+alternate table of a size holds the characters outside C0h-DFh that are
+narrow in that size and wide in the other, each widened by one column:
+
+- a glyph of odd width centred on column 3 (columns 0-6, 1-5, 2-4; M, V, W)
+  gets column 3 doubled: columns 0-3 stay, 3-6 move to 4-7;
+- a glyph of even width in columns 1-6 (T, Y) gets its edges copied
+  outward: column 1 to column 0 and column 6 to column 7;
+- any other glyph is left out.
+
+With the files of the allowlist the 9x14 table holds 18 characters and the
+9x16 table none (its 8x16 glyphs are the wide ones already): 00h only.
+
+A mirror may repackage the archive, so the file hashes are the check, not
+the hash of the zip. The downloaded zip is kept in the output folder and
+used again while its files pass the check.
+
+Usage: gilfonts.py -o OUTDIR [--zip PATH] [--url URL]
+The --zip copy may be named in any case (the ci-files release has FNTCOL16.ZIP).
+"""
+from __future__ import annotations
+from typing import NoReturn
+
+import argparse
+import hashlib
+import io
+import os
+import sys
+import urllib.request
+import zipfile
+
+URL = "http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip"
+ZIPNAME = "fntcol16.zip"
+
+# name in the archive: (bytes, SHA-256), from the allowlist entry
+FILES = {
+    "VGA-ROM.F08": (2048, "75c79a7e7fa423dda67ec6d6d76cec86b63f85677726368750c75b0920ddf319"),
+    "VGA-ROM.F14": (3584, "657ca6588b6bf729f0ed71a3d3c781a465bd30cdfb11eb5fc7e27594c0717ea1"),
+    "VGA-ROM.F16": (4096, "c7dd5990fa5401649cf69e9bbb4c8a51f86865939b9318281a27de7f314eda3a"),
+    "COPYLEFT.TXT": (10052, "78ebe6ef468ecf5ee74f05ec79bb85e3131eda16748e6c2d10b582212ade765b"),
+}
+
+
+def die(msg: str) -> NoReturn:
+    sys.exit("gilfonts.py: " + msg)
+
+
+def extract(data: bytes) -> dict[str, bytes]:
+    """The checked files of the archive; dies when one is missing or differs."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        die("not a zip archive")
+    names = {n.upper(): n for n in zf.namelist()}    # DOS names, any case
+    out = {}
+    for name, (size, sha) in FILES.items():
+        if name not in names:
+            die("%s is not in the archive" % name)
+        body = zf.read(names[name])
+        if len(body) != size or hashlib.sha256(body).hexdigest() != sha:
+            die("%s: %d bytes, SHA-256 %s; expected %d bytes, %s"
+                % (name, len(body), hashlib.sha256(body).hexdigest(), size, sha))
+        out[name] = body
+    return out
+
+
+def glyphs(font: bytes, height: int) -> list[bytes]:
+    return [font[c * height:(c + 1) * height] for c in range(256)]
+
+
+def widen(glyph: bytes) -> bytes | None:
+    """The glyph one column wider (module docstring), or None if the rule
+    does not apply. Bit 7 is column 0, the leftmost pixel."""
+    cols = 0
+    for b in glyph:
+        cols |= b
+    if not cols or cols & 1:
+        return None
+    first = 8 - cols.bit_length()               # leftmost column used
+    last = max(i for i in range(8) if cols & (0x80 >> i))
+    out = []
+    if (first + last) == 6:                     # odd width, centred on column 3
+        for b in glyph:                         # columns 0-3 stay, 3-6 to 4-7
+            out.append((b & 0xF0) | ((b >> 1) & 0x0F))
+    elif (first, last) == (1, 6):               # even width in columns 1-6
+        for b in glyph:                         # column 1 to 0, column 6 to 7
+            out.append(b | ((b << 1) & 0x80) | ((b >> 1) & 0x01))
+    else:
+        return None
+    return bytes(out)
+
+
+def alternates(own: list[bytes], other: list[bytes]) -> bytes:
+    """The 9-dot alternate table of a size: the characters outside C0h-DFh
+    that are narrow (column 7 blank) in it and wide in the other size,
+    widened; then the 00h end byte."""
+    wide = [any(b & 1 for b in g) for g in other]
+    table = bytearray()
+    for c in range(1, 256):                     # code 00h would end the table
+        if 0xC0 <= c <= 0xDF or not wide[c] or any(b & 1 for b in own[c]):
+            continue
+        g = widen(own[c])
+        if g is not None:
+            table += bytes([c]) + g
+    return bytes(table) + b"\x00"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("-o", "--out", required=True, help="output folder")
+    ap.add_argument("--zip", help="a local copy of fntcol16.zip (no download)")
+    ap.add_argument("--url", default=URL, help="where to download fntcol16.zip")
+    args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    cached = os.path.join(args.out, ZIPNAME)
+
+    if args.zip:
+        with open(args.zip, "rb") as f:
+            data = f.read()
+    elif os.path.exists(cached):
+        with open(cached, "rb") as f:
+            data = f.read()
+    else:
+        print("gilfonts.py: downloading %s" % args.url)
+        try:
+            with urllib.request.urlopen(args.url, timeout=60) as r:
+                data = r.read()
+        except OSError as e:
+            die("download failed: %s (fetch the archive by hand and pass --zip,"
+                " or FONTZIP= to make)" % e)
+    files = extract(data)
+    if not args.zip and not os.path.exists(cached):
+        with open(cached, "wb") as f:
+            f.write(data)
+
+    f14 = glyphs(files["VGA-ROM.F14"], 14)
+    f16 = glyphs(files["VGA-ROM.F16"], 16)
+    files["ALT9X14.BIN"] = alternates(f14, f16)
+    files["ALT9X16.BIN"] = alternates(f16, f14)
+
+    for name, body in files.items():
+        with open(os.path.join(args.out, name), "wb") as f:
+            f.write(body)
+    print("gilfonts.py: %s checked, written to %s" % (", ".join(FILES), args.out))
+    print("gilfonts.py: 9-dot alternates: %d characters 9x14, %d 9x16"
+          % ((len(files["ALT9X14.BIN"]) - 1) // 15, (len(files["ALT9X16.BIN"]) - 1) // 17))
+
+
+if __name__ == "__main__":
+    main()
