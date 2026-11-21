@@ -70,21 +70,22 @@ jobs:
   # S3's Trio64 (5333:8811), and the emulator models the same chip (--chip 764p, the 86C764P), so
   # the tests tagged 775 or 765 (Trio64V2 or Trio64V+ models only) SKIP; the post test asks for S3's
   # vendor ID. The tests that need the tool sources take them from
-  # reinvga/tools, a private repository: with the TOOLS_TOKEN secret (read access to its contents)
-  # it is checked out and its DOS tools built; without it those tests SKIP.
+  # reinvga/tools, a private repository: with the TOOLS_SSH_KEY secret (the private half of a
+  # read-only deploy key on reinvga/tools) it is checked out and its DOS tools built; without it
+  # those tests SKIP.
   emu-suite:
     runs-on: ubuntu-24.04
     env:
-      TOOLS_TOKEN: ${{ secrets.TOOLS_TOKEN }}
+      TOOLS_SSH_KEY: ${{ secrets.TOOLS_SSH_KEY }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check out reinvga/tools
-        if: env.TOOLS_TOKEN != ''
+        if: env.TOOLS_SSH_KEY != ''
         uses: actions/checkout@v4
         with:
           repository: reinvga/tools
-          token: ${{ secrets.TOOLS_TOKEN }}
+          ssh-key: ${{ secrets.TOOLS_SSH_KEY }}
           path: tools-repo
 
       - uses: actions/setup-python@v5
@@ -106,7 +107,7 @@ jobs:
         run: make vbios-86c764 FONTZIP="$FONT_ZIP"
 
       - name: Build the DOS tools
-        if: env.TOOLS_TOKEN != ''
+        if: env.TOOLS_SSH_KEY != ''
         run: make -C tools-repo tools NASM="$PWD/nasm/nasm-3.02/nasm"
 
       - name: Run the full emulator suite
@@ -124,7 +125,7 @@ jobs:
         run: |
           {
             echo "## Full emulator suite (src/emu/tests.py)"
-            [ -d tools-repo ] || echo "No TOOLS_TOKEN secret: the tests that need reinvga/tools SKIP."
+            [ -d tools-repo ] || echo "No TOOLS_SSH_KEY secret: the tests that need reinvga/tools SKIP."
             echo
             echo '```'
             grep -E '^\S+ +(PASS|FAIL|SKIP|XFAIL|XPASS)\b' emu-suite.txt | awk '{print $2}' | sort | uniq -c
