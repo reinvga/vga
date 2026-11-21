@@ -21,7 +21,8 @@ automation socket on:
 
     cd /home/perhenden/devel/rein/86Box
     cmake -B build -S . -D AUTOMATION=ON
-    cmake --build build -j$(nproc)
+    cd build
+    make -j 10
 
 The binary is `build/src/86Box`. 86Box searches `roms/` next to the binary, so
 `build/src/roms` must be a link to a ROM set without video ROMs (the check below fails
@@ -36,7 +37,9 @@ link):
     cd /home/perhenden/devel/rein/86Box
     git worktree add -b <branch> ../86Box-<branch> master
     cd ../86Box-<branch>
-    cmake -B build -S . -D AUTOMATION=ON && cmake --build build -j$(nproc)
+    cmake -B build -S . -D AUTOMATION=ON
+    cd build
+    make -j 10
 
 ## What it uses
 
