@@ -743,6 +743,14 @@ int10:  pushad
         je i10_setcur
         cmp ah, 0x03
         je i10_getcur
+        cmp ah, 0x01
+        je i10_shape
+        cmp ah, 0x05
+        je i10_page
+        cmp ah, 0x06
+        je i10_scroll
+        cmp ah, 0x07
+        je i10_scroll
         cmp ah, 0x0F
         je i10_getmode
 i10_done:
@@ -830,6 +838,233 @@ i10_tty:
         jmp i10_done
 .bel:   call beep               ; BEL: the speaker, the cursor stays (B0E-9)
         jmp i10_done
+
+; AH=01h (B01-1 to B01-8): the cursor shape. CX goes to 0040:0060h as given
+; (B01-2); in a text mode CR0Ah/CR0Bh get it, scaled to the character height
+; when cursor emulation is on (0040:0087h bit 0 = 0, B01-4, B01-5). The
+; scaling, a project choice within Ferraro 11.13.7: cursor off (CH bit 5)
+; or an overbar (end line <= 3): unchanged; an underline (start + 2 >= end):
+; moved to end on line height - 2 (0607h -> 0D0Eh at 16 lines, 0B0Ch at 14,
+; IBM's defaults, B00-18); a full block (start <= 2): ends on the last line;
+; otherwise a half block: from line height / 2 to the last line.
+i10_shape:
+        mov cx, [bp+F_ECX]
+        mov [0x60], cx
+        mov al, [0x49]          ; text modes only (B01-8)
+        cmp al, 0x07
+        je .text
+        cmp al, 0x04
+        jae i10_done
+.text:  test byte [0x87], 0x01  ; emulation off: as given (B01-3)
+        jnz .out
+        test ch, 0x20           ; cursor off: as given
+        jnz .out
+        mov bl, [0x85]          ; BL = the character height
+        cmp bl, 8
+        jbe .out                ; an 8-line cell needs no scaling
+        mov al, ch
+        and al, 0x1F            ; AL = start
+        mov ah, cl
+        and ah, 0x1F            ; AH = end
+        cmp ah, 3
+        jbe .out                ; overbar
+        mov dl, al
+        add dl, 2
+        cmp dl, ah
+        jb .block
+        sub ah, al              ; underline: the same thickness, ending on height - 2
+        mov cl, bl
+        sub cl, 2
+        mov ch, cl
+        sub ch, ah
+        jmp .out
+.block: mov cl, bl              ; a block: to the last line
+        dec cl
+        cmp al, 2
+        jbe .out                ; full block: its start stays (CH)
+        mov ch, bl              ; half block: from the middle
+        shr ch, 1
+.out:   mov dx, [0x63]          ; CR0Ah = CH, CR0Bh = CL, at the CRTC of 0040:0063h
+        cmp dx, 0x03D4
+        je .crtc
+        cmp dx, 0x03B4
+        jne i10_done
+.crtc:  in al, dx
+        push ax                 ; the CRTC index as found
+        mov al, 0x0A
+        mov ah, ch
+        out dx, ax
+        mov al, 0x0B
+        mov ah, cl
+        out dx, ax
+        pop ax
+        out dx, al
+        jmp i10_done
+
+; AH=05h (B05-1 to B05-4), text modes: the active page AL. 0040:0062h = AL,
+; 0040:004Eh = AL * 0040:004Ch, the CRTC start address CR0Ch/CR0Dh =
+; 0040:004Eh / 2 (word mode), and the hardware cursor at that page's cursor.
+; Video memory is not changed.
+i10_page:
+        call text_seg
+        jc i10_done
+        movzx bx, byte [bp+F_EAX]
+        and bx, 7
+        mov [0x62], bl
+        mov ax, [0x4C]
+        mul bx
+        mov [0x4E], ax
+        shr ax, 1
+        mov cx, ax
+        mov dx, [0x63]
+        cmp dx, 0x03D4
+        je .crtc
+        cmp dx, 0x03B4
+        jne .cur
+.crtc:  in al, dx
+        push ax
+        mov al, 0x0C
+        mov ah, ch
+        out dx, ax              ; start address high
+        mov al, 0x0D
+        mov ah, cl
+        out dx, ax              ; start address low
+        pop ax
+        out dx, al
+.cur:   mov si, bx
+        add si, si
+        mov dx, [0x50+si]
+        call set_cursor         ; the hardware cursor at the new page's cursor (B05-3)
+        jmp i10_done
+
+; AH=06h/07h (B06-1 to B06-5), text modes: scroll the window CH, CL (upper
+; left) to DH, DL (lower right) of the active page up (06h) or down (07h)
+; by AL lines; the lines that come in are blanks (20h) in attribute BH; AL
+; = 0, or AL at least the window's height, blanks the whole window. A corner
+; beyond the screen is taken at the screen's edge. Cells outside the window
+; keep their values.
+i10_scroll:
+        call text_seg
+        jc i10_done
+        mov es, ax
+        mov cx, [bp+F_ECX]      ; CH, CL = top, left
+        mov dx, [bp+F_EDX]      ; DH, DL = bottom, right
+        mov al, [0x4A]
+        dec al
+        cmp dl, al
+        jbe .r
+        mov dl, al              ; right edge at most the last column
+.r:     cmp dh, [0x84]
+        jbe .b
+        mov dh, [0x84]          ; bottom at most the last row
+.b:     cmp cl, dl
+        ja i10_done             ; an empty window
+        cmp ch, dh
+        ja i10_done
+        mov bl, dh
+        sub bl, ch
+        inc bl                  ; BL = the window's height in lines
+        mov al, [bp+F_EAX]      ; AL = the lines to scroll
+        or al, al
+        jz .clear
+        cmp al, bl
+        jb .move
+.clear: mov al, bl              ; the whole window becomes blank
+.move:  mov bh, al              ; BH = the lines to scroll
+        movzx si, dl
+        movzx ax, cl
+        sub si, ax
+        inc si
+        push si                 ; the window's width in cells
+        movzx ax, byte [0x4A]
+        add ax, ax
+        push ax                 ; the bytes in a screen row
+        mov ah, [bp+F_EBX+1]    ; AH = the blank's attribute
+        mov bl, [bp+F_EAX+1]    ; BL = 06h up, 07h down
+        call scroll_win
+        add sp, 4
+        jmp i10_done
+
+; scroll_win: in: CH, CL, DH, DL the window (clipped), BH the lines (1 to its
+; height), BL 06h (up) or 07h (down), [sp+2] the bytes in a screen row, [sp+4]
+; the window's width, AH the blank attribute; ES = the text buffer, DS = 40h.
+; Clobbers: EAX, EBX, ECX, EDX, ESI, EDI.
+scroll_win:
+        push bp
+        mov bp, sp              ; [bp+4] row bytes, [bp+6] width
+        push ax                 ; [bp-2]: AH = the attribute
+        mov al, ch              ; DI = the offset of the window's top left cell
+        mul byte [0x4A]
+        movzx di, cl
+        add ax, di
+        add ax, ax
+        add ax, [0x4E]
+        mov di, ax
+        mov al, dh
+        sub al, ch
+        inc al                  ; AL = the window's height
+        sub al, bh              ; AL = the lines that move
+        movzx dx, bh            ; DX = the lines that come in blank
+        movzx cx, al            ; CX = the lines that move
+        cmp bl, 0x07
+        je .down
+        ; up: line i + lines -> line i, top to bottom; then the bottom lines blank
+        mov ax, dx
+        imul ax, [bp+4]
+        mov si, di
+        add si, ax              ; SI = the first line that moves
+        jcxz .blank
+.uline: call .copy
+        add si, [bp+4]
+        add di, [bp+4]
+        dec cx
+        jnz .uline
+        jmp .blank
+.down:  ; down: from the bottom: line i -> line i + lines; then the top lines blank
+        push di                 ; the top line, where the blanks go
+        movzx ax, cl            ; AX = the lines that move + the blank ones - 1
+        add ax, dx
+        dec ax                  ; AX = the window's height - 1
+        imul ax, [bp+4]
+        add di, ax              ; DI = the bottom line of the window
+        mov ax, dx
+        imul ax, [bp+4]
+        mov si, di
+        sub si, ax              ; SI = the line that moves to the bottom
+        jcxz .dtop
+.dline: call .copy
+        sub si, [bp+4]
+        sub di, [bp+4]
+        dec cx
+        jnz .dline
+.dtop:  pop di
+.blank: mov ah, [bp-2+1]        ; DX lines of blanks from DI on
+        mov al, 0x20
+.bline: push cx
+        push di
+        mov cx, [bp+6]
+        rep stosw
+        pop di
+        pop cx
+        add di, [bp+4]
+        dec dx
+        jnz .bline
+        add sp, 2
+        pop bp
+        ret
+.copy:  push cx                 ; one line of the window: width cells from SI to DI
+        push si
+        push di
+        push ds
+        mov cx, [bp+6]
+        push es
+        pop ds
+        rep movsw
+        pop ds
+        pop di
+        pop si
+        pop cx
+        ret
 
 ; AH=00h: mode 03h (AL = 03h, or 83h to keep video memory, B00-1, B00-4). The
 ; other modes are not there yet: such a call returns as it came.
