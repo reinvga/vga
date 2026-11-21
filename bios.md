@@ -68,5 +68,8 @@ milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/1
 new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
 artifact. The tests that need the tool sources take them from the private
 [reinvga/tools](https://github.com/reinvga/tools) through the `TOOLS_SSH_KEY` secret (the private half of
-a read-only deploy key on reinvga/tools); without the secret they SKIP. Locally:
+a read-only deploy key on reinvga/tools); without the secret they SKIP. The vgatest test takes
+`standards/VGATEST2.ZIP` from [reinvga/docs](https://github.com/reinvga/docs) the same way
+(`DOCS_SSH_KEY`, a read-only deploy key on reinvga/docs); locally from a docs checkout next to
+this one, or `--vgatest PATH`. Locally:
 `python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --tools ../tools/src/tools --build ../tools/build`.
