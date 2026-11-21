@@ -449,8 +449,8 @@ post_sr:
 ; the candidate both read back (no wrap of the last page onto the first).
 ; 2 MB, then 1 MB; if neither holds, the 1 MB code (decision A-5b). No 4 MB
 ; candidate: no 4 MB Trio64 card was ever built and sold, so 1 and 2 MB are
-; the configurations supported (owner decision, 21 November 2026, narrowing
-; POST-15 and POST-17); SRA bit 6 stays 0. The pages are reached through A0000h with the
+; the configurations supported (owner decision TRIO64-MEM, 21 November 2026;
+; POST-15, POST-17); SRA bit 6 stays 0 (POST-17). The pages are reached through A0000h with the
 ; enhanced mapping (CR31 bit 3) and the page in CR6A (CR31 bit 0); CR31 and
 ; CR6A are 00h again afterwards. CR36 bits 4-0 are kept (POST-14).
 ; Clobbers: EAX, BX, CX, DX, SI, DI, ES.
