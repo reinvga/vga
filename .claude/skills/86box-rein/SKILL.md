@@ -15,6 +15,12 @@ video, and the system BIOS is only run, never read, disassembled or compared.
 
 ## 86Box: our fork
 
+Our fork's `vid_s3.c` is modified on purpose: it has an entry of its own for the clean ROM, a
+Trio64 loading `roms/video/rein/86c764p.ROM`, so that no other ROM can be loaded by accident under
+a name 86Box already uses for a vendor ROM. Never reuse such a name for convenience. Until the
+entry is in, the skill copies the clean ROM under the Phoenix name into `build/86box/roms` (an
+interim, guarded by the checks below).
+
 We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
 `/home/perhenden/devel/rein/86Box` (`../86Box` from the bios repo). Build it there with the
 automation socket on:
