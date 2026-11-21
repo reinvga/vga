@@ -19,8 +19,9 @@ Our fork's `vid_s3.c` is modified on purpose: it has an entry of its own for the
 Trio64 loading `roms/video/rein/86c764p.vbi`, so that no other ROM can be loaded by accident under
 a name 86Box already uses for a vendor ROM. Never reuse such a name for convenience. The entry is
 the BIOS choice "reinVGA Trio64" of the S3 Trio64 PCI card; in a VM config, under
-`[S3 Trio64 PCI #1]` (86Box adds the `#1`), `bios = rein_trio64_pci`. It is
-[reinvga/86Box#1](https://github.com/reinvga/86Box/pull/1), branch `reinvga-trio64`.
+`[S3 Trio64 PCI #1]` (86Box adds the `#1`), `bios = rein_trio64_pci`. It is in
+the fork's `master` ([reinvga/86Box#1](https://github.com/reinvga/86Box/pull/1)): a build of
+`master` has it.
 
 We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
 `/home/perhenden/devel/rein/86Box` (`../86Box` from the bios repo). Build it there with the
