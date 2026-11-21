@@ -81,6 +81,7 @@ def main() -> None:
         binfile = os.path.join(td, "hello.bin")
         r = subprocess.run([args.nasm, "-f", "bin",
                             "-i", os.path.abspath(args.fonts) + os.sep,
+                            "-i", os.path.dirname(SRC) + os.sep,     # vgaparm.inc
                             "-o", binfile, SRC])
         if r.returncode:
             die("NASM failed with exit code %d" % r.returncode)
