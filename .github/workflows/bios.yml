@@ -72,11 +72,13 @@ jobs:
   # vendor ID. The tests that need the tool sources take them from
   # reinvga/tools, a private repository: with the TOOLS_SSH_KEY secret (the private half of a
   # read-only deploy key on reinvga/tools) it is checked out and its DOS tools built; without it
-  # those tests SKIP.
+  # those tests SKIP. VGATEST2.ZIP (the vgatest test) comes from reinvga/docs the same way, with the
+  # DOCS_SSH_KEY secret (a read-only deploy key on reinvga/docs).
   emu-suite:
     runs-on: ubuntu-24.04
     env:
       TOOLS_SSH_KEY: ${{ secrets.TOOLS_SSH_KEY }}
+      DOCS_SSH_KEY: ${{ secrets.DOCS_SSH_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -87,6 +89,16 @@ jobs:
           repository: reinvga/tools
           ssh-key: ${{ secrets.TOOLS_SSH_KEY }}
           path: tools-repo
+
+      - name: Check out reinvga/docs (VGATEST2.ZIP)
+        if: env.DOCS_SSH_KEY != ''
+        uses: actions/checkout@v4
+        with:
+          repository: reinvga/docs
+          ssh-key: ${{ secrets.DOCS_SSH_KEY }}
+          path: docs-repo
+          sparse-checkout: standards/VGATEST2.ZIP
+          sparse-checkout-cone-mode: false
 
       - uses: actions/setup-python@v5
         with:
@@ -116,6 +128,9 @@ jobs:
           tools=()
           if [ -d tools-repo ]; then
             tools=(--tools tools-repo/src/tools --build tools-repo/build)
+          fi
+          if [ -d docs-repo ]; then
+            tools+=(--vgatest docs-repo/standards/VGATEST2.ZIP)
           fi
           python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --chip 764p --nasm nasm/nasm-3.02/nasm \
             --logs emu-logs -j max "${tools[@]}" 2>&1 | tee emu-suite.txt
