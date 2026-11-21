@@ -54,6 +54,27 @@ link):
     cd build
     make -j 10
 
+### Pull requests to upstream 86Box
+
+A pull request to upstream 86Box ([86Box/86Box](https://github.com/86Box/86Box)) must never
+include our ROM's entry: commit `41e6e0083c5c1178f3ec4cffccb33618476b82f8` ("S3 Trio64 PCI: add
+the reinVGA Trio64 BIOS", `vid_s3.c`), nor its merge into our `master` (`bbdfae09a`). Our
+`master` has both, so an upstream branch never starts from it:
+
+    git remote add upstream https://github.com/86Box/86Box.git   # once
+    git fetch upstream
+    git switch -c <branch> upstream/master                       # or a worktree off upstream/master
+    # ... commit the change; bring a commit from our fork over with git cherry-pick <commit>
+
+Before pushing it and opening the pull request, check that the commit is not in it, and that
+the branch has only the commits meant for upstream:
+
+    git merge-base --is-ancestor 41e6e0083c5c1178f3ec4cffccb33618476b82f8 HEAD && echo "STOP: our ROM entry is in it"
+    git log --oneline upstream/master..HEAD
+    git diff upstream/master...HEAD -- src/video/vid_s3.c | grep -i rein    # must print nothing
+
+If any of them shows it, stop and tell the user; never open the pull request.
+
 ## What it uses
 
 | | Default | Override |
