@@ -997,7 +997,10 @@ diag:   pushad
         mov dword [es:DIAG_TRACE], 0xD100D100   ; previous AH 00h, count 0, both cells marked
         mov word [es:DIAG_TRACE+4], 0xD100      ; previous BL 00h, marked
 .counted:
-        inc byte [es:DIAG_TRACE+2]              ; the count (mod 256)
+        cmp byte [es:DIAG_TRACE+2], 0xFF        ; the count, kept at FFh once there: a wrap
+        je .full                                ; would log calls 257 on over calls 1-16
+        inc byte [es:DIAG_TRACE+2]
+.full:
         movzx bx, byte [es:DIAG_TRACE+2]        ; the call log: AH, AL, BL of calls 1-16
         cmp bx, 16
         ja .nolog
