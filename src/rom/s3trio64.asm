@@ -136,11 +136,23 @@ init:   pusha
         call post_bda           ; the BIOS data area, the vectors and the tables (POST-37)
         mov ax, 0x0003          ; mode 03h, cleared: the power-on mode on a colour display
         int 0x10                ; (POST-34)
+%ifdef DIAG
+        mov al, 1               ; P1: SR02 after the mode set
+        call diag_point
+%endif
         call signon             ; the chip, its memory and clock, read from it (POST-39)
+%ifdef DIAG
+        mov al, 2               ; P2: after the sign-on
+        call diag_point
+%endif
         call s3_lock            ; POST leaves the S3 registers locked (POST-8)
         mov cx, 36              ; a silent hold of 2 s (36 x 54.9 ms on PIT channel 2),
         call hold               ; so the sign-on can be read before the system BIOS
                                 ; goes on and clears the screen
+%ifdef DIAG
+        mov al, 3               ; P3: when the init returns
+        call diag_point
+%endif
         mov sp, bp              ; drop the POST flags
 .ret:   pop es
         pop ds
@@ -936,6 +948,33 @@ i10_done:
 ; and CR38 come back as found. In: DS = 0040h. Kept: everything.
 ; ---------------------------------------------------------------------------
 DIAG_KEEP equ 0x7FE0
+DIAG_POINT equ 0x7FD0           ; SR02 at the POST checkpoints 1-3 (diag_point)
+
+; diag_point: SR02 now, kept for checkpoint AL (1-3) at B800:DIAG_POINT + 2 *
+; AL (value, then 0D1h); diag shows them on row 24 from column 20 ("P1=03").
+; The sequencer index comes back as found. Kept: everything.
+diag_point:
+        pushad
+        push es
+        push word 0xB800
+        pop es
+        movzx di, al
+        add di, di
+        mov dx, 0x03C4
+        in al, dx
+        mov bl, al              ; BL = the index as found
+        mov al, 0x02
+        out dx, al
+        inc dx
+        in al, dx
+        mov [es:DIAG_POINT+di], al
+        mov byte [es:DIAG_POINT+di+1], 0xD1
+        dec dx
+        mov al, bl
+        out dx, al
+        pop es
+        popad
+        ret
 diag:   pushad
         push es
         cmp byte [0x49], 0x03
@@ -995,6 +1034,30 @@ diag:   pushad
         mov dl, 0xC4
         pop ax
         out dx, al
+        mov di, 2*(24*80+20)    ; row 24, column 20: the checkpoints kept, "P1=03 "
+        mov bx, DIAG_POINT+2
+        mov ah, 0x4F
+        mov dl, '1'
+.pt:    cmp byte [es:bx+1], 0xD1
+        jne .ptn
+        mov al, 'P'
+        stosw
+        mov al, dl
+        stosw
+        mov al, '='
+        stosw
+        mov cl, [es:bx]
+        mov al, cl
+        shr al, 4
+        call .hex
+        mov al, cl
+        call .hex
+        mov al, ' '
+        stosw
+.ptn:   add bx, 2
+        inc dl
+        cmp dl, '3'
+        jbe .pt
         mov di, 2*(24*80+40)    ; row 24, column 40 of page 0
         mov si, diag_tab
         mov bx, DIAG_KEEP
