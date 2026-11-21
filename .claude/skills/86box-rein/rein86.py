@@ -18,6 +18,8 @@
 Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy), REIN_TOOLS (the tools
 repository).
 """
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -28,6 +30,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any, NoReturn
 
 BIOS = Path(__file__).resolve().parents[3]
 BOX86 = Path(os.environ.get("BOX86", BIOS.parent / "86Box/build/src/86Box"))  # reinvga/86Box
@@ -61,11 +64,12 @@ KEYS = {0x02: "1!", 0x03: "2@", 0x04: "3#", 0x05: "4$", 0x06: "5%", 0x07: "6^", 
 SHIFT = 0x2A
 
 
-def die(msg):
+def die(msg: str) -> NoReturn:
+    """Stop with the message on stderr (exit code 1)."""
     sys.exit(f"rein86: {msg}")
 
 
-def rom_paths():
+def rom_paths() -> list[Path]:
     """The ROM paths 86Box searches, in its order (docs/86box-runs.md "ROM paths")."""
     paths = [ROMS, SCRATCH / "roms", BOX86.resolve().parent / "roms"]
     home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
@@ -74,7 +78,7 @@ def rom_paths():
     return paths
 
 
-def ours(path):
+def ours(path: str | Path) -> bool:
     """True if the file is the clean ROM, byte for byte."""
     try:
         return ROM.is_file() and Path(path).read_bytes() == ROM.read_bytes()
@@ -82,17 +86,18 @@ def ours(path):
         return False
 
 
-def video_dirs(path):
+def video_dirs(path: str | Path) -> list[Path]:
     """Every directory named video or display under path, following links."""
     return [Path(root) / d for root, dirs, _ in os.walk(path, followlinks=True)
             for d in dirs if d.lower() in ROM_DIRS]
 
 
-def files_under(d):
+def files_under(d: str | Path) -> list[Path]:
+    """Every file under d, following links."""
     return [Path(r) / f for r, _, fs in os.walk(d, followlinks=True) for f in fs]
 
 
-def check_rom_set():
+def check_rom_set() -> None:
     """Fail unless the ROM set has no video ROM but the clean ROM (86BOX-HOST).
 
     Run before every command: no ROM path 86Box searches, but the clean ROM's tree, may have a
@@ -106,9 +111,9 @@ def check_rom_set():
         die("86BOX-HOST not met, the ROM set:\n  " + "\n  ".join(bad))
 
 
-def read_cfg(path):
+def read_cfg(path: str | Path) -> dict[str, dict[str, str]]:
     """86box.cfg as {section: {key: value}}."""
-    cfg = {}
+    cfg: dict[str, dict[str, str]] = {}
     sec = cfg.setdefault("", {})
     for line in Path(path).read_text().splitlines():
         line = line.strip()
@@ -120,13 +125,13 @@ def read_cfg(path):
     return cfg
 
 
-def rom_keys(cfg):
+def rom_keys(cfg: dict[str, dict[str, str]]) -> list[tuple[str, str, str]]:
     """(section, key, value) of every ROM file a device in the config loads (bios_fn...)."""
     return [(s, k, v) for s, kv in cfg.items() for k, v in kv.items()
             if k.startswith("bios_fn") or k.endswith("rom_fn")]
 
 
-def check_cfg(path, scratch=False):
+def check_cfg(path: str | Path, scratch: bool = False) -> None:
     """Fail if the config could load a video ROM that is not ours (86BOX-HOST)."""
     cfg = read_cfg(path)
     bad = []
@@ -153,7 +158,7 @@ def check_cfg(path, scratch=False):
         die(f"86BOX-HOST not met in {path}:\n  " + "\n  ".join(bad))
 
 
-def config(which):
+def config(which: str) -> None:
     """Sum up a VM config: what runs, which ROMs and media it loads; then check it."""
     path = CFG if which == "scratch" else VM / "86box.cfg"
     cfg = read_cfg(path)
@@ -176,7 +181,7 @@ def config(which):
     print("  config check: no video ROM but the clean ROM")
 
 
-def check():
+def check() -> None:
     """Fail unless the clean ROM is the only video ROM 86Box can find (86BOX-HOST)."""
     check_rom_set()
     bad = []
@@ -196,7 +201,7 @@ def check():
           " the clean ROM is the only video ROM in", ", ".join(map(str, rom_paths())))
 
 
-def patch_cfg(text):
+def patch_cfg(text: str) -> str:
     """The scratch VM's config: our disk, the Trio64 with reinVGA Trio64, no install media, no
     host clock."""
     drop = ("hdd_01_fn", "gfxcard", "time_sync", "fdd_01_fn", "fdd_01_image_history",
@@ -204,7 +209,9 @@ def patch_cfg(text):
     sec, key, want = CARD_BIOS[:3]
     add = {"[Machine]": "time_sync = disabled", "[Video]": f"gfxcard = {CARD}",
            "[Hard disks]": f"hdd_01_fn = {DISK}", f"[{sec}]": f"{key} = {want}"}
-    out, sections, current = [], set(), ""
+    out: list[str] = []
+    sections: set[str] = set()
+    current = ""
     for line in text.splitlines():
         if line.strip().startswith("["):
             current = line.strip()
@@ -221,7 +228,8 @@ def patch_cfg(text):
     return "\n".join(out) + "\n"
 
 
-def hdd_path(cfg_text):
+def hdd_path(cfg_text: str) -> Path:
+    """The VM's first hard disk image (hdd_01_fn)."""
     for line in cfg_text.splitlines():
         k, _, v = line.partition("=")
         if k.strip() == "hdd_01_fn":
@@ -229,7 +237,7 @@ def hdd_path(cfg_text):
     die("no hdd_01_fn in the VM's config")
 
 
-def running():
+def running() -> bool:
     """True if 86Box answers on the socket; a stale socket file is removed."""
     if not SOCK.exists():
         return False
@@ -242,7 +250,8 @@ def running():
         return False
 
 
-def prepare():
+def prepare() -> None:
+    """A fresh scratch VM from the VM's config, disk and CMOS, then the check."""
     if not ROM.is_file():
         die(f"{ROM} missing: make vbios-86c764")
     if running():
@@ -258,7 +267,8 @@ def prepare():
     check()
 
 
-def start():
+def start() -> None:
+    """Launch 86Box held on the scratch VM, with the automation socket."""
     check()
     if running():
         die("86Box is already running on the scratch VM")
@@ -279,7 +289,8 @@ def start():
     die(f"no socket after 10 s; see {log}")
 
 
-def request(line):
+def request(line: str) -> Any:
+    """Send one automation request line; the JSON reply."""
     with socket.socket(socket.AF_UNIX) as s:
         s.connect(str(SOCK))
         s.sendall(line.encode() + b"\n")
@@ -292,7 +303,8 @@ def request(line):
     return json.loads(buf)
 
 
-def type_text(text):
+def type_text(text: str) -> None:
+    """Type the text as key presses on the US layout (\\n is Enter)."""
     for ch in text.replace("\\n", "\n"):
         code = next((c for c, k in KEYS.items() if ch in k), None)
         if code is None:
@@ -305,7 +317,8 @@ def type_text(text):
                 die(f"{line}: {r}")
 
 
-def verify():
+def verify() -> None:
+    """Fail unless C0000h-C7FFFh holds the clean ROM's first 32 KB."""
     want = ROM.read_bytes()[:0x8000]
     r = request("memr 0xC0000 32768")  # the length in decimal: memr reads it with atoi
     if not r.get("ok"):
@@ -317,7 +330,7 @@ def verify():
     print("verify: C0000h-C7FFFh is the clean ROM")
 
 
-def int10():
+def int10() -> None:
     """INT 10h information from the running VM: allowed only while the clean ROM is the video ROM.
 
     Reading INT 10h information with a vendor video ROM loaded is not allowed (clean room,
@@ -331,7 +344,11 @@ def int10():
     verify()
     ivt = bytes.fromhex(request("memr 0 1024")["data"])
     bda = bytes.fromhex(request("memr 0x400 256")["data"])
-    w = lambda b, o: int.from_bytes(b[o:o + 2], "little")
+
+    def w(b: bytes, o: int) -> int:
+        """The little-endian word at offset o of b."""
+        return int.from_bytes(b[o:o + 2], "little")
+
     for n, what in ((0x10, "video"), (0x1F, "8x8 font, upper half"), (0x43, "graphics font"),
                     (0x6D, "video (VGA BIOS)")):
         seg, off = w(ivt, n * 4 + 2), w(ivt, n * 4)
@@ -356,7 +373,7 @@ def int10():
 MTOOLS_ENV = dict(os.environ, MTOOLS_SKIP_CHECK="1")
 
 
-def to_raw(vhd, raw):
+def to_raw(vhd: str | Path, raw: str | Path) -> str:
     """The VHD as a raw image; returns the mtools image spec of its first partition."""
     subprocess.run(["qemu-img", "convert", "-f", "vpc", "-O", "raw", vhd, raw], check=True)
     mbr = Path(raw).open("rb").read(512)
@@ -364,7 +381,7 @@ def to_raw(vhd, raw):
     return f"{raw}@@{lba * 512}"
 
 
-def vhd_footer(data, geometry):
+def vhd_footer(data: bytes, geometry: bytes) -> bytes:
     """A VHD footer with the given CHS geometry bytes and its checksum recomputed."""
     f = bytearray(data)
     f[0x38:0x3C] = geometry
@@ -373,7 +390,7 @@ def vhd_footer(data, geometry):
     return bytes(f)
 
 
-def to_vhd(raw, vhd, like):
+def to_vhd(raw: str | Path, vhd: str | Path, like: str | Path) -> None:
     """A dynamic VHD of the raw image, with the geometry of `like` (qemu-img writes its own)."""
     subprocess.run(["qemu-img", "convert", "-f", "raw", "-O", "vpc",
                     "-o", "subformat=dynamic,force_size=on", raw, vhd], check=True)
@@ -386,7 +403,7 @@ def to_vhd(raw, vhd, like):
             f.write(footer)
 
 
-def tools():
+def tools() -> None:
     """Build reinvga/tools and copy the programs to C:\\TOOLS on the scratch disk."""
     if running():
         die("86Box is running on the scratch VM: rein86.py cmd quit first")
@@ -406,7 +423,7 @@ def tools():
     disk(["ls", "/TOOLS"])
 
 
-def disk(args):
+def disk(args: list[str]) -> None:
     """Read from a snapshot of the scratch disk; 86Box may be writing to it."""
     with tempfile.TemporaryDirectory() as t:
         snap, raw = Path(t) / "snap.vhd", Path(t) / "snap.raw"
@@ -423,7 +440,8 @@ def disk(args):
             die("disk ls [dir] | disk get <file>...")
 
 
-def main(argv):
+def main(argv: list[str]) -> None:
+    """Run one rein86.py command (see the docstring at the top)."""
     if not argv:
         die(__doc__)
     # only our fork in the rein directory, or a worktree of it: never a system 86Box
