@@ -9,6 +9,8 @@
     rein86.py cmd <request...>   send one automation request, print the JSON reply
     rein86.py type <text>        type text on the US keyboard; \\n is Enter
     rein86.py verify             ROM at C0000h == first 32 KB of the clean ROM
+    rein86.py int10              INT 10h information (vectors, BIOS data area video fields),
+                                 only after check and verify: never with a vendor video ROM
     rein86.py disk ls [dir]      list a directory on C: of the scratch VM (a snapshot)
     rein86.py disk get <file>... copy files from C: of the scratch VM to the current dir
     rein86.py tools              build reinvga/tools, copy the programs to C:\\TOOLS (86Box stopped)
@@ -261,8 +263,12 @@ def start():
     if running():
         die("86Box is already running on the scratch VM")
     log = OUT / "86box.log"
+    # --assume_copied_vm: the scratch VM is a copy of rein_1 (its uuid, in another folder), so
+    # 86Box would stop at a "moved or copied?" dialog that a held, headless run cannot answer;
+    # as a copy it gets a new uuid and MAC, so it never clashes with a running rein_1
     args = [str(BOX86), "--automation", f"unix:{SOCK}", "--automation-hold",
-            "--automation-seed", "1", "-R", str(ROMS), "-L", str(log), "-N", str(CFG)]
+            "--automation-seed", "1", "--assume_copied_vm", "-R", str(ROMS), "-L", str(log),
+            "-N", str(CFG)]
     subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     for _ in range(100):
@@ -309,6 +315,42 @@ def verify():
         n = next(i for i in range(len(want)) if got[i] != want[i])
         die(f"C0000h differs from the clean ROM at offset {n:#x}")
     print("verify: C0000h-C7FFFh is the clean ROM")
+
+
+def int10():
+    """INT 10h information from the running VM: allowed only while the clean ROM is the video ROM.
+
+    Reading INT 10h information with a vendor video ROM loaded is not allowed (clean room,
+    86BOX-HOST): so the checks run again, the running machine's card must be ours, and C0000h
+    must hold the clean ROM, before anything is read."""
+    check()
+    r = request("info")
+    video = json.dumps(r.get("video", r.get("gfxcard", "")))
+    if not r.get("ok") or CARD not in video:
+        die(f"the running machine's video card is not {CARD}: {video}; nothing read")
+    verify()
+    ivt = bytes.fromhex(request("memr 0 1024")["data"])
+    bda = bytes.fromhex(request("memr 0x400 256")["data"])
+    w = lambda b, o: int.from_bytes(b[o:o + 2], "little")
+    for n, what in ((0x10, "video"), (0x1F, "8x8 font, upper half"), (0x43, "graphics font"),
+                    (0x6D, "video (VGA BIOS)")):
+        seg, off = w(ivt, n * 4 + 2), w(ivt, n * 4)
+        where = "the clean ROM" if 0xC000 <= seg < 0xC800 else "not the clean ROM"
+        print(f"INT {n:02X}h  {seg:04X}:{off:04X}  {what}, {where}")
+    print(f"40:10 equipment     {w(bda, 0x10):04X}  (bits 5-4: initial video mode)")
+    print(f"40:49 mode          {bda[0x49]:02X}")
+    print(f"40:4A columns       {w(bda, 0x4A)}")
+    print(f"40:4C page size     {w(bda, 0x4C):04X}")
+    print(f"40:4E page start    {w(bda, 0x4E):04X}")
+    print(f"40:50 cursor pos    " + " ".join(f"{bda[0x51 + 2 * i]},{bda[0x50 + 2 * i]}"
+                                          for i in range(8)) + "  (row,col per page)")
+    print(f"40:60 cursor shape  {w(bda, 0x60):04X}")
+    print(f"40:62 active page   {bda[0x62]}")
+    print(f"40:63 CRTC base     {w(bda, 0x63):04X}")
+    print(f"40:65 mode control  {bda[0x65]:02X}   40:66 palette {bda[0x66]:02X}")
+    print(f"40:84 rows - 1      {bda[0x84]}   40:85 char height {w(bda, 0x85)}")
+    print(f"40:87 EGA/VGA       {bda[0x87]:02X} {bda[0x88]:02X} {bda[0x89]:02X} {bda[0x8A]:02X}")
+    print(f"40:A8 save pointer  {w(bda, 0xAA):04X}:{w(bda, 0xA8):04X}")
 
 
 MTOOLS_ENV = dict(os.environ, MTOOLS_SKIP_CHECK="1")
@@ -411,6 +453,8 @@ def main(argv):
         type_text(" ".join(rest))
     elif cmd == "verify":
         verify()
+    elif cmd == "int10":
+        int10()
     elif cmd == "disk":
         disk(rest or ["ls"])
     elif cmd == "tools":
