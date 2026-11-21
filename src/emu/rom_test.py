@@ -23,6 +23,8 @@ Tests
                on the INT 10h teletype (AH=0Eh): a title, then the chip, its
                memory size and type and the MCLK read from the chip
                line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
+  memsize      a 1 MB card and a 2 MB card: POST sets CR36 bits 7-5 to the size
+               (110b, 100b) and the sign-on shows it; on 1 MB the 2 MB pages wrap
   quiet        POST makes no sound: no 61h write with the speaker data bit set
   hold         POST holds the sign-on about 2 s (36 x 65536 PIT clocks on
                channel 2) before it returns
@@ -218,6 +220,20 @@ def t_signon(c: Ctx) -> None:
     check(mm.group(1) == '%02X' % CHIPS[Machine.chip]['ids'][2], 'revision %s, but CR2F is %02Xh'
           % (mm.group(1), CHIPS[Machine.chip]['ids'][2]))
     c.note('%r / %r' % (title, chip))
+
+
+def t_memsize(c: Ctx) -> None:
+    for mb, code in ((1, 0x6), (2, 0x4)):
+        saved = Machine.vram
+        Machine.vram = mb                        # the card's memory, on a machine of its own
+        try:
+            m = Recorder(c.rom)
+            m.post()
+        finally:
+            Machine.vram = saved
+        got = m.r['crtc'].get(0x36, 0) >> 5
+        check(got == code, '%d MB card: CR36 bits 7-5 = %d, expected %d' % (mb, got, code))
+        check(b', %dMB ' % mb in m.tty, '%d MB card: sign-on %r' % (mb, bytes(m.tty)))
 
 
 def t_quiet(c: Ctx) -> None:
@@ -539,7 +555,7 @@ def t_int10_string(c: Ctx) -> None:
           'page 1: cursor %r, active page %d' % (m.mem(0x452, 2), m.mem(0x462, 1)[0]))
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
