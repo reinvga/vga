@@ -2377,7 +2377,11 @@ dac_mono:
 ; mode (the entry's SR01 bit 0 = 0, MODE-12) the 9x16 or 9x14 alternates over
 ; their glyphs (TAB-10: a code byte, height glyph bytes, ..., 00h). Plane 2 is reached with
 ; SR02 = 04h, SR04 = 07h, GR04 = 02h, GR05 = 00h, GR06 = 04h (A0000h, no
-; odd/even); the caller writes SR02-04 and GR04-06 of the mode again.
+; odd/even), and the CPU byte written as it is: GR01 = 00h (no set/reset),
+; GR03 = 00h (no rotate, replace), GR08 = FFh (every bit). A program may have
+; left any of them (VGASHOW leaves GR08 = 10h); a stale bit mask would keep
+; most of each glyph byte from the latches. The caller writes SR02-04 and
+; GR00-08 of the mode again.
 ; In: ES:SI = the entry. Clobbers: AX, BX, CX, DX, DI.
 font_load:
         mov ax, 0x0402
@@ -2390,6 +2394,12 @@ font_load:
         mov ax, 0x0005
         out dx, ax
         mov ax, 0x0406
+        out dx, ax
+        mov ax, 0x0001
+        out dx, ax
+        mov ax, 0x0003
+        out dx, ax
+        mov ax, 0xFF08
         out dx, ax
         movzx cx, byte [es:si+0x02]     ; CX = the character height, 16 or 14
         mov dl, [es:si+0x05]    ; DL bit 0: SR01, 1 = 8-dot characters
