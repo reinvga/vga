@@ -38,6 +38,7 @@ import sys
 import tempfile
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "s3trio64.asm")
+FONT_FILES = ("VGA-ROM.F08", "VGA-ROM.F14", "VGA-ROM.F16", "ALT9X14.BIN", "ALT9X16.BIN")
 IMAGE_SIZE = 32 * 1024
 PAD_KB = 64
 
@@ -71,15 +72,16 @@ def main() -> None:
         die("--offset must be a multiple of %d KB between 0 and --pad minus %d KB"
             % (IMAGE_SIZE // 1024, IMAGE_SIZE // 1024))
 
-    for name in ("VGA-ROM.F08", "VGA-ROM.F14", "VGA-ROM.F16",
-                 "ALT9X14.BIN", "ALT9X16.BIN"):
+    for name in FONT_FILES:
         if not os.path.isfile(os.path.join(args.fonts, name)):
             die("%s not found in %s: run src/rom/gilfonts.py -o %s first"
                 % (name, args.fonts, args.fonts))
 
     with tempfile.TemporaryDirectory() as td:
         binfile = os.path.join(td, "hello.bin")
-        r = subprocess.run([args.nasm, "-f", "bin",
+        # the fonts are the last bytes of the image: s3trio64.asm places them by their total size
+        font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
+        r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes,
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # vgaparm.inc
                             "-o", binfile, SRC])
