@@ -1,7 +1,7 @@
 # Builds the VBIOS (make vbios-86c764: build/video/rein/86c764p.vbi) with NASM 3.02, the vendored nasm/
-# unpacked from the ci-files release asset (the tarball is not in git), and runs it in the emulator
+# unpacked from the ci_files release asset (the tarball is not in git), and runs it in the emulator
 # (make vbios-86c764-test). The ROM fonts come from Gil's FNTCOL16.ZIP, a copy of the archive at
-# its public origin kept in the ci-files release (src/rom/gilfonts.py checks the file hashes);
+# its public origin kept in the ci_files release (src/rom/gilfonts.py checks the file hashes);
 # his notice ships with the ROM in the artifact, with FONTS.TXT (the 9-dot alternates are ours).
 # The emu-suite job runs the full emulator suite, src/emu/tests.py, without failing the build.
 name: build
@@ -34,14 +34,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci-files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
           echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
           tar xzf "$NASM_TGZ"
 
       - name: Fetch Gil's FNTCOL16
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download ci-files -R "$GITHUB_REPOSITORY" -p "$FONT_ZIP"
+        run: gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$FONT_ZIP"
 
       - name: Check NASM version
         run: nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
@@ -95,7 +95,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci-files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$FONT_ZIP"
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$FONT_ZIP"
           echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
           tar xzf "$NASM_TGZ"
 
