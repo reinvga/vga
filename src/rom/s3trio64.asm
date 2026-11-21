@@ -121,6 +121,10 @@ init:   pusha
         mov [0x10*4+2], cs      ; INT 10h = our handler, in the copy the BIOS runs
         popf
         pop ds
+        mov bp, sp              ; [bp+18] = AX at entry: the card's PCI bus, device/function
+        push word 0             ; [bp-2] = POST flags (PF_ below)
+        call post_chip          ; wake the chip, unlock and identify it (POST-1 to 5, 35)
+        call s3_lock            ; POST leaves the S3 registers locked (POST-8)
         in al, 0x61             ; remember the speaker gate as found
         push ax                 ; on the stack, not in the image
         mov si, banner
@@ -136,7 +140,7 @@ init:   pusha
         mov si, crlf
         call puts
         mov si, tones           ; four tones: high, low, high, low
-        mov bp, 4
+        mov di, 4
 .beep:  lodsw                   ; AX = PIT channel 2 divisor
         call speaker_on
         mov cx, 5               ; tone: about 275 ms (5 PIT wraps of 54.9 ms)
@@ -144,13 +148,14 @@ init:   pusha
         call speaker_off
         mov cx, 2               ; gap: about 110 ms
         call wait_pit
-        dec bp
+        dec di
         jnz .beep
         pop ax                  ; the speaker gate as found
         out 0x61, al
         mov cx, 18              ; hold the text on screen: about 1 s (18 PIT
         call wait_pit           ; wraps of 54.9 ms), after the about 1.5 s of
                                 ; beeps: readable, and no more than 1.5 s added
+        mov sp, bp              ; drop the POST flags
 .ret:   pop es
         pop ds
         popa
@@ -223,6 +228,124 @@ pit_read:
         mov ah, al
         in al, 0x40
         xchg al, ah             ; AX = MSB in AH, LSB in AL
+        ret
+
+; ---------------------------------------------------------------------------
+; POST, step 1: the chip. post_chip wakes the chip (POST-2), unlocks the S3
+; registers (POST-3), identifies it (POST-5: CR30 bits 7-4 = Eh, then CR2E =
+; 11h for a Trio64; PF_TRIO64 in the POST flags) and clears the write locks a
+; warm boot may leave (POST-35). s3_lock locks the registers again (POST-8).
+; In: BP = the init frame. Out: [bp-2] PF_TRIO64. Clobbers: AX, BX, DX.
+; ---------------------------------------------------------------------------
+PF_TRIO64 equ 0x0001            ; POST flags: the chip is a Trio64 (POST-5)
+
+post_chip:
+        mov dx, 0x46E8          ; wake-up (T32/64 11.1, 14.6): setup mode,
+        mov al, 0x10
+        out dx, al
+        mov dx, 0x0102          ; the chip responds,
+        mov al, 0x01
+        out dx, al
+        mov dx, 0x46E8          ; operational mode with the decoders on
+        mov al, 0x08
+        out dx, al
+        mov ax, 0x4838          ; CR38 = 48h: CR30-CR3F open
+        call cr_set
+        mov ax, 0xA539          ; CR39 = A5h: CR40-CR6C open
+        call cr_set
+        mov ax, 0x0608          ; SR08 = 06h: SR09-SR18 open
+        call sr_set
+        mov al, 0x30            ; CR30 bits 7-4 = Eh: CR2D-CR2F hold the chip ID
+        call cr_get
+        and ah, 0xF0
+        cmp ah, 0xE0
+        jne .locks
+        mov al, 0x2E            ; CR2E = 11h: a Trio64 (10h: a Trio32)
+        call cr_get
+        cmp ah, 0x11
+        jne .locks
+        or word [bp-2], PF_TRIO64
+.locks: mov ax, 0x5233          ; CR33 bits 6, 4, 1 = 0: palette, RAMDAC and CR07
+        xor bl, bl              ; writes as on a VGA
+        call cr_mod
+        mov ax, 0x3035          ; CR35 bits 5-4 = 0: the timing registers writable
+        call cr_mod
+        ret
+
+s3_lock:
+        mov ax, 0x0008          ; SR08 = 00h
+        call sr_set
+        mov ax, 0x0038          ; CR38 = 00h
+        call cr_set
+        mov ax, 0x0039          ; CR39 = 00h
+        call cr_set
+        ret
+
+; ---------------------------------------------------------------------------
+; Register access. The CRTC is at 3D4h when MISC bit 0 = 1 and at 3B4h
+; otherwise (MISC is 00h after power-on).
+; cr_get: AL = index -> AH = CRn.     cr_set: AL = index, AH = value.
+; cr_mod: AL = index, AH = bits to clear, BL = bits to set.
+; sr_get, sr_set, sr_mod: the same for the sequencer (3C4h).
+; Kept: everything but AH (cr_get, sr_get).
+; ---------------------------------------------------------------------------
+crtc_port:                      ; DX = the CRTC index port
+        push ax
+        mov dx, 0x03CC          ; MISC, read
+        in al, dx
+        mov dx, 0x03B4
+        test al, 1
+        jz .mono
+        mov dl, 0xD4
+.mono:  pop ax
+        ret
+
+cr_get: push dx
+        call crtc_port
+        jmp reg_get
+sr_get: push dx
+        mov dx, 0x03C4
+reg_get:                        ; DX = index port, AL = index; DX pushed
+        out dx, al
+        inc dx
+        xchg al, ah
+        in al, dx
+        xchg al, ah
+        pop dx
+        ret
+
+cr_set: push dx
+        call crtc_port
+        out dx, ax
+        pop dx
+        ret
+sr_set: push dx
+        mov dx, 0x03C4
+        out dx, ax
+        pop dx
+        ret
+
+cr_mod: push ax
+        push cx
+        mov ch, ah
+        not ch
+        call cr_get
+        and ah, ch
+        or ah, bl
+        call cr_set
+        pop cx
+        pop ax
+        ret
+sr_mod: push ax
+        push cx
+        mov ch, ah
+        not ch
+        call sr_get
+        and ah, ch
+        or ah, bl
+        call sr_set
+        pop cx
+        pop ax
         ret
 
 ; ---------------------------------------------------------------------------
