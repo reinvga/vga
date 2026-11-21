@@ -54,6 +54,8 @@ Tests
                AH=08h reads a cell, control codes are written as
                characters, and page 1 is written and read while page 0 shows;
                AH=06h, 07h, 09h, 0Ah and 0Eh set SR02 = 0Fh back to 03h
+  int10_font   AH=00h loads the same font into plane 2 when a program left
+               GR01 (set/reset), GR03 (XOR) and GR08 (bit mask) changed
   int10_modes  AH=00h sets modes 00h-03h and 07h at 400 and 350 lines (0040:0089h
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
@@ -489,6 +491,24 @@ def t_int10_chars(c: Ctx) -> None:
         check(m.r['seq'].get(2) == 0x03, '%s left SR02 %02Xh, expected 03h' % (what, m.r['seq'].get(2, 0)))
 
 
+def t_int10_font(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    if m.mem(0x449, 1)[0] != 3:
+        raise Skip('no mode 03h set yet')
+    clean = bytes(m.planes[2][0:0x2000])         # the font as a mode set with the GR defaults loads it
+    # a program (VGASHOW) left GR01 = 0Fh (set/reset on), GR03 = 18h (XOR), GR08 = 10h (bit mask):
+    # mov dx,3CEh ; mov ax,0F01h ; out dx,ax ; mov ax,1803h ; out dx,ax ; mov ax,1008h ; out dx,ax ;
+    # mov ax,0003h ; int 10h ; hlt
+    m.far_call(b'\xBA\xCE\x03\xB8\x01\x0F\xEF\xB8\x03\x18\xEF\xB8\x08\x10\xEF'
+               b'\xB8\x03\x00\xCD\x10\xF4')
+    font = bytes(m.planes[2][0:0x2000])
+    bad = [i // 32 for i in range(0, 0x2000, 32) if font[i:i + 32] != clean[i:i + 32]]
+    check(not bad, 'mode 03h after GR01/03/08 left changed: %d glyphs differ, first %s'
+          % (len(bad), ['%02Xh' % g for g in bad[:4]]))
+    check(clean[0x41 * 32:0x41 * 32 + 16] != bytes(16), "glyph 41h ('A') is empty")
+
+
 # mode: columns, buffer, CRTC port, 0040:0065h, equipment bits 5-4, MISC at 400 and 350 lines
 MODES = {0x00: (40, 0xB8000, 0x3D4, 0x2C, 0x20, 0x67, 0xA3),
          0x01: (40, 0xB8000, 0x3D4, 0x28, 0x20, 0x67, 0xA3),
@@ -673,7 +693,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
-    ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
+    ('int10_window', t_int10_window), ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt),
 ]
