@@ -19,7 +19,8 @@ Tests
                image), FFh padding with
                no second image after the 32 KB
   post         the init runs code and returns to the caller's far call
-  signon       the sign-on message on the INT 10h teletype (AH=0Eh): a title
+  signon       mode 03h set first (AH=00h, POST-34), then the sign-on message
+               on the INT 10h teletype (AH=0Eh): a title
                line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
   tones        four tones on PIT channel 2, each control word before its
                count, and four speaker on/off pairs
@@ -179,8 +180,10 @@ def t_post(c: Ctx) -> None:
 
 def t_signon(c: Ctx) -> None:
     m, _ = c.posted()
-    check(m.i10 and set(m.i10) == {0x0E}, 'INT 10h calls other than teletype: AH %s'
-          % sorted({'%02Xh' % a for a in m.i10}))
+    # POST sets mode 03h first (POST-34), then prints on the teletype
+    check(m.i10[:1] == [0x00] and set(m.i10[1:]) == {0x0E},
+          'expected one AH=00h (the mode set), then teletype calls only: AH %s'
+          % ' '.join('%02Xh' % a for a in m.i10[:4]))
     text = m.tty.decode('ascii', 'replace')
     lines = text.split('\r\n')
     check(len(lines) == 3 and lines[2] == '', 'expected two CR LF lines, got %r' % text)
