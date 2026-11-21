@@ -33,11 +33,18 @@ copy, and no floppy or CD image.
 2. `python3 $S prepare`: fresh ROM tree and scratch VM, then the check. Run it again for a clean
    VM or a new ROM (then `tools` again).
 3. `python3 $S check`: the full check (also done by `prepare` and `start`). Every command, `cmd`
-   and `disk` included, first checks that the video ROMs are missing from the ROM set: no ROM path
-   86Box searches (the executable's `roms/`, the VM's `roms/`, the XDG data directories) may have
-   a `video` directory, and the executable's `roms/` must exist; only `build/86box/roms` may, with
-   the clean ROM alone. If it fails, stop and tell the user (`docs/86box-runs.md` "ROM paths");
-   never work around it.
+   and `disk` included, first checks (86BOX-HOST), and halts with an error if one fails:
+   - The ROM set: no ROM path 86Box searches (the executable's `roms/`, the VM's `roms/`, the XDG
+     data directories) may have a `video` or `display` directory holding anything but the clean
+     ROM (a link to `build/86c764p.ROM` passes), and the executable's `roms/` must exist; only
+     `build/86box/roms` holds the clean ROM under the card's name.
+   - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
+     (`ninja`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
+     whose ROM comes from `build/86box/roms`; no second card (`gfxcard_2`...); and every ROM file
+     a device loads (`bios_fn`..., e.g. an ISA ROM card) must be the clean ROM.
+
+   If a check fails, stop and tell the user (`docs/86box-runs.md` "ROM paths"); never work around
+   it.
 4. `python3 $S tools`: runs `make tools` in reinvga/tools (`../tools`, or `REIN_TOOLS`) and copies
    the programs (`build/*.COM`, `*.EXE`, `*.BAT`) to `C:\TOOLS` on the scratch disk, replacing
    older copies. 86Box must be stopped: the disk is converted to raw, written with mtools, and
@@ -79,6 +86,17 @@ then `cmd step 500` or `cmd wait text ...` and `cmd text` or `cmd screenshot` to
 
 To restart the guest from its DOS prompt: `python3 $S type 'shutdown r\n'`, then wait for the
 prompt again as in step 6 (`reset hard` and `reset cad` restart it from outside).
+
+## Reading the VM's config
+
+`python3 $S config` sums up the VM's own config (`REIN_VM`/`86box.cfg`), `python3 $S config scratch`
+the scratch VM's: machine, CPU, memory, `time_sync`, video cards, ROM files, disks and media,
+network; then the config check above. The config is an INI file: `[Section]` lines, then
+`key = value`. The sections that matter: `[Machine]` (`machine`, `cpu_family`, `cpu_speed`,
+`mem_size`, `time_sync`), `[Video]` (`gfxcard`, `gfxcard_2`...), `[Hard disks]` (`hdd_01_fn`, the
+disk image), `[Floppy and CD-ROM drives]` (`fdd_01_fn`, `cdrom_01_image_path`), `[Network]`, and a
+section per device with settings (an ISA ROM card's `bios_fn`). To read it whole, read the file;
+never edit the VM's own config, only the scratch copy, and only through `prepare`.
 
 ## Reading the VM's disk
 
