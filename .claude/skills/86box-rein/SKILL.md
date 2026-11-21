@@ -125,9 +125,20 @@ C0000h.
 
        python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
 
-   `"matched": false` means it timed out: take a screenshot and look. The boot loads the 3Com
-   packet driver and runs mTCP's DHCP on 86Box's SLiRP NAT (10.0.2.15); networking runs on host
-   threads, so it is one source of variation between runs.
+   `"matched": false` means it timed out: take a screenshot and look.
+
+   While the clean ROM has no INT 10h handler (no VGA code yet), the screen stays blank: no
+   frame is drawn (`"frames": 0`), the system BIOS's own INT 10h sets mode 7 (monochrome, CRTC at
+   3B4h), and DOS output does not show, so `wait text` never matches. Check the boot through the
+   disk instead (tested 21 November 2026: booted to the prompt within 60 s):
+
+       python3 $S cmd step 60000
+       python3 $S type 'echo booted > c:\booted.txt\n'
+       python3 $S cmd step 3000
+       python3 $S disk get /BOOTED.TXT          # "booted": DOS ran the command
+
+   `cmd regs` shows how far it got: `cr0` with bit 31 and EFLAGS with VM (bit 17) mean EMM386
+   is running, so `CONFIG.SYS` was processed.
 7. `python3 $S verify`: C0000h-C7FFFh must equal the clean ROM's first 32 KB before any trace or
    result is used (86BOX-HOST).
 8. Work, then `python3 $S cmd quit`.
