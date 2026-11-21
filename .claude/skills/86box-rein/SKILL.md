@@ -63,9 +63,10 @@ copy, and no floppy or CD image.
 3. `python3 $S check`: the full check (also done by `prepare` and `start`). Every command, `cmd`
    and `disk` included, first checks (86BOX-HOST), and halts with an error if one fails:
    - The ROM set: no ROM path 86Box searches (the executable's `roms/`, the VM's `roms/`, the XDG
-     data directories) may have a `video` or `display` directory holding anything but the clean
-     ROM (a link to `build/86c764p.ROM` passes), and the executable's `roms/` must exist; only
-     `build/86box/roms` holds the clean ROM under the card's name.
+     data directories) may have a `video` directory holding anything but the clean ROM (a link to
+     `build/86c764p.ROM` passes), and the executable's `roms/` must exist. In the ROM set, the
+     clean ROM's place is `video/rein/` (the only directory in its `video/`); for now the card
+     takes it from `build/86box/roms`, under the Phoenix file name.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
      whose ROM comes from `build/86box/roms`, with its BIOS choice left at Phoenix (`[S3 Trio64 PCI]`
