@@ -52,7 +52,8 @@ Tests
   int10_chars  in mode 03h: AH=09h writes CX cells from the cursor across
                the row end without moving it, AH=0Ah keeps the attributes,
                AH=08h reads a cell, control codes are written as
-               characters, and page 1 is written and read while page 0 shows
+               characters, and page 1 is written and read while page 0 shows;
+               AH=06h, 07h, 09h, 0Ah and 0Eh set SR02 = 0Fh back to 03h
   int10_modes  AH=00h sets modes 00h-03h and 07h at 400 and 350 lines (0040:0089h
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
@@ -476,6 +477,15 @@ def t_int10_chars(c: Ctx) -> None:
     ax = m.mu.reg_read(UC_X86_REG_EAX) & 0xFFFF
     check(cell(0x1000) == b'P\x1F' and ax == 0x1F50, 'page 1: cell %r, AH=08h %04X' % (cell(0x1000), ax))
     check(m.mem(0x462, 1)[0] == 0, 'writing page 1 changed the active page')
+    # a caller (the Award POST) left SR02 = 0Fh: each text write sets 03h again, or plane 2, the
+    # font, would be written too
+    writes = {'AH=09h': i10x(0x09, al=ord('S'), cx=1), 'AH=0Ah': i10x(0x0A, al=ord('S'), cx=1),
+              'AH=0Eh': i10x(0x0E, al=ord('S')), 'AH=06h': i10x(0x06, al=1, dx=0x184F),
+              'AH=07h': i10x(0x07, al=1, dx=0x184F)}
+    for what, code in writes.items():
+        # mov dx,3C4h ; mov ax,0F02h ; out dx,ax: SR02 = 0Fh
+        m.far_call(b'\xBA\xC4\x03\xB8\x02\x0F\xEF' + code + b'\xF4')
+        check(m.r['seq'].get(2) == 0x03, '%s left SR02 %02Xh, expected 03h' % (what, m.r['seq'].get(2, 0)))
 
 
 # mode: columns, buffer, CRTC port, 0040:0065h, equipment bits 5-4, MISC at 400 and 350 lines
