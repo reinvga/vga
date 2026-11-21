@@ -9,8 +9,10 @@
     rein86.py verify             ROM at C0000h == first 32 KB of the clean ROM
     rein86.py disk ls [dir]      list a directory on C: of the scratch VM (a snapshot)
     rein86.py disk get <file>... copy files from C: of the scratch VM to the current dir
+    rein86.py tools              build reinvga/tools, copy the programs to C:\\TOOLS (86Box stopped)
 
-Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy), REIN_ROM (the ROM).
+Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy), REIN_ROM (the ROM),
+REIN_TOOLS (the tools repository).
 """
 import json
 import os
@@ -28,6 +30,7 @@ BOX86 = Path(os.environ.get("BOX86", "/home/perhenden/devel/86Box/src/86Box"))
 VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
 ROM = Path(os.environ.get("REIN_ROM", BIOS / "build/86c764p.ROM"))
+TOOLS = Path(os.environ.get("REIN_TOOLS", BIOS.parent / "tools"))
 OUT = BIOS / "build/86box"
 ROMS = OUT / "roms"
 SCRATCH = OUT / "vm"
@@ -194,16 +197,66 @@ def verify():
     print("verify: C0000h-C7FFFh is the clean ROM")
 
 
+MTOOLS_ENV = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+
+
+def to_raw(vhd, raw):
+    """The VHD as a raw image; returns the mtools image spec of its first partition."""
+    subprocess.run(["qemu-img", "convert", "-f", "vpc", "-O", "raw", vhd, raw], check=True)
+    mbr = Path(raw).open("rb").read(512)
+    lba = struct.unpack_from("<I", mbr, 446 + 8)[0]
+    return f"{raw}@@{lba * 512}"
+
+
+def vhd_footer(data, geometry):
+    """A VHD footer with the given CHS geometry bytes and its checksum recomputed."""
+    f = bytearray(data)
+    f[0x38:0x3C] = geometry
+    f[0x40:0x44] = bytes(4)
+    f[0x40:0x44] = struct.pack(">I", ~sum(f) & 0xFFFFFFFF)
+    return bytes(f)
+
+
+def to_vhd(raw, vhd, like):
+    """A dynamic VHD of the raw image, with the geometry of `like` (qemu-img writes its own)."""
+    subprocess.run(["qemu-img", "convert", "-f", "raw", "-O", "vpc",
+                    "-o", "subformat=dynamic,force_size=on", raw, vhd], check=True)
+    geometry = Path(like).read_bytes()[-512:][0x38:0x3C]
+    with open(vhd, "r+b") as f:
+        for off in (0, f.seek(-512, os.SEEK_END)):  # dynamic: footer copy at the start too
+            f.seek(off)
+            footer = vhd_footer(f.read(512), geometry)
+            f.seek(off)
+            f.write(footer)
+
+
+def tools():
+    """Build reinvga/tools and copy the programs to C:\\TOOLS on the scratch disk."""
+    if running():
+        die("86Box is running on the scratch VM: rein86.py cmd quit first")
+    subprocess.run(["make", "-C", TOOLS, "tools"], check=True)
+    files = sorted(f for f in (TOOLS / "build").iterdir()
+                   if f.suffix.upper() in (".COM", ".EXE", ".BAT"))
+    with tempfile.TemporaryDirectory() as t:
+        raw, new = Path(t) / "disk.raw", Path(t) / "disk.vhd"
+        img = to_raw(DISK, raw)
+        subprocess.run(["mmd", "-D", "s", "-i", img, "::/TOOLS"], env=MTOOLS_ENV,
+                       stderr=subprocess.DEVNULL)  # fails if it exists: fine
+        subprocess.run(["mcopy", "-o", "-m", "-i", img] + [str(f) for f in files]
+                       + ["::/TOOLS/"], env=MTOOLS_ENV, check=True)
+        to_vhd(raw, new, DISK)
+        shutil.copyfile(new, DISK)
+    print(f"tools: {', '.join(f.name for f in files)} -> C:\\TOOLS", flush=True)
+    disk(["ls", "/TOOLS"])
+
+
 def disk(args):
     """Read from a snapshot of the scratch disk; 86Box may be writing to it."""
     with tempfile.TemporaryDirectory() as t:
         snap, raw = Path(t) / "snap.vhd", Path(t) / "snap.raw"
         shutil.copyfile(DISK, snap)
-        subprocess.run(["qemu-img", "convert", "-f", "vpc", "-O", "raw", snap, raw], check=True)
-        mbr = raw.open("rb").read(512)
-        lba = struct.unpack_from("<I", mbr, 446 + 8)[0]  # first partition
-        img = f"{raw}@@{lba * 512}"
-        env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+        img = to_raw(snap, raw)
+        env = MTOOLS_ENV
         if args[0] == "ls":
             d = args[1] if len(args) > 1 else "/"
             subprocess.run(["mdir", "-i", img, "::" + d], env=env, check=True)
@@ -232,6 +285,8 @@ def main(argv):
         verify()
     elif cmd == "disk":
         disk(rest or ["ls"])
+    elif cmd == "tools":
+        tools()
     else:
         die(__doc__)
 
