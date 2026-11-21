@@ -29,8 +29,12 @@ Tests
                init call makes no new tones
   int10_hook   INT 10h hooked into C000h (SKIP while the ROM has no INT 10h
                handler)
+  int10_count  the handler counts its calls in the doubleword at 0040:00F8h:
+               the count equals the INT 10h calls POST made, one more call
+               adds 1, and every register (all 32 bits) and the flags come
+               back as given
   int10_mode3  INT 10h AX=0003h returns and AH=0Fh reports mode 03h, 80
-               columns (SKIP while the ROM has no INT 10h handler)
+               columns (SKIP while the handler carries out no function)
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -44,7 +48,10 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,   # noqa: E402
                                UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
-                               UC_X86_REG_IP)
+                               UC_X86_REG_IP, UC_X86_REG_EAX, UC_X86_REG_EBX,
+                               UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI,
+                               UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_DS,
+                               UC_X86_REG_ES)
 from vgaemu import Machine                       # noqa: E402
 
 IMAGE = 32 * 1024
@@ -97,6 +104,9 @@ class Recorder(Machine):
     def far_call(self, code: bytes, limit: int = 50_000_000) -> None:
         """Run code (ending in HLT) at 0000:7D00 on a fresh stack."""
         self.mu.mem_write(CALL, code)
+        # unicorn keeps the code it translated at CALL for an earlier call: drop it, or a second
+        # far call runs (part of) the first one's code
+        self.mu.ctl_remove_cache(CALL, CALL + 0x100)
         for reg, v in ((UC_X86_REG_CS, 0), (UC_X86_REG_SS, 0), (UC_X86_REG_SP, 0x7000),
                        (UC_X86_REG_EFLAGS, 0x202)):
             self.mu.reg_write(reg, v)
@@ -218,11 +228,43 @@ def t_int10_hook(c: Ctx) -> None:
     check(vec[0] == 0xC000, 'INT 10h vector %04X:%04X' % vec)
 
 
+COUNT = 0x4F8                                    # 0040:00F8h, the INT 10h call count
+
+
+def t_int10_count(c: Ctx) -> None:
+    m, _ = c.hooked()
+    n = struct.unpack('<I', m.mem(COUNT, 4))[0]
+    check(n == len(m.i10), 'count %d after POST, but POST made %d INT 10h calls' % (n, len(m.i10)))
+    # one INT 10h with every 32-bit register and DS/ES set to known values, the flags with CF
+    # and ZF set: everything must come back as given (the skeleton carries out no function)
+    regs = {UC_X86_REG_EAX: 0x1234AB55, UC_X86_REG_EBX: 0x89ABCDEF, UC_X86_REG_ECX: 0x13579BDF,
+            UC_X86_REG_EDX: 0x2468ACE0, UC_X86_REG_ESI: 0x0F1E2D3C, UC_X86_REG_EDI: 0x4B5A6978,
+            UC_X86_REG_EBP: 0x8796A5B4, UC_X86_REG_DS: 0x1234, UC_X86_REG_ES: 0x5678}
+    for r, v in regs.items():
+        m.mu.reg_write(r, v)
+    m.far_call(b'\xF9\x9C\x58\x0C\x40\x50\x9D'      # stc ; pushf ; pop ax ; or al,40h ;
+               b'\xB4\x55\xCD\x10\xF4')               # push ax ; popf (CF, ZF) ; mov ah,55h ;
+    fl = m.mu.reg_read(UC_X86_REG_EFLAGS)                 # int 10h ; hlt
+    want = dict(regs)
+    want[UC_X86_REG_EAX] = (m.mu.reg_read(UC_X86_REG_EAX) & 0xFFFF00FF) | 0x5500
+    got = {r: m.mu.reg_read(r) for r in regs}
+    bad = ['%d: %08X, expected %08X' % (r, got[r], want[r]) for r in regs
+           if r != UC_X86_REG_EAX and got[r] != want[r]]
+    check(not bad, 'registers changed by INT 10h: %s' % ', '.join(bad))
+    check(got[UC_X86_REG_EAX] >> 8 & 0xFF == 0x55, 'AH changed by INT 10h')
+    check(fl & 0x41 == 0x41, 'CF or ZF changed by INT 10h (flags %04X)' % fl)
+    n2 = struct.unpack('<I', m.mem(COUNT, 4))[0]
+    check(n2 == n + 1, 'count %d after one more call, expected %d' % (n2, n + 1))
+    c.note('%d calls during POST' % n)
+
+
 def t_int10_mode3(c: Ctx) -> None:
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10'           # mov ax,0003h ; int 10h
                b'\xB4\x0F\xCD\x10\xF4')          # mov ah,0Fh ; int 10h ; hlt
     ax = m.mu.reg_read(UC_X86_REG_AX)
+    if ax == 0x0F03:                             # both calls came back as given
+        raise Skip('the INT 10h handler carries out no function yet (AH=0Fh came back as given)')
     check(ax & 0x7F == 0x03, 'AH=0Fh reports mode %02Xh, expected 03h' % (ax & 0xFF))
     check(ax >> 8 == 80, 'AH=0Fh reports %d columns, expected 80' % (ax >> 8))
     check((m.mu.reg_read(UC_X86_REG_BX) >> 8) & 0xFF == 0, 'active page is not 0')
@@ -231,7 +273,7 @@ def t_int10_mode3(c: Ctx) -> None:
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('tones', t_tones),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
-    ('int10_mode3', t_int10_mode3),
+    ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3),
 ]
 
 

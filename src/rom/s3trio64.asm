@@ -40,8 +40,16 @@
 ; channel 0 (counter latch command, the channel is never reprogrammed) and
 ; need no interrupt and no BIOS tick: the system BIOS may call the ROM with
 ; interrupts off (CONV-6). Assembler: NASM 3.02, -f bin (src/rom/build.py).
+;
+; INT 10h, a first skeleton: the init points the INT 10h vector at int10 below (before it
+; prints, so the banner already goes through it), and int10 only counts the calls, in the
+; doubleword at 0040:00F8h (the inter-application area, next to the done flag; 0 after the
+; init), and returns with every register and flag as the caller gave them. No function is
+; carried out yet. The count shows from outside that the handler runs (86Box: memr 0x4F8 4).
+; Real-mode code for a 486 or later (ROM-7): 32-bit registers where they fit, written plainly,
+; with nothing that is slow on a Pentium (no LOOP, ENTER or LEAVE).
 bits 16
-cpu 386
+cpu 486
 org 0
 
 ; ---------------------------------------------------------------------------
@@ -103,6 +111,16 @@ init:   pusha
         pop ds
         or al, al
         jnz .ret                ; already ran on this machine
+        push ds
+        xor ax, ax
+        mov ds, ax              ; DS = 0000h: the interrupt vectors
+        mov dword [0x0400+I10COUNT], 0  ; the call count (0040:00F8h) starts at 0
+        pushf
+        cli                     ; no INT 10h through a half-written vector
+        mov word [0x10*4], int10
+        mov [0x10*4+2], cs      ; INT 10h = our handler, in the copy the BIOS runs
+        popf
+        pop ds
         in al, 0x61             ; remember the speaker gate as found
         push ax                 ; on the stack, not in the image
         mov si, banner
@@ -206,6 +224,20 @@ pit_read:
         in al, 0x40
         xchg al, ah             ; AX = MSB in AH, LSB in AL
         ret
+
+; ---------------------------------------------------------------------------
+; int10: the INT 10h handler, a skeleton. It counts the call in the doubleword at
+; 0040:00F8h and returns: no function is carried out yet, and every register and flag
+; comes back as the caller gave it (IRET restores the flags INC changed).
+; ---------------------------------------------------------------------------
+I10COUNT equ 0x00F8            ; 0040:00F8h, the INT 10h call count (inter-application area)
+
+int10:  push ds
+        push word 0x0040
+        pop ds                  ; DS = 0040h: the BIOS data area
+        inc dword [I10COUNT]
+        pop ds
+        iret
 
 ; ---------------------------------------------------------------------------
 ; Data
