@@ -28,6 +28,8 @@ vgaemu.py uses this when Machine.monitor is set (None, the default, keeps the ol
 and asserts the classification results of spec-d SENSE-5/6/7 and SENSE-8.
 """
 
+from __future__ import annotations
+
 # An unloaded DAC output at full scale (63) rises to about 0.7 V (Vision964 8.2.7 extract); the
 # comparator threshold is 330 mV +/- 20 % of that (T64-SENSE-1). In 6-bit DAC units the nominal
 # threshold is 30, the tolerance band 24..36.
@@ -49,18 +51,18 @@ class Monitor:
     """One display attached to the card. kind is one of KINDS. sense_bit4() is the value 3C2h bit 4
     reads while the given DAC palette entry drives the analog outputs."""
 
-    def __init__(self, kind):
+    def __init__(self, kind: str) -> None:
         if kind not in LOADS:
             raise ValueError('monitor kind %r: one of %s' % (kind, ', '.join(KINDS)))
         self.kind = kind
         self.load = LOADS[kind]
 
-    def sense_bit4(self, entry):
+    def sense_bit4(self, entry: tuple[int, int, int] | list[int]) -> int:
         """3C2h bit 4 with DAC palette entry `entry` (an (r, g, b) triple of 6-bit values) on the
         outputs: 0 (active low, T64-SENSE-1) when a terminated channel is driven to at least the
         comparator threshold, else 1. Gives the SENSE-3 truth table for full-scale single-channel
         drives; an entry below the threshold on every terminated channel reads 1."""
         return 0 if any(entry[c] >= SENSE_THRESH and self.load[c] for c in range(3)) else 1
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return 'Monitor(%s)' % self.kind
