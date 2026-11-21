@@ -117,6 +117,8 @@ init:   pusha
         mov dword [0x0400+I10COUNT], 0  ; the call count (0040:00F8h) starts at 0
         pushf
         cli                     ; no INT 10h through a half-written vector
+        mov eax, [0x10*4]       ; INT 42h = the system BIOS's INT 10h handler we replace
+        mov [0x42*4], eax       ; (TAB-30)
         mov word [0x10*4], int10
         mov [0x10*4+2], cs      ; INT 10h = our handler, in the copy the BIOS runs
         popf
@@ -125,6 +127,7 @@ init:   pusha
         push word 0             ; [bp-2] = POST flags (PF_ below)
         call post_chip          ; wake the chip, unlock and identify it (POST-1 to 5, 35)
         call post_init          ; the data book's start-up: PCI, MCLK, memory, engine, S3 state
+        call post_bda           ; the BIOS data area, the vectors and the tables (POST-37)
         call s3_lock            ; POST leaves the S3 registers locked (POST-8)
         in al, 0x61             ; remember the speaker gate as found
         push ax                 ; on the stack, not in the image
@@ -569,6 +572,74 @@ pit_delay:
         dec di
         jnz .wait
 .done:  ret
+
+; ---------------------------------------------------------------------------
+; POST, step 3: the VGA fields of the BIOS data area and the video vectors
+; (POST-37). The mode set (AH=00h) fills the fields that belong to a mode.
+; 0040:0087h = 60h: 256 KB (bits 6-5, POST-19), colour display (bit 1 = 0,
+;   POST-42), cursor emulation on (bit 0 = 0), the video system active (BDA-14).
+; 0040:0088h = 09h: switch setting 9h, no feature connector bits (BDA-15).
+; 0040:0089h = 11h: 400 lines for the text modes (bits 7, 4 = 01b), VGA
+;   active (bit 0); default palette loading on, grey summing off, colour
+;   display (bits 3-1 = 0, POST-42) (BDA-16).
+; 0040:008Ah = 00h: the display combination of DCC table entry 0 (BDA-18).
+; 0040:00A8h: the save pointer table in the ROM (BDA-19, TAB-16).
+; INT 1Fh: the 8x8 glyphs of codes 80h-FFh; INT 43h: the 8x8 font (TAB-28).
+; INT 6Dh: our INT 10h entry (TAB-30). INT 42h was set when INT 10h was hooked.
+; The ROM runs at C000h (PCI 2.3 6.3.3.1), so its far pointers use C000h.
+; Clobbers: AX.
+; ---------------------------------------------------------------------------
+ROMSEG equ 0xC000
+
+post_bda:
+        push ds
+        mov ax, 0x0040
+        mov ds, ax
+        mov byte [0x87], 0x60
+        mov byte [0x88], 0x09
+        mov byte [0x89], 0x11
+        mov byte [0x8A], 0x00
+        mov word [0xA8], savetbl
+        mov word [0xAA], ROMSEG
+        xor ax, ax
+        mov ds, ax
+        pushf
+        cli
+        mov word [0x1F*4], font8x8 + 128*8
+        mov word [0x1F*4+2], ROMSEG
+        mov word [0x43*4], font8x8
+        mov word [0x43*4+2], ROMSEG
+        mov word [0x6D*4], int10
+        mov word [0x6D*4+2], ROMSEG
+        popf
+        pop ds
+        ret
+
+; The save pointer table (TAB-16): far pointers, offset first. The dynamic
+; save area and the character set overrides are 0 (none installed, TAB-26).
+savetbl:
+        dw vgaparm, ROMSEG      ; 00h: the video parameter table
+        dd 0                    ; 04h: dynamic save area: none
+        dd 0                    ; 08h: alphanumeric character set override: none
+        dd 0                    ; 0Ch: graphics character set override: none
+        dw savetbl2, ROMSEG     ; 10h: the secondary save pointer table
+        dd 0, 0                 ; 14h, 18h: reserved
+; The secondary save pointer table (TAB-21).
+savetbl2:
+        dw 0x1A                 ; 00h: length, this word included
+        dw dcctbl, ROMSEG       ; 02h: the display combination code table
+        dd 0                    ; 06h: second alphanumeric character set override: none
+        dd 0                    ; 0Ah: user palette profile: none
+        dd 0, 0, 0              ; 0Eh, 12h, 16h: reserved
+; The display combination code table (TAB-22; RBIL #M0039, #M0040): one entry,
+; a VGA with an analogue colour display and no second display.
+dcctbl: db 1                    ; 00h: number of entries
+        db 1                    ; 01h: version
+        db 0x08                 ; 02h: highest display type code in the table
+        db 0                    ; 03h: reserved
+        db 0x08, 0x00           ; entry 0: VGA, analogue colour (08h); none (00h)
+
+%include "vgaparm.inc"
 
 ; ---------------------------------------------------------------------------
 ; Register access. The CRTC is at 3D4h when MISC bit 0 = 1 and at 3B4h
