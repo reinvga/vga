@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the clean ROM in 86Box on a scratch copy of the rein_1 VM (docs/86box-runs.md).
 
-    rein86.py prepare            ROM tree + scratch VM in build/86box-vm/, then check
+    rein86.py prepare            scratch VM in build/86box-vm/, then check
     rein86.py check              no video ROM but the clean ROM in any path 86Box searches,
                                  nor in the VM's or the scratch VM's config
     rein86.py config [vm|scratch] the VM's (default) or scratch VM's config, summed up, checked
@@ -13,8 +13,8 @@
     rein86.py disk get <file>... copy files from C: of the scratch VM to the current dir
     rein86.py tools              build reinvga/tools, copy the programs to C:\\TOOLS (86Box stopped)
 
-Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy), REIN_ROM (the ROM),
-REIN_TOOLS (the tools repository).
+Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy), REIN_TOOLS (the tools
+repository).
 """
 import json
 import os
@@ -31,17 +31,20 @@ BIOS = Path(__file__).resolve().parents[3]
 BOX86 = Path(os.environ.get("BOX86", BIOS.parent / "86Box/build/src/86Box"))  # reinvga/86Box
 VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
-ROM = Path(os.environ.get("REIN_ROM", BIOS / "build/video/rein/86c764p.vbi"))
 TOOLS = Path(os.environ.get("REIN_TOOLS", BIOS.parent / "tools"))
-OUT = BIOS / "build/86box-vm"  # the scratch VM and its ROM tree, not an 86Box build
-ROMS = OUT / "roms"
+ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM in it
+CARD_ROM = "video/rein/86c764p.vbi"  # our fork's reinVGA Trio64 entry loads roms/<this>
+ROM = ROMS / CARD_ROM
+OUT = BIOS / "build/86box-vm"  # the scratch VM, not an 86Box build
 SCRATCH = OUT / "vm"
 CFG = SCRATCH / "86box.cfg"
 DISK = SCRATCH / "hdd.vhd"
 SOCK = OUT / "automation.sock"
-CARD_ROM = "video/s3/86c764x1.bin"  # the Phoenix Trio64's file name in 86Box
-CARD = "s3_trio64_pci"  # the only video card allowed: its ROM is the clean ROM, from ROMS
-CARD_BIOS = ("S3 Trio64 PCI", "bios", "px_trio64_pci")  # the card's BIOS choice: CARD_ROM's
+CARD = "s3_trio64_pci"  # the only video card allowed, with the BIOS choice below
+# the card's BIOS choice "reinVGA Trio64" in our fork's vid_s3.c, which loads CARD_ROM; 86Box's
+# default, Phoenix, and the others load vendor ROM files
+# (86Box writes the card's section as "S3 Trio64 PCI #1", and reads it without the "#1" too)
+CARD_BIOS = ("S3 Trio64 PCI #1", "bios", "rein_trio64_pci", "reinVGA Trio64")
 HOSTS = {"ninja"}  # host boards checked to have no onboard video (docs/86box-runs.md)
 ROM_DIRS = ("video", "display")  # ROM set directories that may only hold the clean ROM
 
@@ -136,10 +139,11 @@ def check_cfg(path, scratch=False):
         bad.append(f"gfxcard = {gfx}: its ROM is not the clean ROM (allowed: {', '.join(allowed)})")
     bad += [f"{k} = {v}: a second video card" for k, v in video.items()
             if k.startswith("gfxcard_") and v != "none"]
-    sec, key, want = CARD_BIOS
-    choice = cfg.get(sec, {}).get(key, want)
-    if choice != want:
-        bad.append(f"[{sec}] {key} = {choice}: loads another ROM file than {CARD_ROM} ({want})")
+    sec, key, want, name = CARD_BIOS
+    choices = [cfg[s][key] for s in (sec, sec.removesuffix(" #1")) if key in cfg.get(s, {})]
+    choice = " and ".join(choices) or "px_trio64_pci (unset: the default)"
+    if gfx == CARD and choice != want:
+        bad.append(f"[{sec}] {key} = {choice}: not {want} (\"{name}\"), which loads {CARD_ROM}")
     for s, k, v in rom_keys(cfg):
         if v and not ours(v if Path(v).is_absolute() else Path(path).parent / v):
             bad.append(f"[{s}] {k} = {v}: not the clean ROM")
@@ -157,6 +161,9 @@ def config(which):
           f"  mem {m.get('mem_size')} KB  time_sync {m.get('time_sync', 'enabled')}")
     cards = "  ".join(f"{k} = {x}" for k, x in v.items() if k.startswith("gfxcard"))
     print(f"  video     {cards or 'gfxcard unset (internal)'}")
+    for sec in (CARD_BIOS[0], CARD_BIOS[0].removesuffix(" #1")):
+        if CARD_BIOS[1] in cfg.get(sec, {}):
+            print(f"  video     [{sec}] {CARD_BIOS[1]} = {cfg[sec][CARD_BIOS[1]]}")
     for s, k, x in rom_keys(cfg):
         print(f"  rom       [{s}] {k} = {x}")
     for s in ("Hard disks", "Floppy and CD-ROM drives", "Network"):
@@ -176,11 +183,8 @@ def check():
                  for r, _, fs in os.walk(d, followlinks=True) for f in fs]
         if files != [CARD_ROM]:
             bad.append(f"{d}: {files}")
-    clean = ROMS / CARD_ROM
-    if not clean.is_file():
-        bad.append(f"{clean} missing (run prepare)")
-    elif clean.read_bytes() != ROM.read_bytes():
-        bad.append(f"{clean} differs from {ROM} (run prepare)")
+    if not ROM.is_file():
+        bad.append(f"{ROM} missing: make vbios-86c764")
     if bad:
         die("86BOX-HOST not met:\n  " + "\n  ".join(bad))
     check_cfg(VM / "86box.cfg")
@@ -191,14 +195,20 @@ def check():
 
 
 def patch_cfg(text):
-    """The scratch VM's config: our disk, the Trio64, no install media, no host clock."""
+    """The scratch VM's config: our disk, the Trio64 with reinVGA Trio64, no install media, no
+    host clock."""
     drop = ("hdd_01_fn", "gfxcard", "time_sync", "fdd_01_fn", "fdd_01_image_history",
             "cdrom_01_image_path", "cdrom_01_image_history")
-    add = {"[Machine]": "time_sync = disabled", "[Video]": "gfxcard = s3_trio64_pci",
-           "[Hard disks]": f"hdd_01_fn = {DISK}"}
-    out, sections = [], set()
+    sec, key, want = CARD_BIOS[:3]
+    add = {"[Machine]": "time_sync = disabled", "[Video]": f"gfxcard = {CARD}",
+           "[Hard disks]": f"hdd_01_fn = {DISK}", f"[{sec}]": f"{key} = {want}"}
+    out, sections, current = [], set(), ""
     for line in text.splitlines():
-        if line.split("=")[0].strip().startswith(drop):
+        if line.strip().startswith("["):
+            current = line.strip()
+        k = line.split("=")[0].strip()
+        if k.startswith(drop) or (current in (f"[{sec}]", f"[{sec.removesuffix(' #1')}]")
+                                  and k == key):
             continue
         out.append(line)
         if line.strip() in add:
@@ -236,15 +246,13 @@ def prepare():
     if running():
         die("86Box is running on the scratch VM: rein86.py cmd quit")
     shutil.rmtree(OUT, ignore_errors=True)
-    (ROMS / CARD_ROM).parent.mkdir(parents=True)
-    shutil.copyfile(ROM, ROMS / CARD_ROM)
     text = (VM / "86box.cfg").read_text()
-    SCRATCH.mkdir()
+    SCRATCH.mkdir(parents=True)
     shutil.copyfile(hdd_path(text), DISK)
     if (VM / "nvr").is_dir():
         shutil.copytree(VM / "nvr", SCRATCH / "nvr")
     CFG.write_text(patch_cfg(text))
-    print(f"prepare: {ROMS / CARD_ROM}, scratch VM {SCRATCH} (from {VM})")
+    print(f"prepare: scratch VM {SCRATCH} (from {VM}), the clean ROM {ROM} through -R {ROMS}")
     check()
 
 
@@ -293,7 +301,7 @@ def type_text(text):
 
 def verify():
     want = ROM.read_bytes()[:0x8000]
-    r = request("memr 0xC0000 0x8000")
+    r = request("memr 0xC0000 32768")  # the length in decimal: memr reads it with atoi
     if not r.get("ok"):
         die(f"memr: {r}")
     got = bytes.fromhex(r["data"])
