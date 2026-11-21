@@ -34,6 +34,9 @@ OFFSET ?= 0
 FONTS = build/fonts/VGA-ROM.F08 build/fonts/VGA-ROM.F14 build/fonts/VGA-ROM.F16 \
         build/fonts/ROM8X16.BIN build/fonts/ALT9X14.BIN build/fonts/ALT9X16.BIN
 NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
+# the commit the sign-on names (build.py): build/sha.txt changes when it does, so a new commit
+# or a change in src/rom builds the ROM again
+SHA := $(shell git rev-parse --short=8 HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- src/rom 2>/dev/null || echo +)
 
 all: tools build/TOOLS.ZIP vbios-86c764 $(NOTICE)
 
@@ -92,6 +95,9 @@ build/TOOLS.ZIP: $(TOOLS)
 	rm -f $@
 	zip -j -q $@ $^
 
+build/sha.txt: FORCE | build
+	@echo '$(SHA)' | cmp -s - $@ || echo '$(SHA)' > $@
+
 # the ROM goes where 86Box finds it with -R build: build/video/rein/ is its place in a ROM set
 build/video/rein:
 	mkdir -p $@
@@ -114,7 +120,7 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
-$(VBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) | build/video/rein
+$(VBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) build/sha.txt | build/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764: $(VBIOS) $(NOTICE)
@@ -122,7 +128,7 @@ vbios-86c764: $(VBIOS) $(NOTICE)
 build/diag/video/rein:
 	mkdir -p $@
 
-$(DIAGBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) | build/diag/video/rein
+$(DIAGBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) build/sha.txt | build/diag/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764-diag: $(DIAGBIOS) $(NOTICE)
@@ -137,4 +143,6 @@ vbios-86c764-test: $(VBIOS)
 clean:
 	rm -rf build
 
-.PHONY: all tools nasm-check clean fonts vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag
+FORCE:
+
+.PHONY: all tools nasm-check clean FORCE fonts vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag
