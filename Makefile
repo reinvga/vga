@@ -5,6 +5,9 @@
 #   make vbios-86c764 VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
 #   make vbios   (the same as make vbios-86c764)
 #   make vbios-86c764-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
+#   make vbios-86c764-diag   (build/diag/86c764p-diag.vbi: the ROM with the register check of
+#                             s3trio64.asm diag, for a real card; not under build/video/, where
+#                             86Box may find only the clean ROM)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
 #   make fonts   (fetch Gil's FNTCOL16 fonts into build/fonts/ and build the 9x14 and 9x16
 #                 alternate tables; FONTZIP=path uses a local copy of the archive)
@@ -23,6 +26,7 @@ INCS = $(wildcard $(COMMON)/*.inc)
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764p.vbi
+DIAGBIOS = build/diag/86c764p-diag.vbi
 # PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
 PAD ?= 64
 OFFSET ?= 0
@@ -43,7 +47,7 @@ nasm-check: $(if $(filter $(NASM_LOCAL),$(NASM)),$(NASM_LOCAL))
 	@"$(NASMBIN)" -v | grep -q 'version 3\.02' || \
 	  { echo "NASM 3.02 needed, $(NASM) is: $$("$(NASMBIN)" -v)" >&2; exit 1; }
 
-$(TOOLS) $(VBIOS): | nasm-check
+$(TOOLS) $(VBIOS) $(DIAGBIOS): | nasm-check
 
 build:
 	mkdir -p build
@@ -114,6 +118,14 @@ $(VBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) | b
 
 vbios-86c764: $(VBIOS) $(NOTICE)
 
+build/diag:
+	mkdir -p $@
+
+$(DIAGBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) | build/diag
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+
+vbios-86c764-diag: $(DIAGBIOS) $(NOTICE)
+
 vbios: vbios-86c764
 
 vbios-86c764-test: $(VBIOS)
@@ -124,4 +136,4 @@ vbios-86c764-test: $(VBIOS)
 clean:
 	rm -rf build
 
-.PHONY: all tools nasm-check clean fonts vbios vbios-86c764 vbios-86c764-test
+.PHONY: all tools nasm-check clean fonts vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag

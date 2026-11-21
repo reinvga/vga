@@ -56,6 +56,8 @@ def main() -> None:
                     help="folder of the fonts and alternate tables (gilfonts.py -o)")
     ap.add_argument("--vendor", help="vendor ID to write (hex, e.g. 0x8086)")
     ap.add_argument("--device", help="device ID to write (hex, e.g. 0x1229)")
+    ap.add_argument("--diag", action="store_true",
+                    help="the diagnostic build: NASM -DDIAG (s3trio64.asm diag)")
     ap.add_argument("--pad", type=int, default=PAD_KB,
                     help="pad the image with FFh to this file size in KB: 64 for a"
                          " 64 KB EEPROM (the default), 128 for a 128 KB EEPROM,"
@@ -82,7 +84,8 @@ def main() -> None:
         binfile = os.path.join(td, "hello.bin")
         # the fonts are the last bytes of the image: s3trio64.asm places them by their total size
         font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
-        r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes,
+        r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
+                           + (["-DDIAG"] if args.diag else []) + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # vgaparm.inc
                             "-o", binfile, SRC])
