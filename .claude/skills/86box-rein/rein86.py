@@ -41,6 +41,7 @@ DISK = SCRATCH / "hdd.vhd"
 SOCK = OUT / "automation.sock"
 CARD_ROM = "video/s3/86c764x1.bin"  # the Phoenix Trio64's file name in 86Box
 CARD = "s3_trio64_pci"  # the only video card allowed: its ROM is the clean ROM, from ROMS
+CARD_BIOS = ("S3 Trio64 PCI", "bios", "px_trio64_pci")  # the card's BIOS choice: CARD_ROM's
 HOSTS = {"ninja"}  # host boards checked to have no onboard video (docs/86box-runs.md)
 ROM_DIRS = ("video", "display")  # ROM set directories that may only hold the clean ROM
 
@@ -135,6 +136,10 @@ def check_cfg(path, scratch=False):
         bad.append(f"gfxcard = {gfx}: its ROM is not the clean ROM (allowed: {', '.join(allowed)})")
     bad += [f"{k} = {v}: a second video card" for k, v in video.items()
             if k.startswith("gfxcard_") and v != "none"]
+    sec, key, want = CARD_BIOS
+    choice = cfg.get(sec, {}).get(key, want)
+    if choice != want:
+        bad.append(f"[{sec}] {key} = {choice}: loads another ROM file than {CARD_ROM} ({want})")
     for s, k, v in rom_keys(cfg):
         if v and not ours(v if Path(v).is_absolute() else Path(path).parent / v):
             bad.append(f"[{s}] {k} = {v}: not the clean ROM")
