@@ -28,9 +28,9 @@ Python 3.12 or later.
     python3 -m venv .venv
     .venv/bin/pip install .                 # unicorn (pyproject.toml)
     . .venv/bin/activate
-    make vbios-86c764                       # build/video/rein/86c764p.ROM
+    make vbios-86c764                       # build/video/rein/86c764p.vbi
     make vbios-86c764-test                  # build the ROM, then run it in the emulator
 
-`make vbios-86c764` builds `build/video/rein/86c764p.ROM` (the Trio64's PCI IDs, 5333:8811; `VENDOR=0x... DEVICE=0x...` for another card's);
+`make vbios-86c764` builds `build/video/rein/86c764p.vbi` (the Trio64's PCI IDs, 5333:8811; `VENDOR=0x... DEVICE=0x...` for another card's);
 `make vbios-86c764-test` runs `src/emu/rom_test.py` on it. For `src/emu/codemap.py` install
 `.[coverage]` (capstone).
