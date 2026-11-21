@@ -58,7 +58,8 @@ Tests
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
                cleared to 0720h; mode 07h has no 350-line entry and stays at 400
-  int10_ident  AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
+  int10_ident  AH=04h returns AH = 00h (no light pen, the rest as given);
+               AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
                AH kept; AH=12h BL=36h turns the screen off and on (SR01 bit 5
                only, AL = 12h, the sequencer index kept); AX=1A00h returns
                AL = 1Ah, BX = 0008h; other BL and AL come back as given
@@ -595,6 +596,9 @@ def t_int10_ident(c: Ctx) -> None:
           'AH=12h BL=10h: AX %04X BX %04X CX %04X, expected AH 12h, BX 0003h, CX 0009h' % (ax, bx, cx))
     ax, bx, cx = call(0x1200, 0xFF20)            # BL=20h: not there, as given
     check(bx == 0xFF20 and cx == 0x1234, 'AH=12h BL=20h changed BX %04X CX %04X' % (bx, cx))
+    ax, bx, cx = call(0x04AA, 0x5678)            # AH=04h: no light pen (M1-LPEN)
+    check(ax == 0x00AA and bx == 0x5678 and cx == 0x1234,
+          'AH=04h: AX %04X BX %04X CX %04X, expected AX 00AAh, the rest as given' % (ax, bx, cx))
     sr = m.r['seq']
     sr01 = sr.get(1, 0)
     m.far_call(b'\xBA\xC4\x03\xB0\x04\xEE\xF4')     # mov dx,3C4h ; mov al,04h ; out dx,al: index 4
