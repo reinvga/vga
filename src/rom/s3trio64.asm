@@ -41,11 +41,10 @@
 ; need no interrupt and no BIOS tick: the system BIOS may call the ROM with
 ; interrupts off (CONV-6). Assembler: NASM 3.02, -f bin (src/rom/build.py).
 ;
-; INT 10h, a first skeleton: the init points the INT 10h vector at int10 below (before it
-; prints, so the banner already goes through it), and int10 only counts the calls, in the
-; doubleword at 0040:00F8h (the inter-application area, next to the done flag; 0 after the
-; init), and returns with every register and flag as the caller gave them. No function is
-; carried out yet. The count shows from outside that the handler runs (86Box: memr 0x4F8 4).
+; INT 10h: the init points the INT 10h vector at int10 below and sets mode 03h through it.
+; int10 counts the calls, in the doubleword at 0040:00F8h (the inter-application area, next
+; to the done flag; 0 after the init; 86Box: memr 0x4F8 4), and carries out AH=00h for mode
+; 03h and AH=0Fh; every other call returns with every register and flag as given.
 ; Real-mode code for a 486 or later (ROM-7): 32-bit registers where they fit, written plainly,
 ; with nothing that is slow on a Pentium (no LOOP, ENTER or LEAVE).
 bits 16
@@ -128,6 +127,8 @@ init:   pusha
         call post_chip          ; wake the chip, unlock and identify it (POST-1 to 5, 35)
         call post_init          ; the data book's start-up: PCI, MCLK, memory, engine, S3 state
         call post_bda           ; the BIOS data area, the vectors and the tables (POST-37)
+        mov ax, 0x0003          ; mode 03h, cleared: the power-on mode on a colour display
+        int 0x10                ; (POST-34)
         call s3_lock            ; POST leaves the S3 registers locked (POST-8)
         in al, 0x61             ; remember the speaker gate as found
         push ax                 ; on the stack, not in the image
@@ -709,18 +710,410 @@ sr_mod: push ax
         ret
 
 ; ---------------------------------------------------------------------------
-; int10: the INT 10h handler, a skeleton. It counts the call in the doubleword at
-; 0040:00F8h and returns: no function is carried out yet, and every register and flag
-; comes back as the caller gave it (IRET restores the flags INC changed).
+; int10: the INT 10h handler. It counts every call in the doubleword at
+; 0040:00F8h, then carries out AH=00h (mode 03h only, AL = 03h or 83h) and
+; AH=0Fh; any other call returns as it came. Every register (all 32 bits),
+; DS, ES and the flags come back as the caller gave them, except the outputs
+; a function names (CONV-4): the registers are saved on entry (PUSHAD), a
+; function writes its outputs into the saved copies, and they are restored
+; on the way out.
 ; ---------------------------------------------------------------------------
 I10COUNT equ 0x00F8            ; 0040:00F8h, the INT 10h call count (inter-application area)
+F_EDI equ 4                     ; the frame: [bp+0] ES, [bp+2] DS, then PUSHAD's registers
+F_ESI equ 8
+F_EBP equ 12
+F_EBX equ 20
+F_EDX equ 24
+F_ECX equ 28
+F_EAX equ 32
 
-int10:  push ds
+int10:  pushad
+        push ds
+        push es
+        mov bp, sp
         push word 0x0040
         pop ds                  ; DS = 0040h: the BIOS data area
         inc dword [I10COUNT]
+        cld
+        cmp ah, 0x00
+        je i10_mode
+        cmp ah, 0x0F
+        je i10_getmode
+i10_done:
+        pop es
         pop ds
+        popad
         iret
+
+; AH=0Fh (B0F-1, B0F-2): AL = the mode (0040:0049h) with bit 7 from 0040:0087h
+; bit 7 (the last mode set kept memory), AH = columns (0040:004Ah), BH = the
+; active page (0040:0062h).
+i10_getmode:
+        mov al, [0x87]
+        and al, 0x80
+        or al, [0x49]
+        mov ah, [0x4A]
+        mov [bp+F_EAX], ax
+        mov al, [0x62]
+        mov [bp+F_EBX+1], al
+        jmp i10_done
+
+; AH=00h: mode 03h (AL = 03h, or 83h to keep video memory, B00-1, B00-4). The
+; other modes are not there yet: such a call returns as it came.
+i10_mode:
+        mov al, [bp+F_EAX]
+        mov ah, al
+        and ah, 0x7F
+        cmp ah, 0x03
+        jne i10_done
+        call setmode3
+        jmp i10_done
+
+; ---------------------------------------------------------------------------
+; setmode3: set mode 03h (B00 rules, MODE-144 to MODE-149). In: AL = 03h or
+; 83h, DS = 0040h. The entry of the parameter table is read through
+; 0040:00A8h at every call (B00-21): 18h for 400 lines, 16h for 350 lines
+; (0040:0089h bits 7 and 4, BDA-16). The 200-line entry has no values yet
+; (vgaparm.inc), so a 200-line choice sets the 400-line mode.
+; S3 lock and index registers come back as found (CONV-8, CONV-9).
+; Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES.
+; ---------------------------------------------------------------------------
+setmode3:
+        mov bl, al              ; BL bit 7: keep video memory
+        mov dx, 0x03C4          ; the index registers as found (CONV-9)
+        in al, dx
+        push ax
+        mov dl, 0xCE
+        in al, dx
+        push ax
+        call crtc_port
+        in al, dx
+        push ax
+        mov al, 0x08            ; the S3 locks as found (CONV-8)
+        call sr_get
+        push ax
+        mov al, 0x38
+        call cr_get
+        push ax
+        mov al, 0x39
+        call cr_get
+        push ax
+        push bx
+
+        mov ax, 0x4838          ; unlock (MODE-139)
+        call cr_set
+        mov ax, 0xA539
+        call cr_set
+        mov ax, 0x0608
+        call sr_set
+        mov ax, 0x5233          ; CR33 bits 6, 4, 1 and CR35 bits 5-4 = 0: the standard
+        xor bl, bl              ; registers writable (POST-35)
+        call cr_mod
+        mov ax, 0x3035
+        call cr_mod
+        mov ax, 0x0001          ; screen off (SR01 bit 5) until the end (MODE-140)
+        mov bl, 0x20
+        call sr_mod
+
+        les si, [0xA8]          ; ES:SI = the save pointer table (BDA-19)
+        les si, [es:si]         ; ES:SI = the parameter table (TAB-16 offset 00h)
+        add si, 0x18*64         ; mode 03h at 400 lines (TAB-15)
+        test byte [0x89], 0x90
+        jnz .entry              ; 400 (bit 4) or 200 (bit 7) lines
+        sub si, (0x18-0x16)*64  ; 350 lines: entry 16h
+.entry:
+        mov ax, 0x0100          ; SR00 = 01h: sequencer reset around MISC (MODE-141)
+        call sr_set
+        mov al, [es:si+0x09]    ; MISC: 67h, the CRTC at 3D4h from here on
+        mov dx, 0x03C2
+        out dx, al
+        mov ah, [es:si+0x05]    ; SR01, screen still off
+        or ah, 0x20
+        mov al, 0x01
+        call sr_set
+        mov cl, 0x02            ; SR02-04
+        lea di, [si+0x06]
+        call seq_from
+        mov ax, 0x0300          ; SR00 = 03h: the sequencer runs (B00-8)
+        call sr_set
+
+        mov ax, 0x8011          ; CR11 bit 7 = 0 while CR00-07 are written
+        xor bl, bl
+        call cr_mod
+        call crtc_port
+        xor cl, cl              ; CR00-18 from the entry
+.crtc:  mov al, cl
+        movzx bx, cl
+        mov ah, [es:si+bx+0x0A]
+        out dx, ax
+        inc cl
+        cmp cl, 0x19
+        jb .crtc
+
+        push si
+        mov si, mode_vga_cr     ; the S3 registers of a VGA mode (MODE-145 to MODE-148)
+        mov di, cr_mod
+        call reg_table
+        mov si, mode_vga_sr
+        mov di, sr_mod
+        call reg_table
+        pop si
+
+        call crtc_port          ; the attribute controller: flip-flop to index (B00-9)
+        add dl, 6               ; input status 1, 3DAh
+        in al, dx
+        mov dx, 0x03C0
+        xor cl, cl
+        test byte [0x89], 0x08  ; default palette loading disabled: AR00-0F, AR11 left
+        jz .ar                  ; as they are (B00-12)
+        mov cl, 0x10
+.ar:    cmp cl, 0x11
+        jne .arw
+        test byte [0x89], 0x08
+        jnz .arnext
+.arw:   mov al, cl
+        out dx, al
+        movzx bx, cl
+        mov al, [es:si+bx+0x23]
+        out dx, al
+.arnext:
+        inc cl
+        cmp cl, 0x14
+        jb .ar
+        mov al, 0x14            ; AR14 = 00h (B00-7)
+        out dx, al
+        xor al, al
+        out dx, al
+
+        test byte [0x89], 0x08  ; the DAC: the EGA palette in entries 00h-3Fh (B00-10, B00-11)
+        jnz .font
+        call dac_ega
+
+.font:  call font_load          ; plane 2: the font of the cell height (B00-14)
+        mov cl, 0x02            ; SR02-04 from the entry again
+        lea di, [si+0x06]
+        call seq_from
+        mov dx, 0x03CE          ; GR00-08 from the entry
+        xor cl, cl
+.gr:    mov al, cl
+        movzx bx, cl
+        mov ah, [es:si+bx+0x37]
+        out dx, ax
+        inc cl
+        cmp cl, 0x09
+        jb .gr
+        mov dx, 0x03C0          ; video on: palette address source (PAS) = 1 (B00-8)
+        mov al, 0x20
+        out dx, al
+
+        pop bx                  ; BL bit 7: keep video memory
+        push bx
+        test bl, 0x80
+        jnz .bda
+        push es                 ; clear B800:0000-7FFF to blanks 0720h (B00-5)
+        mov ax, 0xB800
+        mov es, ax
+        xor di, di
+        mov eax, 0x07200720
+        mov cx, 0x8000/4
+        rep stosd
+        pop es
+
+.bda:   mov byte [0x49], 0x03   ; the BIOS data of the mode (B00-17 to B00-19)
+        movzx ax, byte [es:si+0x00]
+        mov [0x4A], ax          ; columns
+        mov ax, [es:si+0x03]
+        mov [0x4C], ax          ; page length
+        mov word [0x4E], 0      ; page start
+        xor eax, eax
+        mov [0x50], eax         ; the eight cursor positions
+        mov [0x54], eax
+        mov [0x58], eax
+        mov [0x5C], eax
+        mov al, [es:si+0x0A+0x0B]
+        mov ah, [es:si+0x0A+0x0A]
+        mov [0x60], ax          ; cursor end (0060h), start (0061h): CR0B, CR0A
+        mov byte [0x62], 0      ; active page
+        call crtc_port
+        mov [0x63], dx          ; 3D4h
+        mov byte [0x65], 0x29   ; the CGA mode select copy of mode 03h (BDA-10)
+        mov byte [0x66], 0x30   ; the CGA colour select copy (BDA-11)
+        mov al, [es:si+0x01]
+        mov [0x84], al          ; rows - 1
+        movzx ax, byte [es:si+0x02]
+        mov [0x85], ax          ; character height
+        and byte [0x87], 0x7F   ; bit 7: this mode set kept the memory (B00-4)
+        and bl, 0x80
+        or [0x87], bl
+        and byte [0x10], 0xCF   ; equipment word bits 5-4 = 10b: 80x25 colour (BDA-1)
+        or byte [0x10], 0x20
+
+        mov al, 0x01            ; screen on: SR01 from the entry (B00-8)
+        mov ah, [es:si+0x05]
+        call sr_set
+        pop bx
+        pop ax                  ; the S3 locks as found
+        mov al, 0x39
+        call cr_set
+        pop ax
+        mov al, 0x38
+        call cr_set
+        pop ax
+        mov al, 0x08
+        call sr_set
+        pop ax                  ; the index registers as found
+        call crtc_port
+        out dx, al
+        pop ax
+        mov dx, 0x03CE
+        out dx, al
+        pop ax
+        mov dl, 0xC4
+        out dx, al
+        ret
+
+; seq_from: SR(CL), SR(CL+1), SR(CL+2) = the three bytes at ES:DI.
+; Clobbers: AX, CL, DI.
+seq_from:
+        mov ah, [es:di]
+        mov al, cl
+        call sr_set
+        inc di
+        inc cl
+        cmp cl, 0x05
+        jb seq_from
+        ret
+
+; dac_ega: PEL mask FFh, DAC entries 00h-3Fh = the EGA palette (B00-11): for
+; entry i, red = 2Ah if bit 2 + 15h if bit 5, green = 2Ah if bit 1 + 15h if
+; bit 4, blue = 2Ah if bit 0 + 15h if bit 3. Clobbers: AX, BX, CX, DX.
+dac_ega:
+        mov dx, 0x03C6
+        mov al, 0xFF
+        out dx, al
+        mov dl, 0xC8            ; write index 0
+        xor al, al
+        out dx, al
+        inc dx                  ; 3C9h: red, green, blue of each entry in turn
+        xor bl, bl              ; BL = entry
+.entry: mov cl, 2               ; bit 2 and bit 5: red
+        call .comp
+        mov cl, 1               ; bit 1 and bit 4: green
+        call .comp
+        xor cl, cl              ; bit 0 and bit 3: blue
+        call .comp
+        inc bl
+        cmp bl, 0x40
+        jb .entry
+        ret
+.comp:  xor al, al              ; AL = 2Ah if BL bit CL, + 15h if BL bit CL+3
+        bt bx, cx
+        jnc .lo
+        mov al, 0x2A
+.lo:    add cl, 3
+        bt bx, cx
+        jnc .out
+        add al, 0x15
+.out:   out dx, al
+        ret
+
+; font_load: the ROM font of the entry's character height into plane 2, each
+; glyph in a 32-byte slot of block 0 (B00-14): 8x16 with the 9x16 alternates
+; at 400 lines, 8x14 at 350 lines (the 9-dot alternates are for 9-dot modes:
+; mode 03h at 350 lines is 8 dots wide, MODE-12). Plane 2 is reached with
+; SR02 = 04h, SR04 = 07h, GR04 = 02h, GR05 = 00h, GR06 = 04h (A0000h, no
+; odd/even); the caller writes SR02-04 and GR04-06 of the mode again.
+; In: ES:SI = the entry. Clobbers: AX, BX, CX, DX, DI.
+font_load:
+        mov ax, 0x0402
+        call sr_set
+        mov ax, 0x0704
+        call sr_set
+        mov dx, 0x03CE
+        mov ax, 0x0204
+        out dx, ax
+        mov ax, 0x0005
+        out dx, ax
+        mov ax, 0x0406
+        out dx, ax
+        movzx cx, byte [es:si+0x02]     ; CX = the character height, 16 or 14
+        push ds
+        push es
+        push si
+        mov ax, cs
+        mov ds, ax              ; DS:SI = the font in the ROM
+        mov ax, 0xA000
+        mov es, ax
+        mov si, font8x16
+        cmp cl, 16
+        je .copy
+        mov si, font8x14
+.copy:  xor di, di              ; ES:DI = slot 0 of block 0
+        xor bx, bx              ; BX = glyph
+.glyph: push cx
+        push di
+.line:  mov al, [si]
+        mov [es:di], al
+        inc si
+        inc di
+        dec cx
+        jnz .line
+        pop di
+        pop cx
+        add di, 32
+        inc bx
+        cmp bx, 256
+        jb .glyph
+        cmp cl, 16              ; 400 lines: the 9x16 alternates replace their glyphs
+        jne .done
+        mov si, alt9x16         ; code byte, 16 glyph bytes, ..., 00h
+.alt:   movzx di, byte [si]
+        or di, di
+        jz .done
+        shl di, 5
+        inc si
+        mov cx, 16
+.aline: mov al, [si]
+        mov [es:di], al
+        inc si
+        inc di
+        dec cx
+        jnz .aline
+        jmp .alt
+.done:  pop si
+        pop es
+        pop ds
+        ret
+
+; The S3 registers of a standard VGA mode (MODE-145 to MODE-148), as (index,
+; bits to clear, bits to set): no colour mode, no clock doubling, the VGA
+; memory mapping with the 256 KB wrap, no extended timing, the display FIFO.
+mode_vga_cr:
+        db 0x67, 0xFF, 0x00     ; CR67 = 00h: colour mode 0 (MODE-145)
+        db 0x33, 0x08, 0x00     ; CR33 bit 3 = 0: VCLK as the VGA modes need (MODE-145)
+        db 0x31, 0xFF, 0x00     ; CR31 = 00h: IBM mapping (MODE-146)
+        db 0x32, 0xFF, 0x40     ; CR32 = 40h: wrap at 256 KB (MODE-146)
+        db 0x35, 0x0F, 0x00     ; CR35 bits 3-0 = 0 (MODE-146)
+        db 0x51, 0xFF, 0x00     ; CR51 = 00h (MODE-146)
+        db 0x69, 0xFF, 0x00     ; CR69 = 00h (MODE-146)
+        db 0x6A, 0xFF, 0x00     ; CR6A = 00h (MODE-146)
+        db 0x58, 0x10, 0x00     ; CR58 bit 4 = 0: no linear addressing (MODE-146)
+        db 0x50, 0xFF, 0x00     ; CR50 = 00h (MODE-146)
+        db 0x43, 0xFF, 0x00     ; CR43 = 00h (MODE-146)
+        db 0x5D, 0xFF, 0x00     ; CR5D = 00h (MODE-147)
+        db 0x5E, 0xFF, 0x00     ; CR5E = 00h (MODE-147)
+        db 0x42, 0xFF, 0x00     ; CR42 = 00h (MODE-147)
+        db 0x3C, 0xFF, 0x00     ; CR3C = 00h (MODE-147)
+        db 0x34, 0x10, 0x00     ; CR34 bit 4 = 0: the VGA's own fetch start (MODE-147)
+        db 0x3A, 0x3C, 0x00     ; CR3A bits 5-2 = 0: 4-bit path, 3 refreshes (MODE-147)
+        db 0x54, 0xFF, 0xF8     ; CR54 = F8h: M = 31 (MODE-148, screen off)
+        db 0x60, 0xFF, 0xFF     ; CR60 = FFh (MODE-148)
+        db 0xFF
+mode_vga_sr:
+        db 0x15, 0x71, 0x02     ; SR15 bits 6, 5, 4, 0 = 0, bit 1 = 1 (MODE-145)
+        db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-145)
+        db 0x0B, 0xF8, 0x00     ; SRB bits 7-3 = 0 (MODE-145)
+        db 0xFF
 
 ; ---------------------------------------------------------------------------
 ; Data
