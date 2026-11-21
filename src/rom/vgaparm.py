@@ -7,8 +7,10 @@ vgaref.inc (reinvga/tools) holds IBM's register values and state blocks of the s
 from VGATEST's published tables (PC Tech Journal, November 1988; CRTC.COL, GENERAL.COL, DSTATE.COL
 and the .MON variants of the allowlisted VGATEST2.ZIP), cross-checked against the IBM parameter table
 as Ferraro Table 11.2 prints it. This script rearranges those values into the 29 entries of the VGA
-parameter table (bios-rules TAB-13 to TAB-15); it adds no value of its own. An entry vgaref.inc has
-no values for is written as 64 zero bytes and named so in its comment.
+parameter table (bios-rules TAB-13 to TAB-15); it adds no value of its own, except entry 07h (mode
+07h at 350 lines, which vgaref.inc does not carry): mono07_350 puts it together from two of its
+entries (see there). Any other entry vgaref.inc has no values for is written as 64 zero bytes and
+named so in its comment.
 
 Entry (TAB-13), 64 bytes: 00h columns, 01h rows - 1, 02h character height, 03h-04h page length,
 05h-08h SR01-04, 09h MISC, 0Ah-22h CR00-18, 23h-36h AR00-13, 37h-3Fh GR00-08.
@@ -23,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ENTRIES = {
     0x00: None, 0x01: None, 0x02: None, 0x03: None,      # modes 00h-03h at 200 lines
     0x04: (0x04, False), 0x05: (0x05, False), 0x06: (0x06, False),
-    0x07: None,                                          # mode 07h at 350 lines
+    0x07: None,                                          # mode 07h at 350 lines: mono07_350
     0x08: None, 0x09: None, 0x0A: None, 0x0B: None, 0x0C: None,   # not VGA modes (MODE-1)
     0x0D: (0x0D, False), 0x0E: (0x0E, False),
     0x0F: None, 0x10: None,                              # modes 0Fh, 10h with 64 KB
@@ -77,6 +79,27 @@ def entry(regs: list[int], state: list[int]) -> list[int]:
     return e
 
 
+def mono07_350(m07: list[int], m03: list[int]) -> list[int]:
+    """Entry 07h, mode 07h at 350 lines, from entry 19h (07h at 400 lines) and entry 16h (03h at 350
+    lines). Both are 80 columns of 720 dots at the 28 MHz clock with the same horizontal timing
+    (CR00-05), and a 350-line mode differs from the 400-line one in its vertical timing and cell
+    height only (MODE-3: 9x14 cells, 720x350; MODE-12: 07h stays 9 dots wide at 350 lines). So
+    entry 19h is taken with, from entry 16h: the character height (02h), the sync polarities of
+    MISC (bits 7-6: 350 lines), and CR06, CR07, CR09-0B, CR10-12, CR15 and CR16; and CR14, the
+    underline line, on the last line of the 14-line cell (0Dh), as entry 19h has it on the last
+    line of its 16-line cell (0Fh). SR01 (9 dots), the attribute and graphics registers and the
+    page length stay those of entry 19h."""
+    e = list(m07)
+    e[0x02] = m03[0x02]                                  # character height 14
+    e[0x09] = m03[0x09] & 0xC0 | m07[0x09] & 0x3F        # MISC: 350-line sync polarities
+    for cr in (0x06, 0x07, 0x09, 0x0A, 0x0B, 0x10, 0x11, 0x12, 0x15, 0x16):
+        e[0x0A + cr] = m03[0x0A + cr]
+    assert m07[0x0A + 0x14] == m07[0x02] - 1             # 19h: underline on the cell's last line
+    e[0x0A + 0x14] = e[0x02] - 1
+    assert e[0x0A:0x0A + 6] == m03[0x0A:0x0A + 6]        # the same horizontal timing
+    return e
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--vgaref', default=os.path.join(HERE, '../../../tools/src/tools/validate/vgaref.inc'))
@@ -87,12 +110,19 @@ def main() -> None:
            '; Written by src/rom/vgaparm.py from reinvga/tools src/tools/validate/vgaref.inc: IBM\'s',
            '; register values and state blocks from VGATEST\'s published tables (PC Tech Journal, November',
            '; 1988), cross-checked against IBM\'s parameter table as Ferraro Table 11.2 prints it.',
+           '; Entry 07h (mode 07h at 350 lines) is put together from entries 19h and 16h (mono07_350).',
            '; Do not edit: change vgaref.inc or the script and run it again.',
            '; Entry: 00h columns, 01h rows - 1, 02h character height, 03h-04h page length, 05h-08h SR01-04,',
            '; 09h MISC, 0Ah-22h CR00-18, 23h-36h AR00-13, 37h-3Fh GR00-08.',
            'vgaparm:']
     for n in range(0x1D):
         src = ENTRIES[n]
+        if n == 0x07:
+            e = mono07_350(entry(*ref[(0x07, False)]), entry(*ref[(0x03, True)]))
+            out.append('        ; 07h: mode 07h at 350 lines, from entries 19h and 16h (vgaparm.py mono07_350)')
+            for k in range(0, 64, 16):
+                out.append('        db ' + ','.join('0x%02X' % b for b in e[k:k + 16]))
+            continue
         if src is None:
             label = WHY.get(n, 'unused on a VGA')
             out.append('        times 64 db 0           ; %02Xh: %s, no values in vgaref.inc' % (n, label))

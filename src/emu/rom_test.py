@@ -57,7 +57,7 @@ Tests
   int10_modes  AH=00h sets modes 00h-03h and 07h at 400 and 350 lines (0040:0089h
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
-               cleared to 0720h; mode 07h has no 350-line entry and stays at 400
+               cleared to 0720h; mode 07h at 350 lines is 9x14 (MISC A6h, SR01 bit 0 = 0)
   int10_ident  AH=04h returns AH = 00h (no light pen, the rest as given);
                AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
                AH kept; AH=12h BL=36h turns the screen off and on (SR01 bit 5
@@ -494,7 +494,7 @@ MODES = {0x00: (40, 0xB8000, 0x3D4, 0x2C, 0x20, 0x67, 0xA3),
          0x01: (40, 0xB8000, 0x3D4, 0x28, 0x20, 0x67, 0xA3),
          0x02: (80, 0xB8000, 0x3D4, 0x2D, 0x20, 0x67, 0xA3),
          0x03: (80, 0xB8000, 0x3D4, 0x29, 0x20, 0x67, 0xA3),
-         0x07: (80, 0xB0000, 0x3B4, 0x29, 0x30, 0x66, 0x66)}
+         0x07: (80, 0xB0000, 0x3B4, 0x29, 0x30, 0x66, 0xA6)}
 
 
 def t_int10_modes(c: Ctx) -> None:
@@ -515,12 +515,14 @@ def t_int10_modes(c: Ctx) -> None:
                 check(struct.unpack('<H', m.mem(0x463, 2))[0] == port, '%s: CRTC port %r' % (what, m.mem(0x463, 2)))
                 check(m.mem(0x465, 1)[0] == cga, '%s: 0040:0065h %02Xh, expected %02Xh'
                       % (what, m.mem(0x465, 1)[0], cga))
-                height = 16 if lines == 400 or mode == 0x07 else 14
+                height = 16 if lines == 400 else 14
                 check(m.mem(0x485, 1)[0] == height, '%s: character height %d' % (what, m.mem(0x485, 1)[0]))
                 check(m.mem(0x410, 1)[0] & 0x30 == equip, '%s: equipment %02Xh' % (what, m.mem(0x410, 1)[0]))
                 misc = misc4 if lines == 400 else misc3
                 check(m.r['misc'] == misc, '%s: MISC %02Xh, expected %02Xh' % (what, m.r['misc'], misc))
                 check(m.mem(buf, 16) == b'\x20\x07' * 8, '%s: buffer %05Xh not cleared' % (what, buf))
+                if mode == 0x07:                         # 9 dots wide at 350 and 400 lines (MODE-12)
+                    check(m.r['seq'].get(1, 0) & 1 == 0, '%s: SR01 %02Xh, 8 dots' % (what, m.r['seq'].get(1, 0)))
     finally:
         # back to POST's state, mode 03h at 400 lines, for the tests that follow
         m.mu.mem_write(0x489, bytes([vga]))
