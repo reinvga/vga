@@ -1444,7 +1444,7 @@ i10_getcur:
 ; first cell (B0E-10, B0E-11); then the cursor as AH=02h sets it (B0E-12).
 ; The graphics modes are not there yet: such a call returns as it came.
 i10_tty:
-        call text_seg
+        call text_wr
         jc i10_done
         mov es, ax
         movzx bx, byte [0x62]   ; BX = the active page
@@ -1588,7 +1588,7 @@ i10_page:
 ; beyond the screen is taken at the screen's edge. Cells outside the window
 ; keep their values.
 i10_scroll:
-        call text_seg
+        call text_wr
         jc i10_done
         mov es, ax
         mov cx, [bp+F_ECX]      ; CH, CL = top, left
@@ -1726,7 +1726,7 @@ i10_read:
 ; end of a row into the next); 09h with attribute BL, 0Ah keeps each cell's
 ; attribute. Control codes are written as characters, and the cursor stays.
 i10_write:
-        call text_seg
+        call text_wr
         jc i10_done
         mov es, ax
         call page_cell
@@ -1753,7 +1753,7 @@ i10_write:
 ; cursor of page BH stays after the last character, else it is unchanged.
 ; The graphics modes are not there yet: such a call returns as it came.
 i10_string:
-        call text_seg
+        call text_wr
         jc i10_done
         mov es, ax
         mov fs, [bp+0]          ; FS:SI = the string, the caller's ES:BP
@@ -1872,7 +1872,25 @@ text_modes:
 ; Text output helpers. DS = 0040h throughout.
 ; text_seg: AX = the text buffer of the current mode, B800h (00h-03h) or
 ; B000h (07h); CF = 1 in a graphics mode. Clobbers: AX.
+; text_wr: the same, in a text mode for the functions that write the text buffer (AH=06h,
+; 07h, 09h, 0Ah, 0Eh, 13h); it sets SR02 (map mask) to 03h first, the value
+; of every text mode, so the writes land in planes 0 and 1 only. The Award
+; 4.51PG POST (EPoX MVP3GM-2) sets mode 12h, which we ignore, then draws its
+; Energy Star logo itself and leaves SR02 = 0Fh; its AH=09h text that
+; follows would also land in plane 2 and overwrite the font.
+; TODO: implement mode 12h (640x480, 16 colours), with AH=09h/0Eh drawing
+; the characters as pixels and the AH=10h palette calls, so the POST screen
+; and its logo look as with any VGA card.
 ; ---------------------------------------------------------------------------
+text_wr:
+        call text_seg
+        jc .out                 ; a graphics mode: SR02 as it is
+        push ax
+        mov ax, 0x0302          ; SR02 = 03h
+        call sr_set
+        pop ax                  ; AX = the text buffer, CF = 0
+.out:   ret
+
 text_seg:
         mov al, [0x49]
         cmp al, 0x07
