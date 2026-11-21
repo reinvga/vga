@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emulator tests for the VBIOS, PCI option ROM (needs python3 and unicorn).
 
-    python3 src/emu/rom_test.py [ROM image, default build/86c764p.ROM] [-k name] [-v]
+    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764p.ROM] [-k name] [-v]
     make vbios-86c764-test
 
 The Machine loads the image at C0000 and post() far-calls C000:0003 like a
@@ -237,7 +237,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
 
 def main() -> int:
     ap = argparse.ArgumentParser(description='emulator tests for the VBIOS, PCI option ROM')
-    ap.add_argument('rom', nargs='?', default='build/86c764p.ROM', help='ROM file')
+    ap.add_argument('rom', nargs='?', default='build/video/rein/86c764p.ROM', help='ROM file')
     ap.add_argument('-k', action='append', help='run only these tests (repeatable)')
     ap.add_argument('-v', action='store_true', help='print the traceback of a failure')
     a = ap.parse_args()
