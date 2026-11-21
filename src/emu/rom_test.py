@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emulator tests for the VBIOS, PCI option ROM (needs python3 and unicorn).
 
-    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764p.vbi] [-k name] [-v]
+    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764p.vbi] [--chip 764p] [-k name] [-v]
     make vbios-86c764-test
 
 The Machine loads the image at C0000 and post() far-calls C000:0003 like a
@@ -20,7 +20,8 @@ Tests
                no second image after the 32 KB
   post         the init runs code and returns to the caller's far call
   signon       mode 03h set first (AH=00h, POST-34), then the sign-on message
-               on the INT 10h teletype (AH=0Eh): a title
+               on the INT 10h teletype (AH=0Eh): a title, then the chip, its
+               memory size and type and the MCLK read from the chip
                line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
   tones        four tones on PIT channel 2, each control word before its
                count, and four speaker on/off pairs
@@ -54,6 +55,7 @@ from typing import Any, Callable
 
 import argparse
 import os
+import re
 import struct
 import sys
 import traceback
@@ -65,7 +67,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,   # 
                                UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI,
                                UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_DS,
                                UC_X86_REG_ES)
-from vgaemu import Machine                       # noqa: E402
+from vgaemu import Machine, CHIP_CODES           # noqa: E402
 
 IMAGE = 32 * 1024
 CALL = 0x7D00                                    # where the extra far calls are placed
@@ -199,12 +201,15 @@ def t_signon(c: Ctx) -> None:
     text = m.tty.decode('ascii', 'replace')
     lines = text.split('\r\n')
     check(len(lines) == 3 and lines[2] == '', 'expected two CR LF lines, got %r' % text)
-    title, card = lines[0], lines[1]
+    title, chip = lines[0], lines[1]
     check(title.strip() and title.isprintable(), 'no printable title line: %r' % title)
-    vendor, device = struct.unpack_from('<HH', c.rom, pcir(c.rom) + 4)
-    want = 'Card %04X:%04X' % (vendor, device)
-    check(card == want, 'card line %r, expected %r' % (card, want))
-    c.note('%r / %r' % (title, card))
+    # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
+    # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 2 MB, with the 50.11 MHz MCLK of POST
+    want = re.compile(r'S3 Trio64 86C764P, [12]MB( EDO| FPM)? (\d+)MHz$')
+    mm = want.match(chip)
+    check(mm is not None, 'chip line %r, expected S3 Trio64 86C764P, <size> <type> <MHz>' % chip)
+    check(mm.group(2) == '50', 'MCLK %s MHz, expected 50 (SR10/SR11 = 41h/28h)' % mm.group(2))
+    c.note('%r / %r' % (title, chip))
 
 
 def t_tones(c: Ctx) -> None:
@@ -404,9 +409,12 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
 def main() -> int:
     ap = argparse.ArgumentParser(description='emulator tests for the VBIOS, PCI option ROM')
     ap.add_argument('rom', nargs='?', default='build/video/rein/86c764p.vbi', help='ROM file')
+    ap.add_argument('--chip', choices=sorted(CHIP_CODES), default='764p',
+                    help='the chip model (default 764p: the 86C764P, a Trio64, which this ROM is for)')
     ap.add_argument('-k', action='append', help='run only these tests (repeatable)')
     ap.add_argument('-v', action='store_true', help='print the traceback of a failure')
     a = ap.parse_args()
+    Machine.chip = CHIP_CODES[a.chip]
     with open(a.rom, 'rb') as f:
         c = Ctx(f.read())
     tests = [(n, fn) for n, fn in TESTS if not a.k or n in a.k]

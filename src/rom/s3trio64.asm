@@ -129,21 +129,10 @@ init:   pusha
         call post_bda           ; the BIOS data area, the vectors and the tables (POST-37)
         mov ax, 0x0003          ; mode 03h, cleared: the power-on mode on a colour display
         int 0x10                ; (POST-34)
+        call signon             ; the chip, its memory and clock, read from it (POST-39)
         call s3_lock            ; POST leaves the S3 registers locked (POST-8)
         in al, 0x61             ; remember the speaker gate as found
         push ax                 ; on the stack, not in the image
-        mov si, banner
-        call puts
-        mov si, card            ; "Card "
-        call puts
-        mov ax, [pcir+4]        ; the vendor ID the image was built for
-        call puthex
-        mov al, ':'
-        call putc
-        mov ax, [pcir+6]        ; the device ID
-        call puthex
-        mov si, crlf
-        call puts
         mov si, tones           ; four tones: high, low, high, low
         mov di, 4
 .beep:  lodsw                   ; AX = PIT channel 2 divisor
@@ -233,6 +222,120 @@ pit_read:
         mov ah, al
         in al, 0x40
         xchg al, ah             ; AX = MSB in AH, LSB in AL
+        ret
+
+; ---------------------------------------------------------------------------
+; signon: the sign-on (POST-39, decision M1-SIGNON), every value read from the
+; chip, the registers still unlocked:
+;   reinVGA VBIOS 0.1
+;   S3 Trio64 86C764P, 2MB EDO 50MHz
+; The chip: CR30 bits 7-4 = Eh, then CR2E (POST-5, T64-ID-1): 11h Trio64, the
+; 86C764; 10h Trio32, the 86C732; any other: "S3 chip ID" and CR2D/CR2E.
+; " rev nn" follows when CR2F, the revision, is not 00h. P: the PCI bus
+; strapping, CR36 bits 1-0 = 10b (POST-7). The memory: the size POST found,
+; CR36 bits 7-5 (110b 1MB, 100b 2MB, POST-15); the type, CR36 bits 3-2 (10b
+; EDO, 11b fast page, POST-14, T64-MEM-5). The clock: the MCLK from SR10/SR11,
+; 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1), rounded to MHz.
+; In: DS = CS. Clobbers: EAX, EBX, ECX, EDX, SI.
+; ---------------------------------------------------------------------------
+signon:
+        mov si, banner
+        call puts
+        mov si, s_s3
+        call puts
+        mov al, 0x30            ; CR30 bits 7-4 = Eh: CR2D-CR2F hold the ID
+        call cr_get
+        and ah, 0xF0
+        cmp ah, 0xE0
+        jne .id
+        mov al, 0x2E
+        call cr_get
+        mov si, s_t64
+        cmp ah, 0x11
+        je .name
+        mov si, s_t32
+        cmp ah, 0x10
+        je .name
+.id:    mov si, s_chip          ; not a Trio: its ID, CR2D and CR2E
+        call puts
+        mov al, 0x2D
+        call cr_get
+        mov bl, ah
+        mov al, 0x2E
+        call cr_get
+        mov al, ah
+        mov ah, bl
+        call puthex
+        jmp .rev
+.name:  call puts
+        mov al, 0x36            ; CR36 bits 1-0 = 10b: the PCI strapping
+        call cr_get
+        and ah, 0x03
+        cmp ah, 0x02
+        jne .rev
+        mov al, 'P'
+        call putc
+.rev:   mov al, 0x2F            ; CR2F: the revision, when not 00h
+        call cr_get
+        or ah, ah
+        jz .mem
+        push ax
+        mov si, s_rev
+        call puts
+        pop ax
+        mov al, ah
+        call puthex2
+.mem:   mov al, 0x36            ; CR36 bits 7-5: the size POST found
+        call cr_get
+        mov bl, ah
+        and ah, 0xE0
+        mov si, s_1mb
+        cmp ah, 0xC0
+        je .size
+        mov si, s_2mb
+        cmp ah, 0x80
+        je .size
+        mov si, s_mb
+.size:  push bx
+        call puts               ; (puts loads BX with the teletype's page and colour)
+        pop bx
+        and bl, 0x0C            ; CR36 bits 3-2: the type
+        mov si, s_edo
+        cmp bl, 0x08
+        je .type
+        mov si, s_fpm
+        cmp bl, 0x0C
+        jne .clock              ; 00b, 01b: reserved, no type shown
+.type:  call puts
+.clock: mov al, ' '
+        call putc
+        mov al, 0x10            ; SR10: N bits 4-0, R bits 6-5
+        call sr_get
+        mov bl, ah
+        mov al, 0x11            ; SR11: M bits 6-0
+        call sr_get
+        movzx eax, ah
+        and al, 0x7F
+        add eax, 2
+        imul eax, eax, 14318180 ; fREF x (M + 2), in Hz
+        movzx ecx, bl
+        and cl, 0x1F
+        add cx, 2               ; N + 2
+        shr bl, 5
+        and bl, 3
+        xchg cl, bl
+        xor bh, bh
+        shl bx, cl              ; (N + 2) x 2^R
+        movzx ebx, bx
+        xor edx, edx
+        div ebx                 ; EAX = the MCLK in Hz
+        add eax, 500000
+        xor edx, edx
+        mov ecx, 1000000
+        div ecx                 ; EAX = the MCLK in MHz, rounded
+        call putdec
+        mov si, s_mhz
+        call puts
         ret
 
 ; ---------------------------------------------------------------------------
@@ -1612,15 +1715,25 @@ mode_vga_sr:
 ; ---------------------------------------------------------------------------
 ; Data
 ; ---------------------------------------------------------------------------
-banner: db "PoC PCI option ROM 1.0", 0x0D, 0x0A, 0
-card:   db "Card ", 0
+banner: db "reinVGA VBIOS 0.1", 0x0D, 0x0A, 0
+s_s3:   db "S3 ", 0
+s_t64:  db "Trio64 86C764", 0
+s_t32:  db "Trio32 86C732", 0
+s_chip: db "chip ID ", 0
+s_rev:  db " rev ", 0
+s_1mb:  db ", 1MB", 0
+s_2mb:  db ", 2MB", 0
+s_mb:   db ", ?MB", 0
+s_edo:  db " EDO", 0
+s_fpm:  db " FPM", 0
+s_mhz:  db "MHz", 0x0D, 0x0A, 0
 crlf:   db 0x0D, 0x0A, 0
 tones:  dw 994, 1989, 994, 1989  ; 1200 Hz, 600 Hz, 1200 Hz, 600 Hz
 
 
 ; ---------------------------------------------------------------------------
 ; puts: print the 0-terminated string at DS:SI on the INT 10h teletype.
-; In: SI. Out: nothing. Kept: BX, CX, BP, DS. Clobbers: AX, SI.
+; In: SI. Out: nothing. Kept: CX, BP, DS. Clobbers: AX, BX, SI.
 ; ---------------------------------------------------------------------------
 puts:   lodsb
         or al, al
@@ -1633,7 +1746,7 @@ puts:   lodsb
 
 ; ---------------------------------------------------------------------------
 ; putc: print AL on the INT 10h teletype.
-; In: AL. Out: nothing. Kept: BX, CX, BP, DS. Clobbers: AH.
+; In: AL. Out: nothing. Kept: CX, BP, DS. Clobbers: AH, BX.
 ; ---------------------------------------------------------------------------
 putc:   mov ah, 0x0E
         mov bx, 0x0007
@@ -1641,8 +1754,36 @@ putc:   mov ah, 0x0E
         ret
 
 ; ---------------------------------------------------------------------------
+; putdec: print AX in decimal, without leading zeros, on the INT 10h teletype.
+; In: AX. Kept: BP, DS. Clobbers: AX, BX, CX, DX.
+; ---------------------------------------------------------------------------
+putdec: xor cx, cx
+        mov bx, 10
+.div:   xor dx, dx
+        div bx
+        push dx                 ; the digits, last first
+        inc cx
+        or ax, ax
+        jnz .div
+.out:   pop ax
+        add al, '0'
+        mov ah, 0x0E
+        mov bx, 0x0007
+        int 0x10
+        dec cx
+        jnz .out
+        ret
+
+; puthex2: print AL as two hex digits. Clobbers: AX, BX, CX.
+puthex2:
+        mov ah, al
+        xor al, al
+        mov cx, 2
+        jmp puthex.h
+
+; ---------------------------------------------------------------------------
 ; puthex: print AX as four hex digits on the INT 10h teletype.
-; In: AX. Out: nothing. Kept: BX, BP, DS. Clobbers: AX, CX.
+; In: AX. Out: nothing. Kept: BP, DS. Clobbers: AX, BX, CX.
 ; ---------------------------------------------------------------------------
 puthex: mov cx, 4
 .h:     rol ax, 4
