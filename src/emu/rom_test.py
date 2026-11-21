@@ -61,6 +61,12 @@ Tests
                AH kept; AH=12h BL=36h turns the screen off and on (SR01 bit 5
                only, AL = 12h, the sequencer index kept); AX=1A00h returns
                AL = 1Ah, BX = 0008h; other BL and AL come back as given
+  int10_alt    AH=12h BL=30h-34h: AL = 12h; 30h the scan line bits of 0040:0089h
+               (and 350 lines at the next mode set: 0040:0085h = 14), 31h
+               palette loading (bit 3: the DAC kept by a mode set), 32h 46E8h
+               = 00h, 08h, 33h grey summing (bit 1: DAC entry 1 is 05,05,05
+               after a mode set), 34h 0040:0087h bit 0; an undefined AL
+               comes back as given
   int10_string in mode 03h: AH=13h writes a string with attribute BL (AL=0, the
                cursor unchanged) and with attribute bytes (AL=3, the cursor
                left after it); CR and LF act and are not written, a wrap on
@@ -105,6 +111,7 @@ class Recorder(Machine):
 
     def __init__(self, rom: bytes) -> None:
         self.p43, self.p42, self.p61, self.raw = [], [], [], []
+        self.p46e8: list[int] = []               # Video Subsystem Enable writes (AH=12h BL=32h)
         self.i10: list[int] = []                 # AH of every INT 10h call
         self.tty = bytearray()                   # AL of every AH=0Eh call
         super().__init__(rom)
@@ -116,6 +123,8 @@ class Recorder(Machine):
             self.p42.append(val)
         elif port == 0x61:
             self.p61.append(val)
+        elif port == 0x46E8:
+            self.p46e8.append(val)
         if port in (0x42, 0x43):
             self.raw.append((port, val))
         return Machine._out(self, uc, port, size, val, ud)
@@ -595,13 +604,62 @@ def t_int10_ident(c: Ctx) -> None:
     check(ax == 0x1A02 and bx == 0xFFFF, 'AX=1A02h: AX %04X BX %04X, expected as given' % (ax, bx))
 
 
+def t_int10_alt(c: Ctx) -> None:
+    m, _ = c.hooked()
+
+    def bda(a: int) -> int:
+        """The BIOS data byte 0040:a."""
+        return m.mem(0x400 + a, 1)[0]
+
+    def alt(bl: int, al: int) -> int:
+        """INT 10h AH=12h with BL, AL; the returned AL."""
+        m.far_call(bytes([0xB3, bl, 0xB8, al, 0x12, 0xCD, 0x10, 0xF4]))
+        return m.mu.reg_read(UC_X86_REG_AX) & 0xFF
+
+    def mode3() -> None:
+        """INT 10h AX=0003h."""
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+
+    saved = bda(0x89), bda(0x88), bda(0x87)
+    try:
+        check(alt(0x30, 1) == 0x12 and bda(0x89) & 0x90 == 0x00 and bda(0x88) & 0x0F == 0x09,
+              'BL=30h AL=01h: 0089h %02Xh 0088h %02Xh' % (bda(0x89), bda(0x88)))
+        mode3()
+        check(bda(0x85) == 14, 'BL=30h AL=01h, then mode 03h: character height %d, expected 14' % bda(0x85))
+        check(alt(0x30, 0) == 0x12 and bda(0x89) & 0x90 == 0x80 and bda(0x88) & 0x0F == 0x08,
+              'BL=30h AL=00h: 0089h %02Xh 0088h %02Xh' % (bda(0x89), bda(0x88)))
+        check(alt(0x30, 2) == 0x12 and bda(0x89) & 0x90 == 0x10, 'BL=30h AL=02h: 0089h %02Xh' % bda(0x89))
+        check(alt(0x30, 3) == 0x03 and bda(0x89) & 0x90 == 0x10, 'BL=30h AL=03h was not returned as given')
+        m.dac[1] = [1, 2, 3]
+        check(alt(0x31, 1) == 0x12 and bda(0x89) & 0x08, 'BL=31h AL=01h: 0089h %02Xh' % bda(0x89))
+        mode3()
+        check(m.dac[1] == [1, 2, 3], 'palette loading off, a mode set changed DAC entry 1: %s' % m.dac[1])
+        check(alt(0x31, 0) == 0x12 and not bda(0x89) & 0x08, 'BL=31h AL=00h: 0089h %02Xh' % bda(0x89))
+        check(alt(0x33, 0) == 0x12 and bda(0x89) & 0x02, 'BL=33h AL=00h: 0089h %02Xh' % bda(0x89))
+        mode3()
+        check(m.dac[1] == [5, 5, 5], 'grey summing on: DAC entry 1 %s, expected 05,05,05' % m.dac[1])
+        check(alt(0x33, 1) == 0x12 and not bda(0x89) & 0x02, 'BL=33h AL=01h: 0089h %02Xh' % bda(0x89))
+        mode3()
+        check(m.dac[1] == [0, 0, 0x2A], 'grey summing off again: DAC entry 1 %s' % m.dac[1])
+        n = len(m.p46e8)
+        check(alt(0x32, 1) == 0x12 and alt(0x32, 0) == 0x12 and m.p46e8[n:] == [0x00, 0x08],
+              'BL=32h AL=01h, 00h: 46E8h writes %s, expected 00h, 08h' % m.p46e8[n:])
+        check(alt(0x34, 1) == 0x12 and bda(0x87) & 0x01, 'BL=34h AL=01h: 0087h %02Xh' % bda(0x87))
+        check(alt(0x34, 0) == 0x12 and not bda(0x87) & 0x01, 'BL=34h AL=00h: 0087h %02Xh' % bda(0x87))
+        check(alt(0x34, 2) == 0x02, 'BL=34h AL=02h was not returned as given')
+    finally:
+        for a, v in zip((0x89, 0x88, 0x87), saved):
+            m.mu.mem_write(0x400 + a, bytes([v]))
+        mode3()
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
-    ('int10_ident', t_int10_ident),
+    ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt),
 ]
 
 
