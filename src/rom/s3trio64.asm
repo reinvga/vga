@@ -956,6 +956,7 @@ i10_done:
 DIAG_KEEP equ 0x7FE0
 DIAG_POINT equ 0x7FD0           ; SR02 at the POST checkpoints 1-3 (diag_point)
 DIAG_TRACE equ 0x7FC0           ; previous call's AH, the call count, previous BL (a cell each)
+DIAG_LOG equ 0x7E00             ; AH, AL, BL of the first 16 calls since the last mode set (48 bytes, page 7)
 DIAG_FROZEN equ 0x7FB0          ; at the first wrong SR02: previous AH, this AH, the count, previous BL
 
 ; diag_point: SR02 now, kept for checkpoint AL (1-3) at B800:DIAG_POINT + 2 *
@@ -997,6 +998,18 @@ diag:   pushad
         mov word [es:DIAG_TRACE+4], 0xD100      ; previous BL 00h, marked
 .counted:
         inc byte [es:DIAG_TRACE+2]              ; the count (mod 256)
+        movzx bx, byte [es:DIAG_TRACE+2]        ; the call log: AH, AL, BL of calls 1-16
+        cmp bx, 16
+        ja .nolog
+        dec bx
+        imul bx, bx, 3
+        mov al, [bp+F_EAX+1]
+        mov [es:DIAG_LOG+bx], al
+        mov al, [bp+F_EAX]
+        mov [es:DIAG_LOG+bx+1], al
+        mov al, [bp+F_EBX]
+        mov [es:DIAG_LOG+bx+2], al
+.nolog:
         mov dx, 0x03C4          ; the index registers as found
         in al, dx
         push ax
@@ -1065,7 +1078,33 @@ diag:   pushad
         mov dl, 0xC4
         pop ax
         out dx, al
-        cmp byte [es:DIAG_FROZEN+1], 0xD1
+        movzx cx, byte [es:DIAG_TRACE+2]        ; the call log on rows 22 and 23, "AH:AL:BL "
+        cmp cx, 16
+        jbe .lgn
+        mov cx, 16
+.lgn:   mov si, DIAG_LOG
+        mov di, 2*(22*80)
+        mov ah, 0x1F            ; white on blue
+.lg:    jcxz .lgd
+        push cx
+        mov cl, [es:si]
+        call .byte2
+        mov al, ':'
+        stosw
+        mov cl, [es:si+1]
+        call .byte2
+        mov al, ':'
+        stosw
+        mov cl, [es:si+2]
+        call .byte
+        pop cx
+        add si, 3
+        dec cx
+        cmp di, 2*(22*80+72)
+        jne .lg
+        mov di, 2*(23*80)       ; call 9 on: row 23
+        jmp .lg
+.lgd:   cmp byte [es:DIAG_FROZEN+1], 0xD1
         jne .nofrz
         mov di, 2*(24*80+0)     ; row 24, column 0: "aXX/BB bYY #ZZ", the call (AH/BL) after
         mov ah, 0x4F            ; which SR02 was first seen wrong, the call that saw it, the count
@@ -1144,14 +1183,15 @@ diag:   pushad
 .ret:   pop es
         popad
         ret
-.byte:  mov al, cl              ; CL as two hex digits and a blank, attribute AH
-        shr al, 4
-        call .hex
-        mov al, cl
-        call .hex
+.byte:  call .byte2             ; CL as two hex digits and a blank, attribute AH
         mov al, ' '
         stosw
         ret
+.byte2: mov al, cl              ; CL as two hex digits, attribute AH
+        shr al, 4
+        call .hex
+        mov al, cl
+        jmp .hex
 .hex:   and al, 0x0F
         add al, '0'
         cmp al, '9'
