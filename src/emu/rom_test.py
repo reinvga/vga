@@ -67,7 +67,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,   # 
                                UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI,
                                UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_DS,
                                UC_X86_REG_ES)
-from vgaemu import Machine, CHIP_CODES           # noqa: E402
+from vgaemu import Machine, CHIP_CODES, CHIPS    # noqa: E402
 
 IMAGE = 32 * 1024
 CALL = 0x7D00                                    # where the extra far calls are placed
@@ -205,10 +205,12 @@ def t_signon(c: Ctx) -> None:
     check(title.strip() and title.isprintable(), 'no printable title line: %r' % title)
     # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
     # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 2 MB, with the 50.11 MHz MCLK of POST
-    want = re.compile(r'S3 Trio64 86C764P, [12]MB( EDO| FPM)? (\d+)MHz$')
+    want = re.compile(r'S3 Trio64 86C764 rev ([0-9A-F]{2}), [12]MB( EDO| FPM)? (\d+\.\d)MHz$')
     mm = want.match(chip)
-    check(mm is not None, 'chip line %r, expected S3 Trio64 86C764P, <size> <type> <MHz>' % chip)
-    check(mm.group(2) == '50', 'MCLK %s MHz, expected 50 (SR10/SR11 = 41h/28h)' % mm.group(2))
+    check(mm is not None, 'chip line %r, expected S3 Trio64 86C764 rev nn, <size> <type> <MHz>' % chip)
+    check(mm.group(3) == '50.1', 'MCLK %s MHz, expected 50.1 (SR10/SR11 = 41h/28h)' % mm.group(3))
+    check(mm.group(1) == '%02X' % CHIPS[Machine.chip]['ids'][2], 'revision %s, but CR2F is %02Xh'
+          % (mm.group(1), CHIPS[Machine.chip]['ids'][2]))
     c.note('%r / %r' % (title, chip))
 
 
