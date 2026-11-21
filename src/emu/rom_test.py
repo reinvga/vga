@@ -23,8 +23,9 @@ Tests
                on the INT 10h teletype (AH=0Eh): a title, then the chip, its
                memory size and type and the MCLK read from the chip
                line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
-  quiet        POST makes no sound: no write to PIT channel 2 (42h, 43h) or
-               the speaker gate (61h)
+  quiet        POST makes no sound: no 61h write with the speaker data bit set
+  hold         POST holds the sign-on about 2 s (36 x 65536 PIT clocks on
+               channel 2) before it returns
   image        the image sum is still 00h after POST (the ROM is not written,
                ROM-6)
   once         the done flag is at 0040:00FFh (not in the IVT) and a second
@@ -216,13 +217,21 @@ def t_signon(c: Ctx) -> None:
 
 def t_quiet(c: Ctx) -> None:
     m, _ = c.posted()
-    # 43h may carry channel 0 latch commands (00h: POST times the DRAM power-up on the PIT);
-    # anything for channel 2 (control words 80h-BFh), a 42h count or a 61h gate write is sound
-    ch2 = [v for v in m.p43 if v & 0xC0 == 0x80]
-    check(not ch2 and not m.p42 and not m.p61,
-          'POST touched PIT channel 2 or the speaker (43h %s, 42h %s, 61h %s)'
-          % (ch2[:4], m.p42[:4], m.p61[:4]))
-    c.note('%d channel 0 latch reads' % m.p43.count(0))
+    # POST may time its hold on PIT channel 2 with the speaker off: no 61h write with the
+    # speaker data bit (1) set, and port 61h as found at the end
+    loud = [v for v in m.p61 if v & 0x02]
+    check(not loud, 'POST turned the speaker on (61h writes %s)' % ['%02Xh' % v for v in loud[:4]])
+    c.note('%d PIT channel 2 commands (setup and latches), %d 61h writes' % (sum(1 for v in m.p43 if v & 0xC0 == 0x80),
+                                                             len(m.p61)))
+
+
+def t_hold(c: Ctx) -> None:
+    m, _ = c.posted()
+    # 36 periods of 65536 PIT clocks on channel 2: about 2.0 s of machine time (the virtual clock
+    # counts PIT clocks), so the sign-on can be read
+    s = m.t / 1193182
+    check(1.9 <= s <= 2.5, 'POST took %.2f s of machine time, expected about 2 s (the hold)' % s)
+    c.note('%.2f s' % s)
 
 
 def t_image(c: Ctx) -> None:
@@ -399,7 +408,7 @@ def t_int10_chars(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('quiet', t_quiet),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),

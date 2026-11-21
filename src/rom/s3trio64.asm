@@ -4,8 +4,8 @@
 ; system BIOS maps the ROM, copies the image to RAM at C0000h and far-calls
 ; the entry point at offset 3. POST brings the chip up (the POST rules of
 ; spec A), installs INT 10h, sets mode 03h, prints the sign-on (the ROM's name
-; and version; the chip, its memory and its clock, read from the chip) and
-; returns with CF=0 at once: no sound, no wait.
+; and version; the chip, its memory and its clock, read from the chip),
+; holds it on screen for about 2 s without a sound, and returns with CF=0.
 ;
 ; Entry (init): AX = bus number in AH, device/function in AL; the routine
 ; preserves every register and returns by RETF, status in CF (0 = success,
@@ -126,6 +126,9 @@ init:   pusha
         int 0x10                ; (POST-34)
         call signon             ; the chip, its memory and clock, read from it (POST-39)
         call s3_lock            ; POST leaves the S3 registers locked (POST-8)
+        mov cx, 36              ; a silent hold of 2 s (36 x 54.9 ms on PIT channel 2),
+        call hold               ; so the sign-on can be read before the system BIOS
+                                ; goes on and clears the screen
         mov sp, bp              ; drop the POST flags
 .ret:   pop es
         pop ds
@@ -156,8 +159,57 @@ speaker_on:
         ret
 
 ; ---------------------------------------------------------------------------
-; wait_pit: wait CX wraps of the PIT channel 0 counter, each 54.9 ms
-; (channel 0 runs at 1193182/65536 Hz). The counter is latch-read only
+; hold: wait CX periods of 54.9 ms, measured on PIT channel 2 programmed here:
+; mode 2 (rate generator) with the count 65536, so it wraps once every 65536
+; input clocks of 1.193182 MHz whatever the system BIOS did with channel 0
+; (whose divisor and mode vary between BIOSes and cannot be read back). The
+; channel's gate is on (port 61h bit 0) and the speaker off (bit 1 = 0), so
+; nothing is heard; port 61h is as found afterwards. No interrupt or BIOS
+; tick is needed (CONV-6); a counter that never moves ends the hold after
+; about 4 million reads. In: CX. Clobbers: EAX, BX, CX, EDX.
+; ---------------------------------------------------------------------------
+hold:   in al, 0x61
+        push ax                 ; the speaker gate and data as found
+        and al, 0xFC            ; gate off while the channel is set up
+        out 0x61, al
+        mov al, 0xB4            ; channel 2, low then high byte, mode 2, binary
+        out 0x43, al
+        xor al, al
+        out 0x42, al            ; count 0000h = 65536
+        out 0x42, al
+        in al, 0x61
+        and al, 0xFC
+        or al, 0x01             ; gate on, speaker data off: counting, silent
+        out 0x61, al
+        mov edx, 0x400000       ; the bound on reads
+        call .read
+        mov bx, ax              ; the last count
+.next:  call .read
+        cmp ax, bx              ; not below the last count: the channel wrapped
+        mov bx, ax
+        jb .down
+        dec cx
+        jz .done
+.down:  dec edx
+        jnz .next
+.done:  pop ax
+        out 0x61, al
+        ret
+.read:  mov al, 0x80            ; latch channel 2
+        out 0x43, al
+        in al, 0x42
+        mov ah, al
+        in al, 0x42
+        xchg al, ah             ; AX = the count
+        ret
+
+; ---------------------------------------------------------------------------
+; wait_pit: wait CX wraps of the PIT channel 0 counter. How long a wrap
+; takes depends on how the system BIOS programmed channel 0 (54.9 ms with
+; the count 65536 in mode 2, half that in mode 3, less with a smaller
+; count; 86Box's BIOS wraps in a few ms), so this is only a short, rough
+; wait: the BEL of the teletype uses it. hold times exactly, on channel 2.
+; The counter is latch-read only
 ; (command 00h to port 43h), never reprogrammed, and the wait needs no
 ; interrupt and no BIOS tick: the system BIOS may call the ROM with
 ; interrupts off (CONV-6). A wrap is the count jumping up as it wraps
