@@ -888,6 +888,9 @@ int10:  pushad
         pop ds                  ; DS = 0040h: the BIOS data area
         inc dword [I10COUNT]
         cld
+%ifdef DIAG
+        call diag
+%endif
         cmp ah, 0x00
         je i10_mode
         cmp ah, 0x0E
@@ -919,6 +922,138 @@ i10_done:
         pop ds
         popad
         iret
+
+%ifdef DIAG
+; ---------------------------------------------------------------------------
+; diag (the diagnostic build only, make vbios-86c764-diag): in mode 03h, at
+; every INT 10h call, compares the registers that decide where a CPU write
+; to the text buffer lands with the values mode 03h set (diag_tab). A value
+; that differs is kept, the first one seen per register, in the last 32
+; bytes of the text buffer (B800:7FE0h, past page 7: value, then 0D1h as
+; the "kept" mark); the next mode set clears them. Every call shows the
+; kept ones on row 24 from column 40 ("SR02=0F"), white on red, and a "D"
+; in column 79, so a photo shows the diagnostic ROM ran. Index registers
+; and CR38 come back as found. In: DS = 0040h. Kept: everything.
+; ---------------------------------------------------------------------------
+DIAG_KEEP equ 0x7FE0
+diag:   pushad
+        push es
+        cmp byte [0x49], 0x03
+        jne .ret
+        push word 0xB800
+        pop es
+        mov dx, 0x03C4          ; the index registers as found
+        in al, dx
+        push ax
+        mov dl, 0xCE
+        in al, dx
+        push ax
+        mov dl, 0xD4
+        in al, dx
+        push ax
+        mov al, 0x38            ; CR38 as found, then open (CR30-3F)
+        out dx, al
+        inc dx
+        in al, dx
+        push ax
+        mov al, 0x48
+        out dx, al
+        mov si, diag_tab
+        mov di, DIAG_KEEP
+.reg:   mov dx, [cs:si]         ; DX = the index port, 0 = MISC (3CCh)
+        or dx, dx
+        jz .misc
+        mov al, [cs:si+2]
+        out dx, al
+        inc dx
+        in al, dx
+        jmp .cmp
+.misc:  mov dx, 0x03CC
+        in al, dx
+.cmp:   cmp al, [cs:si+3]
+        je .next
+        cmp byte [es:di+1], 0xD1
+        je .next                ; one kept already
+        mov [es:di], al
+        mov byte [es:di+1], 0xD1
+.next:  add si, 8
+        add di, 2
+        cmp byte [cs:si], 0xFF
+        jne .reg
+        mov dx, 0x03D4          ; CR38 and the index registers back
+        mov al, 0x38
+        out dx, al
+        inc dx
+        pop ax
+        out dx, al
+        dec dx
+        pop ax
+        out dx, al
+        mov dl, 0xCE
+        pop ax
+        out dx, al
+        mov dl, 0xC4
+        pop ax
+        out dx, al
+        mov di, 2*(24*80+40)    ; row 24, column 40 of page 0
+        mov si, diag_tab
+        mov bx, DIAG_KEEP
+        mov ah, 0x4F            ; white on red
+.show:  cmp byte [es:bx+1], 0xD1
+        jne .skip
+        mov cx, 4
+.name:  mov al, [cs:si+4]       ; the register's name
+        stosw
+        inc si
+        dec cx
+        jnz .name
+        sub si, 4
+        mov al, '='
+        stosw
+        mov cl, [es:bx]
+        mov al, cl
+        shr al, 4
+        call .hex
+        mov al, cl
+        call .hex
+        mov al, ' '
+        stosw
+.skip:  add si, 8
+        add bx, 2
+        cmp byte [cs:si], 0xFF
+        jne .show
+        mov word [es:2*(24*80+79)], 0x4F44      ; "D"
+.ret:   pop es
+        popad
+        ret
+.hex:   and al, 0x0F
+        add al, '0'
+        cmp al, '9'
+        jbe .h
+        add al, 'A' - '0' - 10
+.h:     stosw
+        ret
+
+; diag_tab: index port (0 = MISC), index, mode 03h value, name; FFh ends it.
+diag_tab:
+        dw 0x03C4
+        db 0x01, 0x00, "SR01"
+        dw 0x03C4
+        db 0x02, 0x03, "SR02"
+        dw 0x03C4
+        db 0x04, 0x02, "SR04"
+        dw 0x03CE
+        db 0x05, 0x10, "GR05"
+        dw 0x03CE
+        db 0x06, 0x0E, "GR06"
+        dw 0
+        db 0x00, 0x67, "MISC"
+        dw 0x03D4
+        db 0x31, 0x00, "CR31"
+        dw 0x03D4
+        db 0x3A, 0x00, "CR3A"
+        db 0xFF
+%endif
 
 ; AH=0Fh (B0F-1, B0F-2): AL = the mode (0040:0049h) with bit 7 from 0040:0087h
 ; bit 7 (the last mode set kept memory), AH = columns (0040:004Ah), BH = the
