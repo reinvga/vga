@@ -33,7 +33,12 @@ automation socket on:
 The binary is `build/src/86Box`. 86Box searches `roms/` next to the binary, so
 `build/src/roms` must be a link to a ROM set without video ROMs (the check below fails
 otherwise; set the link up as the user says, never point it at a full ROM set). Rebuild after
-pulling the fork; another 86Box build is only used if the user asks, through `BOX86`.
+pulling the fork.
+
+**Never use a system-installed 86Box** (a package, a Flatpak, an AppImage, `86Box` on `PATH`) nor
+any other 86Box build: only our fork in the rein directory, `/home/perhenden/devel/rein/86Box`
+(the bios repo's parent), or a worktree of it, `/home/perhenden/devel/rein/86Box-<branch>`.
+`rein86.py` refuses any other binary, also through `BOX86`.
 
 To change files in the fork (a `vid_s3.c` entry for our ROM, for one), never edit the
 `master` checkout: make a worktree off `master` for the change, on a branch of its own, and
