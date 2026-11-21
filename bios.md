@@ -67,6 +67,6 @@ the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio6
 milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report XFAIL, so only a
 new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
 artifact. The tests that need the tool sources take them from the private
-[reinvga/tools](https://github.com/reinvga/tools) through the `TOOLS_TOKEN` secret (a token with
-read access to that repository's contents); without the secret they SKIP. Locally:
+[reinvga/tools](https://github.com/reinvga/tools) through the `TOOLS_SSH_KEY` secret (the private half of
+a read-only deploy key on reinvga/tools); without the secret they SKIP. Locally:
 `python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --tools ../tools/src/tools --build ../tools/build`.
