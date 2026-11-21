@@ -63,8 +63,8 @@ artifact (the ROM in `video/rein/` in it, the notices at its top). NASM 3.02 and
 Gil's `FNTCOL16.ZIP` come from the `ci-files` release.
 
 A second job, `emu-suite`, runs the full emulator suite (`src/emu/tests.py`) on a ROM built with
-the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM has no VGA code
-yet, so most tests fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report XFAIL, so only a
+the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
+milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report XFAIL, so only a
 new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
 artifact. The tests that need the tool sources take them from the private
 [reinvga/tools](https://github.com/reinvga/tools) through the `TOOLS_TOKEN` secret (a token with
