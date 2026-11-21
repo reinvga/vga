@@ -49,7 +49,9 @@ copy, and no floppy or CD image.
 
        python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
 
-   `"matched": false` means it timed out: take a screenshot and look.
+   `"matched": false` means it timed out: take a screenshot and look. The boot loads the 3Com
+   packet driver and runs mTCP's DHCP on 86Box's SLiRP NAT (10.0.2.15); networking runs on host
+   threads, so it is one source of variation between runs.
 7. `python3 $S verify`: C0000h-C7FFFh must equal the clean ROM's first 32 KB before any trace or
    result is used (86BOX-HOST).
 8. Work, then `python3 $S cmd quit`.
@@ -72,6 +74,9 @@ copy, and no floppy or CD image.
 
 To type a command, `python3 $S type 'dir /w\n'` (US layout, Shift where needed, `\n` is Enter);
 then `cmd step 500` or `cmd wait text ...` and `cmd text` or `cmd screenshot` to see the result.
+
+To restart the guest from its DOS prompt: `python3 $S type 'shutdown r\n'`, then wait for the
+prompt again as in step 6 (`reset hard` and `reset cad` restart it from outside).
 
 ## Reading the VM's disk
 
