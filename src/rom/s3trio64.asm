@@ -88,7 +88,8 @@ pcir:   db "PCIR"               ; 00h: signature
 ; BIOS sets CF=1 for the init call). The done flag is 0040:00FFh in the BIOS
 ; data area, shared by every shadow copy of every image in the part, so a
 ; second call - or a second copy of the image that a BIOS scanning the ROM
-; window also found - returns at once. All registers preserved,
+; window also found - returns at once, as long as INT 10h still points at
+; our handler: after a warm reset the flag survives but the vector does not. All registers preserved,
 ; status in CF. The image is never written (ROM-6): the port 61h value is
 ; kept on the stack, not in a data byte inside the image.
 ; ---------------------------------------------------------------------------
@@ -102,12 +103,23 @@ init:   pusha
         mov ds, ax              ; DS = 0040h: the BIOS data area
         mov al, [0x00FF]        ; the done flag (inter-application area, 0040:00FFh)
         mov byte [0x00FF], 1
-        pop ds
+        xor bx, bx
+        mov ds, bx              ; DS = 0000h: the interrupt vectors
         or al, al
-        jnz .ret                ; already ran on this machine
-        push ds
-        xor ax, ax
-        mov ds, ax              ; DS = 0000h: the interrupt vectors
+        jz .run                 ; the flag is clear: the first call
+        ; The flag is set. A warm reset (Ctrl+Alt+Del) keeps RAM and the flag with it, but
+        ; the system BIOS sets up the vectors again before it runs the option ROMs: so this
+        ; is a second call only while INT 10h still points at an int10 in the ROM area
+        ; (any copy of the image, C000h-EFFFh); otherwise the card is set up again.
+        cmp word [0x10*4], int10
+        jne .run
+        cmp word [0x10*4+2], 0xC000
+        jb .run
+        cmp word [0x10*4+2], 0xF000
+        jae .run
+        pop ds
+        jmp .ret                ; already ran since the last reset
+.run:
         mov dword [0x0400+I10COUNT], 0  ; the call count (0040:00F8h) starts at 0
         pushf
         cli                     ; no INT 10h through a half-written vector
