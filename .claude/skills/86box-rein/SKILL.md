@@ -31,22 +31,28 @@ copy, and no floppy or CD image.
 
 1. Build the ROM: `make vbios-86c764`.
 2. `python3 $S prepare`: fresh ROM tree and scratch VM, then the check. Run it again for a clean
-   VM or a new ROM.
+   VM or a new ROM (then `tools` again).
 3. `python3 $S check` (also done by `prepare` and `start`) fails if any ROM path 86Box searches has
    a `video` directory other than the clean ROM's. If it names `86Box/src/roms/video`, the video
    ROMs have not been deleted from the ROM set yet (`docs/86box-runs.md` "ROM paths"): stop and
    tell the user, never work around it.
-4. `python3 $S start`: launches 86Box held (no emulated time passes until asked), with the
+4. `python3 $S tools`: runs `make tools` in reinvga/tools (`../tools`, or `REIN_TOOLS`) and copies
+   the programs (`build/*.COM`, `*.EXE`, `*.BAT`) to `C:\TOOLS` on the scratch disk, replacing
+   older copies. 86Box must be stopped: the disk is converted to raw, written with mtools, and
+   converted back to a dynamic VHD, with the original footer geometry (1024/255/63) put back,
+   since qemu-img writes its own. `prepare` starts from the VM's disk again, so run `tools` after
+   each `prepare`.
+5. `python3 $S start`: launches 86Box held (no emulated time passes until asked), with the
    automation socket at `build/86box/automation.sock`, seed 1, `-R build/86box/roms`, log in
    `build/86box/86box.log`. A window opens.
-5. Boot to the DOS prompt:
+6. Boot to the DOS prompt:
 
        python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
 
    `"matched": false` means it timed out: take a screenshot and look.
-6. `python3 $S verify`: C0000h-C7FFFh must equal the clean ROM's first 32 KB before any trace or
+7. `python3 $S verify`: C0000h-C7FFFh must equal the clean ROM's first 32 KB before any trace or
    result is used (86BOX-HOST).
-7. Work, then `python3 $S cmd quit`.
+8. Work, then `python3 $S cmd quit`.
 
 ## Automation requests
 
