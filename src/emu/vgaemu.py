@@ -82,11 +82,14 @@ Usage (see tests.py for complete examples)
   r = m.run_com(open('build/S3ROM.COM','rb').read(), '/V')
   print(r.stdout.decode('latin1'), r.files.get('S3ROM.DBG'))
 """
+from __future__ import annotations
+
 import copy
 import fnmatch
 import os
 import struct
 import sys
+from typing import Any, Callable, Iterable
 try:
     import unicorn  # noqa: F401
 except ImportError:
@@ -112,7 +115,7 @@ PCI_CONFIG = {0x00: 0x89015333, 0x04: 0x02000003, 0x08: 0x03000006,
 # Trio32/64/V+, 3 bits with SR12 bit 7 on the Trio64V2. Datasheets: device 8811 for the Trio32 and
 # Trio64 (CR2E 10h / 11h) and the Trio64V+ (CR2E 11h, CR2F 4xh); 8901 is the Trio64V2/DX/GX; 8814 the
 # Trio64UV+ (CR2E 14h, revision "xxH": 00h here; CR30 unchanged from the Trio64V+, E1h).
-CHIPS = {
+CHIPS: dict[str, dict[str, Any]] = {
     'v2':     dict(name='Trio64V2/DX', dev=0x8901, ids=(0x89, 0x01, 0x06, 0xE1), r3=True),
     'vplus':  dict(name='Trio64V+', dev=0x8811, ids=(0x88, 0x11, 0x40, 0xE1), r3=False),
     'trio64': dict(name='Trio64', dev=0x8811, ids=(0x88, 0x11, 0x00, 0xE1), r3=False),
@@ -126,7 +129,7 @@ CHIP_CODES = {'775': 'v2', '765': 'vplus', '764': 'trio64', '764x': 'trio64', '7
 CHIP_CR2F = {}  # Optional fixture overrides; the default chip IDs above come from the data books.
 
 
-def chip_ids():
+def chip_ids() -> tuple[int, int, int, int]:
     """CR2D, CR2E, CR2F and CR30 of the model's chip: CHIPS' ids, with CR2F from Machine.cr2f when set."""
     c = CHIPS[Machine.chip]['ids']
     return (c[0], c[1], c[2] if Machine.cr2f is None else Machine.cr2f, c[3])
@@ -137,7 +140,7 @@ MEM_TOP = 0x9000           # first segment after conventional memory available t
 STUB = 0x7C00              # small code stubs (POST far call, INT 10h call) live here
 
 
-def budget_msg(what, limit, knob, where):
+def budget_msg(what: str, limit: int, knob: str, where: str) -> str:
     """The message for a run that the emulator stopped because its instruction count ran out. Unicorn
     stops at the count either way, so a hang and a call that only needs more instructions (a 4 MB clear
     traced by VGALOG, for example) look the same: the message says which budget, and where it stopped."""
@@ -146,13 +149,15 @@ def budget_msg(what, limit, knob, where):
 
 
 class ComResult:
-    def __init__(self):
+    """What a DOS or Win32 program run left: its output, the files it wrote, how it ended."""
+
+    def __init__(self) -> None:
         self.stdout = bytearray()      # handle 1 and console output (AH=02h/09h)
         self.stderr = bytearray()      # handle 2
-        self.files = {}                # created files: name -> bytes written
-        self.exit = None               # ('exit', code), ('tsr', code, paragraphs), ('error', text), ('budget', text)
-        self.dos_calls = set()         # (AH) values seen
-        self.synced = set()            # files DOS was asked to put on disk after their last write: a
+        self.files: dict[str, bytearray] = {}   # created files: name -> bytes written
+        self.exit: tuple[Any, ...] | None = None   # ('exit', code), ('tsr', code, paragraphs), ('error', text), ('budget', text)
+        self.dos_calls: set[int] = set()   # (AH) values seen
+        self.synced: set[str] = set()   # files DOS was asked to put on disk after their last write: a
                                        # commit of its handle (AH=68h) or a disk reset (AH=0Dh); a
                                        # close alone may leave them in DOS's buffers or a write-behind
                                        # cache, lost at a reset
@@ -160,33 +165,34 @@ class ComResult:
 
 class _Plane:
     """One VGA plane as a view on the interleaved video memory: address a of plane p is vram[4a + p]."""
-    def __init__(self, vram, p):
+    def __init__(self, vram: bytearray, p: int) -> None:
         self.v, self.p = vram, p
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.v) // 4
 
-    def _sl(self, i):
+    def _sl(self, i: slice) -> slice:
+        """The slice of vram that plane slice i covers."""
         start, stop, step = i.indices(len(self))
         if step != 1:
             raise ValueError('plane slices take no step')
         return slice(4 * start + self.p, 4 * stop + self.p if stop > start else 4 * start + self.p, 4)
 
-    def __getitem__(self, i):
+    def __getitem__(self, i: int | slice) -> int | bytes:
         if isinstance(i, slice):
             return bytes(self.v[self._sl(i)])
         return self.v[4 * i + self.p]
 
-    def __setitem__(self, i, val):
+    def __setitem__(self, i: int | slice, val: Any) -> None:
         if isinstance(i, slice):
             self.v[self._sl(i)] = bytes(val)
         else:
             self.v[4 * i + self.p] = val
 
-    def __bytes__(self):
+    def __bytes__(self) -> bytes:
         return bytes(self.v[self.p::4])
 
-    def __iter__(self):
+    def __iter__(self) -> Any:
         return iter(self.v[self.p::4])
 
 
@@ -201,11 +207,14 @@ for _pat, (_op, _sz) in list(_REP_OPS.items()):
     _REP_OPS[b'\x66' + _pat] = _REP_OPS[_pat[:1] + b'\x66' + _pat[1:]] = (_op, 4)
 # prefixes that can stand in front of the patterns (a pattern behind one starts mid-instruction)
 _REP_PREFIXES = frozenset((0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF0, 0xF2, 0xF3))
-_REP_SCAN = (None, {})                          # Machine._repscan's cache: (ROM image, its scan)
+_REP_SCAN: tuple[bytes | None, dict[int, tuple[bytes, int]]] = (None, {})                          # Machine._repscan's cache: (ROM image, its scan)
 
 
 class Machine:
-    def __init__(self, rom, keys=None):
+    """The emulated PC: unicorn CPU and memory, the card's register model, video memory, the PIT,
+    PCI BIOS and a minimal DOS."""
+
+    def __init__(self, rom: bytes, keys: Iterable[int] | None = None) -> None:
         self.rom = rom
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
         mu.mem_map(0, 0x110000)
@@ -224,11 +233,11 @@ class Machine:
         mu.mem_write(0x21 * 4, struct.pack('<HH', DOS_STUB - 0x500, 0x0050))
         mu.mem_write(0x410, struct.pack('<H', 0x0020))  # equipment: 80x25 colour
         mu.mem_write(0x413, struct.pack('<H', 640))
-        self.r = {'seq': {}, 'crtc': {}, 'gc': {}, 'atc': {}, 'misc': 0x67, 'feat': 0, 'si': 0, 'ci': 0,
+        self.r: dict[str, Any] = {'seq': {}, 'crtc': {}, 'gc': {}, 'atc': {}, 'misc': 0x67, 'feat': 0, 'si': 0, 'ci': 0,
                   'gi': 0, 'ai': 0, 'aff': 0, 'dac_w': 0, 'dac_c': 0, 'dac_r': 0, 'dac_rc': 0, 'pci': 0,
                   'st': 0, 'p61': 0}
         # PIT channels: reload value, mode, time it was loaded, latched value, byte flip-flop
-        self.pit = {0x40: {'reload': 0, 'mode': 3, 't0': 0, 'latch': None, 'ff': 0, 'wff': 0},
+        self.pit: dict[int, dict[str, Any]] = {0x40: {'reload': 0, 'mode': 3, 't0': 0, 'latch': None, 'ff': 0, 'wff': 0},
                     0x42: {'reload': 0, 'mode': 3, 't0': 0, 'latch': None, 'ff': 0, 'wff': 0}}
         self.t = 0                                      # virtual clock in PIT counts
         self.tick_base = 0                              # BIOS ticks counted before channel 0 was reloaded
@@ -248,13 +257,13 @@ class Machine:
         # op 'r' (a 3C9h read returns value ^ xor) or 'w' (a 3C9h write is dropped, the entry keeps its
         # old component), entry, comp (0-2), value (the value read or written that triggers it) and
         # count (times it acts; None = every time). Real cards showed one wrong DAC byte once per run.
-        self.dac_fault = None
+        self.dac_fault: Any = None
         self.keys = list(keys or [])
-        self.com = None                                 # ComResult while a .COM runs
-        self.handles = {}                              # handle -> file name
-        self.hpos = {}                                 # handle -> file pointer
+        self.com: Any = None                            # ComResult while a .COM runs
+        self.handles: dict[int, str] = {}              # handle -> file name
+        self.hpos: dict[int, int] = {}                 # handle -> file pointer
         self.dta = (0x0050, 0x0080)                    # the current DTA (AH=1Ah sets it)
-        self.find = None                               # AH=4Eh/4F state: (pattern, names, next)
+        self.find: Any = None                          # AH=4Eh/4F state: (pattern, names, next)
         self.child_rc = 0                              # exit code of the last AH=4Bh child (AH=4Dh reads it)
         self.child = None                              # AH=4Bh: a test's fn(machine, name, tail) -> exit code, or None
         mu.hook_add(UC_HOOK_INTR, self._intr)
@@ -264,23 +273,24 @@ class Machine:
         # the A0000-BFFFF access hooks exist only while the window is planar (_vhooks); it starts
         # packed, where the shadow RAM at A0000 is plain memory and a hook per access would only
         # cost time
-        self.h_vw = self.h_vr = None
-        self.h_reps = []                          # the rep stos block hooks (see _rephooks)
-        self._reps = {}                           # the ROM image's rep stos (see _repscan)
+        self.h_vw: int | None = None
+        self.h_vr: int | None = None
+        self.h_reps: list[int] = []               # the rep stos block hooks (see _rephooks)
+        self._reps: dict[int, tuple[bytes, int]] = {}   # the ROM image's rep stos (see _repscan)
         self.rep_fast = True                      # the rep stos fast path (_rep); off for t_stores
-        self.vram = bytearray(Machine.vram << 20)     # the card's video memory (see the module docstring)
+        self.vram: bytearray = bytearray(Machine.vram << 20)     # the card's video memory (see the module docstring)
         self.win = ('packed', 0)                        # what A0000-AFFFF shows now: (kind, page base)
         self.ge_cmds = 0                                # graphics engine commands written to 9AE8h
-        self.bee8 = set()                               # BEE8h indexes written (bits 15-12 of the word)
-        self.ge_first = None                            # the BEE8h indexes written before the first command
+        self.bee8: set[int] = set()                     # BEE8h indexes written (bits 15-12 of the word)
+        self.ge_first: set[int] | None = None           # the BEE8h indexes written before the first command
         # write log for the datasheet rules that concern writes (docs/chip-rules.md): None = off, else a
         # list of (reg, index, value, old value, SR01, in vertical retrace, CR39), reg 'SR' or 'CR'
-        self.wlog = None
+        self.wlog: list[Any] | None = None
         self.latch = [0, 0, 0, 0]
-        self._wcfg_cache = None                         # decoded GC/SR state of _vwrite, None when stale
-        self._frame_cache = None                        # frame() of _retrace, None when registers changed
+        self._wcfg_cache: Any = None                         # decoded GC/SR state of _vwrite, None when stale
+        self._frame_cache: Any = None                        # frame() of _retrace, None when registers changed
 
-    def _romwrite(self, uc, access, address, size, value, user):
+    def _romwrite(self, uc: Any, access: int, address: int, size: int, value: int, user: Any) -> bool:
         """A CPU write to the ROM window C0000h: on a card the option ROM is read-only there, the
         write is lost and execution continues (a tool that points DS at the ROM after reading a far
         pointer from a BIOS data block writes there). Returning True suppresses the fault and
@@ -290,7 +300,7 @@ class Machine:
 
     # ------------------------------------------------------------------ ports
     # ------------------------------------------------------------------ virtual clock
-    def frame(self, xres=None):
+    def frame(self, xres: int | None = None) -> tuple[Any, Any, Any, Any]:
         """Timing the programmed registers define: (Hz, pixels per line, frame period in PIT counts,
         total lines); all four are None when the clock source is unknown (clock select 2).
         Same rules as VALIDATE's predict (its answer for clock select 2 is AX=0, unknown)."""
@@ -328,7 +338,7 @@ class Machine:
         pix = round(xres * htot / hdisp) if xres else htot * cw
         return hz, pix, max(1000, round(1193182 / hz)), vtot
 
-    def _retrace(self):
+    def _retrace(self) -> bool:
         """Vertical retrace bit from the virtual clock: on for about 3 lines at the start of each frame.
         The frame timing is cached until a VGA register write (see _out): polling loops read 3DAh
         thousands of times without the registers changing."""
@@ -340,7 +350,8 @@ class Machine:
             return False                    # unknown clock source (clock select 2): no retrace
         return (self.t % period) < max(60, period * 3 // max(vtot, 1))
 
-    def _pit_count(self, ch):
+    def _pit_count(self, ch: int) -> int:
+        """The current count of PIT channel ch (port 40h-42h) from the virtual clock."""
         p = self.pit[ch]
         reload = p['reload'] or 0x10000
         el = self.t - p['t0']
@@ -348,14 +359,14 @@ class Machine:
             return (reload - (2 * el) % reload) & 0xFFFF
         return (reload - el % reload) & 0xFFFF
 
-    def _ci(self):
+    def _ci(self) -> int:
         """The CRTC register the index in 3D4h/3B4h selects. The Trio32/Trio64 decode index bits 6-0 only:
         on the DSP-3364P (Trio64) CR80-CRFF read back as CR00-CR7F (S3REGS, 31 October 2026), so CR90 is
         CR10 there (#72). The later chips have registers above 7Fh (CR80-CR93 on the Trio64V2)."""
         i = self.r['ci']
         return i & 0x7F if Machine.chip in ('trio64', 'trio32') else i
 
-    def _dac_hit(self, op, entry, comp, value):
+    def _dac_hit(self, op: str, entry: int, comp: int, value: int) -> bool:
         """True when [dac_fault] acts on this DAC access (and counts it down)."""
         f = self.dac_fault
         if not f or f['op'] != op or (f['entry'], f['comp'], f['value']) != (entry, comp, value):
@@ -367,7 +378,8 @@ class Machine:
         f['hits'] = f.get('hits', 0) + 1
         return True
 
-    def _in(self, uc, port, size, ud):
+    def _in(self, uc: Any, port: int, size: int, ud: Any) -> int:
+        """An IN from the CPU: the value the port model reads."""
         r = self.r
         self.t += 3                                     # about one ISA I/O cycle
         if port == 0x3C5:
@@ -453,7 +465,8 @@ class Machine:
             return v & {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF}[size]
         return 0xFF if size == 1 else 0xFFFF
 
-    def _out(self, uc, port, size, val, ud):
+    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+        """An OUT from the CPU: the port model takes the value."""
         r = self.r
         if port == 0x9AE8:                              # a graphics engine command: not modelled (a BIOS
             if self.ge_cmds == 0:                       # that clears memory with it leaves it as it was)
@@ -464,7 +477,7 @@ class Machine:
         elif port == 0xBEE9 and size == 1:
             self.bee8.add((val >> 4) & 0xF)
 
-        def w8(p, v):
+        def w8(p: int, v: int) -> None:
             self._frame_cache = None                    # a VGA register write: retrace timing may change
             if p in (0x3B4, 0x3B5, 0x3BA) and r['misc'] & 1:
                 return                                  # colour I/O: the mono ports are not decoded
@@ -558,14 +571,16 @@ class Machine:
             w8(port, val & 0xFF)
             w8(port + 1, (val >> 8) & 0xFF)
 
-    def _planar(self):
+    def _planar(self) -> bool:
+        """The window at A0000h is planar (SR04 chain 4 off, odd/even off, GR06 map A0000h 64 KB)."""
         """16-colour and unchained 256-colour modes: chain-4 off, odd/even off, A0000 64 KB window."""
         sr4 = self.r['seq'].get(4, 0)
         return not sr4 & 0x08 and sr4 & 0x04 and (self.r['gc'].get(6, 0) >> 2) & 3 == 1
 
     WINDOW_CR = (0x31, 0x35, 0x51, 0x58, 0x59, 0x5A, 0x6A)
 
-    def _wkey(self):
+    def _wkey(self) -> tuple[str, int]:
+        """What the window at A0000h should show now: ('off' | 'planar' | 'packed', page base)."""
         """What the window A0000-AFFFF shows (module docstring): ('packed', byte offset), ('planar', plane
         address) or ('off', 0) when linear addressing is on at another base than A0000h."""
         cr = self.r['crtc']
@@ -579,7 +594,7 @@ class Machine:
             return ('planar', page * 0x4000)
         return ('packed', page * 0x10000)
 
-    def sync(self):
+    def sync(self) -> None:
         """Write what the packed window holds back into vram (the window is plain RAM for speed)."""
         kind, base = self.win
         if kind == 'packed':
@@ -588,7 +603,7 @@ class Machine:
             base %= n
             self.vram[base:base + 0x10000] = data[:n - base]
 
-    def _vhooks(self, on):
+    def _vhooks(self, on: bool) -> None:
         """The A0000-BFFFF access hooks, on only while the window is planar. In a packed window the
         shadow RAM at A0000 is plain memory, so the hooks would only add a Python call per access
         (and one virtual-clock count per write); in an off window the FFh fill of _remap already
@@ -603,7 +618,7 @@ class Machine:
             self.h_vw = self.h_vr = None
             self._rephooks(False)
 
-    def _repscan(self):
+    def _repscan(self) -> dict[int, tuple[bytes, int]]:
         """The ROM image's rep stos instructions for _rep: offset in the image mapped to
         (opcode bytes, operand size). A byte scan finds the patterns also where they are not
         instruction boundaries; such an address is never executed at, and _rep checks the bytes
@@ -612,7 +627,7 @@ class Machine:
         global _REP_SCAN
         if _REP_SCAN[0] == self.rom:
             return _REP_SCAN[1]
-        reps = {}
+        reps: dict[int, tuple[bytes, int]] = {}
         rom = self.rom
         for pat, (_op, sz) in _REP_OPS.items():
             o = rom.find(pat)
@@ -623,7 +638,7 @@ class Machine:
         _REP_SCAN = (rom, reps)
         return reps
 
-    def _rephooks(self, on):
+    def _rephooks(self, on: bool) -> None:
         """Block hooks at the ROM's rep stos instructions (see _rep), on only while the window is
         planar: always on, every iteration of every rep in the ROM would pay a Python call, also in
         the packed modes, where the string writes are plain memory. Unicorn translates a rep into the
@@ -642,7 +657,7 @@ class Machine:
             self.h_reps = []
             self.mu.ctl_remove_cache(0xC0000, 0xD0000)
 
-    def _rep(self, uc, addr, size, ud):
+    def _rep(self, uc: Any, addr: int, size: int, ud: Any) -> None:
         """At a rep stos of the ROM while the window is planar: when the rest of the string operation
         writes the window with the plain write mode (write mode 0, no rotate, no set/reset, bit mask
         FFh - the mode set's clears, which dominate the planar accesses of VALIDATE /Q), emulate it
@@ -680,7 +695,7 @@ class Machine:
         uc.reg_write(UC_X86_REG_EDI, (edi + n * osize) & 0xFFFF | edi & 0xFFFF0000)
         uc.reg_write(UC_X86_REG_EIP, uc.reg_read(UC_X86_REG_EIP) + len(pat))
 
-    def _remap(self):
+    def _remap(self) -> None:
         """After a register write that can move the window: keep the old page, show the new one."""
         k = self._wkey()
         if k == self.win:
@@ -699,13 +714,14 @@ class Machine:
         self._vhooks(kind == 'planar')
 
     @property
-    def planes(self):
+    def planes(self) -> list[_Plane]:
         """The four planes as views on vram (after sync, so a packed window's bytes are in)."""
         self.sync()
         return [_Plane(self.vram, p) for p in range(4)]
 
     @planes.setter
-    def planes(self, data):
+    def planes(self, data: Iterable[Any]) -> None:
+        """Write the four planes (each bytes-like) into vram."""
         self.sync()
         for p, d in enumerate(data):
             self.vram[p:p + 4 * len(d):4] = bytes(d)
@@ -713,7 +729,7 @@ class Machine:
             self.win = ('none', 0)
             self._remap()
 
-    def _wcfg(self):
+    def _wcfg(self) -> tuple[int, int, int, int, int, int, int]:
         """The decoded graphics-controller/sequencer state the planar writes use, cached until a GC or
         SR register is written (see _out): (write mode, bit mask, set/reset enable, set/reset value,
         map mask, rotate count, rotate function)."""
@@ -725,7 +741,8 @@ class Machine:
                                     sr.get(2, 0x0F), g3 & 7, (g3 >> 3) & 3)
         return c
 
-    def _vwrite(self, uc, acc, addr, size, val, ud):
+    def _vwrite(self, uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+        """A CPU write to A0000h-BFFFFh while the window is planar (see _vhooks)."""
         self.t += 1                                     # video memory writes take time too
         if addr >= 0xB0000 or self.win[0] != 'planar':
             return
@@ -770,7 +787,7 @@ class Machine:
                     d = (d & mask) | (latch[p] & ~mask & 0xFF)
                 vm[4 * off + p] = d
 
-    def _vread(self, uc, acc, addr, size, val, ud):
+    def _vread(self, uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
         """Before the CPU reads a planar address: load the latches and put the selected plane's bytes
         (read mode 0) or the colour compare result (read mode 1: GR02 colour, GR07 colour don't care)
         into RAM, so the read returns them."""
@@ -798,20 +815,23 @@ class Machine:
                 data.append(vm[4 * off + plane])
         uc.mem_write(addr, bytes(data))
 
-    def _ticks(self):
+    def _ticks(self) -> int:
         """BIOS ticks: one per channel 0 period (IRQ 0), in step with the channel 0 counter."""
         p = self.pit[0x40]
         return self.tick_base + (self.t - p['t0']) // (p['reload'] or 0x10000)
 
-    def _tread(self, uc, acc, addr, size, val, ud):
+    def _tread(self, uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+        """A read of the BIOS tick count (0040:006Ch): put the current tick there first."""
         self.t += 40                                    # loops that wait for the tick move time on
         uc.mem_write(0x46C, struct.pack('<H', self._ticks() & 0xFFFF))
 
     # ------------------------------------------------------------------ interrupts
-    def _reg(self, n):
+    def _reg(self, n: int) -> int:
+        """CPU register n (UC_X86_REG_*)."""
         return self.mu.reg_read(n)
 
-    def _intr(self, uc, n, ud):
+    def _intr(self, uc: Any, n: int, ud: Any) -> None:
+        """A software interrupt nobody but the emulator handles: DOS, PCI BIOS, keyboard, ticks."""
         ah = (self._reg(UC_X86_REG_AX) >> 8) & 0xFF
         if n == 0xF1:                                   # the DOS stub behind the INT 21h vector
             if self.com is not None:
@@ -845,7 +865,8 @@ class Machine:
         uc.reg_write(UC_X86_REG_CS, seg)
         uc.reg_write(UC_X86_REG_IP, off)
 
-    def _pci_cfg(self, reg):
+    def _pci_cfg(self, reg: int) -> int:
+        """The card's PCI configuration dword at reg."""
         """The PCI configuration dword at reg for the chip of the model (device ID and revision)."""
         c = CHIPS[Machine.chip]
         if reg == 0x00:
@@ -865,13 +886,14 @@ class Machine:
             return 0x03000000 | c['ids'][2]
         return PCI_CONFIG.get(reg, 0)
 
-    def _pci_read(self, reg):
+    def _pci_read(self, reg: int) -> int:
+        """A PCI configuration read of the dword at reg, BAR0 from CR59/CR5A."""
         reg &= 0xFC
         if reg == 0x10:
             return (self.r['crtc'].get(0x59, 0) << 24) | (self.r['crtc'].get(0x5A, 0) << 16)
         return self._pci_cfg(reg)
 
-    def _pcibios(self, uc):
+    def _pcibios(self, uc: Any) -> None:
         """PCI BIOS 2.1: the card is bus 0, device 9 (BX = 0048h), the only device."""
         al = self._reg(UC_X86_REG_AX) & 0xFF
         di = self._reg(UC_X86_REG_DI)
@@ -907,13 +929,14 @@ class Machine:
         uc.reg_write(UC_X86_REG_AX, (ax & 0x00FF) | (0 if ok else 0x8600))
         self._ret_cf(uc, 0 if ok else 1)
 
-    def _ret_cf(self, uc, cf, ax=None):
+    def _ret_cf(self, uc: Any, cf: int | bool, ax: int | None = None) -> None:
+        """Return from an emulated call with CF = cf, and AX = ax if given."""
         fl = self._reg(UC_X86_REG_EFLAGS)
         uc.reg_write(UC_X86_REG_EFLAGS, (fl | 1) if cf else (fl & ~1))
         if ax is not None:
             uc.reg_write(UC_X86_REG_AX, ax)
 
-    def _zip_exe(self, tail):
+    def _zip_exe(self, tail: str) -> int:
         """The ZIP.EXE call REPORT.COM makes: pack the named files into the archive in the
         machine's file store, deflate (method 8), updating an archive that is already there.
         Returns ZIP.EXE's exit code: 0 ok, 1 a name was not matched, 11 none was."""
@@ -945,11 +968,11 @@ class Machine:
         return 0 if hit == len(names) else (11 if hit == 0 else 1)
 
     @staticmethod
-    def _dosname(uc, ds, dx):
+    def _dosname(uc: Any, ds: int, dx: int) -> str:
         """The ASCIZ file name at DS:DX, uppercased (DOS names are case-insensitive)."""
         return bytes(uc.mem_read(ds * 16 + dx, 128)).split(b'\0')[0].decode('latin1').upper()
 
-    def _dtafill(self, uc, name, size):
+    def _dtafill(self, uc: Any, name: str, size: int) -> None:
         """One find result into the current DTA (attribute at +15h, size at +1Ah, name at +1Eh)."""
         dta = bytearray(43)
         dta[0x15] = 0x20                                # attribute: archive
@@ -960,7 +983,9 @@ class Machine:
         seg, off = self.dta
         uc.mem_write(seg * 16 + off, bytes(dta))
 
-    def _dos(self, uc, ah):
+    def _dos(self, uc: Any, ah: int) -> None:
+        """INT 21h function AH of the emulated DOS."""
+        name: Any                                       # a file name, or None for a bad handle
         c = self.com
         c.dos_calls.add(ah)
         ax = self._reg(UC_X86_REG_AX)
@@ -1219,7 +1244,7 @@ class Machine:
     # ------------------------------------------------------------------ BIOS
     post_limit = 50_000_000                             # instructions the ROM initialisation may take
 
-    def post(self, limit=None):
+    def post(self, limit: int | None = None) -> tuple[int, int]:
         """Run the ROM initialisation; returns the INT 10h vector (segment, offset). Raises RuntimeError
         when the ROM does not return to the caller's far call: a run that stops anywhere else (a loop
         that used up the budget, a HLT) is not a POST that passed."""
@@ -1248,7 +1273,7 @@ class Machine:
                  UC_X86_REG_BP, UC_X86_REG_SP, UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS,
                  UC_X86_REG_EFLAGS, UC_X86_REG_EIP]
 
-    def post_snapshot(self):
+    def post_snapshot(self) -> dict[str, Any]:
         """Everything a test can see after post(): RAM, the CPU registers, the register model and
         vram. load_post_snapshot() puts it into a fresh Machine without running POST again."""
         return {
@@ -1268,7 +1293,7 @@ class Machine:
             'entry': getattr(self, 'post_entry', None),
         }
 
-    def load_post_snapshot(self, s):
+    def load_post_snapshot(self, s: dict[str, Any]) -> Any:
         """Start this fresh Machine from a post_snapshot() taken after post(); returns the INT 10h
         entry (segment, offset). The per-run state (keys, dac_fault, com, handles, wlog) stays as
         __init__ left it."""
@@ -1296,19 +1321,23 @@ class Machine:
     # mutation testing: INT 10h calls that match one of these register patterns (dicts of 'ah', 'al',
     # 'ax', 'bh', 'bl', 'bx', 'dl' -> value) return at the ROM's entry as if the function did nothing (an
     # IRET with every register unchanged). Set Machine.noop before the machines are made.
-    noop = None
+    heap: int                                           # set by _psp: the DOS allocations' end (AH=48h)
+    mcb_first: int                                      # set by _psp: the first MCB (AH=52h)
+    noop: list[dict[str, int]] | None = None
     noop_hits = 0
-    calls = None                                        # a set: (AX, BX, DL) of every INT 10h call after POST
+    calls: set[tuple[int, int, int]] | None = None                                        # a set: (AX, BX, DL) of every INT 10h call after POST
     call_limit = 50_000_000                             # instructions an INT 10h call of a test may take
-    vram = 2                                            # MB the CR36 bits 7-5 report: 1, 2 (the card) or 4
+    vram: Any = 2                                            # MB the CR36 bits 7-5 report: 1, 2 (the card) or 4
     chip = 'v2'                                         # CHIPS key: v2 (the card), vplus, uvplus, trio64, trio32
-    cr2f = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
-    monitor = None                                      # None: 3C2h reads the constant 0x10; else a monitor kind
+    cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
+    monitor: str | None = None                                      # None: 3C2h reads the constant 0x10; else a monitor kind
                                                         # of monitor.KINDS ('colour', 'mono', 'none'): 3C2h bit 4
                                                         # follows DAC palette register 0 (monitor.py)
 
-    def _noop_hook(self, entry):
-        def hit(uc, addr, size, ud):
+    def _noop_hook(self, entry: int) -> None:
+        """A code hook at the INT 10h entry: record the call (Machine.calls), and return at once from
+        a call that matches Machine.noop."""
+        def hit(uc: Any, addr: int, size: int, ud: Any) -> None:
             ax, bx = self._reg(UC_X86_REG_AX), self._reg(UC_X86_REG_BX)
             dx = self._reg(UC_X86_REG_DX)
             v = {'ax': ax, 'ah': ax >> 8, 'al': ax & 0xFF, 'bx': bx, 'bh': bx >> 8, 'bl': bx & 0xFF, 'dl': dx & 0xFF}
@@ -1326,7 +1355,8 @@ class Machine:
         self.mu.hook_add(UC_HOOK_CODE, hit, None, entry, entry)
         self.mu.ctl_remove_cache(entry, entry + 1)      # POST has run the entry: retranslate it with the hook
 
-    def _start(self, cs, ip, until, count, ss=0, sp=0x7000):
+    def _start(self, cs: int, ip: int, until: int, count: int, ss: int = 0, sp: int = 0x7000) -> None:
+        """Run from cs:ip until the linear address until or count instructions."""
         mu = self.mu
         mu.reg_write(UC_X86_REG_CS, cs)
         mu.reg_write(UC_X86_REG_SS, ss)
@@ -1340,7 +1370,8 @@ class Machine:
             raise RuntimeError('emulation error %s at %04x:%04x' % (e, self._reg(UC_X86_REG_CS),
                                                                     self._reg(UC_X86_REG_IP)))
 
-    def int10(self, ax, bx=0, cx=0, dx=0, es=0, di=0, si=0, bp=0):
+    def int10(self, ax: int, bx: int = 0, cx: int = 0, dx: int = 0, es: int = 0, di: int = 0, si: int = 0,
+              bp: int = 0) -> dict[str, int]:
         """INT 10h from a stub at 0000:7D00; returns a dict of the registers after the call."""
         mu = self.mu
         mu.mem_write(0x7D00, b'\xCD\x10\xF4')
@@ -1364,7 +1395,7 @@ class Machine:
                                               ('dx', UC_X86_REG_DX), ('es', UC_X86_REG_ES), ('bp', UC_X86_REG_BP),
                                               ('flags', UC_X86_REG_EFLAGS))}
 
-    def snapshot(self):
+    def snapshot(self) -> list[int]:
         """The 62 standard registers in the order of VALIDATE's vgalist (MISC, FEAT, SR0-4, CR00-18,
         AR00-14, GR00-08)."""
         r = self.r
@@ -1372,22 +1403,25 @@ class Machine:
                [r['crtc'].get(i, 0) for i in range(25)] + [r['atc'].get(i, 0) for i in range(21)] + \
                [r['gc'].get(i, 0) for i in range(9)]
 
-    def state_block(self):
+    def state_block(self) -> bytes:
         """INT 10h AH=1Bh state block, 64 bytes."""
         self.int10(0x1B00, bx=0, es=0x0800, di=0)
         return bytes(self.mu.mem_read(0x8000, 64))
 
-    def dac_bytes(self):
+    def dac_bytes(self) -> bytes:
+        """The 256 DAC entries as 768 bytes (R, G, B)."""
         return bytes(sum(self.dac, []))
 
-    def mem(self, addr, n):
+    def mem(self, addr: int, n: int) -> bytes:
+        """n bytes of memory at linear address addr."""
         return bytes(self.mu.mem_read(addr, n))
 
     # ------------------------------------------------------------------ DOS programs
-    def _mcb(self, seg, kind, owner, paras, name=b''):
+    def _mcb(self, seg: int, kind: bytes, owner: int, paras: int, name: bytes = b'') -> None:
+        """A DOS memory control block at seg:0000."""
         self.mu.mem_write(seg * 16, kind + struct.pack('<HH', owner, paras) + bytes(3) + name[:8].ljust(8, b'\0'))
 
-    def _psp(self, seg, tail, name):
+    def _psp(self, seg: int, tail: str, name: str) -> None:
         """PSP at seg:0000, environment (empty, then the program name) in the 15 paragraphs before it,
         MCBs in front of both."""
         mu = self.mu
@@ -1413,7 +1447,8 @@ class Machine:
         self._mcb(seg - 0x11, b'M', seg, 0x0F)
         self._mcb(seg - 1, b'Z', seg, MEM_TOP - seg, name.split('.')[0].encode())
 
-    def _go(self, start, max_insn):
+    def _go(self, start: int, max_insn: int) -> ComResult:
+        """Run the loaded program from linear address start; its ComResult."""
         c = self.com
         try:
             self.mu.emu_start(start, 0, count=max_insn)
@@ -1425,8 +1460,9 @@ class Machine:
         self.com = None
         return c
 
-    def run_com(self, com, tail='', seg=0x2000, stdout_is_file=True, max_insn=600_000_000, name='PROG.COM',
-                files=None):
+    def run_com(self, com: bytes, tail: str = '', seg: int = 0x2000, stdout_is_file: bool = True,
+                max_insn: int = 600_000_000, name: str = 'PROG.COM',
+                files: dict[str, bytes] | None = None) -> ComResult:
         """Run a .COM program at seg:0100 with the command tail; returns a ComResult. The program's
         resident part stays in memory when it ends with INT 21h AH=31h. files: {name: bytes} already on
         the disk before the program starts."""
@@ -1447,8 +1483,9 @@ class Machine:
         mu.reg_write(UC_X86_REG_EFLAGS, 0x202)
         return self._go(base + 0x100, max_insn)
 
-    def run_exe(self, exe, tail='', seg=0x2000, stdout_is_file=True, max_insn=600_000_000, name='PROG.EXE',
-                files=None):
+    def run_exe(self, exe: bytes, tail: str = '', seg: int = 0x2000, stdout_is_file: bool = True,
+                max_insn: int = 600_000_000, name: str = 'PROG.EXE',
+                files: dict[str, bytes] | None = None) -> ComResult:
         """Run an MZ .EXE with its PSP at seg:0000 and the load image at seg+10h (relocations applied);
         returns a ComResult like run_com. files: {name: bytes} already on the disk before it starts."""
         mu = self.mu
@@ -1481,7 +1518,8 @@ class Machine:
         return self._go((load + cs) * 16 + ip, max_insn)
 
     # ------------------------------------------------------------------ Win32 console programs
-    def run_pe32(self, exe, cmdline, sleep_hook=None, max_insn=200_000_000):
+    def run_pe32(self, exe: bytes, cmdline: str, sleep_hook: Callable[[int], Any] | None = None,
+                 max_insn: int = 200_000_000) -> ComResult:
         """Run a 32-bit Windows console program (PE, no relocations, KERNEL32 imports only) in a flat 32-bit
         CPU of its own whose IN/OUT go to this machine's VGA/S3 and PCI model, as on the Windows 9x
         desktop. Supported imports: ExitProcess, GetStdHandle, WriteFile, FlushFileBuffers (marks the file
@@ -1514,7 +1552,7 @@ class Machine:
         u.mem_map(STACK - 0x100000, 0x101000)
         u.mem_map(CMD, 0x1000)
         u.mem_write(CMD, cmdline.encode() + b'\0')
-        names = []
+        names: list[str] = []
         d = imp_rva
         while True:
             ilt, _, _, name, iat = struct.unpack('<IIIII', u.mem_read(base + d, 20))
@@ -1531,15 +1569,17 @@ class Machine:
                 k += 1
             d += 20
         u.mem_write(STUBS, b'\xF4' * 0x1000)
-        st = {'tick': 0x10000, 'files': {}, 'h': {}, 'next': 8}
+        st: dict[str, Any] = {'tick': 0x10000, 'files': {}, 'h': {}, 'next': 8}
 
-        def ret(esp, nargs, val):
+        def ret(esp: int, nargs: int, val: int) -> None:
+            """Return val from a stdcall import with nargs dword arguments."""
             raddr = struct.unpack('<I', u.mem_read(esp, 4))[0]
             u.reg_write(UC_X86_REG_EAX, val & 0xFFFFFFFF)
             u.reg_write(UC_X86_REG_ESP, esp + 4 + 4 * nargs)
             u.reg_write(UC_X86_REG_EIP, raddr)
 
-        def api(uc, addr, size, ud):
+        def api(uc: Any, addr: int, size: int, ud: Any) -> None:
+            """A call to an import's stub: emulate the KERNEL32 function."""
             fn = names[(addr - STUBS) // 4]
             esp = uc.reg_read(UC_X86_REG_ESP)
             a = struct.unpack('<6I', uc.mem_read(esp + 4, 24))
@@ -1602,20 +1642,22 @@ class Machine:
         return c
 
     # ------------------------------------------------------------------ coverage
-    def track_coverage(self):
+    def track_coverage(self) -> tuple[bytearray, bytearray]:
         """Record which bytes of C000:0000-7FFF are executed (code) or read as data; returns (code, data)
         bytearrays that fill in while the machine runs. code: bit 0 executed, bit 1 a basic block starts
         there."""
         code = bytearray(0x8000)
         data = bytearray(0x8000)
 
-        def blk(uc, addr, size, ud):
+        def blk(uc: Any, addr: int, size: int, ud: Any) -> None:
+            """Mark an executed basic block."""
             if 0xC0000 <= addr < 0xC8000:
                 for a in range(addr, min(addr + size, 0xC8000)):
                     code[a - 0xC0000] |= 1
                 code[addr - 0xC0000] |= 2               # bit 1: a block (and so an instruction) starts here
 
-        def rd(uc, acc, addr, size, val, ud):
+        def rd(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+            """Mark a data read of the ROM."""
             for a in range(addr, min(addr + size, 0xC8000)):
                 data[a - 0xC0000] = 1
         self.mu.hook_add(UC_HOOK_BLOCK, blk)
