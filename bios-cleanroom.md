@@ -13,8 +13,8 @@ it was exported from.
 
 - The emulator (`src/emu/`): the ROM runs its POST and INT 10h calls under unicorn with a
   VGA register model.
-- The VBIOS, PCI option ROM (`src/rom/`): a generic option
-  ROM with no VGA code, assembled from `s3trio64.asm` by `build.py` and run in the emulator
+- The VBIOS, PCI option ROM (`src/rom/`): an option ROM with
+  the milestone 1 text set (text modes, the text INT 10h calls), assembled from `s3trio64.asm` by `build.py` and run in the emulator
   by `src/emu/rom_test.py`. It carries the 8x8, 8x14 and 8x16 ROM fonts from Joseph Gil's
   FNTCOL16 collection, which `src/rom/gilfonts.py` fetches from its public origin and checks
   against the allowlist hashes, and the 8x16 font with 18 glyphs narrowed and the 9x14 and 9x16
