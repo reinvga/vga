@@ -13,7 +13,7 @@ clean-room distribution: its contents, related repositories, and the emulator se
   from `src/rom/s3trio64.asm` by `src/rom/build.py`, checksum patched) followed by FFh padding.
   It is in `video/rein/`, its place in an 86Box ROM set, so that 86Box finds it with `-R build`.
 - `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
-- `build/FONTS.TXT`: which ROM fonts are Gil's (unmodified) and which are ours (the 9-dot
+- `build/FONTS.TXT`: which ROM fonts are Gil's (unmodified) and which are ours (the narrowed 8x16 glyphs, the 9x14
   alternates), from `src/rom/FONTS.TXT`; it ships with the ROM too.
 
 ## Fonts
@@ -29,14 +29,17 @@ allowlist entry
 `FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download; CI uses the copy in the
 `ci-files` release.
 
-The collection has no 9-dot fonts, so `make fonts` also builds the 9x14 and 9x16 alternate tables
-(`ALT9X14.BIN`, `ALT9X16.BIN`) by our own rule. They are **our modification, not Gil's fonts**: his
-notice asks that modified versions of his fonts not be passed off as his, so they are labelled as
-ours here, in `FONTS.TXT` and in the ROM source. The rule: a character that Gil draws 8 columns wide in one size
-and 7 in the other is widened by one column in the narrow size (the rule is in
-`src/rom/gilfonts.py`). That gives 18 characters in the 9x14 table; the 9x16 table is empty, since
-Gil's 8x16 glyphs are the wide ones already. Gil's notice governs the
-use of the fonts and is kept whole with them.
+The collection has no 9-dot fonts, so `make fonts` also builds, by our own rules, the ROM's 8x16
+font and the 9x14 and 9x16 alternate tables (`ROM8X16.BIN`, `ALT9X14.BIN`, `ALT9X16.BIN`), in IBM's
+layout: the fonts for 8-dot character cells, the alternates with the wider forms for the 9-dot
+text modes. Gil draws 18 characters (M T V W X Y Z m v w x 0 and six others) 8 columns wide in his
+8x16 font and 7 in his 8x14 font. Those 18 are narrowed by one column in the ROM's 8x16 font, and
+Gil's wide forms go into the 9x16 table; the 9x14 table holds his 8x14 glyphs widened by one
+column (the rules are in `src/rom/gilfonts.py`). The narrowed 8x16 glyphs and the widened 9x14
+glyphs are **our modification, not Gil's fonts**: his notice asks that modified versions of his
+fonts not be passed off as his, so they are labelled as ours here, in `FONTS.TXT` and in the ROM
+source. The 8x8 and 8x14 fonts and the 9x16 alternates are his glyphs, unmodified. Gil's notice
+governs the use of the fonts and is kept whole with them.
 
 `make all` and `make vbios` are the same as `make vbios-86c764`. The image carries the S3 Trio64's PCI IDs,
 5333:8811 (`86c764/765 [Trio32/64/64V+]` in the PCI ID database). Options: `VENDOR=0x.... DEVICE=0x....`

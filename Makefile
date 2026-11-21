@@ -27,7 +27,7 @@ VBIOS = build/video/rein/86c764p.vbi
 PAD ?= 64
 OFFSET ?= 0
 FONTS = build/fonts/VGA-ROM.F08 build/fonts/VGA-ROM.F14 build/fonts/VGA-ROM.F16 \
-        build/fonts/ALT9X14.BIN build/fonts/ALT9X16.BIN
+        build/fonts/ROM8X16.BIN build/fonts/ALT9X14.BIN build/fonts/ALT9X16.BIN
 NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
 
 all: tools build/TOOLS.ZIP vbios-86c764 $(NOTICE)
@@ -101,8 +101,8 @@ $(FONTS) build/fonts/COPYLEFT.TXT &: src/rom/gilfonts.py | build
 
 fonts: $(FONTS)
 
-# Gil's notice ships next to the ROM, with FONTS.TXT: which fonts are his, unmodified, and that
-# the 9-dot alternates are our modification
+# Gil's notice ships next to the ROM, with FONTS.TXT: which glyphs are his, unmodified, and that
+# the narrowed 8x16 glyphs and the 9x14 alternates are our modification
 build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 	cp $< $@
 

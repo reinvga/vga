@@ -21,7 +21,8 @@ card (PCI 2.3 section 6.3.2), so pass the card's real IDs when it is not
 a Trio64 (5333h:8811h).
 
 The ROM fonts (Gil's VGA-ROM.F08/F14/F16, fetched and checked by
-gilfonts.py, and the ALT9X14.BIN/ALT9X16.BIN alternate tables it builds)
+gilfonts.py, and the ROM8X16.BIN font and ALT9X14.BIN/ALT9X16.BIN alternate
+tables it builds)
 are read from the --fonts folder, build/fonts by default.
 
 Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
@@ -38,7 +39,7 @@ import sys
 import tempfile
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "s3trio64.asm")
-FONT_FILES = ("VGA-ROM.F08", "VGA-ROM.F14", "VGA-ROM.F16", "ALT9X14.BIN", "ALT9X16.BIN")
+FONT_FILES = ("VGA-ROM.F08", "VGA-ROM.F14", "ROM8X16.BIN", "ALT9X14.BIN", "ALT9X16.BIN")
 IMAGE_SIZE = 32 * 1024
 PAD_KB = 64
 
