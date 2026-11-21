@@ -1,7 +1,7 @@
 # The clean-room distribution: the allowlisted tools, and the VBIOS, PCI option ROM, built from
 # src/rom/ with NASM and run in the emulator.
 #   make tools NASM=/path/to/nasm-3.02
-#   make vbios-86c764   (build/86c764p.ROM with the Trio64's PCI IDs, 5333:8811)
+#   make vbios-86c764   (build/video/rein/86c764p.ROM with the Trio64's PCI IDs, 5333:8811)
 #   make vbios-86c764 VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
 #   make vbios   (the same as make vbios-86c764)
 #   make vbios-86c764-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
@@ -22,7 +22,7 @@ INCS = $(wildcard $(COMMON)/*.inc)
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT build/ZIP.EXE
-VBIOS = build/86c764p.ROM
+VBIOS = build/video/rein/86c764p.ROM
 # PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
 PAD ?= 64
 OFFSET ?= 0
@@ -87,6 +87,10 @@ build/TOOLS.ZIP: $(TOOLS)
 	rm -f $@
 	zip -j -q $@ $^
 
+# the ROM goes where 86Box finds it with -R build: build/video/rein/ is its place in a ROM set
+build/video/rein:
+	mkdir -p $@
+
 # the VBIOS, PCI option ROM: one 32 KB image, FFh to PAD KB; VENDOR/DEVICE = another card's IDs
 # (the image has the Trio64's, 5333:8811)
 # the ROM fonts: Gil's FNTCOL16 from its public origin, checked against the allowlist hashes,
@@ -105,7 +109,7 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
-$(VBIOS): src/rom/s3trio64.asm src/rom/build.py $(FONTS) | build
+$(VBIOS): src/rom/s3trio64.asm src/rom/build.py $(FONTS) | build/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764: $(VBIOS) $(NOTICE)
@@ -116,7 +120,7 @@ vbios-86c764-test: $(VBIOS)
 	python3 src/emu/rom_test.py $(VBIOS)
 
 # empty build/ (the tools, the ROM and everything else in it);
-# without this, a stale build/86c764p.ROM makes "make all" say "Nothing to be done" forever
+# without this, a stale build/video/rein/86c764p.ROM makes "make all" say "Nothing to be done" forever
 clean:
 	rm -rf build
 
