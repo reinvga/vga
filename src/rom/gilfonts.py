@@ -15,32 +15,43 @@ folder, where s3trio64.asm includes them:
   COPYLEFT.TXT  Gil's notice, which governs the use of the fonts and is
                 kept whole with them (it ships next to the ROM)
 
-and builds the 9-dot alternate tables from them (bios-rules TAB-10: entries
-of one character code byte and 14 or 16 glyph bytes, ended by a 00h byte):
+and builds the ROM's 8x16 table and the 9-dot alternate tables from them
+(bios-rules TAB-10: entries of one character code byte and 14 or 16 glyph
+bytes, ended by a 00h byte):
 
+  ROM8X16.BIN   the ROM's 8x16 font: VGA-ROM.F16 with 18 glyphs narrowed
   ALT9X14.BIN   9x14 alternates (AX=1130h BH=05h)
   ALT9X16.BIN   9x16 alternates (AX=1130h BH=07h)
 
-The collection has no 9-dot fonts, so the alternates are our own, built by
-this rule. They are modified versions of Gil's glyphs, and his notice asks
-that modified versions of his fonts not cause confusion: they are labelled
-as ours wherever they appear (FONTS.TXT ships next to the ROM, see also
-README.md and s3trio64.asm), and his three fonts ship unmodified. In a 9-dot mode the VGA adds a ninth column, blank outside the
-line graphics codes C0h-DFh, so a glyph may then use all eight columns and
-still keep a gap to the next one. Gil draws some characters that wide in
-one size and narrow (column 7 blank) in the other: M T V W X Y Z m v w x 0
-and a few more are 8 columns wide in VGA-ROM.F16 and 7 in VGA-ROM.F14. The
-alternate table of a size holds the characters outside C0h-DFh that are
-narrow in that size and wide in the other, each widened by one column:
+The layout is IBM's: the 8x8, 8x14 and 8x16 fonts are drawn for 8-dot
+character cells (the graphics modes, 8-dot text), where a glyph must leave
+column 7 blank to keep a gap to its neighbour; the alternate tables hold
+the wider forms of the characters that need them, for the 9-dot text modes,
+where the VGA adds a ninth column (blank outside the line graphics codes
+C0h-DFh), so a glyph may use all eight columns and still keep a gap.
 
-- a glyph of odd width centred on column 3 (columns 0-6, 1-5, 2-4; M, V, W)
-  gets column 3 doubled: columns 0-3 stay, 3-6 move to 4-7;
-- a glyph of even width in columns 1-6 (T, Y) gets its edges copied
-  outward: column 1 to column 0 and column 6 to column 7;
-- any other glyph is left out.
+Gil draws some characters 8 columns wide in one size and 7 in the other:
+M T V W X Y Z m v w x 0 and six more are 8 columns wide in VGA-ROM.F16 and
+7 in VGA-ROM.F14. Those 18 characters (outside C0h-DFh, wide in VGA-ROM.F16
+and narrow in VGA-ROM.F14) get:
 
-With the files of the allowlist the 9x14 table holds 18 characters and the
-9x16 table none (its 8x16 glyphs are the wide ones already): 00h only.
+- 8x14: Gil's narrow glyph; 9x14 alternate: it widened by one column:
+  - a glyph of odd width centred on column 3 (columns 0-6, 1-5, 2-4; M, V,
+    W) gets column 3 doubled: columns 0-3 stay, 3-6 move to 4-7;
+  - a glyph of even width in columns 1-6 (T, Y) gets its edges copied
+    outward: column 1 to column 0 and column 6 to column 7;
+  - any other glyph is left out;
+- 8x16 (ROM8X16.BIN): Gil's wide glyph narrowed by one column: columns 3
+  and 4 merged into one (ORed), columns 5-7 moved to 4-6, column 7 blank;
+  for 14 of the 18 the two columns are equal, so this only drops the
+  doubled one; 9x16 alternate: Gil's wide glyph, unmodified.
+
+With the files of the allowlist that gives 18 characters in each table.
+The widened 9x14 glyphs and the narrowed 8x16 glyphs are modified versions
+of Gil's glyphs, and his notice asks that modified versions of his fonts not
+cause confusion: they are labelled as ours wherever they appear (FONTS.TXT
+ships next to the ROM, see also README.md and s3trio64.asm). The 8x8 and
+8x14 fonts and the 9x16 alternates are his glyphs, unmodified.
 
 A mirror may repackage the archive, so the file hashes are the check, not
 the hash of the zip. The downloaded zip is kept in the output folder and
@@ -121,6 +132,29 @@ def widen(glyph: bytes) -> bytes | None:
     return bytes(out)
 
 
+def narrow(glyph: bytes) -> bytes:
+    """The glyph one column narrower (module docstring): columns 3 and 4
+    merged, columns 5-7 moved to 4-6, column 7 blank."""
+    return bytes((b & 0xE0) | ((b | (b << 1)) & 0x10) | ((b << 1) & 0x0E) for b in glyph)
+
+
+def split16(f16: list[bytes], f14: list[bytes]) -> tuple[bytes, bytes]:
+    """The ROM's 8x16 font and the 9x16 alternate table: the characters
+    outside C0h-DFh that are wide (column 7 used) in VGA-ROM.F16 and narrow
+    in VGA-ROM.F14 are narrowed in the font, and their unmodified glyphs go
+    into the alternate table."""
+    font, table = bytearray(), bytearray()
+    for c in range(256):
+        g = f16[c]
+        if c and not 0xC0 <= c <= 0xDF and any(b & 1 for b in g) \
+                and not any(b & 1 for b in f14[c]):
+            font += narrow(g)
+            table += bytes([c]) + g
+        else:
+            font += g
+    return bytes(font), bytes(table) + b"\x00"
+
+
 def alternates(own: list[bytes], other: list[bytes]) -> bytes:
     """The 9-dot alternate table of a size: the characters outside C0h-DFh
     that are narrow (column 7 blank) in it and wide in the other size,
@@ -167,7 +201,7 @@ def main() -> None:
     f14 = glyphs(files["VGA-ROM.F14"], 14)
     f16 = glyphs(files["VGA-ROM.F16"], 16)
     files["ALT9X14.BIN"] = alternates(f14, f16)
-    files["ALT9X16.BIN"] = alternates(f16, f14)
+    files["ROM8X16.BIN"], files["ALT9X16.BIN"] = split16(f16, f14)
 
     for name, body in files.items():
         with open(os.path.join(args.out, name), "wb") as f:

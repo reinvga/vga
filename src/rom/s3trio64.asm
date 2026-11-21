@@ -1173,8 +1173,12 @@ puthex: mov cx, 4
 ; the leftmost pixel. Gil's notice, COPYLEFT.TXT, governs their use and
 ; ships next to the ROM. The 9-dot alternate tables (bios-rules TAB-10:
 ; code byte, 14 or 16 glyph bytes, ..., 00h) are NOT Gil's: they are our
-; modification, glyphs of VGA-ROM.F14 widened by the rule in gilfonts.py
-; (FONTS.TXT says so next to the ROM).
+; modification, glyphs of VGA-ROM.F14 widened by the rule in gilfonts.py.
+; The 8x16 table is ROM8X16.BIN, VGA-ROM.F16 with the 18 characters Gil
+; draws 8 columns wide there (and 7 in VGA-ROM.F14) narrowed by one column,
+; also our modification; the 9x16 table holds Gil's unmodified wide forms of
+; them. The IBM layout: 8-dot fonts, wide alternates for the 9-dot modes
+; (FONTS.TXT says which tables are whose, next to the ROM).
 ; They are the last bytes of the 32 KB image: they end at 7FFFh, so the
 ; free space of the image is one block between the code and the fonts.
 ; build.py passes their total size in FONT_BYTES; if the code grows into
@@ -1184,6 +1188,6 @@ IMAGE_BYTES equ 0x8000
         times IMAGE_BYTES - FONT_BYTES - ($ - $$) db 0
 font8x8:  incbin "VGA-ROM.F08"   ; 2048 bytes
 font8x14: incbin "VGA-ROM.F14"   ; 3584 bytes
-font8x16: incbin "VGA-ROM.F16"   ; 4096 bytes
+font8x16: incbin "ROM8X16.BIN"   ; 4096 bytes: VGA-ROM.F16, 18 glyphs narrowed (ours)
 alt9x14:  incbin "ALT9X14.BIN"   ; 9x14 alternates (AX=1130h BH=05h)
-alt9x16:  incbin "ALT9X16.BIN"   ; 9x16 alternates (AX=1130h BH=07h)
+alt9x16:  incbin "ALT9X16.BIN"   ; 9x16 alternates (AX=1130h BH=07h): Gil's wide glyphs
