@@ -17,9 +17,10 @@ video, and the system BIOS is only run, never read, disassembled or compared.
 
 Our fork's `vid_s3.c` is modified on purpose: it has an entry of its own for the clean ROM, a
 Trio64 loading `roms/video/rein/86c764p.vbi`, so that no other ROM can be loaded by accident under
-a name 86Box already uses for a vendor ROM. Never reuse such a name for convenience. Until the
-entry is in, the skill copies the clean ROM under the Phoenix name into `build/86box-vm/roms` (an
-interim, guarded by the checks below).
+a name 86Box already uses for a vendor ROM. Never reuse such a name for convenience. The entry is
+the BIOS choice "reinVGA Trio64" of the S3 Trio64 PCI card; in a VM config, under
+`[S3 Trio64 PCI #1]` (86Box adds the `#1`), `bios = rein_trio64_pci`. It is
+[reinvga/86Box#1](https://github.com/reinvga/86Box/pull/1), branch `reinvga-trio64`.
 
 We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
 `/home/perhenden/devel/rein/86Box` (`../86Box` from the bios repo). Build it there with the
@@ -58,19 +59,21 @@ link):
 |---|---|---|
 | 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
-| The clean ROM | `build/video/rein/86c764p.vbi` | `REIN_ROM` |
+| The clean ROM, built by `make` | `build/video/rein/86c764p.vbi`, found through `-R build` | |
 
 Everything it writes goes to `build/86box-vm/` (a scratch VM, not an 86Box build: 86Box is
-never built or copied into the bios repo; it is built in `../86Box`): the ROM tree `roms/video/s3/86c764x1.bin` (the clean
-ROM under the Phoenix Trio64's file name; 86Box maps its first 32 KB at C0000h) and the scratch VM
-`vm/` (the VM's config, CMOS and disk, copied). The VM itself is never run or changed. In the
-scratch config: `gfxcard = s3_trio64_pci`, `time_sync = disabled` (for repeatable runs), the disk
-copy, and no floppy or CD image.
+never built or copied into the bios repo; it is built in `../86Box`): the scratch VM `vm/` (the
+VM's config, CMOS and disk, copied), the automation socket and the log. The VM itself is never
+run or changed. In the scratch config: `gfxcard = s3_trio64_pci` with `bios = rein_trio64_pci`
+("reinVGA Trio64"), `time_sync = disabled` (for repeatable runs), the disk copy, and no floppy or
+CD image. The clean ROM is not copied: 86Box gets the bios repo's `build/` as a ROM path (`-R`),
+and finds `video/rein/86c764p.vbi` there; it maps the file's first 32 KB, the ROM image, at
+C0000h.
 
 ## Steps
 
 1. Build the ROM: `make vbios-86c764`; build 86Box if it is not built (above).
-2. `python3 $S prepare`: fresh ROM tree and scratch VM, then the check. Run it again for a clean
+2. `python3 $S prepare`: a fresh scratch VM, then the check. Run it again for a clean
    VM or a new ROM (then `tools` again).
 3. `python3 $S check`: the full check (also done by `prepare` and `start`). Every command, `cmd`
    and `disk` included, first checks (86BOX-HOST), and halts with an error if one fails:
@@ -78,13 +81,11 @@ copy, and no floppy or CD image.
      data directories) may have a `video` directory holding anything but the clean ROM (a link to
      `build/video/rein/86c764p.vbi` passes), and the executable's `roms/` must exist. The clean ROM's place
      is `video/rein/`: `make` builds it as `build/video/rein/86c764p.vbi`, so `-R build` (the bios
-     repo's `build/`) is a ROM path with the clean ROM in it, once our fork's Trio64 entry loads
-     `roms/video/rein/86c764p.vbi`. Until then the card takes it from `build/86box-vm/roms`, under
-     the Phoenix file name.
+     repo's `build/`) is a ROM path with the clean ROM in it, and the only `video/` there.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
-     whose ROM comes from `build/86box-vm/roms`, with its BIOS choice left at Phoenix (`[S3 Trio64 PCI]`
-     `bios = px_trio64_pci`, the default; the others load other files); no second card (`gfxcard_2`...); and every ROM file
+     with the BIOS choice "reinVGA Trio64" (`bios = rein_trio64_pci` under `[S3 Trio64 PCI #1]`;
+     unset means 86Box's default, Phoenix, and fails, as do the others); no second card (`gfxcard_2`...); and every ROM file
      a device loads (`bios_fn`..., e.g. an ISA ROM card) must be the clean ROM.
 
    If a check fails, stop and tell the user (`docs/86box-runs.md` "ROM paths"); never work around
@@ -96,7 +97,7 @@ copy, and no floppy or CD image.
    since qemu-img writes its own. `prepare` starts from the VM's disk again, so run `tools` after
    each `prepare`.
 5. `python3 $S start`: launches 86Box held (no emulated time passes until asked), with the
-   automation socket at `build/86box-vm/automation.sock`, seed 1, `-R build/86box-vm/roms`, log in
+   automation socket at `build/86box-vm/automation.sock`, seed 1, `-R build`, log in
    `build/86box-vm/86box.log`. A window opens.
 6. Boot to the DOS prompt:
 
@@ -123,6 +124,9 @@ copy, and no floppy or CD image.
 | `screenshot <path>` | PNG of the last frame (use an absolute path, then read the PNG) |
 | `key down\|up <scancode>...` | set-1 make codes; `0x100` + code for E0 keys |
 | `memr <addr> <len>`, `ior <port> <width> [<count>]`, `pcir <bus> <dev> <func> <reg> [<len>]` | read memory, ports, PCI config |
+
+`memr` takes its length in decimal (`memr 0xC0000 32768`): this 86Box reads it with `atoi`, so
+`0x8000` is 0 and fails, although the protocol document says C syntax.
 | `reset hard`, `reset cad`, `quit` | |
 
 To type a command, `python3 $S type 'dir /w\n'` (US layout, Shift where needed, `\n` is Enter);
@@ -153,5 +157,5 @@ VM's own disk the same way (`REIN_VM` unchanged, then `prepare`, then `disk get`
 ## Don't
 
 - Run 86Box with a vendor video ROM, or a board with onboard video, or read the system BIOS.
-- Start `86Box` by hand without `-R build/86box-vm/roms` and a passing `check`.
+- Start `86Box` by hand without `-R build` and a passing `check`.
 - Run the VM `rein_1` itself: always the scratch copy.
