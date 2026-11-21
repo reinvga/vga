@@ -8,7 +8,7 @@ The Machine loads the image at C0000 and post() far-calls C000:0003 like a
 system BIOS (with CF clear - the emulator does not use the old PCI BIOS CF
 convention, and neither must the ROM). The tests watch what the ROM does on
 the way: the INT 10h calls it makes (the emulator's IRET stub stays behind
-the vector, so the text is recorded, not shown), the tones it programs into
+the vector, so the text is recorded, not shown), what it programs into
 PIT channel 2 (ports 43h/42h), the speaker gate at port 61h and the machine
 time it spends. Each test prints PASS, FAIL (with the reason) or SKIP (with
 what the ROM does not have yet); the exit code is 1 when a test failed.
@@ -23,12 +23,12 @@ Tests
                on the INT 10h teletype (AH=0Eh): a title, then the chip, its
                memory size and type and the MCLK read from the chip
                line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
-  tones        four tones on PIT channel 2, each control word before its
-               count, and four speaker on/off pairs
+  quiet        POST makes no sound: no write to PIT channel 2 (42h, 43h) or
+               the speaker gate (61h)
   image        the image sum is still 00h after POST (the ROM is not written,
                ROM-6)
   once         the done flag is at 0040:00FFh (not in the IVT) and a second
-               init call makes no new tones
+               init call does nothing (no new text)
   int10_hook   INT 10h hooked into C000h (SKIP while the ROM has no INT 10h
                handler)
   int10_count  the handler counts its calls in the doubleword at 0040:00F8h:
@@ -214,17 +214,15 @@ def t_signon(c: Ctx) -> None:
     c.note('%r / %r' % (title, chip))
 
 
-def t_tones(c: Ctx) -> None:
+def t_quiet(c: Ctx) -> None:
     m, _ = c.posted()
-    seq = [p for p, _ in m.raw]
-    first = next((i for i, (p, v) in enumerate(m.raw) if p == 0x43 and v == 0xB6), None)
-    check(first is not None, 'no channel 2 control word (B6h) written to port 43h')
-    check(0x42 not in seq[:first], 'a count was written to 42h before the control word')
-    check(m.p43.count(0xB6) == 4, 'expected four tones, got %d' % m.p43.count(0xB6))
-    check(m.gate_pairs() == 4, 'expected four speaker on/off pairs, got %d' % m.gate_pairs())
-    div = [m.p42[i] | (m.p42[i + 1] << 8) for i in range(0, len(m.p42) - 1, 2)]
-    check(all(div), 'a zero divisor')
-    c.note('Hz %s' % [round(1193182 / d) for d in div])
+    # 43h may carry channel 0 latch commands (00h: POST times the DRAM power-up on the PIT);
+    # anything for channel 2 (control words 80h-BFh), a 42h count or a 61h gate write is sound
+    ch2 = [v for v in m.p43 if v & 0xC0 == 0x80]
+    check(not ch2 and not m.p42 and not m.p61,
+          'POST touched PIT channel 2 or the speaker (43h %s, 42h %s, 61h %s)'
+          % (ch2[:4], m.p42[:4], m.p61[:4]))
+    c.note('%d channel 0 latch reads' % m.p43.count(0))
 
 
 def t_image(c: Ctx) -> None:
@@ -401,7 +399,7 @@ def t_int10_chars(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('tones', t_tones),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('quiet', t_quiet),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
