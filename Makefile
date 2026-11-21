@@ -109,7 +109,7 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
-$(VBIOS): src/rom/s3trio64.asm src/rom/build.py $(FONTS) | build/video/rein
+$(VBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) | build/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764: $(VBIOS) $(NOTICE)
