@@ -376,6 +376,12 @@ def disk(args):
 def main(argv):
     if not argv:
         die(__doc__)
+    # only our fork in the rein directory, or a worktree of it: never a system 86Box
+    exe, rein = BOX86.resolve(), BIOS.parent.resolve()
+    tree = exe.relative_to(rein).parts[0] if exe.is_relative_to(rein) else ""
+    if not (tree == "86Box" or tree.startswith("86Box-")):
+        die(f"{exe}: not our 86Box fork; use {rein}/86Box (or a worktree {rein}/86Box-<branch>),"
+            " never a system 86Box")
     if not BOX86.is_file():
         die(f"{BOX86} missing: build our 86Box fork (SKILL.md \"86Box: our fork\")")
     cmd, rest = argv[0], argv[1:]
