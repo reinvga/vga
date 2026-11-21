@@ -30,10 +30,11 @@
 ; The image is exactly 32 KB (the Initialization Size byte 02h and the PCIR
 ; Image Length say so; build.py pads with 00h and fixes the checksum at
 ; offset 6, ROM-3), meant to be flashed twice into a 64 KB EEPROM: a board
-; may map either half (ROM-4). The vendor/device IDs stay 0000h/0000h here;
-; build.py writes --vendor/--device into the PCI data structure. A PCI 2.1
-; POST skips an image whose IDs do not match the card (section 6.3.2), so
-; build with the card's real IDs.
+; may map either half (ROM-4). The vendor/device IDs are S3's Trio64,
+; 5333h:8811h (pci.ids: 5333 "S3 Graphics Ltd.", 8811 "86c764/765
+; [Trio32/64/64V+]"; ROM-2); build.py --vendor/--device overwrite them in
+; the PCI data structure. A PCI 2.1 POST skips an image whose IDs do not
+; match the card (section 6.3.2), so build another card's ROM with its IDs.
 ;
 ; Beep via PIT channel 2 (ports 43h/42h/61h). The tone waits latch-read PIT
 ; channel 0 (counter latch command, the channel is never reprogrammed) and
@@ -60,16 +61,20 @@ org 0
 ; ---------------------------------------------------------------------------
 ; PCI data structure ("PCIR"), PCI 2.1/2.3 section 6.3.1.2: 18h bytes, DWORD
 ; aligned. Image length and code type say: one 32 KB x86 image, the last
-; (only) one in the file. The vendor/device IDs must match the card (the POST
-; checks them, section 6.3.2); build.py writes --vendor/--device into +04h/+06h.
+; (only) one in the file. The IDs are the Trio64's, 5333h:8811h (ROM-2). The class code is 030000h, a VGA-compatible display
+; controller, the chip's hardwired class (ROM-2): the system BIOS takes the
+; image for the card's video BIOS, copies it to C0000h and runs it first. The vendor/device IDs must match the card (the POST
+; checks them, section 6.3.2); build.py --vendor/--device overwrite +04h/+06h.
 ; ---------------------------------------------------------------------------
 pcir:   db "PCIR"               ; 00h: signature
-        dw 0                    ; 04h: vendor ID (build.py --vendor)
-        dw 0                    ; 06h: device ID (build.py --device)
+        dw 0x5333               ; 04h: vendor ID, S3 (build.py --vendor overrides)
+        dw 0x8811               ; 06h: device ID, 86c764 Trio64 (build.py --device overrides)
         dw 0                    ; 08h: reserved (VPD pointer in PCI 2.0)
         dw 0x18                 ; 0Ah: length of this data structure
         db 0                    ; 0Ch: revision of this data structure
-        db 0, 0, 0              ; 0Dh: class code (generic: 000000h)
+        db 0x00                 ; 0Dh: class code, programming interface 00h (VGA)
+        db 0x00                 ; 0Eh: class code, sub-class 00h (VGA-compatible)
+        db 0x03                 ; 0Fh: class code, base class 03h (display controller)
         dw 0x40                 ; 10h: Image Length, 512-byte units (32 KB)
         dw 0                    ; 12h: revision level of the code
         db 0                    ; 14h: Code Type 0 = Intel x86, PC-AT compatible

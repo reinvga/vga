@@ -3,8 +3,8 @@
 
 Assembles s3trio64.asm with NASM, pads the code with 00h to a 32 KB image
 (ROM-3), patches the expansion ROM checksum (offset 06h) so the sum of all
-image bytes is 0 mod 256, optionally writes the vendor/device IDs into the
-PCI data structure, and writes the 32 KB image once at offset 0, padding the
+image bytes is 0 mod 256, optionally overwrites the vendor/device IDs in the
+PCI data structure (the source has the Trio64's, 5333h:8811h), and writes the 32 KB image once at offset 0, padding the
 rest of the part with FFh (ROM-4). A system BIOS that scans the whole ROM
 window for 55h AAh then finds exactly one image and calls its init once -
 repeating the image would make such a BIOS run both copies and beep twice.
@@ -17,7 +17,8 @@ the part: a file larger than the part wraps around when flashed and its
 last blocks overwrite the image).
 
 A PCI 2.1 POST skips an image whose vendor/device IDs do not match the
-card (PCI 2.3 section 6.3.2), so pass the card's real IDs.
+card (PCI 2.3 section 6.3.2), so pass the card's real IDs when it is not
+a Trio64 (5333h:8811h).
 
 The ROM fonts (Gil's VGA-ROM.F08/F14/F16, fetched and checked by
 gilfonts.py, and the ALT9X14.BIN/ALT9X16.BIN alternate tables it builds)
@@ -112,7 +113,7 @@ def main() -> None:
     if n != len(out):
         die("%s: wrote %d of %d bytes" % (args.out, n, len(out)))
 
-    if not (args.vendor and args.device):
+    if rom[pcir_off + 4:pcir_off + 8] == b"\x00" * 4:
         print("build.py: warning: vendor/device IDs are 0000h/0000h; a PCI 2.1\n"
               "POST skips an image whose IDs do not match the card (section\n"
               "6.3.2): build with --vendor and --device", file=sys.stderr)

@@ -2,7 +2,7 @@
 """Emulator tests for the VBIOS, PCI option ROM (needs python3 and unicorn).
 
     python3 src/emu/rom_test.py [ROM image, default build/86c764p.ROM] [-k name] [-v]
-    make vbios-86c775-test
+    make vbios-86c764-test
 
 The Machine loads the image at C0000 and post() far-calls C000:0003 like a
 system BIOS (with CF clear - the emulator does not use the old PCI BIOS CF
@@ -14,8 +14,9 @@ time it spends. Each test prints PASS, FAIL (with the reason) or SKIP (with
 what the ROM does not have yet); the exit code is 1 when a test failed.
 
 Tests
-  header       55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (image
-               length = size byte, code type 0, last image), FFh padding with
+  header       55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (class
+               030000h VGA, image length = size byte, code type 0, last
+               image), FFh padding with
                no second image after the 32 KB
   post         the init runs code and returns to the caller's far call
   signon       the sign-on message on the INT 10h teletype (AH=0Eh): a title
@@ -146,6 +147,8 @@ def t_header(c: Ctx) -> None:
     check(p % 4 == 0 and p + 0x18 <= IMAGE and rom[p:p + 4] == b'PCIR',
           'no DWORD-aligned PCIR structure at %04Xh' % p)
     check(struct.unpack_from('<H', rom, p + 0x0A)[0] == 0x18, 'PCIR length is not 18h')
+    check(rom[p + 0x0D:p + 0x10] == b'\x00\x00\x03',
+          'PCIR class code bytes %s, not 00 00 03 (VGA, 030000h, ROM-2)' % rom[p + 0x0D:p + 0x10].hex(' '))
     check(struct.unpack_from('<H', rom, p + 0x10)[0] == rom[2],
           'PCIR image length %04Xh, the size byte says %02Xh'
           % (struct.unpack_from('<H', rom, p + 0x10)[0], rom[2]))

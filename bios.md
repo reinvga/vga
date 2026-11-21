@@ -37,11 +37,12 @@ and 7 in the other is widened by one column in the narrow size (the rule is in
 Gil's 8x16 glyphs are the wide ones already. Gil's notice governs the
 use of the fonts and is kept whole with them.
 
-`make all` and `make vbios` are the same as `make vbios-86c775`. Options: `VENDOR=0x.... DEVICE=0x....` write the
-card's PCI IDs into the image, `PAD=32|64|128` sets the file size in KB, and `OFFSET=` moves the
+`make all` and `make vbios` are the same as `make vbios-86c764`. The image carries the S3 Trio64's PCI IDs,
+5333:8811 (`86c764/765 [Trio32/64/64V+]` in the PCI ID database). Options: `VENDOR=0x.... DEVICE=0x....`
+write another card's PCI IDs into the image, `PAD=32|64|128` sets the file size in KB, and `OFFSET=` moves the
 image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 
-`make vbios-86c775-test` builds the ROM and runs it in the emulator (needs `pip install .`, see
+`make vbios-86c764-test` builds the ROM and runs it in the emulator (needs `pip install .`, see
 [cleanroom.md](cleanroom.md)). `make clean` empties `build/`.
 
 ## Requirements
@@ -56,3 +57,12 @@ GitHub Actions (`.github/workflows/build.yml`) builds and tests the ROM on every
 and on pull requests, and uploads `build/86c764p.ROM` with `build/COPYLEFT.TXT` and `build/FONTS.TXT` as the `86c764`
 artifact. NASM 3.02 and
 Gil's `FNTCOL16.ZIP` come from the `ci-files` release.
+
+A second job, `emu-suite`, runs the full emulator suite (`src/emu/tests.py`) on a ROM built with
+the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM has no VGA code
+yet, so most tests fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report XFAIL, so only a
+new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
+artifact. The tests that need the tool sources take them from the private
+[reinvga/tools](https://github.com/reinvga/tools) through the `TOOLS_TOKEN` secret (a token with
+read access to that repository's contents); without the secret they SKIP. Locally:
+`python3 src/emu/tests.py --rom build/86c764p.ROM --tools ../tools/src/tools --build ../tools/build`.
