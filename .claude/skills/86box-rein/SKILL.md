@@ -40,7 +40,8 @@ copy, and no floppy or CD image.
      `build/86box/roms` holds the clean ROM under the card's name.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
-     whose ROM comes from `build/86box/roms`; no second card (`gfxcard_2`...); and every ROM file
+     whose ROM comes from `build/86box/roms`, with its BIOS choice left at Phoenix (`[S3 Trio64 PCI]`
+     `bios = px_trio64_pci`, the default; the others load other files); no second card (`gfxcard_2`...); and every ROM file
      a device loads (`bios_fn`..., e.g. an ISA ROM card) must be the clean ROM.
 
    If a check fails, stop and tell the user (`docs/86box-runs.md` "ROM paths"); never work around
