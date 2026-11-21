@@ -1230,12 +1230,43 @@ i10_write:
 ; other modes are not there yet: such a call returns as it came.
 i10_mode:
         mov al, [bp+F_EAX]
-        mov ah, al
-        and ah, 0x7F
-        cmp ah, 0x03
-        jne i10_done
-        call setmode3
+        and al, 0x7F
+        call mode_row
+        jc i10_done             ; not a text mode: returns as it came
+        mov al, [bp+F_EAX]
+        call set_text_mode
         jmp i10_done
+
+; mode_row: DI = the row of mode AL in text_modes; CF = 1 if there is none.
+; Kept: everything but DI.
+mode_row:
+        mov di, text_modes
+.next:  cmp byte [cs:di], 0xFF
+        je .none
+        cmp al, [cs:di]
+        je .found
+        add di, TM_ROW
+        jmp .next
+.found: clc
+        ret
+.none:  stc
+        ret
+
+; The standard text modes of milestone 1 (MODE-1 to MODE-3, TAB-15, BDA-10).
+; Row: mode; parameter table entry at 400 lines; at 350 lines; 0040:0065h, the
+; CGA mode select copy (BDA-10, IBM's state blocks via vgaref.inc); flags, bit
+; 0 monochrome (B000h, the CRTC at 3B4h, the mono palette). Mode 07h at 350
+; lines (entry 07h) and every mode at 200 lines (entries 00h-03h) have no
+; values in vgaparm.inc yet: those scan line choices set the 400-line mode.
+TM_ROW equ 5
+TM_MONO equ 0x01
+text_modes:
+        db 0x00, 0x17, 0x13, 0x2C, 0
+        db 0x01, 0x17, 0x14, 0x28, 0
+        db 0x02, 0x18, 0x15, 0x2D, 0
+        db 0x03, 0x18, 0x16, 0x29, 0
+        db 0x07, 0x19, 0x19, 0x29, TM_MONO
+        db 0xFF
 
 ; ---------------------------------------------------------------------------
 ; Text output helpers. DS = 0040h throughout.
@@ -1384,16 +1415,17 @@ beep:   in al, 0x61
         ret
 
 ; ---------------------------------------------------------------------------
-; setmode3: set mode 03h (B00 rules, MODE-144 to MODE-149). In: AL = 03h or
-; 83h, DS = 0040h. The entry of the parameter table is read through
-; 0040:00A8h at every call (B00-21): 18h for 400 lines, 16h for 350 lines
-; (0040:0089h bits 7 and 4, BDA-16). The 200-line entry has no values yet
-; (vgaparm.inc), so a 200-line choice sets the 400-line mode.
-; S3 lock and index registers come back as found (CONV-8, CONV-9).
-; Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES.
+; set_text_mode: set a text mode of text_modes (B00 rules, MODE-144 to
+; MODE-149). In: AL = the mode, bit 7 = keep video memory; DS = 0040h. The
+; entry of the parameter table is read through 0040:00A8h at every call
+; (B00-21): the row's 400-line entry, or its 350-line one when 0040:0089h
+; bits 7 and 4 say 350 lines (BDA-16). S3 lock and index registers come back
+; as found (CONV-8, CONV-9). Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES.
 ; ---------------------------------------------------------------------------
-setmode3:
+set_text_mode:
         mov bl, al              ; BL bit 7: keep video memory
+        and al, 0x7F
+        mov [0x49], al          ; the mode (BDA-2): the row is found through it from here on
         mov dx, 0x03C4          ; the index registers as found (CONV-9)
         in al, dx
         push ax
@@ -1429,13 +1461,16 @@ setmode3:
         mov bl, 0x20
         call sr_mod
 
+        mov al, [0x49]
+        call mode_row           ; DI = the mode's row
         les si, [0xA8]          ; ES:SI = the save pointer table (BDA-19)
         les si, [es:si]         ; ES:SI = the parameter table (TAB-16 offset 00h)
-        add si, 0x18*64         ; mode 03h at 400 lines (TAB-15)
+        movzx ax, byte [cs:di+1]        ; the 400-line entry (TAB-15)
         test byte [0x89], 0x90
         jnz .entry              ; 400 (bit 4) or 200 (bit 7) lines
-        sub si, (0x18-0x16)*64  ; 350 lines: entry 16h
-.entry:
+        movzx ax, byte [cs:di+2]        ; 350 lines
+.entry: shl ax, 6
+        add si, ax              ; ES:SI = the mode's entry
         mov ax, 0x0100          ; SR00 = 01h: sequencer reset around MISC (MODE-141)
         call sr_set
         mov al, [es:si+0x09]    ; MISC: 67h, the CRTC at 3D4h from here on
@@ -1499,9 +1534,15 @@ setmode3:
         xor al, al
         out dx, al
 
-        test byte [0x89], 0x08  ; the DAC: the EGA palette in entries 00h-3Fh (B00-10, B00-11)
-        jnz .font
+        test byte [0x89], 0x08  ; the DAC, entries 00h-3Fh: the EGA palette (B00-10, B00-11),
+        jnz .font               ; or in mode 07h the mono default (dac_mono)
+        mov al, [0x49]
+        call mode_row
+        test byte [cs:di+4], TM_MONO
+        jnz .mono
         call dac_ega
+        jmp .font
+.mono:  call dac_mono
 
 .font:  call font_load          ; plane 2: the font of the cell height (B00-14)
         mov cl, 0x02            ; SR02-04 from the entry again
@@ -1524,8 +1565,8 @@ setmode3:
         push bx
         test bl, 0x80
         jnz .bda
-        push es                 ; clear B800:0000-7FFF to blanks 0720h (B00-5)
-        mov ax, 0xB800
+        push es                 ; clear the buffer's 32 KB to blanks 0720h (B00-5):
+        call text_seg           ; B800:0000-7FFF, or B000:0000-7FFF in mode 07h
         mov es, ax
         xor di, di
         mov eax, 0x07200720
@@ -1533,8 +1574,7 @@ setmode3:
         rep stosd
         pop es
 
-.bda:   mov byte [0x49], 0x03   ; the BIOS data of the mode (B00-17 to B00-19)
-        movzx ax, byte [es:si+0x00]
+.bda:   movzx ax, byte [es:si+0x00]     ; the BIOS data of the mode (B00-17 to B00-19)
         mov [0x4A], ax          ; columns
         mov ax, [es:si+0x03]
         mov [0x4C], ax          ; page length
@@ -1549,8 +1589,11 @@ setmode3:
         mov [0x60], ax          ; cursor end (0060h), start (0061h): CR0B, CR0A
         mov byte [0x62], 0      ; active page
         call crtc_port
-        mov [0x63], dx          ; 3D4h
-        mov byte [0x65], 0x29   ; the CGA mode select copy of mode 03h (BDA-10)
+        mov [0x63], dx          ; 3D4h, or 3B4h in mode 07h (BDA-9, MODE-14)
+        mov al, [0x49]
+        call mode_row
+        mov al, [cs:di+3]
+        mov [0x65], al          ; the CGA mode select copy (BDA-10)
         mov byte [0x66], 0x30   ; the CGA colour select copy (BDA-11)
         mov al, [es:si+0x01]
         mov [0x84], al          ; rows - 1
@@ -1559,8 +1602,12 @@ setmode3:
         and byte [0x87], 0x7F   ; bit 7: this mode set kept the memory (B00-4)
         and bl, 0x80
         or [0x87], bl
-        and byte [0x10], 0xCF   ; equipment word bits 5-4 = 10b: 80x25 colour (BDA-1)
-        or byte [0x10], 0x20
+        and byte [0x10], 0xCF   ; equipment word bits 5-4 (BDA-1): 10b for the colour modes,
+        mov al, 0x20            ; 11b for mode 07h
+        test byte [cs:di+4], TM_MONO
+        jz .equip
+        mov al, 0x30
+.equip: or [0x10], al
 
         mov al, 0x01            ; screen on: SR01 from the entry (B00-8)
         mov ah, [es:si+0x05]
@@ -1631,10 +1678,34 @@ dac_ega:
 .out:   out dx, al
         ret
 
+; dac_mono: PEL mask FFh, DAC entries 00h-3Fh = the mono default palette, a
+; grey ramp (VGATEST DAC.MON via vgaref.inc, vgaparm.inc dac_mono): the
+; palette loaded in mode 07h, whose attribute values (00h, 08h, 10h, 18h)
+; index it. A project choice: B00-10 names no palette for mode 07h, and this
+; is IBM's published monochrome default. Clobbers: AX, CX, DX.
+dac_mono:
+        push si
+        mov dx, 0x03C6
+        mov al, 0xFF
+        out dx, al
+        mov dl, 0xC8
+        xor al, al
+        out dx, al
+        inc dx
+        mov si, dac_mono_tab
+        mov cx, 64*3
+.out:   mov al, [cs:si]
+        out dx, al
+        inc si
+        dec cx
+        jnz .out
+        pop si
+        ret
+
 ; font_load: the ROM font of the entry's character height into plane 2, each
-; glyph in a 32-byte slot of block 0 (B00-14): 8x16 with the 9x16 alternates
-; at 400 lines, 8x14 at 350 lines (the 9-dot alternates are for 9-dot modes:
-; mode 03h at 350 lines is 8 dots wide, MODE-12). Plane 2 is reached with
+; glyph in a 32-byte slot of block 0 (B00-14): 8x16 or 8x14, and in a 9-dot
+; mode (the entry's SR01 bit 0 = 0, MODE-12) the 9x16 or 9x14 alternates over
+; their glyphs (TAB-10: a code byte, height glyph bytes, ..., 00h). Plane 2 is reached with
 ; SR02 = 04h, SR04 = 07h, GR04 = 02h, GR05 = 00h, GR06 = 04h (A0000h, no
 ; odd/even); the caller writes SR02-04 and GR04-06 of the mode again.
 ; In: ES:SI = the entry. Clobbers: AX, BX, CX, DX, DI.
@@ -1651,6 +1722,7 @@ font_load:
         mov ax, 0x0406
         out dx, ax
         movzx cx, byte [es:si+0x02]     ; CX = the character height, 16 or 14
+        mov dl, [es:si+0x05]    ; DL bit 0: SR01, 1 = 8-dot characters
         push ds
         push es
         push si
@@ -1678,21 +1750,25 @@ font_load:
         inc bx
         cmp bx, 256
         jb .glyph
-        cmp cl, 16              ; 400 lines: the 9x16 alternates replace their glyphs
-        jne .done
-        mov si, alt9x16         ; code byte, 16 glyph bytes, ..., 00h
-.alt:   movzx di, byte [si]
+        test dl, 0x01           ; 8-dot characters: no alternates
+        jnz .done
+        mov si, alt9x16
+        cmp cl, 16
+        je .alt
+        mov si, alt9x14
+.alt:   movzx di, byte [si]     ; the code, 00h at the end
         or di, di
         jz .done
         shl di, 5
         inc si
-        mov cx, 16
+        push cx
 .aline: mov al, [si]
         mov [es:di], al
         inc si
         inc di
         dec cx
         jnz .aline
+        pop cx
         jmp .alt
 .done:  pop si
         pop es
