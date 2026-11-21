@@ -32,10 +32,12 @@ copy, and no floppy or CD image.
 1. Build the ROM: `make vbios-86c764`.
 2. `python3 $S prepare`: fresh ROM tree and scratch VM, then the check. Run it again for a clean
    VM or a new ROM (then `tools` again).
-3. `python3 $S check` (also done by `prepare` and `start`) fails if any ROM path 86Box searches has
-   a `video` directory other than the clean ROM's. If it names `86Box/src/roms/video`, the video
-   ROMs have not been deleted from the ROM set yet (`docs/86box-runs.md` "ROM paths"): stop and
-   tell the user, never work around it.
+3. `python3 $S check`: the full check (also done by `prepare` and `start`). Every command, `cmd`
+   and `disk` included, first checks that the video ROMs are missing from the ROM set: no ROM path
+   86Box searches (the executable's `roms/`, the VM's `roms/`, the XDG data directories) may have
+   a `video` directory, and the executable's `roms/` must exist; only `build/86box/roms` may, with
+   the clean ROM alone. If it fails, stop and tell the user (`docs/86box-runs.md` "ROM paths");
+   never work around it.
 4. `python3 $S tools`: runs `make tools` in reinvga/tools (`../tools`, or `REIN_TOOLS`) and copies
    the programs (`build/*.COM`, `*.EXE`, `*.BAT`) to `C:\TOOLS` on the scratch disk, replacing
    older copies. 86Box must be stopped: the disk is converted to raw, written with mtools, and

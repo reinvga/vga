@@ -63,17 +63,34 @@ def rom_paths():
     return paths
 
 
+def video_dirs(path):
+    """Every directory named video under path, following links."""
+    return [Path(root) / d for root, dirs, _ in os.walk(path, followlinks=True)
+            for d in dirs if d.lower() == "video"]
+
+
+def check_rom_set():
+    """Fail unless no ROM path 86Box searches, but the clean ROM's tree, has a video directory.
+
+    Run before every command: the video ROMs must be missing from the ROM set (86BOX-HOST)."""
+    exe_roms = BOX86.resolve().parent / "roms"
+    bad = [] if exe_roms.is_dir() else [f"{exe_roms} missing: 86Box has no ROM set"]
+    for p in rom_paths()[1:]:
+        bad += [f"{d} ({sum(len(f) for _, _, f in os.walk(d, followlinks=True))} files)"
+                for d in video_dirs(p)]
+    if bad:
+        die("86BOX-HOST not met, video ROMs in the ROM set:\n  " + "\n  ".join(bad))
+
+
 def check():
     """Fail unless the clean ROM is the only video ROM 86Box can find (86BOX-HOST)."""
+    check_rom_set()
     bad = []
-    for p in rom_paths():
-        if not p.exists():
-            continue
-        for d in p.rglob("*"):
-            if d.is_dir() and d.name.lower() == "video":
-                files = [f for f in d.rglob("*") if f.is_file()]
-                if p != ROMS or [f.relative_to(p).as_posix() for f in files] != [CARD_ROM]:
-                    bad.append(f"{d} ({len(files)} files)")
+    for d in video_dirs(ROMS):
+        files = [(Path(r) / f).relative_to(ROMS).as_posix()
+                 for r, _, fs in os.walk(d, followlinks=True) for f in fs]
+        if files != [CARD_ROM]:
+            bad.append(f"{d}: {files}")
     clean = ROMS / CARD_ROM
     if not clean.is_file():
         bad.append(f"{clean} missing (run prepare)")
@@ -81,7 +98,8 @@ def check():
         bad.append(f"{clean} differs from {ROM} (run prepare)")
     if bad:
         die("86BOX-HOST not met:\n  " + "\n  ".join(bad))
-    print("check: the clean ROM is the only video ROM in", ", ".join(map(str, rom_paths())))
+    print(f"check: no video ROMs in the ROM set ({(BOX86.resolve().parent / 'roms').resolve()});"
+          " the clean ROM is the only video ROM in", ", ".join(map(str, rom_paths())))
 
 
 def patch_cfg(text):
@@ -271,6 +289,7 @@ def main(argv):
     if not argv:
         die(__doc__)
     cmd, rest = argv[0], argv[1:]
+    check_rom_set()  # always, before anything else
     if cmd == "prepare":
         prepare()
     elif cmd == "check":
