@@ -95,7 +95,9 @@ C0000h.
 ## Steps
 
 1. Build the ROM: `make vbios-86c764`; build 86Box if it is not built (above).
-2. `python3 $S prepare`: a fresh scratch VM, then the check. Run it again for a clean
+2. `python3 $S prepare`: a fresh scratch VM, then the check. `python3 $S prepare k6bv3p_a`
+   runs the scratch VM on the DFI K6BV3+ (VIA MVP3, Award 4.51PG, K6-2/400, 64 MB, fresh CMOS:
+   POST stops at "Press F1 to continue"), close to the owner's EPoX MVP3GM-2 test machine. Run it again for a clean
    VM or a new ROM (then `tools` again).
 3. `python3 $S check`: the full check (also done by `prepare` and `start`). Every command, `cmd`
    and `disk` included, first checks (86BOX-HOST), and halts with an error if one fails:
@@ -105,7 +107,7 @@ C0000h.
      is `video/rein/`: `make` builds it as `build/video/rein/86c764p.vbi`, so `-R build` (the bios
      repo's `build/`) is a ROM path with the clean ROM in it, and the only `video/` there.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
-     (`ninja`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
+     (`ninja`, or `k6bv3p_a`, the DFI K6BV3+ with an Award BIOS: `prepare k6bv3p_a`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
      with the BIOS choice "reinVGA Trio64" (`bios = rein_trio64_pci` under `[S3 Trio64 PCI #1]`;
      unset means 86Box's default, Phoenix, and fails, as do the others); no second card (`gfxcard_2`...); and every ROM file
      a device loads (`bios_fn`..., e.g. an ISA ROM card) must be the clean ROM.
