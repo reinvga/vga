@@ -7,8 +7,8 @@
 ; (the name and version, then the card's vendor:device IDs read from the PCI
 ; data structure, like a VGA BIOS printing its signoff) and
 ; beeps high-low high-low (four tones: 1200 Hz, 600 Hz, 1200 Hz, 600 Hz) on
-; the PC speaker, holds the text for about 1 s more (the string is up for
-; about 2.5 s in all) and returns with CF=0.
+; the PC speaker, holds the text for about 2 s more (the sign-on is up for
+; about 3.5 s in all) and returns with CF=0.
 ;
 ; Entry (init): AX = bus number in AH, device/function in AL; the routine
 ; preserves every register and returns by RETF, status in CF (0 = success,
@@ -146,9 +146,10 @@ init:   pusha
         jnz .beep
         pop ax                  ; the speaker gate as found
         out 0x61, al
-        mov cx, 18              ; hold the text on screen: about 1 s (18 PIT
-        call wait_pit           ; wraps of 54.9 ms), after the about 1.5 s of
-                                ; beeps: readable, and no more than 1.5 s added
+        mov cx, 36              ; hold the sign-on on screen: about 2 s (36 PIT
+        call wait_pit           ; wraps of 54.9 ms) after the about 1.5 s of
+                                ; beeps, so it is up about 3.5 s before the
+                                ; system BIOS goes on and clears the screen
         mov sp, bp              ; drop the POST flags
 .ret:   pop es
         pop ds
