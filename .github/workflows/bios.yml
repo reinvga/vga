@@ -117,7 +117,7 @@ jobs:
             tools=(--tools tools-repo/src/tools --build tools-repo/build)
           fi
           python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --chip 764p --nasm nasm/nasm-3.02/nasm \
-            --logs emu-logs "${tools[@]}" 2>&1 | tee emu-suite.txt
+            --logs emu-logs -j max "${tools[@]}" 2>&1 | tee emu-suite.txt
 
       - name: Summarise the results
         if: always()
