@@ -44,6 +44,10 @@ Tests
                0Dh/0Eh; AH=06h/07h scroll a window up and down (only the
                window changes, blanks in BH's attribute, AL=0 clears it);
                AH=05h sets the page, its start and CR0Ch/0Dh
+  int10_chars  in mode 03h: AH=09h writes CX cells from the cursor across
+               the row end without moving it, AH=0Ah keeps the attributes,
+               AH=08h reads a cell, control codes are written as
+               characters, and page 1 is written and read while page 0 shows
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -362,11 +366,38 @@ def t_int10_window(c: Ctx) -> None:
     check((cr.get(0x0C, 0), cr.get(0x0D, 0)) == (0, 0), 'AH=05h AL=0 did not go back to page 0')
 
 
+def t_int10_chars(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    if m.mem(0x449, 1)[0] != 3:
+        raise Skip('no mode 03h set yet')
+    cell = lambda off: m.mem(0xB8000 + off, 2)
+    at = lambda row, col: 2 * (row * 80 + col)
+    m.far_call(i10x(0x02, dx=0x0A4E) + bytes([0xB3, 0x4E]) + i10x(0x09, al=ord('Q'), cx=5) + b'\xF4')
+    want = [(10, 78), (10, 79), (11, 0), (11, 1), (11, 2)]
+    check(all(cell(at(r, cl)) == b'Q\x4E' for r, cl in want), 'AH=09h: %r' % [cell(at(r, cl)) for r, cl in want])
+    check(cell(at(11, 3)) == b' \x07', 'AH=09h wrote past CX cells')
+    check(m.mem(0x450, 2) == b'\x4E\x0A', 'AH=09h moved the cursor')
+    m.far_call(bytes([0xB3, 0x17]) + i10x(0x0A, al=ord('R'), cx=2) + b'\xF4')
+    check(cell(at(10, 78)) == b'R\x4E' and cell(at(10, 79)) == b'R\x4E' and cell(at(11, 0)) == b'Q\x4E',
+          'AH=0Ah: %r %r %r' % (cell(at(10, 78)), cell(at(10, 79)), cell(at(11, 0))))
+    m.far_call(i10x(0x08) + b'\xF4')
+    ax = m.mu.reg_read(UC_X86_REG_EAX) & 0xFFFF
+    check(ax == 0x4E52, 'AH=08h: AX %04X, expected 4E52h' % ax)
+    m.far_call(bytes([0xB3, 0x07]) + i10x(0x09, al=0x0D, cx=1) + b'\xF4')
+    check(cell(at(10, 78)) == b'\x0D\x07', 'AH=09h did not write 0Dh as a character')
+    m.far_call(i10x(0x02, bh=1, dx=0x0000) + bytes([0xB3, 0x1F]) + i10x(0x09, al=ord('P'), bh=1, cx=1)
+               + i10x(0x08, bh=1) + b'\xF4')
+    ax = m.mu.reg_read(UC_X86_REG_EAX) & 0xFFFF
+    check(cell(0x1000) == b'P\x1F' and ax == 0x1F50, 'page 1: cell %r, AH=08h %04X' % (cell(0x1000), ax))
+    check(m.mem(0x462, 1)[0] == 0, 'writing page 1 changed the active page')
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('tones', t_tones),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
-    ('int10_window', t_int10_window),
+    ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
 ]
 
 
