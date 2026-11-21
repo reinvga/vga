@@ -737,6 +737,12 @@ int10:  pushad
         cld
         cmp ah, 0x00
         je i10_mode
+        cmp ah, 0x0E
+        je i10_tty
+        cmp ah, 0x02
+        je i10_setcur
+        cmp ah, 0x03
+        je i10_getcur
         cmp ah, 0x0F
         je i10_getmode
 i10_done:
@@ -758,6 +764,73 @@ i10_getmode:
         mov [bp+F_EBX+1], al
         jmp i10_done
 
+; AH=02h (B02-1 to B02-3): the cursor of page BH = DX (row DH, column DL); the
+; hardware cursor follows when BH is the active page in a text mode.
+i10_setcur:
+        movzx bx, byte [bp+F_EBX+1]
+        and bx, 7               ; eight pages, 0-7 (B02-4)
+        mov dx, [bp+F_EDX]
+        call set_cursor
+        jmp i10_done
+
+; AH=03h (B03-1, B03-2): DX = the cursor of page BH, CX = the cursor shape, both
+; from the BIOS data area.
+i10_getcur:
+        movzx bx, byte [bp+F_EBX+1]
+        and bx, 7
+        add bx, bx
+        mov ax, [0x50+bx]
+        mov [bp+F_EDX], ax
+        mov ax, [0x60]
+        mov [bp+F_ECX], ax
+        jmp i10_done
+
+; AH=0Eh (B0E-1 to B0E-13), text modes: AL at the cursor of the active page
+; (B0E-2), the character byte only (B0E-3); CR, LF, BS, BEL as a terminal
+; does; after the last column the next row; below the last row the page
+; scrolls up one line, the new line in the attribute of the bottom line's
+; first cell (B0E-10, B0E-11); then the cursor as AH=02h sets it (B0E-12).
+; The graphics modes are not there yet: such a call returns as it came.
+i10_tty:
+        call text_seg
+        jc i10_done
+        mov es, ax
+        movzx bx, byte [0x62]   ; BX = the active page
+        and bx, 7
+        mov si, bx
+        add si, si
+        mov dx, [0x50+si]       ; DL = column, DH = row
+        mov al, [bp+F_EAX]
+        cmp al, 0x0D
+        je .cr
+        cmp al, 0x0A
+        je .lf
+        cmp al, 0x08
+        je .bs
+        cmp al, 0x07
+        je .bel
+        call cell_addr          ; DI = the cell at the cursor of the active page
+        mov [es:di], al
+        inc dl
+        cmp dl, [0x4A]
+        jb .set
+        xor dl, dl              ; past the last column: the next row (B0E-5)
+.lf:    inc dh                  ; LF: one row down (B0E-7)
+        cmp dh, [0x84]
+        jbe .set
+        mov dh, [0x84]          ; below the last row: scroll (B0E-10)
+        call scroll_up
+        jmp .set
+.cr:    xor dl, dl              ; CR: column 0 (B0E-6)
+        jmp .set
+.bs:    or dl, dl               ; BS: one column left, not past 0 (B0E-8)
+        jz .set
+        dec dl
+.set:   call set_cursor
+        jmp i10_done
+.bel:   call beep               ; BEL: the speaker, the cursor stays (B0E-9)
+        jmp i10_done
+
 ; AH=00h: mode 03h (AL = 03h, or 83h to keep video memory, B00-1, B00-4). The
 ; other modes are not there yet: such a call returns as it came.
 i10_mode:
@@ -768,6 +841,131 @@ i10_mode:
         jne i10_done
         call setmode3
         jmp i10_done
+
+; ---------------------------------------------------------------------------
+; Text output helpers. DS = 0040h throughout.
+; text_seg: AX = the text buffer of the current mode, B800h (00h-03h) or
+; B000h (07h); CF = 1 in a graphics mode. Clobbers: AX.
+; ---------------------------------------------------------------------------
+text_seg:
+        mov al, [0x49]
+        cmp al, 0x07
+        je .mono
+        cmp al, 0x04
+        jae .graph
+        mov ax, 0xB800
+        clc
+        ret
+.mono:  mov ax, 0xB000
+        clc
+        ret
+.graph: stc
+        ret
+
+; cell_addr: DI = the offset of the cell at row DH, column DL of the active
+; page: 0040:004Eh + 2 * (row * columns + column). Kept: AX, BX, DX.
+cell_addr:
+        push eax
+        movzx edi, dh
+        movzx eax, byte [0x4A]
+        imul edi, eax
+        movzx eax, dl
+        add edi, eax
+        add edi, edi
+        add di, [0x4E]
+        pop eax
+        ret
+
+; set_cursor: the cursor of page BX (0-7) = DX (BDA-6); for the active page in
+; a text mode also the hardware cursor, CR0Eh/CR0Fh = 0040:004Eh / 2 + row *
+; columns + column, at the CRTC of 0040:0063h, its index kept (B02-2, CONV-9).
+; Kept: BX, DX. Clobbers: EAX, CX, SI.
+set_cursor:
+        mov si, bx
+        add si, si
+        mov [0x50+si], dx
+        cmp bl, [0x62]
+        jne .ret
+        mov al, [0x49]          ; text modes only
+        cmp al, 0x07
+        je .hw
+        cmp al, 0x04
+        jae .ret
+.hw:    push dx
+        push edi
+        call cell_addr          ; DI = 2 * the cell's position, page start included
+        mov cx, di
+        shr cx, 1
+        pop edi
+        mov dx, [0x63]
+        cmp dx, 0x03D4
+        je .out
+        cmp dx, 0x03B4
+        jne .pop                ; no CRTC port in the BIOS data area: nothing to write
+.out:   in al, dx
+        push ax                 ; the CRTC index as found
+        mov al, 0x0E
+        mov ah, ch
+        out dx, ax              ; cursor location high
+        mov al, 0x0F
+        mov ah, cl
+        out dx, ax              ; cursor location low
+        pop ax
+        out dx, al
+.pop:   pop dx
+.ret:   ret
+
+; scroll_up: the active page up one line: rows 1 to 0040:0084h move up, the
+; bottom row becomes blanks (20h) in the attribute its first cell had
+; (B0E-10, B0E-11). In: ES = the text buffer. Kept: BX, DX. Clobbers: EAX,
+; ECX, SI, DI.
+scroll_up:
+        push ds
+        push dx
+        movzx edx, byte [0x4A]  ; EDX = columns
+        movzx ecx, byte [0x84]
+        imul ecx, edx           ; ECX = the cells of rows 1 to the last
+        mov di, [0x4E]          ; ES:DI = row 0
+        mov si, cx
+        add si, si
+        add si, di              ; SI = the bottom row
+        mov ah, [es:si+1]       ; the attribute of its first cell
+        mov al, 0x20
+        push ax                 ; the blank cell
+        mov si, dx
+        add si, si
+        add si, di              ; SI = row 1
+        push es
+        pop ds                  ; DS:SI = row 1, in the text buffer
+        shr ecx, 1              ; move the cells, two at a time
+        rep movsd
+        jnc .even
+        movsw
+.even:  pop ax                  ; DI = the bottom row: blanks
+        mov si, ax
+        shl eax, 16
+        mov ax, si              ; EAX = two blank cells
+        mov cx, dx
+        shr cx, 1
+        rep stosd
+        jnc .done
+        stosw
+.done:  pop dx
+        pop ds
+        ret
+
+; beep: the speaker at 896 Hz for about 110 ms (two PIT wraps), the speaker
+; gate as found afterwards; no interrupt or BIOS tick needed (CONV-5).
+; Clobbers: AX, BX, CX.
+beep:   in al, 0x61
+        push ax
+        mov ax, 1331            ; 1193182 / 896
+        call speaker_on
+        mov cx, 2
+        call wait_pit
+        pop ax
+        out 0x61, al
+        ret
 
 ; ---------------------------------------------------------------------------
 ; setmode3: set mode 03h (B00 rules, MODE-144 to MODE-149). In: AL = 03h or
