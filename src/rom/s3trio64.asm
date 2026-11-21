@@ -1181,13 +1181,16 @@ diag_tab:
         db 0xFF
 %endif
 
-; AH=12h BL=10h (B12.10-1 to B12.10-3), EGA information: BH = 00h with the
-; CRTC at 3Dxh, 01h at 3Bxh; BL = the memory code, 0040:0087h bits 6-5 (03h,
-; 256 KB, on a VGA); CH = 0040:0088h bits 7-4, CL = bits 3-0. AH is kept.
-; A host BIOS tests for an EGA or later with it at POST, and sets the card
-; up itself when it gets no answer (decision M1-IDENT). Every other BL
-; returns as it came.
+; AH=12h, alternate select: the subfunctions a host BIOS uses at POST, which
+; then sets the card up itself when it gets no answer (decision M1-IDENT;
+; the EPoX MVP3 Award BIOS turns the screen off and on with BL=36h). Every
+; other BL returns as it came (B12-1).
+; BL=10h (B12.10-1 to B12.10-3), EGA information: BH = 00h with the CRTC at
+; 3Dxh, 01h at 3Bxh; BL = the memory code, 0040:0087h bits 6-5 (03h, 256 KB,
+; on a VGA); CH = 0040:0088h bits 7-4, CL = bits 3-0. AH is kept.
 i10_alt:
+        cmp byte [bp+F_EBX], 0x36
+        je i10_screen
         cmp byte [bp+F_EBX], 0x10
         jne i10_done
         xor ah, ah              ; AH = BH: 00h colour
@@ -1204,6 +1207,30 @@ i10_alt:
         shr ah, 4               ; CH = the feature connector bits
         and al, 0x0F            ; CL = the switches
         mov [bp+F_ECX], ax
+        jmp i10_done
+
+; AH=12h BL=36h (B12.36-1): AL = 00h screen on, 01h screen off, SR01 bit 5
+; (screen off) and nothing else; AL = 12h. Any other AL returns as it came.
+; The sequencer index comes back as found (CONV-9).
+i10_screen:
+        mov bl, [bp+F_EAX]
+        cmp bl, 0x01
+        ja i10_done
+        mov dx, 0x03C4
+        in al, dx
+        push ax                 ; the index as found
+        mov al, 0x01
+        out dx, al
+        inc dx
+        in al, dx
+        and al, 0xDF            ; screen on
+        shl bl, 5               ; AL = 01h: bit 5, screen off
+        or al, bl
+        out dx, al
+        dec dx
+        pop ax
+        out dx, al
+        mov byte [bp+F_EAX], 0x12
         jmp i10_done
 
 ; AX=1A00h (B1A-1, B1A00-1 to B1A00-3): AL = 1Ah, BL = the active display
