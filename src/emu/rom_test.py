@@ -40,6 +40,10 @@ Tests
                AH=0Eh writes characters and does CR and LF, a wrap in the
                last cell scrolls the page up with the bottom line's first
                attribute, AH=03h reads the cursor and shape back
+  int10_window in mode 03h: AH=01h stores CX and scales 0607h to CR0A/0B =
+               0Dh/0Eh; AH=06h/07h scroll a window up and down (only the
+               window changes, blanks in BH's attribute, AL=0 clears it);
+               AH=05h sets the page, its start and CR0Ch/0Dh
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -312,10 +316,57 @@ def t_int10_tty(c: Ctx) -> None:
     check(dx == 0x1801 and cx == 0x0D0E, 'AH=03h: DX %04X CX %04X, expected 1801h 0D0Eh' % (dx, cx))
 
 
+def i10x(ah: int, al: int = 0, bh: int = 0, cx: int = 0, dx: int = 0) -> bytes:
+    """mov bh,BH ; mov cx,CX ; mov dx,DX ; mov ax,AH:AL ; int 10h"""
+    return (bytes([0xB7, bh, 0xB9]) + struct.pack('<H', cx) + bytes([0xBA]) + struct.pack('<H', dx)
+            + bytes([0xB8, al, ah, 0xCD, 0x10]))
+
+
+def t_int10_window(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    if m.mem(0x449, 1)[0] != 3:
+        raise Skip('no mode 03h set yet')
+    cr = m.r['crtc']
+    m.far_call(i10x(0x01, cx=0x0607) + b'\xF4')
+    check(m.mem(0x460, 2) == b'\x07\x06', '0040:0060h %r, expected the caller\'s 0607h' % m.mem(0x460, 2))
+    check((cr.get(0x0A), cr.get(0x0B)) == (0x0D, 0x0E), 'CX=0607h: CR0A/0B %02X/%02X, expected 0D/0E'
+          % (cr.get(0x0A, 0), cr.get(0x0B, 0)))
+    m.far_call(i10x(0x01, cx=0x2000) + b'\xF4')
+    check(cr.get(0x0A, 0) & 0x20, 'CX=2000h did not turn the cursor off (CR0A %02X)' % cr.get(0x0A, 0))
+    m.far_call(i10x(0x01, cx=0x0D0E) + b'\xF4')
+    # a screen of row letters: row r is 80 cells of 'A' + r in attribute 07h
+    m.mu.mem_write(0xB8000, b''.join(bytes([65 + r, 7]) * 80 for r in range(25)))
+    ch = lambda row, col: chr(m.mem(0xB8000 + 2 * (row * 80 + col), 1)[0])
+    at = lambda row, col: m.mem(0xB8000 + 2 * (row * 80 + col) + 1, 1)[0]
+    m.far_call(i10x(0x06, al=1, bh=0x1E, cx=0x020A, dx=0x0513) + b'\xF4')   # rows 2-5, cols 10-19
+    check(ch(2, 10) == 'D' and ch(4, 19) == 'F', 'AH=06h: the window did not move up (%s %s)'
+          % (ch(2, 10), ch(4, 19)))
+    check(ch(5, 10) == ' ' and at(5, 19) == 0x1E, 'AH=06h: the bottom line is not blank in 1Eh')
+    check(ch(2, 9) == 'C' and ch(2, 20) == 'C' and ch(6, 10) == 'G' and ch(1, 10) == 'B',
+          'AH=06h changed cells outside the window')
+    m.far_call(i10x(0x07, al=2, bh=0x2F, cx=0x020A, dx=0x0513) + b'\xF4')
+    check(ch(4, 10) == 'D' and ch(5, 10) == 'E', 'AH=07h: the window did not move down (%s %s)'
+          % (ch(4, 10), ch(5, 10)))
+    check(ch(2, 10) == ' ' and at(3, 19) == 0x2F, 'AH=07h: the top lines are not blank in 2Fh')
+    m.far_call(i10x(0x06, al=0, bh=0x70, cx=0x020A, dx=0x0513) + b'\xF4')
+    check(all(ch(r, cl) == ' ' and at(r, cl) == 0x70 for r in range(2, 6) for cl in range(10, 20)),
+          'AL=0 did not blank the whole window in 70h')
+    check(ch(2, 9) == 'C' and ch(6, 10) == 'G', 'AL=0 changed cells outside the window')
+    m.far_call(i10x(0x05, al=1) + b'\xF4')
+    start = (cr.get(0x0C, 0) << 8) | cr.get(0x0D, 0)
+    check(m.mem(0x462, 1)[0] == 1 and m.mem(0x44E, 2) == b'\x00\x10' and start == 0x0800,
+          'AH=05h AL=1: page %d, start %r, CR0C/0D %04X (expected 1, 1000h, 0800h)'
+          % (m.mem(0x462, 1)[0], m.mem(0x44E, 2), start))
+    m.far_call(i10x(0x05, al=0) + b'\xF4')
+    check((cr.get(0x0C, 0), cr.get(0x0D, 0)) == (0, 0), 'AH=05h AL=0 did not go back to page 0')
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('tones', t_tones),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
+    ('int10_window', t_int10_window),
 ]
 
 
