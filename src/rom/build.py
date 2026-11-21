@@ -41,11 +41,28 @@ import tempfile
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "s3trio64.asm")
 FONT_FILES = ("VGA-ROM.F08", "VGA-ROM.F14", "ROM8X16.BIN", "ALT9X14.BIN", "ALT9X16.BIN")
 IMAGE_SIZE = 32 * 1024
+VERSION = "0.1"  # the sign-on shows reinVGA-<VERSION>-<git short SHA>
 PAD_KB = 64
 
 
 def die(msg: str) -> NoReturn:
     sys.exit("build.py: " + msg)
+
+
+def version(sha: str | None) -> str:
+    """VERSION-<sha>: the given SHA, else git's short SHA of HEAD (8 digits), + when src/rom
+    differs from HEAD; VERSION alone outside a git checkout."""
+    if sha is None:
+        here = os.path.dirname(SRC)
+        try:
+            sha = subprocess.run(["git", "rev-parse", "--short=8", "HEAD"], cwd=here,
+                                 capture_output=True, text=True, check=True).stdout.strip()
+            dirty = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "."], cwd=here)
+            if dirty.returncode:
+                sha += "+"
+        except (OSError, subprocess.CalledProcessError):
+            return VERSION
+    return "%s-%s" % (VERSION, sha)
 
 
 def main() -> None:
@@ -56,6 +73,8 @@ def main() -> None:
                     help="folder of the fonts and alternate tables (gilfonts.py -o)")
     ap.add_argument("--vendor", help="vendor ID to write (hex, e.g. 0x8086)")
     ap.add_argument("--device", help="device ID to write (hex, e.g. 0x1229)")
+    ap.add_argument("--sha", help="the commit for the sign-on (default: git's short SHA of"
+                    " HEAD, with + when src/rom has changes not committed)")
     ap.add_argument("--diag", action="store_true",
                     help="the diagnostic build: NASM -DDIAG (s3trio64.asm diag)")
     ap.add_argument("--pad", type=int, default=PAD_KB,
@@ -85,6 +104,7 @@ def main() -> None:
         # the fonts are the last bytes of the image: s3trio64.asm places them by their total size
         font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
         r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
+                           + ['-DREIN_VERSION="%s"' % version(args.sha)]
                            + (["-DDIAG"] if args.diag else []) + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # vgaparm.inc
