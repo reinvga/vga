@@ -1,4 +1,4 @@
-# Builds the VBIOS (make vbios-86c764: build/video/rein/86c764p.ROM) with NASM 3.02, the vendored nasm/
+# Builds the VBIOS (make vbios-86c764: build/video/rein/86c764p.vbi) with NASM 3.02, the vendored nasm/
 # unpacked from the ci-files release asset (the tarball is not in git), and runs it in the emulator
 # (make vbios-86c764-test). The ROM fonts come from Gil's FNTCOL16.ZIP, a copy of the archive at
 # its public origin kept in the ci-files release (src/rom/gilfonts.py checks the file hashes);
@@ -59,7 +59,7 @@ jobs:
         with:
           name: 86c764
           path: |
-            build/video/rein/86c764p.ROM
+            build/video/rein/86c764p.vbi
             build/COPYLEFT.TXT
             build/FONTS.TXT
           if-no-files-found: error
@@ -116,7 +116,7 @@ jobs:
           if [ -d tools-repo ]; then
             tools=(--tools tools-repo/src/tools --build tools-repo/build)
           fi
-          python3 src/emu/tests.py --rom build/video/rein/86c764p.ROM --chip 764p --nasm nasm/nasm-3.02/nasm \
+          python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --chip 764p --nasm nasm/nasm-3.02/nasm \
             --logs emu-logs "${tools[@]}" 2>&1 | tee emu-suite.txt
 
       - name: Summarise the results

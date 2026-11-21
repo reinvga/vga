@@ -9,7 +9,7 @@ clean-room distribution: its contents, related repositories, and the emulator se
 
 `make all` (or just `make`) builds:
 
-- `build/video/rein/86c764p.ROM`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
+- `build/video/rein/86c764p.vbi`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
   from `src/rom/s3trio64.asm` by `src/rom/build.py`, checksum patched) followed by FFh padding.
   It is in `video/rein/`, its place in an 86Box ROM set, so that 86Box finds it with `-R build`.
 - `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
@@ -55,7 +55,7 @@ image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) builds and tests the ROM on every push to `main`
-and on pull requests, and uploads `build/video/rein/86c764p.ROM` with `build/COPYLEFT.TXT` and `build/FONTS.TXT` as the `86c764`
+and on pull requests, and uploads `build/video/rein/86c764p.vbi` with `build/COPYLEFT.TXT` and `build/FONTS.TXT` as the `86c764`
 artifact (the ROM in `video/rein/` in it, the notices at its top). NASM 3.02 and
 Gil's `FNTCOL16.ZIP` come from the `ci-files` release.
 
@@ -66,4 +66,4 @@ new failure fails the build (an XPASS means a test now passes: remove its entry)
 artifact. The tests that need the tool sources take them from the private
 [reinvga/tools](https://github.com/reinvga/tools) through the `TOOLS_TOKEN` secret (a token with
 read access to that repository's contents); without the secret they SKIP. Locally:
-`python3 src/emu/tests.py --rom build/video/rein/86c764p.ROM --tools ../tools/src/tools --build ../tools/build`.
+`python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --tools ../tools/src/tools --build ../tools/build`.

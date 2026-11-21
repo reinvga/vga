@@ -1,6 +1,6 @@
 ---
 name: 86box-rein
-description: Use when running the clean ROM (build/video/rein/86c764p.ROM) in 86Box - booting the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's BIOS, checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, driving the guest over the automation socket (keys, text screen, screenshots, ports, memory), and reading files from the VM's hard disk.
+description: Use when running the clean ROM (build/video/rein/86c764p.vbi) in 86Box - booting the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's BIOS, checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, driving the guest over the automation socket (keys, text screen, screenshots, ports, memory), and reading files from the VM's hard disk.
 ---
 
 # Running the clean ROM in 86Box
@@ -16,7 +16,7 @@ video, and the system BIOS is only run, never read, disassembled or compared.
 ## 86Box: our fork
 
 Our fork's `vid_s3.c` is modified on purpose: it has an entry of its own for the clean ROM, a
-Trio64 loading `roms/video/rein/86c764p.ROM`, so that no other ROM can be loaded by accident under
+Trio64 loading `roms/video/rein/86c764p.vbi`, so that no other ROM can be loaded by accident under
 a name 86Box already uses for a vendor ROM. Never reuse such a name for convenience. Until the
 entry is in, the skill copies the clean ROM under the Phoenix name into `build/86box/roms` (an
 interim, guarded by the checks below).
@@ -53,7 +53,7 @@ link):
 |---|---|---|
 | 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
-| The clean ROM | `build/video/rein/86c764p.ROM` | `REIN_ROM` |
+| The clean ROM | `build/video/rein/86c764p.vbi` | `REIN_ROM` |
 
 Everything it writes goes to `build/86box/`: the ROM tree `roms/video/s3/86c764x1.bin` (the clean
 ROM under the Phoenix Trio64's file name; 86Box maps its first 32 KB at C0000h) and the scratch VM
@@ -70,10 +70,10 @@ copy, and no floppy or CD image.
    and `disk` included, first checks (86BOX-HOST), and halts with an error if one fails:
    - The ROM set: no ROM path 86Box searches (the executable's `roms/`, the VM's `roms/`, the XDG
      data directories) may have a `video` directory holding anything but the clean ROM (a link to
-     `build/video/rein/86c764p.ROM` passes), and the executable's `roms/` must exist. The clean ROM's place
-     is `video/rein/`: `make` builds it as `build/video/rein/86c764p.ROM`, so `-R build` (the bios
+     `build/video/rein/86c764p.vbi` passes), and the executable's `roms/` must exist. The clean ROM's place
+     is `video/rein/`: `make` builds it as `build/video/rein/86c764p.vbi`, so `-R build` (the bios
      repo's `build/`) is a ROM path with the clean ROM in it, once our fork's Trio64 entry loads
-     `roms/video/rein/86c764p.ROM`. Until then the card takes it from `build/86box/roms`, under
+     `roms/video/rein/86c764p.vbi`. Until then the card takes it from `build/86box/roms`, under
      the Phoenix file name.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),

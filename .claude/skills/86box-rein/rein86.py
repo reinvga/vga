@@ -31,7 +31,7 @@ BIOS = Path(__file__).resolve().parents[3]
 BOX86 = Path(os.environ.get("BOX86", BIOS.parent / "86Box/build/src/86Box"))  # reinvga/86Box
 VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
-ROM = Path(os.environ.get("REIN_ROM", BIOS / "build/video/rein/86c764p.ROM"))
+ROM = Path(os.environ.get("REIN_ROM", BIOS / "build/video/rein/86c764p.vbi"))
 TOOLS = Path(os.environ.get("REIN_TOOLS", BIOS.parent / "tools"))
 OUT = BIOS / "build/86box"
 ROMS = OUT / "roms"
