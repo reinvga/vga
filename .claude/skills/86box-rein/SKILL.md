@@ -13,11 +13,36 @@ video, and the system BIOS is only run, never read, disassembled or compared.
 
     S=.claude/skills/86box-rein/rein86.py
 
+## 86Box: our fork
+
+We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
+`/home/perhenden/devel/rein/86Box` (`../86Box` from the bios repo). Build it there with the
+automation socket on:
+
+    cd /home/perhenden/devel/rein/86Box
+    cmake -B build -S . -D AUTOMATION=ON
+    cmake --build build -j$(nproc)
+
+The binary is `build/src/86Box`. 86Box searches `roms/` next to the binary, so
+`build/src/roms` must be a link to a ROM set without video ROMs (the check below fails
+otherwise; set the link up as the user says, never point it at a full ROM set). Rebuild after
+pulling the fork; another 86Box build is only used if the user asks, through `BOX86`.
+
+To change files in the fork (a `vid_s3.c` entry for our ROM, for one), never edit the
+`master` checkout: make a worktree off `master` for the change, on a branch of its own, and
+build and run that worktree (`BOX86=<worktree>/build/src/86Box`, with its own `build/src/roms`
+link):
+
+    cd /home/perhenden/devel/rein/86Box
+    git worktree add -b <branch> ../86Box-<branch> master
+    cd ../86Box-<branch>
+    cmake -B build -S . -D AUTOMATION=ON && cmake --build build -j$(nproc)
+
 ## What it uses
 
 | | Default | Override |
 |---|---|---|
-| 86Box (built with `-DAUTOMATION=ON`) | `/home/perhenden/devel/86Box/src/86Box` | `BOX86` |
+| 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
 | The clean ROM | `build/86c764p.ROM` | `REIN_ROM` |
 
@@ -29,7 +54,7 @@ copy, and no floppy or CD image.
 
 ## Steps
 
-1. Build the ROM: `make vbios-86c764`.
+1. Build the ROM: `make vbios-86c764`; build 86Box if it is not built (above).
 2. `python3 $S prepare`: fresh ROM tree and scratch VM, then the check. Run it again for a clean
    VM or a new ROM (then `tools` again).
 3. `python3 $S check`: the full check (also done by `prepare` and `start`). Every command, `cmd`

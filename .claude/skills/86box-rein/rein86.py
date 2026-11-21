@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 BIOS = Path(__file__).resolve().parents[3]
-BOX86 = Path(os.environ.get("BOX86", "/home/perhenden/devel/86Box/src/86Box"))
+BOX86 = Path(os.environ.get("BOX86", BIOS.parent / "86Box/build/src/86Box"))  # reinvga/86Box
 VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
 ROM = Path(os.environ.get("REIN_ROM", BIOS / "build/86c764p.ROM"))
@@ -98,7 +98,7 @@ def check_rom_set():
         for d in video_dirs(p):
             bad += [f"{f}: not the clean ROM" for f in files_under(d) if not ours(f)]
     if bad:
-        die("86BOX-HOST not met, video ROMs in the ROM set:\n  " + "\n  ".join(bad))
+        die("86BOX-HOST not met, the ROM set:\n  " + "\n  ".join(bad))
 
 
 def read_cfg(path):
@@ -376,6 +376,8 @@ def disk(args):
 def main(argv):
     if not argv:
         die(__doc__)
+    if not BOX86.is_file():
+        die(f"{BOX86} missing: build our 86Box fork (SKILL.md \"86Box: our fork\")")
     cmd, rest = argv[0], argv[1:]
     check_rom_set()  # always, before anything else
     check_cfg(VM / "86box.cfg")
