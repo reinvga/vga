@@ -113,10 +113,6 @@ class Recorder(Machine):
                 self.tty.append(ax & 0xFF)
         return Machine._intr(self, uc, n, ud)
 
-    def gate_pairs(self) -> int:
-        gate = [v & 3 for v in self.p61]
-        return sum(1 for i in range(0, len(gate) - 1, 2) if gate[i] == 3)
-
     def far_call(self, code: bytes, limit: int = 50_000_000) -> None:
         """Run code (ending in HLT) at 0000:7D00 on a fresh stack."""
         self.mu.mem_write(CALL, code)
@@ -242,13 +238,14 @@ def t_image(c: Ctx) -> None:
 def t_once(c: Ctx) -> None:
     m, _ = c.posted()
     # 0040:00FFh (linear 4FFh), not 0000:00FFh (linear FFh), the top byte of INT 3Fh's vector,
-    # which is nonzero on a real machine and made the init return before printing or beeping
+    # which is nonzero on a real machine and made the init return before doing anything
     check(m.mem(0x4FF, 1)[0] == 1, 'the done flag is not set at 0040:00FFh')
     check(m.mem(0xFF, 1)[0] == 0, 'the init wrote into the IVT at 0000:00FFh')
-    b6, g61, tty = m.p43.count(0xB6), len(m.p61), len(m.tty)
+    p43, g61, tty = len(m.p43), len(m.p61), len(m.tty)
     m.far_call(b'\x9A\x03\x00\x00\xC0\xF4')      # call far C000:0003 ; hlt
-    check(m.p43.count(0xB6) == b6 and len(m.p61) == g61,
-          'a second init call beeped again (%d -> %d tones)' % (b6, m.p43.count(0xB6)))
+    check(len(m.p43) == p43 and len(m.p61) == g61,
+          'a second init call used the PIT or port 61h again (43h %d -> %d, 61h %d -> %d)'
+          % (p43, len(m.p43), g61, len(m.p61)))
     check(len(m.tty) == tty, 'a second init call printed again')
 
 
