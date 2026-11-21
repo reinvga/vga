@@ -267,8 +267,10 @@ pit_read:
 
 ; ---------------------------------------------------------------------------
 ; signon: the sign-on (POST-39, decision M1-SIGNON), every value read from the
-; chip, the registers still unlocked:
-;   reinVGA-0.10
+; chip, the registers still unlocked; the first line is the version and the
+; commit the ROM was built from (build.py: git's short SHA, "+" when src/rom
+; had changes not committed):
+;   reinVGA-0.1-a76af67e
 ;   S3 Trio64 86C764 rev 00, 2MB EDO 50.1MHz
 ; The chip: CR30 bits 7-4 = Eh, then CR2E (POST-5, T64-ID-1): 11h Trio64, the
 ; 86C764; 10h Trio32, the 86C732; any other: "S3 chip ID" and CR2D/CR2E.
@@ -2124,7 +2126,10 @@ mode_vga_sr:
 ; ---------------------------------------------------------------------------
 ; Data
 ; ---------------------------------------------------------------------------
-banner: db "reinVGA-0.10", 0x0D, 0x0A, 0
+%ifndef REIN_VERSION
+%define REIN_VERSION "0.1"      ; build.py passes "0.1-<git short SHA>"
+%endif
+banner: db "reinVGA-", REIN_VERSION, 0x0D, 0x0A, 0
 s_s3:   db "S3 ", 0
 s_t64:  db "Trio64 86C764", 0
 s_t32:  db "Trio32 86C732", 0
