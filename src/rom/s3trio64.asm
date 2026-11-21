@@ -879,6 +879,8 @@ int10:  pushad
         je i10_read
         cmp ah, 0x0F
         je i10_getmode
+        cmp ah, 0x13
+        je i10_string
 i10_done:
         pop es
         pop ds
@@ -1226,8 +1228,90 @@ i10_write:
         jnz .char
 .done:  jmp i10_done
 
-; AH=00h: mode 03h (AL = 03h, or 83h to keep video memory, B00-1, B00-4). The
-; other modes are not there yet: such a call returns as it came.
+; AH=13h (B13-1 to B13-7), text modes: CX characters of the string at ES:BP
+; from row DH, column DL of page BH. AL bit 1 = 0: each written with
+; attribute BL; bit 1 = 1: each followed in the string by its attribute. CR,
+; LF, BS and BEL act as in AH=0Eh and are not written (no attribute byte
+; after them). Wrap as in AH=0Eh; below the last row page BH scrolls up (a
+; project choice: IBM scrolls the active page, B13-8). AL bit 0 = 1: the
+; cursor of page BH stays after the last character, else it is unchanged.
+; The graphics modes are not there yet: such a call returns as it came.
+i10_string:
+        call text_seg
+        jc i10_done
+        mov es, ax
+        mov fs, [bp+0]          ; FS:SI = the string, the caller's ES:BP
+        mov si, [bp+F_EBP]
+        movzx bx, byte [bp+F_EBX+1]
+        and bx, 7               ; BX = page BH
+        mov ax, [0x4C]
+        mul bx
+        push ax                 ; [bp-2] = the page's start
+        mov dx, [bp+F_EDX]      ; DL = column, DH = row
+        mov cx, [bp+F_ECX]
+        jcxz .end
+.next:  mov al, [fs:si]
+        inc si
+        cmp al, 0x0D
+        je .cr
+        cmp al, 0x0A
+        je .lf
+        cmp al, 0x08
+        je .bs
+        cmp al, 0x07
+        je .bel
+        mov ah, [bp+F_EBX]      ; attribute BL
+        test byte [bp+F_EAX], 0x02
+        jz .put
+        mov ah, [fs:si]         ; the string's attribute byte
+        inc si
+.put:   push ax
+        movzx edi, dh           ; DI = the page's start + 2 * (row * columns + column)
+        movzx eax, byte [0x4A]
+        imul edi, eax
+        movzx eax, dl
+        add edi, eax
+        add edi, edi
+        add di, [bp-2]
+        pop ax
+        mov [es:di], ax
+        inc dl
+        cmp dl, [0x4A]
+        jb .loop
+        xor dl, dl              ; past the last column: the next row
+.lf:    inc dh
+        cmp dh, [0x84]
+        jbe .loop
+        mov dh, [0x84]          ; below the last row: page BH up one line
+        push cx
+        push si
+        mov di, [bp-2]
+        call scroll_page
+        pop si
+        pop cx
+        jmp .loop
+.cr:    xor dl, dl
+        jmp .loop
+.bs:    or dl, dl
+        jz .loop
+        dec dl
+        jmp .loop
+.bel:   push bx
+        push cx
+        call beep
+        pop cx
+        pop bx
+.loop:  dec cx
+        jnz .next
+.end:   test byte [bp+F_EAX], 0x01
+        jz .done
+        call set_cursor         ; the cursor of page BX = DX
+.done:  add sp, 2
+        jmp i10_done
+
+; AH=00h: the text modes of text_modes (AL bits 6-0; bit 7 = keep video
+; memory, B00-1, B00-4). The graphics modes are not there yet: such a call
+; returns as it came.
 i10_mode:
         mov al, [bp+F_EAX]
         and al, 0x7F
@@ -1362,18 +1446,19 @@ set_cursor:
 .pop:   pop dx
 .ret:   ret
 
-; scroll_up: the active page up one line: rows 1 to 0040:0084h move up, the
-; bottom row becomes blanks (20h) in the attribute its first cell had
-; (B0E-10, B0E-11). In: ES = the text buffer. Kept: BX, DX. Clobbers: EAX,
-; ECX, SI, DI.
+; scroll_up: the active page up one line; scroll_page: the page at DI. Rows
+; 1 to 0040:0084h move up, the bottom row becomes blanks (20h) in the
+; attribute its first cell had (B0E-10, B0E-11). In: ES = the text buffer.
+; Kept: BX, DX. Clobbers: EAX, ECX, SI, DI.
 scroll_up:
+        mov di, [0x4E]          ; the active page
+scroll_page:
         push ds
         push dx
         movzx edx, byte [0x4A]  ; EDX = columns
         movzx ecx, byte [0x84]
         imul ecx, edx           ; ECX = the cells of rows 1 to the last
-        mov di, [0x4E]          ; ES:DI = row 0
-        mov si, cx
+        mov si, cx              ; ES:DI = row 0
         add si, si
         add si, di              ; SI = the bottom row
         mov ah, [es:si+1]       ; the attribute of its first cell

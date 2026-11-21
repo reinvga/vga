@@ -54,6 +54,10 @@ Tests
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
                cleared to 0720h; mode 07h has no 350-line entry and stays at 400
+  int10_string in mode 03h: AH=13h writes a string with attribute BL (AL=0, the
+               cursor unchanged) and with attribute bytes (AL=3, the cursor
+               left after it); CR and LF act and are not written, a wrap on
+               the last row scrolls, page 1 is written while page 0 shows
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -313,8 +317,15 @@ def t_int10_tty(c: Ctx) -> None:
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mov ax,0003h ; int 10h ; hlt
     if m.mem(0x449, 1)[0] != 3:
         raise Skip('no mode 03h set yet')
-    cell = lambda row, col: m.mem(0xB8000 + 2 * (row * 80 + col), 2)
-    crtc = lambda: (m.r['crtc'].get(0x0E, 0) << 8) | m.r['crtc'].get(0x0F, 0)
+
+    def cell(row: int, col: int) -> bytes:
+        """Character and attribute at row, column of page 0 (80 columns)."""
+        return m.mem(0xB8000 + 2 * (row * 80 + col), 2)
+
+    def crtc() -> int:
+        """The hardware cursor, CR0Eh:CR0Fh."""
+        return (m.r['crtc'].get(0x0E, 0) << 8) | m.r['crtc'].get(0x0F, 0)
+
     m.far_call(i10(0x02, dx=0x0500) + i10(0x0E, ord('H')) + i10(0x0E, ord('i'))
                + i10(0x0E, 0x0D) + i10(0x0E, 0x0A) + i10(0x0E, ord('Z')) + b'\xF4')
     check(cell(5, 0) == b'H\x07' and cell(5, 1) == b'i\x07', 'row 5: %r %r' % (cell(5, 0), cell(5, 1)))
@@ -356,8 +367,15 @@ def t_int10_window(c: Ctx) -> None:
     m.far_call(i10x(0x01, cx=0x0D0E) + b'\xF4')
     # a screen of row letters: row r is 80 cells of 'A' + r in attribute 07h
     m.mu.mem_write(0xB8000, b''.join(bytes([65 + r, 7]) * 80 for r in range(25)))
-    ch = lambda row, col: chr(m.mem(0xB8000 + 2 * (row * 80 + col), 1)[0])
-    at = lambda row, col: m.mem(0xB8000 + 2 * (row * 80 + col) + 1, 1)[0]
+
+    def ch(row: int, col: int) -> str:
+        """The character at row, column of page 0."""
+        return chr(m.mem(0xB8000 + 2 * (row * 80 + col), 1)[0])
+
+    def at(row: int, col: int) -> int:
+        """The attribute at row, column of page 0."""
+        return m.mem(0xB8000 + 2 * (row * 80 + col) + 1, 1)[0]
+
     m.far_call(i10x(0x06, al=1, bh=0x1E, cx=0x020A, dx=0x0513) + b'\xF4')   # rows 2-5, cols 10-19
     check(ch(2, 10) == 'D' and ch(4, 19) == 'F', 'AH=06h: the window did not move up (%s %s)'
           % (ch(2, 10), ch(4, 19)))
@@ -386,8 +404,15 @@ def t_int10_chars(c: Ctx) -> None:
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
     if m.mem(0x449, 1)[0] != 3:
         raise Skip('no mode 03h set yet')
-    cell = lambda off: m.mem(0xB8000 + off, 2)
-    at = lambda row, col: 2 * (row * 80 + col)
+
+    def cell(off: int) -> bytes:
+        """Character and attribute at offset off of B800h."""
+        return m.mem(0xB8000 + off, 2)
+
+    def at(row: int, col: int) -> int:
+        """The offset of row, column in page 0 (80 columns)."""
+        return 2 * (row * 80 + col)
+
     m.far_call(i10x(0x02, dx=0x0A4E) + bytes([0xB3, 0x4E]) + i10x(0x09, al=ord('Q'), cx=5) + b'\xF4')
     want = [(10, 78), (10, 79), (11, 0), (11, 1), (11, 2)]
     check(all(cell(at(r, cl)) == b'Q\x4E' for r, cl in want), 'AH=09h: %r' % [cell(at(r, cl)) for r, cl in want])
@@ -421,9 +446,12 @@ def t_int10_modes(c: Ctx) -> None:
     vga = m.mem(0x489, 1)[0]
     try:
         for lines in (400, 350):
+            # the scan line choice for the next mode sets: 0040:0089h bit 4 = 1 for 400 lines,
+            # bits 7 and 4 = 0 for 350 (BDA-16)
             m.mu.mem_write(0x489, bytes([vga & 0x6F | (0x10 if lines == 400 else 0)]))
             for mode, (cols, buf, port, cga, equip, misc4, misc3) in MODES.items():
-                m.mu.mem_write(buf, b'\x55\xAA' * 8)
+                m.mu.mem_write(buf, b'\x55\xAA' * 8)          # not blanks: the mode set must clear it
+                # mov ax,00mmh ; int 10h ; mov ah,0Fh ; int 10h ; hlt
                 m.far_call(bytes([0xB8, mode, 0x00, 0xCD, 0x10, 0xB4, 0x0F, 0xCD, 0x10, 0xF4]))
                 ax = m.mu.reg_read(UC_X86_REG_AX)
                 what = 'mode %02Xh at %d lines' % (mode, lines)
@@ -438,16 +466,69 @@ def t_int10_modes(c: Ctx) -> None:
                 check(m.r['misc'] == misc, '%s: MISC %02Xh, expected %02Xh' % (what, m.r['misc'], misc))
                 check(m.mem(buf, 16) == b'\x20\x07' * 8, '%s: buffer %05Xh not cleared' % (what, buf))
     finally:
+        # back to POST's state, mode 03h at 400 lines, for the tests that follow
         m.mu.mem_write(0x489, bytes([vga]))
         m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
+
+def t_int10_string(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mov ax,0003h ; int 10h ; hlt: a clear page 0
+
+    def cell(off: int) -> bytes:
+        """Character and attribute at offset off of B800h."""
+        return m.mem(0xB8000 + off, 2)
+
+    def at(row: int, col: int) -> int:
+        """The offset of row, column in page 0 (80 columns)."""
+        return 2 * (row * 80 + col)
+
+    STR = 0x6000                                 # the string, at 0000:6000h
+
+    def call(al: int, bh: int, bl: int, cx: int, dx: int, data: bytes) -> None:
+        """INT 10h AH=13h with the string data at ES:BP = 0000:6000h."""
+        m.mu.mem_write(STR, data)
+        m.far_call(b'\x31\xC0\x8E\xC0'           # xor ax,ax ; mov es,ax
+                   + bytes([0xBD]) + struct.pack('<H', STR) + bytes([0xB3, bl])   # mov bp ; mov bl
+                   + i10x(0x13, al=al, bh=bh, cx=cx, dx=dx) + b'\xF4')
+
+    # AL=0: attribute BL for every character, CR and LF act and are not written (CX counts
+    # them, B13-4), and the cursor (set to 0101h first) does not move (B13-7)
+    m.far_call(i10x(0x02, dx=0x0101) + b'\xF4')
+    call(0, 0, 0x1E, 5, 0x0305, b'Ab\r\nC')
+    check(cell(at(3, 5)) == b'A\x1E' and cell(at(3, 6)) == b'b\x1E', 'AL=0: %r %r'
+          % (cell(at(3, 5)), cell(at(3, 6))))
+    check(cell(at(3, 7)) == b' \x07' and cell(at(4, 0)) == b'C\x1E', 'AL=0: CR LF %r %r'
+          % (cell(at(3, 7)), cell(at(4, 0))))
+    check(m.mem(0x450, 2) == b'\x01\x01', 'AL=0 moved the cursor: %r' % m.mem(0x450, 2))
+    # AL=3: an attribute byte after each character but not after LF (B13-3); X in the last
+    # column, Y wraps to the next row, LF keeps the column (B0E-7), so Z is at row 12 column 1;
+    # the cursor is left after Z
+    call(3, 0, 0x00, 4, 0x0A4F, b'X\x4FY\x2F\nZ\x1F')
+    check(cell(at(10, 79)) == b'X\x4F' and cell(at(11, 0)) == b'Y\x2F' and cell(at(12, 1)) == b'Z\x1F',
+          'AL=3: %r %r %r' % (cell(at(10, 79)), cell(at(11, 0)), cell(at(12, 1))))
+    check(m.mem(0x450, 2) == b'\x02\x0C', 'AL=3: cursor %r, expected row 12 column 2' % m.mem(0x450, 2))
+    # AL=1 in the last cell: Q wraps below the last row, the page scrolls up one line (B13-6),
+    # and the marker L in row 24 moves to row 23
+    m.mu.mem_write(0xB8000 + at(24, 0), b'L\x07')
+    call(1, 0, 0x70, 2, 0x184F, b'PQ')
+    check(cell(at(23, 79)) == b'P\x70' and cell(at(24, 0)) == b'Q\x70' and cell(at(23, 0)) == b'L\x07',
+          'wrap on the last row: %r %r %r' % (cell(at(23, 79)), cell(at(24, 0)), cell(at(23, 0))))
+    check(m.mem(0x450, 2) == b'\x01\x18', 'AL=1: cursor %r, expected row 24 column 1' % m.mem(0x450, 2))
+    # BH=1: the string goes to page 1 (B800:1000h) and its cursor (0040:0052h), while page 0
+    # stays the active page (B13-5)
+    call(1, 1, 0x1F, 2, 0x0000, b'Pg')
+    check(cell(0x1000) == b'P\x1F' and cell(0x1002) == b'g\x1F', 'page 1: %r %r'
+          % (cell(0x1000), cell(0x1002)))
+    check(m.mem(0x452, 2) == b'\x02\x00' and m.mem(0x462, 1)[0] == 0,
+          'page 1: cursor %r, active page %d' % (m.mem(0x452, 2), m.mem(0x462, 1)[0]))
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
-    ('int10_modes', t_int10_modes),
+    ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
 ]
 
 
