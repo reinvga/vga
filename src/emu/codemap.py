@@ -19,7 +19,10 @@ Coverage = bytes of code the tests executed / bytes of code. --list prints the c
 executed (at least --min bytes), with the nearest entry point before them, to see which functions
 need tests.
 """
+from __future__ import annotations
+
 import argparse, os, struct, sys
+from typing import Any, Iterable
 
 try:
     import capstone
@@ -33,25 +36,29 @@ STOP = {'ret', 'retf', 'iret', 'jmp', 'ljmp', 'hlt'}
 BRANCH = {'jmp', 'call', 'loop', 'loope', 'loopne', 'jcxz', 'jecxz'}
 
 
-def is_jcc(mn):
+def is_jcc(mn: str) -> bool:
+    """mn is a conditional jump (any j* but jmp)."""
     return mn.startswith('j') and mn not in ('jmp',)
 
 
 class Map:
-    def __init__(self, rom):
+    """The code map of a ROM image: which bytes are instructions, the entry points, the jump tables."""
+
+    def __init__(self, rom: bytes) -> None:
         self.rom = rom
         self.md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_16)
         self.md.detail = True
         self.code = bytearray(ROMSZ)          # 1: instruction byte, 2: instruction start
-        self.entries = set()
-        self.tables = {}
+        self.entries: set[int] = set()
+        self.tables: dict[int, list[int]] = {}
 
-    def insn(self, off):
+    def insn(self, off: int) -> Any:
+        """The capstone instruction at off, or None if none decodes."""
         for i in self.md.disasm(self.rom[off:off + 16], off):
             return i
         return None
 
-    def plausible(self, off, n=3):
+    def plausible(self, off: int, n: int = 3) -> bool:
         """n instructions decode at off without running out of the ROM or into zero padding."""
         for _ in range(n):
             if not 0x60 <= off < ROMSZ:
@@ -64,10 +71,10 @@ class Map:
             off += i.size
         return True
 
-    def table(self, base):
+    def table(self, base: int) -> list[int]:
         """Word table of code offsets at base. Zero words before the first entry are skipped (a table
         indexed from a nonzero number, e.g. [si+table] with SI = 2 * BH and BH >= 2)."""
-        out = []
+        out: list[int] = []
         for k in range(128):
             a = base + 2 * k
             if a + 2 > ROMSZ or self.code[a] or self.code[a + 1]:
@@ -80,7 +87,8 @@ class Map:
             out.append(t)
         return out
 
-    def walk(self, seeds):
+    def walk(self, seeds: Iterable[int]) -> None:
+        """Recursive descent from the seed offsets: mark every instruction reached in self.code."""
         work = list(seeds)
         while work:
             off = work.pop()
@@ -123,7 +131,7 @@ class Map:
                 off += i.size
 
 
-def main():
+def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('--rom', required=True)
     ap.add_argument('--cover', required=True, help='coverage file of src/emu/tests.py --coverage')
@@ -149,7 +157,7 @@ def main():
     if a.list:
         ents = sorted(m.entries)
         i = 0
-        gaps = []
+        gaps: list[tuple[int, int, int, int]] = []
         while i < ROMSZ:
             if m.code[i] & 1 and not ex[i] & 1:
                 j = i
