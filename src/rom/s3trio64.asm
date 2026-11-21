@@ -931,6 +931,10 @@ int10:  pushad
         je i10_getmode
         cmp ah, 0x13
         je i10_string
+        cmp ah, 0x12
+        je i10_alt
+        cmp ah, 0x1A
+        je i10_dcc
 i10_done:
         pop es
         pop ds
@@ -1163,6 +1167,53 @@ diag_tab:
         db 0x3A, 0x00, "CR3A"
         db 0xFF
 %endif
+
+; AH=12h BL=10h (B12.10-1 to B12.10-3), EGA information: BH = 00h with the
+; CRTC at 3Dxh, 01h at 3Bxh; BL = the memory code, 0040:0087h bits 6-5 (03h,
+; 256 KB, on a VGA); CH = 0040:0088h bits 7-4, CL = bits 3-0. AH is kept.
+; A host BIOS tests for an EGA or later with it at POST, and sets the card
+; up itself when it gets no answer (decision M1-IDENT). Every other BL
+; returns as it came.
+i10_alt:
+        cmp byte [bp+F_EBX], 0x10
+        jne i10_done
+        xor ah, ah              ; AH = BH: 00h colour
+        cmp word [0x63], 0x03B4
+        jne .colour
+        inc ah                  ; 01h mono
+.colour:
+        mov al, [0x87]
+        shr al, 5
+        and al, 0x03            ; AL = BL: the memory code
+        mov [bp+F_EBX], ax
+        mov al, [0x88]
+        mov ah, al
+        shr ah, 4               ; CH = the feature connector bits
+        and al, 0x0F            ; CL = the switches
+        mov [bp+F_ECX], ax
+        jmp i10_done
+
+; AX=1A00h (B1A-1, B1A00-1 to B1A00-3): AL = 1Ah, BL = the active display
+; code, BH = the alternate one, the pair 0040:008Ah of the display combination
+; code table (0040:00A8h -> the secondary save pointer table, 02h -> TAB-22);
+; an index past the table's end gives FFh, FFh (unknown). The usual VGA
+; presence test (decision M1-IDENT). AX=1A01h is not there yet, and every
+; other AL returns as it came (B1A-1).
+i10_dcc:
+        cmp byte [bp+F_EAX], 0x00
+        jne i10_done
+        les si, [0xA8]          ; the save pointer table
+        les si, [es:si+0x10]    ; the secondary save pointer table
+        les si, [es:si+0x02]    ; the DCC table
+        mov ax, 0xFFFF
+        movzx bx, byte [0x8A]
+        cmp bl, [es:si]
+        jae .set                ; past the end: unknown
+        add bx, bx
+        mov ax, [es:si+4+bx]    ; AL = active, AH = alternate
+.set:   mov [bp+F_EBX], ax
+        mov byte [bp+F_EAX], 0x1A
+        jmp i10_done
 
 ; AH=0Fh (B0F-1, B0F-2): AL = the mode (0040:0049h) with bit 7 from 0040:0087h
 ; bit 7 (the last mode set kept memory), AH = columns (0040:004Ah), BH = the
