@@ -41,6 +41,7 @@ TOOLS = Path(os.environ.get("REIN_TOOLS", BIOS.parent / "tools"))
 ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM in it
 CARD_ROM = "video/rein/86c764p.vbi"  # our fork's reinVGA Trio64 entry loads roms/<this>
 ROM = ROMS / CARD_ROM
+DIAG = ROMS / "diag"  # the diagnostic build's ROM set (make vbios-86c764-diag), never a ROM path
 OUT = BIOS / "build/86box-vm"  # the scratch VM, not an 86Box build
 SCRATCH = OUT / "vm"
 CFG = SCRATCH / "86box.cfg"
@@ -193,6 +194,11 @@ def check() -> None:
     check_rom_set()
     bad = []
     for d in video_dirs(ROMS):
+        # build/diag/ is the diagnostic build's own ROM set (make vbios-86c764-diag), for flashing a
+        # real card: our code too, and out of 86Box's reach, which looks up video/... at the top of
+        # each ROM path (-R build); never give it as a ROM path
+        if d.is_relative_to(DIAG):
+            continue
         files = [(Path(r) / f).relative_to(ROMS).as_posix()
                  for r, _, fs in os.walk(d, followlinks=True) for f in fs]
         if files != [CARD_ROM]:
