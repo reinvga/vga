@@ -50,6 +50,10 @@ Tests
                the row end without moving it, AH=0Ah keeps the attributes,
                AH=08h reads a cell, control codes are written as
                characters, and page 1 is written and read while page 0 shows
+  int10_modes  AH=00h sets modes 00h-03h and 07h at 400 and 350 lines (0040:0089h
+               bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
+               height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
+               cleared to 0720h; mode 07h has no 350-line entry and stays at 400
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -404,11 +408,46 @@ def t_int10_chars(c: Ctx) -> None:
     check(m.mem(0x462, 1)[0] == 0, 'writing page 1 changed the active page')
 
 
+# mode: columns, buffer, CRTC port, 0040:0065h, equipment bits 5-4, MISC at 400 and 350 lines
+MODES = {0x00: (40, 0xB8000, 0x3D4, 0x2C, 0x20, 0x67, 0xA3),
+         0x01: (40, 0xB8000, 0x3D4, 0x28, 0x20, 0x67, 0xA3),
+         0x02: (80, 0xB8000, 0x3D4, 0x2D, 0x20, 0x67, 0xA3),
+         0x03: (80, 0xB8000, 0x3D4, 0x29, 0x20, 0x67, 0xA3),
+         0x07: (80, 0xB0000, 0x3B4, 0x29, 0x30, 0x66, 0x66)}
+
+
+def t_int10_modes(c: Ctx) -> None:
+    m, _ = c.hooked()
+    vga = m.mem(0x489, 1)[0]
+    try:
+        for lines in (400, 350):
+            m.mu.mem_write(0x489, bytes([vga & 0x6F | (0x10 if lines == 400 else 0)]))
+            for mode, (cols, buf, port, cga, equip, misc4, misc3) in MODES.items():
+                m.mu.mem_write(buf, b'\x55\xAA' * 8)
+                m.far_call(bytes([0xB8, mode, 0x00, 0xCD, 0x10, 0xB4, 0x0F, 0xCD, 0x10, 0xF4]))
+                ax = m.mu.reg_read(UC_X86_REG_AX)
+                what = 'mode %02Xh at %d lines' % (mode, lines)
+                check(ax == cols << 8 | mode, '%s: AH=0Fh AX %04X' % (what, ax))
+                check(struct.unpack('<H', m.mem(0x463, 2))[0] == port, '%s: CRTC port %r' % (what, m.mem(0x463, 2)))
+                check(m.mem(0x465, 1)[0] == cga, '%s: 0040:0065h %02Xh, expected %02Xh'
+                      % (what, m.mem(0x465, 1)[0], cga))
+                height = 16 if lines == 400 or mode == 0x07 else 14
+                check(m.mem(0x485, 1)[0] == height, '%s: character height %d' % (what, m.mem(0x485, 1)[0]))
+                check(m.mem(0x410, 1)[0] & 0x30 == equip, '%s: equipment %02Xh' % (what, m.mem(0x410, 1)[0]))
+                misc = misc4 if lines == 400 else misc3
+                check(m.r['misc'] == misc, '%s: MISC %02Xh, expected %02Xh' % (what, m.r['misc'], misc))
+                check(m.mem(buf, 16) == b'\x20\x07' * 8, '%s: buffer %05Xh not cleared' % (what, buf))
+    finally:
+        m.mu.mem_write(0x489, bytes([vga]))
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars),
+    ('int10_modes', t_int10_modes),
 ]
 
 
