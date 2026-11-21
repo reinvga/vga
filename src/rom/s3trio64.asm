@@ -577,8 +577,9 @@ post_sr:
 ; 64 KB window, and the reads lie 8 KB apart, in different DRAM rows (a page
 ; mode access inside one row would need no new RAS).
 ; Size: a candidate holds when, with its code in CR36 bits 7-5, an 8-byte
-; pattern written to the first 64 KB page and another to the last page of
-; the candidate both read back (no wrap of the last page onto the first).
+; pattern written to its last 64 KB page and the complement written to its
+; middle page and to page 0 all read back (mem_try: no wrap, no echo of the
+; data bus from a bank that is not there).
 ; 2 MB, then 1 MB; if neither holds, the 1 MB code (decision A-5b). No 4 MB
 ; candidate: no 4 MB Trio64 card was ever built and sold, so 1 and 2 MB are
 ; the configurations supported (owner decision TRIO64-MEM, 21 November 2026;
@@ -623,37 +624,57 @@ mem_size:
         ret
 
 ; mem_try: AL = the CR36 bits 7-5 code, AH = the last 64 KB page of the
-; candidate. Writes the code, then pattern B to page 0 and pattern A to the
-; last page, and reads both back. Out: CF = 0 if the candidate holds.
-; In: ES = A000h. Clobbers: EAX, BX, CX.
+; candidate. Pattern A goes to the last page first, then pattern B, its
+; complement, to the middle page (the last page of the next smaller size)
+; and to page 0; then all three are read back. The order matters on a card
+; with less memory: a read of a bank that is not there can return what the
+; data bus last carried, which is then B, not A; and a last page that wraps
+; onto the middle page or page 0 is overwritten with B. Out: CF = 0 if the
+; candidate holds. In: ES = A000h. Clobbers: EAX, BX, CX.
 mem_try:
-        mov cx, ax
+        mov cx, ax              ; CL = the code, CH = the last page
         mov ax, 0xE036          ; CR36 bits 7-5 = the code, bits 4-0 kept
         mov bl, cl
         call cr_mod
-        mov ax, 0x006A          ; page 0: pattern B
-        call cr_set
-        mov dword [es:0], 0x5AA5C33C
-        mov dword [es:4], 0x0FF0E11E
-        mov al, 0x6A            ; the last page: pattern A, the complement of B
+        mov al, 0x6A            ; the last page: pattern A
         mov ah, ch
         call cr_set
         mov dword [es:0], ~0x5AA5C33C
         mov dword [es:4], ~0x0FF0E11E
+        mov ah, ch              ; the middle page, (last + 1) / 2 - 1: pattern B
+        inc ah
+        shr ah, 1
+        dec ah
+        mov cl, ah              ; CL = the middle page from here on
+        call cr_set
+        mov dword [es:0], 0x5AA5C33C
+        mov dword [es:4], 0x0FF0E11E
+        xor ah, ah              ; page 0: pattern B
+        call cr_set
+        mov dword [es:0], 0x5AA5C33C
+        mov dword [es:4], 0x0FF0E11E
+        mov ah, ch              ; the last page: still A
+        call cr_set
         cmp dword [es:0], ~0x5AA5C33C
         jne .no
         cmp dword [es:4], ~0x0FF0E11E
         jne .no
-        mov ax, 0x006A          ; page 0 again: still B, so the last page did not wrap onto it
+        mov ah, cl              ; the middle page and page 0: still B
         call cr_set
-        cmp dword [es:0], 0x5AA5C33C
+        call .b
         jne .no
-        cmp dword [es:4], 0x0FF0E11E
+        xor ah, ah
+        call cr_set
+        call .b
         jne .no
         clc
         ret
 .no:    stc
         ret
+.b:     cmp dword [es:0], 0x5AA5C33C    ; ZF = 1: pattern B in the page shown
+        jne .bret
+        cmp dword [es:4], 0x0FF0E11E
+.bret:  ret
 
 mem_gr: db 0x01, 0x00           ; GR01 = 00h: no set/reset
         db 0x03, 0x00           ; GR03 = 00h: no rotate, no logical function
