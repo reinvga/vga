@@ -3,7 +3,7 @@ __pycache__/
 .venv/
 *.egg-info/
 src/emu/logs/
-nasm/
+/nasm/
 poetry.lock
 src/emu/__pycache__/
 results/
