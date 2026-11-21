@@ -56,6 +56,15 @@ def parse(path):
     return out
 
 
+def dac_mono(path):
+    """The first 64 entries (192 bytes) of vgaref.inc's dac_mon table."""
+    t = open(path).read()
+    i = t.index('dac_mon:')
+    vals = [int(x, 16) for x in re.findall(r'0x([0-9a-f]+)', t[i:])][:64 * 3]
+    assert len(vals) == 192 and all(v < 64 for v in vals)
+    return vals
+
+
 def entry(regs, state):
     """The 64-byte entry (TAB-13) from the register values and the AH=1Bh state block (offset 04h on)."""
     cols = state[0x05 - 4] | state[0x06 - 4] << 8
@@ -92,6 +101,12 @@ def main():
         out.append('        ; %02Xh: mode %02Xh%s' % (n, src[0], ' at 350 lines' if src[1] else ''))
         for k in range(0, 64, 16):
             out.append('        db ' + ','.join('0x%02X' % b for b in e[k:k + 16]))
+    mono = dac_mono(a.vgaref)
+    out += ['', '; The monochrome default DAC palette, entries 00h-3Fh (RGB, 6 bits): VGATEST DAC.MON',
+            '; (allowlisted VGATEST2.ZIP), as vgaref.inc carries it (dac_mon), a grey ramp.',
+            'dac_mono_tab:']
+    for k in range(0, 64 * 3, 12):
+        out.append('        db ' + ','.join('0x%02X' % b for b in mono[k:k + 12]))
     open(a.o, 'w').write('\n'.join(out) + '\n')
     m3 = entry(*ref[(0x03, False)])
     assert m3[:5] == [80, 24, 16, 0x00, 0x10], m3[:5]          # mode 03h: 80x25, 9x16, 1000h
