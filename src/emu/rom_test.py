@@ -58,8 +58,9 @@ Tests
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
                cleared to 0720h; mode 07h has no 350-line entry and stays at 400
   int10_ident  AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
-               AH kept; AX=1A00h returns AL = 1Ah, BX = 0008h; other BL and
-               AL come back as given
+               AH kept; AH=12h BL=36h turns the screen off and on (SR01 bit 5
+               only, AL = 12h, the sequencer index kept); AX=1A00h returns
+               AL = 1Ah, BX = 0008h; other BL and AL come back as given
   int10_string in mode 03h: AH=13h writes a string with attribute BL (AL=0, the
                cursor unchanged) and with attribute bytes (AL=3, the cursor
                left after it); CR and LF act and are not written, a wrap on
@@ -575,6 +576,18 @@ def t_int10_ident(c: Ctx) -> None:
           'AH=12h BL=10h: AX %04X BX %04X CX %04X, expected AH 12h, BX 0003h, CX 0009h' % (ax, bx, cx))
     ax, bx, cx = call(0x1200, 0xFF20)            # BL=20h: not there, as given
     check(bx == 0xFF20 and cx == 0x1234, 'AH=12h BL=20h changed BX %04X CX %04X' % (bx, cx))
+    sr = m.r['seq']
+    sr01 = sr.get(1, 0)
+    m.far_call(b'\xBA\xC4\x03\xB0\x04\xEE\xF4')     # mov dx,3C4h ; mov al,04h ; out dx,al: index 4
+    ax, bx, cx = call(0x1201, 0x0036)            # screen off
+    check(ax & 0xFF == 0x12 and sr.get(1, 0) == sr01 | 0x20 and m.r['si'] == 4,
+          'AH=12h BL=36h AL=01h: AL %02Xh, SR01 %02Xh (was %02Xh), index %02Xh'
+          % (ax & 0xFF, sr.get(1, 0), sr01, m.r['si']))
+    ax, bx, cx = call(0x1200, 0x0036)            # screen on
+    check(ax & 0xFF == 0x12 and sr.get(1, 0) == sr01 & ~0x20,
+          'AH=12h BL=36h AL=00h: AL %02Xh, SR01 %02Xh' % (ax & 0xFF, sr.get(1, 0)))
+    ax, bx, cx = call(0x1202, 0x0036)            # AL=02h: undefined, as given
+    check(ax == 0x1202 and sr.get(1, 0) == sr01 & ~0x20, 'AH=12h BL=36h AL=02h: AX %04X' % ax)
     ax, bx, cx = call(0x1A00, 0xFFFF)
     check(ax & 0xFF == 0x1A and bx == 0x0008, 'AX=1A00h: AX %04X BX %04X, expected AL 1Ah, BX 0008h'
           % (ax, bx))
