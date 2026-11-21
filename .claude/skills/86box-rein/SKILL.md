@@ -1,0 +1,82 @@
+---
+name: 86box-rein
+description: Use when running the clean ROM (build/86c764p.ROM) in 86Box - booting the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's BIOS, checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, driving the guest over the automation socket (keys, text screen, screenshots, ports, memory), and reading files from the VM's hard disk.
+---
+
+# Running the clean ROM in 86Box
+
+The recipe is `docs/86box-runs.md` in reinvga/docs; this skill carries it out. Read its clean-room
+conditions first: 86Box runs with no video ROM but the clean ROM, on a board without onboard
+video, and the system BIOS is only run, never read, disassembled or compared.
+
+`rein86.py` (next to this file) does the steps. Run it from the bios repo root:
+
+    S=.claude/skills/86box-rein/rein86.py
+
+## What it uses
+
+| | Default | Override |
+|---|---|---|
+| 86Box (built with `-DAUTOMATION=ON`) | `/home/perhenden/devel/86Box/src/86Box` | `BOX86` |
+| The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
+| The clean ROM | `build/86c764p.ROM` | `REIN_ROM` |
+
+Everything it writes goes to `build/86box/`: the ROM tree `roms/video/s3/86c764x1.bin` (the clean
+ROM under the Phoenix Trio64's file name; 86Box maps its first 32 KB at C0000h) and the scratch VM
+`vm/` (the VM's config, CMOS and disk, copied). The VM itself is never run or changed. In the
+scratch config: `gfxcard = s3_trio64_pci`, `time_sync = disabled` (for repeatable runs), the disk
+copy, and no floppy or CD image.
+
+## Steps
+
+1. Build the ROM: `make vbios-86c764`.
+2. `python3 $S prepare`: fresh ROM tree and scratch VM, then the check. Run it again for a clean
+   VM or a new ROM.
+3. `python3 $S check` (also done by `prepare` and `start`) fails if any ROM path 86Box searches has
+   a `video` directory other than the clean ROM's. If it names `86Box/src/roms/video`, the video
+   ROMs have not been deleted from the ROM set yet (`docs/86box-runs.md` "ROM paths"): stop and
+   tell the user, never work around it.
+4. `python3 $S start`: launches 86Box held (no emulated time passes until asked), with the
+   automation socket at `build/86box/automation.sock`, seed 1, `-R build/86box/roms`, log in
+   `build/86box/86box.log`. A window opens.
+5. Boot to the DOS prompt:
+
+       python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
+
+   `"matched": false` means it timed out: take a screenshot and look.
+6. `python3 $S verify`: C0000h-C7FFFh must equal the clean ROM's first 32 KB before any trace or
+   result is used (86BOX-HOST).
+7. Work, then `python3 $S cmd quit`.
+
+## Automation requests
+
+`python3 $S cmd <request>` sends one line and prints the JSON reply. The protocol is
+`doc/specifications/automation.md` in the 86Box tree; the ones used most:
+
+| Request | |
+|---|---|
+| `status`, `info` | time, frames, held; the machine, cards, media |
+| `step <ms>` | run that much emulated time |
+| `wait text <timeout_ms> <text>` | run until the text is on the text screen |
+| `text` | the text screen: `mode`, `cursor`, `chars`/`attrs` as hex per row (CP437) |
+| `screenshot <path>` | PNG of the last frame (use an absolute path, then read the PNG) |
+| `key down\|up <scancode>...` | set-1 make codes; `0x100` + code for E0 keys |
+| `memr <addr> <len>`, `ior <port> <width> [<count>]`, `pcir <bus> <dev> <func> <reg> [<len>]` | read memory, ports, PCI config |
+| `reset hard`, `reset cad`, `quit` | |
+
+To type a command, `python3 $S type 'dir /w\n'` (US layout, Shift where needed, `\n` is Enter);
+then `cmd step 500` or `cmd wait text ...` and `cmd text` or `cmd screenshot` to see the result.
+
+## Reading the VM's disk
+
+`python3 $S disk ls [dir]` and `python3 $S disk get <file>...` read C: of the scratch VM from a
+snapshot (copy, `qemu-img convert` to raw, mtools at the first partition), so they are safe while
+86Box runs; what the guest has not flushed yet is not there. Needs `qemu-img` and mtools.
+`docs/86box-runs.md` keeps the VM's `CONFIG.SYS` and `AUTOEXEC.BAT`; to refresh them, read the
+VM's own disk the same way (`REIN_VM` unchanged, then `prepare`, then `disk get`).
+
+## Don't
+
+- Run 86Box with a vendor video ROM, or a board with onboard video, or read the system BIOS.
+- Start `86Box` by hand without `-R build/86box/roms` and a passing `check`.
+- Run the VM `rein_1` itself: always the scratch copy.
