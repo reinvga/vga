@@ -227,15 +227,15 @@ pit_read:
 ; ---------------------------------------------------------------------------
 ; signon: the sign-on (POST-39, decision M1-SIGNON), every value read from the
 ; chip, the registers still unlocked:
-;   reinVGA VBIOS 0.1
-;   S3 Trio64 86C764P, 2MB EDO 50MHz
+;   reinVGA-0.10
+;   S3 Trio64 86C764 rev 00, 2MB EDO 50.1MHz
 ; The chip: CR30 bits 7-4 = Eh, then CR2E (POST-5, T64-ID-1): 11h Trio64, the
 ; 86C764; 10h Trio32, the 86C732; any other: "S3 chip ID" and CR2D/CR2E.
-; " rev nn" follows when CR2F, the revision, is not 00h. P: the PCI bus
-; strapping, CR36 bits 1-0 = 10b (POST-7). The memory: the size POST found,
+; " rev nn": CR2F, the revision. No register names the part's suffix (86C764
+; or 86C764X, POST-6), so none is shown. The memory: the size POST found,
 ; CR36 bits 7-5 (110b 1MB, 100b 2MB, POST-15); the type, CR36 bits 3-2 (10b
 ; EDO, 11b fast page, POST-14, T64-MEM-5). The clock: the MCLK from SR10/SR11,
-; 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1), rounded to MHz.
+; 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1), rounded to 0.1 MHz.
 ; In: DS = CS. Clobbers: EAX, EBX, ECX, EDX, SI.
 ; ---------------------------------------------------------------------------
 signon:
@@ -268,17 +268,8 @@ signon:
         call puthex
         jmp .rev
 .name:  call puts
-        mov al, 0x36            ; CR36 bits 1-0 = 10b: the PCI strapping
+.rev:   mov al, 0x2F            ; CR2F: the revision
         call cr_get
-        and ah, 0x03
-        cmp ah, 0x02
-        jne .rev
-        mov al, 'P'
-        call putc
-.rev:   mov al, 0x2F            ; CR2F: the revision, when not 00h
-        call cr_get
-        or ah, ah
-        jz .mem
         push ax
         mov si, s_rev
         call puts
@@ -329,11 +320,20 @@ signon:
         movzx ebx, bx
         xor edx, edx
         div ebx                 ; EAX = the MCLK in Hz
-        add eax, 500000
+        add eax, 50000
         xor edx, edx
-        mov ecx, 1000000
-        div ecx                 ; EAX = the MCLK in MHz, rounded
+        mov ecx, 100000
+        div ecx                 ; EAX = the MCLK in 0.1 MHz, rounded
+        xor dx, dx
+        mov cx, 10
+        div cx                  ; AX = MHz, DX = tenths
+        push dx
         call putdec
+        mov al, '.'
+        call putc
+        pop ax
+        add al, '0'
+        call putc
         mov si, s_mhz
         call puts
         ret
@@ -1715,7 +1715,7 @@ mode_vga_sr:
 ; ---------------------------------------------------------------------------
 ; Data
 ; ---------------------------------------------------------------------------
-banner: db "reinVGA VBIOS 0.1", 0x0D, 0x0A, 0
+banner: db "reinVGA-0.10", 0x0D, 0x0A, 0
 s_s3:   db "S3 ", 0
 s_t64:  db "Trio64 86C764", 0
 s_t32:  db "Trio32 86C732", 0
