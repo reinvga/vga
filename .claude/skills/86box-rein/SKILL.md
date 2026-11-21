@@ -1,6 +1,6 @@
 ---
 name: 86box-rein
-description: Use when running the clean ROM (build/video/rein/86c764p.vbi) in 86Box - booting the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's BIOS, checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, driving the guest over the automation socket (keys, text screen, screenshots, ports, memory), and reading files from the VM's hard disk.
+description: Use when running the clean ROM (build/video/rein/86c764p.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's "reinVGA Trio64" BIOS in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying reinvga/tools to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
 ---
 
 # Running the clean ROM in 86Box
@@ -127,21 +127,20 @@ C0000h.
    dialog before it runs, so automation requests get no answer. As a copy it gets a new `uuid`
    and network MAC, so it never clashes with `rein_1` running at the same time. If 86Box does not
    answer after `start`, look for a dialog on the screen and tell the user.
-6. Boot to the DOS prompt:
-
-       python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
-
-   `"matched": false` means it timed out: take a screenshot and look.
-
-   While the clean ROM has no INT 10h handler (no VGA code yet), the screen stays blank: no
-   frame is drawn (`"frames": 0`), the system BIOS's own INT 10h sets mode 7 (monochrome, CRTC at
-   3B4h), and DOS output does not show, so `wait text` never matches. Check the boot through the
-   disk instead (tested 21 November 2026: booted to the prompt within 60 s):
+6. Boot to the DOS prompt. While the clean ROM has no INT 10h handler (no VGA code yet), the
+   screen stays blank: no frame is drawn (`"frames": 0`), INT 10h is still the system BIOS's,
+   which sets mode 7 (monochrome, CRTC at 3B4h), and DOS output does not show. So check the boot
+   through the disk (tested 21 November 2026: DOS at the prompt within 60 s):
 
        python3 $S cmd step 60000
        python3 $S type 'echo booted > c:\booted.txt\n'
        python3 $S cmd step 3000
        python3 $S disk get /BOOTED.TXT          # "booted": DOS ran the command
+
+   Once the ROM draws the screen, wait for the prompt instead (`"matched": false` means it timed
+   out: take a screenshot and look):
+
+       python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
 
    `cmd regs` shows how far it got: `cr0` with bit 31 and EFLAGS with VM (bit 17) mean EMM386
    is running, so `CONFIG.SYS` was processed.
@@ -178,10 +177,12 @@ the system BIOS's (F000:F065), mode 7, CRTC at 3B4h.
 | `screenshot <path>` | PNG of the last frame (use an absolute path, then read the PNG) |
 | `key down\|up <scancode>...` | set-1 make codes; `0x100` + code for E0 keys |
 | `memr <addr> <len>`, `ior <port> <width> [<count>]`, `pcir <bus> <dev> <func> <reg> [<len>]` | read memory, ports, PCI config |
+| `regs` | CPU registers |
+| `reset hard`, `reset cad`, `quit` | |
 
 `memr` takes its length in decimal (`memr 0xC0000 32768`): this 86Box reads it with `atoi`, so
-`0x8000` is 0 and fails, although the protocol document says C syntax.
-| `reset hard`, `reset cad`, `quit` | |
+`0x8000` is 0 and fails, although the protocol document says C syntax. INT 10h information
+(vectors, the BIOS data area's video fields) only as in "INT 10h information" above.
 
 To type a command, `python3 $S type 'dir /w\n'` (US layout, Shift where needed, `\n` is Enter);
 then `cmd step 500` or `cmd wait text ...` and `cmd text` or `cmd screenshot` to see the result.
@@ -211,5 +212,10 @@ VM's own disk the same way (`REIN_VM` unchanged, then `prepare`, then `disk get`
 ## Don't
 
 - Run 86Box with a vendor video ROM, or a board with onboard video, or read the system BIOS.
-- Start `86Box` by hand without `-R build` and a passing `check`.
+- Read INT 10h information unless the clean ROM is the video ROM, checked in this run.
+- Use a system-installed 86Box or any build but our fork's (`../86Box`, or a worktree of it).
+- Reuse a vendor ROM's file name for the clean ROM.
+- Start `86Box` by hand without `-R build`, `--assume_copied_vm` and a passing `check`.
 - Run the VM `rein_1` itself: always the scratch copy.
+- Work around a failed check: stop and tell the user.
+- Open a pull request to upstream 86Box that contains commit `41e6e0083`.
