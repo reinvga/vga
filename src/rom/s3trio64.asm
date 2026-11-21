@@ -730,22 +730,6 @@ card:   db "Card ", 0
 crlf:   db 0x0D, 0x0A, 0
 tones:  dw 994, 1989, 994, 1989  ; 1200 Hz, 600 Hz, 1200 Hz, 600 Hz
 
-; ---------------------------------------------------------------------------
-; ROM fonts: the VGA built-in fonts of Joseph (Yossi) Gil's FNTCOL16
-; collection, version 1.6, fetched from its public origin and checked
-; against the allowlist hashes by src/rom/gilfonts.py (build.py passes the
-; folder to NASM with -i). 256 glyphs each, one byte per scan line, bit 7
-; the leftmost pixel. Gil's notice, COPYLEFT.TXT, governs their use and
-; ships next to the ROM. The 9-dot alternate tables (bios-rules TAB-10:
-; code byte, 14 or 16 glyph bytes, ..., 00h) are NOT Gil's: they are our
-; modification, glyphs of VGA-ROM.F14 widened by the rule in gilfonts.py
-; (FONTS.TXT says so next to the ROM). No code uses any of them yet.
-; ---------------------------------------------------------------------------
-font8x8:  incbin "VGA-ROM.F08"   ; 2048 bytes
-font8x14: incbin "VGA-ROM.F14"   ; 3584 bytes
-font8x16: incbin "VGA-ROM.F16"   ; 4096 bytes
-alt9x14:  incbin "ALT9X14.BIN"   ; 9x14 alternates (AX=1130h BH=05h)
-alt9x16:  incbin "ALT9X16.BIN"   ; 9x16 alternates (AX=1130h BH=07h)
 
 ; ---------------------------------------------------------------------------
 ; puts: print the 0-terminated string at DS:SI on the INT 10h teletype.
@@ -787,3 +771,26 @@ puthex: mov cx, 4
         pop ax
         loop .h
         ret
+
+; ---------------------------------------------------------------------------
+; ROM fonts: the VGA built-in fonts of Joseph (Yossi) Gil's FNTCOL16
+; collection, version 1.6, fetched from its public origin and checked
+; against the allowlist hashes by src/rom/gilfonts.py (build.py passes the
+; folder to NASM with -i). 256 glyphs each, one byte per scan line, bit 7
+; the leftmost pixel. Gil's notice, COPYLEFT.TXT, governs their use and
+; ships next to the ROM. The 9-dot alternate tables (bios-rules TAB-10:
+; code byte, 14 or 16 glyph bytes, ..., 00h) are NOT Gil's: they are our
+; modification, glyphs of VGA-ROM.F14 widened by the rule in gilfonts.py
+; (FONTS.TXT says so next to the ROM).
+; They are the last bytes of the 32 KB image: they end at 7FFFh, so the
+; free space of the image is one block between the code and the fonts.
+; build.py passes their total size in FONT_BYTES; if the code grows into
+; them, TIMES gets a negative count and the build fails.
+; ---------------------------------------------------------------------------
+IMAGE_BYTES equ 0x8000
+        times IMAGE_BYTES - FONT_BYTES - ($ - $$) db 0
+font8x8:  incbin "VGA-ROM.F08"   ; 2048 bytes
+font8x14: incbin "VGA-ROM.F14"   ; 3584 bytes
+font8x16: incbin "VGA-ROM.F16"   ; 4096 bytes
+alt9x14:  incbin "ALT9X14.BIN"   ; 9x14 alternates (AX=1130h BH=05h)
+alt9x16:  incbin "ALT9X16.BIN"   ; 9x16 alternates (AX=1130h BH=07h)
