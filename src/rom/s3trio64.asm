@@ -1865,8 +1865,10 @@ mode_row:
 ; Row: mode; parameter table entry at 400 lines; at 350 lines; 0040:0065h, the
 ; CGA mode select copy (BDA-10, IBM's state blocks via vgaref.inc); flags, bit
 ; 0 monochrome (B000h, the CRTC at 3B4h, the mono palette). Mode 07h at 350
-; lines (entry 07h) and every mode at 200 lines (entries 00h-03h) have no
-; values in vgaparm.inc yet: those scan line choices set the 400-line mode.
+; lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it). The modes
+; at 200 lines (entries 00h-03h) have no values in vgaparm.inc yet: that scan
+; line choice sets the 400-line mode, and so does it for 07h (MODE-3: 07h has
+; no 200-line form).
 TM_ROW equ 5
 TM_MONO equ 0x01
 text_modes:
@@ -1874,7 +1876,7 @@ text_modes:
         db 0x01, 0x17, 0x14, 0x28, 0
         db 0x02, 0x18, 0x15, 0x2D, 0
         db 0x03, 0x18, 0x16, 0x29, 0
-        db 0x07, 0x19, 0x19, 0x29, TM_MONO
+        db 0x07, 0x19, 0x07, 0x29, TM_MONO
         db 0xFF
 
 ; ---------------------------------------------------------------------------
