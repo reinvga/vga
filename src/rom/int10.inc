@@ -7,9 +7,10 @@
 ; one family per AH).
 ;
 ; Milestone 1 (cleanroom/milestone-calls.md) needs the text functions; this ROM has:
-;   00h set mode (text modes)      modeset.inc     0Fh get mode          modeset.inc
+;   00h set mode (text modes, 12h) modeset.inc     0Fh get mode          modeset.inc
 ;   01h-05h cursor and page        cursor.inc      12h alternate select  info.inc
 ;   06h-0Ah, 0Eh, 13h text output  text.inc        1Ah display combination  info.inc
+;   the same in mode 12h           gfx.inc
 ;   11h fonts                      font.inc
 ; An AH it does not handle, or a subfunction it does not handle, returns with every register
 ; and flag as the caller gave them (B12-1, B1A-1: change nothing).
@@ -17,7 +18,8 @@
 ; Register convention (CONV-4): the handler saves all registers (32 bits), DS and ES on entry
 ; and restores them on exit. A function reads its inputs from, and writes its outputs into, the
 ; saved copies ([bp+CALLER_xx], defs.inc), so it may use any register freely. Functions run with
-; DS = 0040h (the BIOS data area) and DF = 0, and end with "jmp int10_return".
+; DS = 0040h (the BIOS data area) and DF = 0, and end with "jmp int10_return", which drops what a
+; function left on the stack below the frame (its locals).
 ;
 ; The handler also counts its calls in 0040:00F8h (a project choice, for tests and debugging:
 ; the count shows whether a program reached the ROM; 86Box: memr 0x4F8 4).
@@ -40,6 +42,7 @@ int10:  pushad
         jmp [cs:int10_table+bx]
 
 int10_return:
+        mov sp, bp              ; the frame: a function's locals are gone
         pop es
         pop ds
         popad
