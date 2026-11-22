@@ -67,13 +67,15 @@ jobs:
   # The full emulator suite (src/emu/run_tests.py): the ROM carries out the milestone 1 text set only, so the tests
   # that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail; they are listed in run_tests.py EXPECTED_FAIL and
   # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. The results go to the job summary and the
-  # emu-suite artifact. The ROM is built with the IDs in its source, S3's Trio64 (5333:8811), and the emulator
+  # emu-suite artifact. It runs after the vbios job, on the ROM that job built and uploaded (the 86c764 artifact),
+  # so it tests the file CI publishes; the ROM has the IDs in its source, S3's Trio64 (5333:8811), and the emulator
   # models the same chip (--chip 764p, the 86C764P); a test tagged with another chip code SKIPs. The DOS tools are
   # not built here: run_tests.py downloads the newest tools-<version>-<sha>.tgz artifact of reinvga/tools' main
   # branch (a private repository) with gh, through the TOOLS_TOKEN secret (a fine-grained token with read access
   # to that repository's Actions); without it the tool tests SKIP. VGATEST2.ZIP (the vgatest tests) comes from
   # reinvga/docs, checked out with the DOCS_SSH_KEY secret (a read-only deploy key on reinvga/docs).
   emu-suite:
+    needs: vbios
     runs-on: ubuntu-24.04
     env:
       DOCS_SSH_KEY: ${{ secrets.DOCS_SSH_KEY }}
@@ -94,19 +96,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch NASM 3.02 and Gil's FNTCOL16
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$FONT_ZIP"
-          echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
-          tar xzf "$NASM_TGZ"
-
       - name: Install the emulator dependencies
         run: pip install .
 
-      - name: Build the VBIOS with the Trio64's IDs
-        run: make vbios-86c764 FONTZIP="$FONT_ZIP"
+      # the vbios job's artifact holds build/'s video/rein/86c764p.vbi, COPYLEFT.TXT and FONTS.TXT
+      - name: Fetch the VBIOS the vbios job built
+        uses: actions/download-artifact@v4
+        with:
+          name: 86c764
+          path: build
 
       - name: Run the full emulator suite
         env:
