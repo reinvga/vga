@@ -50,7 +50,7 @@ With the files of the allowlist that gives 18 characters in each table.
 The widened 9x14 glyphs and the narrowed 8x16 glyphs are modified versions
 of Gil's glyphs, and his notice asks that modified versions of his fonts not
 cause confusion: they are labelled as ours wherever they appear (FONTS.TXT
-ships next to the ROM, see also README.md and s3trio64.asm). The 8x8 and
+ships next to the ROM, see also bios.md and s3trio64.asm). The 8x8 and
 8x14 fonts and the 9x16 alternates are his glyphs, unmodified.
 
 A mirror may repackage the archive, so the file hashes are the check, not
