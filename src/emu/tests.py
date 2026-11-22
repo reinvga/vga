@@ -38,12 +38,19 @@ Tests
                    mode for the registers (vga_registers.03h) and one for the state block (...state)
   vga_palettes     default DAC after each mode set: 256-colour table (13h), CGA (04h-06h, 0Dh, 0Eh),
                    EGA (all others)
-  validate       VALIDATE on every ROM and chip (a stock BIOS, a clean ROM, ours): the ROM checksum
-                   line is there and no version line (the identification string is the ROM's own,
-                   spec A ROM-8), every check from a public source passes, one check each
-                   (validate.<category>.<check>, validate.pass2): no FAIL line, with or
-                   without a bit mask, and exit code 0, except the 4F02h clear test on a BIOS that
-                   clears with the graphics engine, which the model does not run
+  validate.<tag>   VALIDATE on every ROM and chip (a stock BIOS, a clean ROM, ours), one test per test
+                   group of VALIDATE (/G <tag>, validate.asm header: post core vgamodes biosfn
+                   vesamodes vesafn bench pass2), each on a machine of its own and with its own log
+                   (VALIDATE-<TAG>.LOG): the other seven groups are SKIP lines, the ROM checksum line
+                   is there in post alone and no version line anywhere (the identification string
+                   is the ROM's own, spec A ROM-8), every check from a public source passes, one
+                   check each (validate.<tag>.<category>.<check>; pass2 also validate.pass2.after_vesa):
+                   no FAIL line, with or without a bit mask, and exit code 0, except the 4F02h clear
+                   test on a BIOS that clears with the graphics engine, which the model does not run.
+                   src/emu/suite.py (CI) runs each of these in a process of its own
+  validate_groups  VALIDATE /G: an unknown tag is a bad argument (exit code 1), tags are taken without
+                   case, after a colon, as a comma list and from several /G; each group left out is
+                   one SKIP line, and only the sections of the groups named run
   vbeshow           VBESHOW 101 runs; with /V the output is the same and VBESHOW.DBG is well formed; the
                    monitor note is in the /H and /? help of VBESHOW and VALIDATE, shown once
                    before the VBESHOW /I list, and VALIDATE and VBESHOW (a mode, /A) print it on
@@ -590,20 +597,30 @@ def validate_subs(c, prefix, text, ok):
     return bad
 
 
-def t_validate(c):
-    """VALIDATE, the merged clean tool (from the split of S3TEST/S3COMPAT), on every ROM and chip (a
-    stock BIOS, a clean ROM, ours): the ROM checksum line is there, and every check from a public
-    source passes, one check each (validate.<category>.<check>); the ROM-of-ours tests of S3ROM do
-    not run here. VALIDATE reads no version text (spec A ROM-8: the identification string is the
-    ROM's own choice)."""
+# VALIDATE's test groups (/G, the header of src/tools/validate/validate.asm), in their run order;
+# validate.<tag> runs one of them (src/emu/suite.py runs each in a process of its own)
+VALIDATE_GROUPS = ('post', 'core', 'vgamodes', 'biosfn', 'vesamodes', 'vesafn', 'bench', 'pass2')
+GROUP_SKIP = re.compile(r'^\S+ +Group (\w+): .*  SKIP: not selected \(/G\)\r?$', re.M)
+
+
+def t_validate_group(c, group):
+    """VALIDATE, the merged clean tool (from the split of S3TEST/S3COMPAT), test group group alone
+    (/G), on every ROM and chip (a stock BIOS, a clean ROM, ours): every other group is a SKIP line,
+    the ROM checksum line is there in post alone, and every check from a public source passes, one
+    check each (validate.<group>.<category>.<check>); the ROM-of-ours tests of S3ROM do not run
+    here. VALIDATE reads no version text (spec A ROM-8: the identification string is the ROM's own
+    choice)."""
     com = c.tool('VALIDATE.COM')
     m = c.machine()
-    r = m.run_com(com, '/S', max_insn=6_000_000_000)
-    c.save('VALIDATE', r)
+    r = m.run_com(com, '/S /G %s' % group, max_insn=6_000_000_000)
+    c.save('VALIDATE-%s' % group.upper(), r)
     check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
     out = r.stdout.decode('latin1')
     check('Passed:' in out, 'no summary line')
     tl = tagged(out, 'VALIDATE')
+    left = GROUP_SKIP.findall(out)
+    check(sorted(left) == sorted(g for g in VALIDATE_GROUPS if g != group),
+          'VALIDATE /G %s: the groups left out are %s' % (group, left))
     # every FAIL, with or without a bit mask, is a failed check (WARN is not); a model limit, not
     # the BIOS: a BIOS that clears video memory with the graphics engine, which the model counts but
     # does not run (vgaemu.py, ge_cmds), fails the 4F02h clear test here
@@ -614,26 +631,62 @@ def t_validate(c):
             limit.append(name)
             return True
         return not status.startswith('FAIL')
-    bad = validate_subs(c, 'validate', out, ok)
+    # the SKIP lines of the groups left out are no checks of this test
+    bad = validate_subs(c, 'validate.' + group, GROUP_SKIP.sub('', out), ok)
     check(r.exit == ('exit', 0) or (r.exit == ('exit', 1) and (bad or limit)),
           'VALIDATE ended with %s, with %d checks FAIL' % (r.exit, bad))
     skips = skips_counted(out, 'VALIDATE')
     cks = [l for cat, l in tl if cat == 'ROM' and 'checksum' in l.lower()]
-    check(len(cks) == 1, 'VALIDATE: no ROM checksum line: %s' % cks)
+    check(len(cks) == (group == 'post'), 'VALIDATE /G %s: ROM checksum lines: %s' % (group, cks))
     check(not any('ROM version' in l for _, l in tl), 'VALIDATE: a ROM version line (the sign-on scan stays with S3ROM)')
     check(not any('ROM signature' in l for _, l in tl), 'VALIDATE: the ROM-of-ours signature ran (that is S3ROM)')
     results = [l for cat, l in tl if l.endswith(('PASS', 'FAIL'))]
-    check(len(results) >= 8, 'only %d result lines' % len(results))
-    # pass 2 sets only a VESA mode that 4F01h offers and names it: on a BIOS without a linear
-    # frame buffer or the S3 mode numbers (such as a VBE 1.2 BIOS) the line names the mode it fell back to
-    p2 = out.split('--- Pass 2:', 1)
-    after = re.findall(r' after ([0-9A-F]{4})\b', p2[1]) if len(p2) == 2 else []
-    unset = sorted({a for a in after if int(a, 16) & 0x1FF not in vesa_supported(c.machine())})
-    c.sub('validate.pass2', 'PASS' if len(p2) == 2 and len(after) >= 20 and not unset else 'FAIL',
-          'no pass 2 section' if len(p2) != 2 else
-          'only %d lines name the VESA mode set before' % len(after) if len(after) < 20 else
-          'modes 4F01h does not offer: %s' % unset if unset else '%d lines' % len(after))
-    return '%d results, %d SKIP%s' % (len(results), len(skips), ', 1 model limit' if limit else '')
+    check(results, 'no result lines')
+    if group == 'pass2':
+        # pass 2 sets only a VESA mode that 4F01h offers and names it: on a BIOS without a linear
+        # frame buffer or the S3 mode numbers (such as a VBE 1.2 BIOS) the line names the mode it
+        # fell back to
+        p2 = out.split('--- Pass 2:', 1)
+        after = re.findall(r' after ([0-9A-F]{4})\b', p2[1]) if len(p2) == 2 else []
+        unset = sorted({a for a in after if int(a, 16) & 0x1FF not in vesa_supported(c.machine())})
+        c.sub('validate.pass2.after_vesa', 'PASS' if len(p2) == 2 and len(after) >= 20 and not unset else 'FAIL',
+              'no pass 2 section' if len(p2) != 2 else
+              'only %d lines name the VESA mode set before' % len(after) if len(after) < 20 else
+              'modes 4F01h does not offer: %s' % unset if unset else '%d lines' % len(after))
+    return '%d results, %d SKIP%s' % (len(results), len(skips) - len(left), ', 1 model limit' if limit else '')
+
+
+VALIDATE_TESTS = [('validate.' + g, lambda c, g=g: t_validate_group(c, g)) for g in VALIDATE_GROUPS]
+
+# the section heading each group prints (validate.asm compat_run); post and core have none
+GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS functions ---',
+               'vesamodes': '--- VESA modes (every listed mode', 'vesafn': '--- VESA functions ---',
+               'pass2': '--- Pass 2:'}
+
+
+def t_validate_groups(c):
+    """VALIDATE /G: a bad tag is refused before any test, the tags are read without case, after a
+    colon, as a comma list and from several /G, a group left out is one SKIP line, and only the
+    sections of the groups named run. Short runs: post and core have no VESA part."""
+    com = c.tool('VALIDATE.COM')
+    for arg in ('/S /G nosuch', '/S /G post,', '/S /G posts', '/S /G'):
+        r = c.machine().run_com(com, arg, max_insn=50_000_000)
+        out = r.stdout.decode('latin1')
+        check(r.exit == ('exit', 1) and 'bad argument' in out and 'Passed:' not in out,
+              'VALIDATE %s: not refused as a bad argument (%s): %r' % (arg, r.exit, out[:80]))
+    for arg, want in (('/S /G:POST /g Core', {'post', 'core'}), ('/S /G biosfn,post', {'biosfn', 'post'})):
+        r = c.machine().run_com(com, arg, max_insn=6_000_000_000)
+        c.save('VALIDATE-G-%s' % '-'.join(sorted(want)).upper(), r)
+        check(r.exit and r.exit[0] == 'exit', 'VALIDATE %s did not end: %s' % (arg, r.exit))
+        out = r.stdout.decode('latin1')
+        skips_counted(out, 'VALIDATE')
+        tagged(out, 'VALIDATE')
+        left = set(GROUP_SKIP.findall(out))
+        check(left == set(VALIDATE_GROUPS) - want, 'VALIDATE %s: the groups left out are %s' % (arg, sorted(left)))
+        for g, head in GROUP_HEADS.items():
+            check((head in out) == (g in want), 'VALIDATE %s: section %r %s' % (arg, head, 'missing' if g in want else 'ran'))
+        check(('ROM checksum' in out) == ('post' in want), 'VALIDATE %s: the ROM checksum line' % arg)
+    return '4 bad tags refused, 2 selections'
 
 
 def t_vbeshow(c):
@@ -784,7 +837,7 @@ def build_validate_vga(tmp):
         raise Skip('%s not found (--nasm)' % NASM)
     t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
     cuts = [("        call phase1\n", ""),
-            ("        call setup\n        call post_tests\n", ""),
+            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
             ("        PS 13,10,'--- VESA BIOS ---',13,10\n",
              "        jmp emu_end\n        PS 13,10,'--- VESA BIOS ---',13,10\n"),
             ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
@@ -808,7 +861,7 @@ def build_validate_vbe(tmp):
         raise Skip('%s not found (--nasm)' % NASM)
     t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
     cuts = [("        call phase1\n", ""),
-            ("        call setup\n        call post_tests\n", ""),
+            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
             ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call vesa_more\n        jmp emu_end\n"),
             ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
     for a, b in cuts:
@@ -832,7 +885,7 @@ def build_validate_bench(tmp):
         raise Skip('%s not found (--nasm)' % NASM)
     t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
     cuts = [("        call phase1\n", ""),
-            ("        call post_tests\n", ""),
+            ("        GCALL G_POST,post_tests\n", ""),
             ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call bench_more\n        jmp emu_end\n"),
             ("        call cleanup\n", "emu_end:\n        call cleanup\n")]
     for a, b in cuts:
@@ -854,8 +907,8 @@ def build_validate_post(tmp):
     if not nasm:
         raise Skip('%s not found (--nasm)' % NASM)
     t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
-    cuts = [("        call t_post\n        call t_vclr\n", "        call t_post\n        ret\n        call t_vclr\n"),
-            ("        call post_tests\n", "        call post_tests\n        jmp emu_end\n"),
+    cuts = [("        call t_post\n", "        call t_post\n        ret\n"),
+            ("        GCALL G_POST,post_tests\n", "        GCALL G_POST,post_tests\n        jmp emu_end\n"),
             ("        call cleanup\n", "emu_end:\n        call cleanup\n")]
     for a, b in cuts:
         check(t.count(a) == 1, 'cannot cut validate.asm at %r' % a[:40])
@@ -926,7 +979,7 @@ def build_validate_pass2(tmp):
         raise Skip('%s not found (--nasm)' % NASM)
     t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
     cuts = [("        call phase1\n", ""),
-            ("        call setup\n        call post_tests\n", "        call setup\n"),
+            ("        call setup\n        GCALL G_POST,post_tests\n", "        call setup\n"),
             ("        mov byte [pass],1\n", "        jmp .emu_p2\n        mov byte [pass],1\n"),
             # a local label: a global one would take compat_run's later .clean as its own
             ("        mov byte [pass],2\n", ".emu_p2:\n        mov byte [pass],2\n")]
@@ -2597,12 +2650,13 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes),
-         ('validate', t_validate), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('sense', t_sense), ('display_switch', t_display_switch),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock)]
 TESTS += CALL_TESTS
+TESTS[3:3] = VALIDATE_TESTS             # after vga_palettes, where the one validate test was
 
 # Categories of each test (tests.py -t, --list): the standard the expected values come from (mda, cga,
 # ega, vga = the IBM BIOS of that adapter; vbe = VESA; s3 = the chip and its datasheet; rom = the image
@@ -2652,7 +2706,7 @@ EXPECTED_FAIL = {
     'validate_vbe': 'VBE (past milestone 1)',
     'validate_bench': 'VBE (past milestone 1): 4F07h display start',
     'validate_pass2': 'VBE (past milestone 1)',
-    'validate.pass2': 'VBE (past milestone 1)',
+    'validate.pass2.after_vesa': 'VBE (past milestone 1)',
     'validate_dac_retry': 'not looked into yet: with AH=10h in the ROM, the one-time DAC read fault on '
                           'entry 39h does not reach VALIDATE (its AX=101Bh line PASSes, WARN 02 expected)',
     'vgalog': 'VBE (past milestone 1): VGALOG logs a 4F02h mode set',
@@ -2666,7 +2720,7 @@ EXPECTED_FAIL = {
     'vgatest.13': 'the graphics modes (past milestone 1)',
     'vgatest.14': 'AH=0Ch/0Dh in mode 13h (past milestone 1)',
     'vgatest.16': 'the graphics modes (past milestone 1)',
-    # VALIDATE's checks, in validate and validate_vga (VALIDATE.LOG and VALVGA.LOG have the details)
+    # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
     'validate*.mode_[0-9a-f][0-9a-f]h': 'the graphics modes, and the AH=1Bh state block (DS+) of every mode',
     'validate*.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
     'validate*.cga.ah_05_pages_*': 'mode 0Dh (past milestone 1)',
@@ -2684,7 +2738,7 @@ EXPECTED_FAIL = {
 TAGS = {
     'post': 'rom emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'vga_palettes': 'cga ega vga emu cleanroom clean',
-    'validate': 'rom cga ega vga vbe s3 card vram cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
+    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
@@ -2698,10 +2752,15 @@ TAGS = {
     'csel2': 'vga emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
 }
 TAGS.update(CALL_TAGS)
+# VALIDATE's groups: the categories of their checks
+TAGS.update({'validate.' + g: tags + ' card cleanroom clean' for g, tags in (
+    ('post', 'rom s3'), ('core', 'cga ega vga s3'), ('vgamodes', 'mda cga ega vga'), ('biosfn', 'cga ega vga'),
+    ('vesamodes', 'vbe s3 vram'), ('vesafn', 'vbe s3 vram'), ('bench', 'vbe s3 vram'), ('pass2', 'vga vbe'))})
 
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
-DURATION = {'validate': 200, 'validate_bench': 30, 'validate_nochip': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'validate_vga': 30,
+DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
+            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_nochip': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'validate_vga': 30,
             'sense': 15, 'vgatest': 40}
 
 

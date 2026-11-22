@@ -42,6 +42,15 @@ The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, VGAREGS, VGA
 VBESHOW, VGALOG and VALIDATE (`validate.*`, one result per check) against the ROM, with the tools
 built in `build/` (`--build`).
 
+VALIDATE's tests are divided into eight groups, each with a tag (the header of
+[src/tools/validate/validate.asm](src/tools/validate/validate.asm)): `post` (ROM checksum, chip ID,
+POST state), `core` (the phase 1 BIOS checks), `vgamodes` (the VGA modes and Mode X against the IBM
+tables), `biosfn` (the VGA BIOS functions), `vesamodes` (4F00h, the VESA and S3 SVGA modes), `vesafn`
+(the VBE functions), `bench` (the #200 bench observations) and `pass2` (the VGA modes right after a
+VESA mode). `VALIDATE /G tag[,tag...]` runs only the groups named, setup and cleanup always; each
+group left out is one SKIP line. The emulator suite has one test per group, `validate.<tag>`, and CI
+runs each in a process of its own ([src/emu/suite.py](src/emu/suite.py)).
+
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) builds the tools on every push to `main` and on pull

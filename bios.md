@@ -67,7 +67,13 @@ flat; the version and the 8-digit SHA are the ones the sign-on shows. Both zips 
 files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
 
 The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
-artifacts, unpacked, on a ROM built with
+artifacts, unpacked, through [src/emu/suite.py](src/emu/suite.py): each VALIDATE test group
+(`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, the number of cores
+plus one of them at a time (5 on a four-core runner), and the other tests in one more process
+(`-j` the number of cores). Each process keeps its own output and logs (`emu-logs/<name>.txt`,
+`emu-logs/<name>/`); suite.py then prints the outputs one after the other and a last line that adds
+up their counts, and the job fails when any process has a FAIL or an XPASS or ended without its
+summary line. The ROM is built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
 milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts) and modes 12h and 13h (with the text calls AH=06h-0Ah, 0Eh and
 13h drawing characters as pixels there), so the tests and checks that need more (the other graphics
@@ -84,3 +90,4 @@ the bundled NASM 3.02 (`ROM=<image>` for another image); `tests.py` refuses anot
 Without `-t clean` it runs every test:
 `python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi -j $(nproc)`.
 `--list` lists the tests, `-k`, `-t` and `--tests` select them, `--logs` keeps the tools' output.
+`python3 src/emu/suite.py --out emu-logs -- --rom build/video/rein/86c764p.vbi` runs it as CI does.

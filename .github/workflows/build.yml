@@ -4,7 +4,8 @@
 # rom-<version>-<shortsha>.zip: the ROM with Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
 # glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
 # as they are (not zipped again). emu-suite then runs the emulator suite, src/emu/tests.py, on
-# those two artifacts; only a new failure fails it.
+# those two artifacts, through src/emu/suite.py (each VALIDATE test group in a process of its own);
+# only a new failure fails it.
 # The inputs come from the ci_files release (none of them is in git), each checked against the
 # SHA-256 in its <file>_SHA256.txt in the same release: the NASM 3.02 tarball and Gil's FNTCOL16.ZIP
 # (a copy of the archive at its public origin; src/rom/gilfonts.py also checks the files in it).
@@ -115,8 +116,12 @@ jobs:
   # build/tools); the tests that assemble a cut-down VALIDATE use NASM 3.02. The ROM carries out the
   # milestone 1 text set, AH=10h, AH=11h and modes 12h and 13h, so the tests and checks that need more
   # (the other graphics modes, AH=1Bh, VBE) fail; they are listed in tests.py EXPECTED_FAIL and
-  # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. The results go to the job
-  # summary and the emu-suite artifact. The ROM has the IDs in its source, S3's Trio64 (5333:8811),
+  # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. src/emu/suite.py runs each
+  # VALIDATE test group (tests.py validate.<tag>, VALIDATE /G) in an emulator process of its own,
+  # cores + 1 of them at a time, and the other tests in one more process with -j cores, each with its
+  # own output and logs (emu-logs/<name>.txt, emu-logs/<name>/); it then prints the outputs and one
+  # summary line that adds them up, and fails when any process found a FAIL or an XPASS or ended
+  # without its summary. The results go to the job summary and the emu-suite artifact. The ROM has the IDs in its source, S3's Trio64 (5333:8811),
   # and the emulator models the same chip (--chip 764p, the 86C764P); a test of another chip SKIPs.
   emu-suite:
     needs: [tools, rom]
@@ -156,10 +161,12 @@ jobs:
       - name: Run the emulator suite
         run: |
           set -o pipefail
-          python3 src/emu/tests.py --nasm nasm/nasm-3.02/nasm --rom build/rom/86c764p.vbi --chip 764p \
-            --build build/tools --logs emu-logs -j "$(nproc)" 2>&1 | tee emu-suite.txt
+          python3 src/emu/suite.py --out emu-logs -- --nasm nasm/nasm-3.02/nasm --rom build/rom/86c764p.vbi \
+            --chip 764p --build build/tools 2>&1 | tee emu-suite.txt
 
-      # the result lines: a test's at the start of the line, its checks indented by two spaces
+      # the result lines of every process (suite.py prints their outputs one after the other): a
+      # test's at the start of the line, its checks indented by two spaces; the last line is the
+      # combined summary
       - name: Summarise the results
         if: always()
         run: |
