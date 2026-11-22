@@ -210,7 +210,8 @@ start:  cld
 .gm:    mov dx,s_vnomem
         mov ah,9
         int 0x21
-.gs:    call save_screen
+.gs:    call save_locks                 ; SR08, CR38, CR39 as found: put back at exit
+        call save_screen
         call chipfind                   ; the chip and its datasheet limits (src/tools/common/chip.inc)
         PS 'VALIDATE ',VERSION,' - VGA/SVGA/VESA conformance test for Trio64-family video BIOSes',13,10
         PS 'Chip: '
@@ -235,6 +236,7 @@ start:  cld
         popf
 .pv:    mov ax,0x0003
         int 0x10
+        call restore_locks              ; the S3 locks as the card had them before the run
         PS 13,10,'Passed: '
         movzx eax,word [npass]
         call pdec
@@ -1892,6 +1894,35 @@ cleanup:
         int 0x10
         call tdots
         call tend
+        ret
+
+; The S3 lock registers as the card had them before the run (SR08, CR38, CR39): the tests unlock
+; them, and restore_locks writes them back at the end so the card is left locked as it was.
+save_locks:
+        RS 0x08
+        mov [olock],al
+        RC 0x38
+        mov [olock+1],al
+        RC 0x39
+        mov [olock+2],al
+        ret
+
+restore_locks:                          ; CR39, CR38, then SR08 (the key registers take any write)
+        push ax
+        push dx
+        call crtcport
+        mov al,0x39
+        mov ah,[olock+2]
+        out dx,ax
+        mov al,0x38
+        mov ah,[olock+1]
+        out dx,ax
+        mov dx,0x3C4
+        mov al,0x08
+        mov ah,[olock]
+        out dx,ax
+        pop dx
+        pop ax
         ret
 
 ; registers shown in the initial state line
@@ -9627,6 +9658,7 @@ pass    db 0
 fails   dw 0
 warns   dw 0
 infoflag db 0
+olock   db 0,0,0                        ; SR08, CR38, CR39 at start (save_locks)
 mm_n    db 0
 ent     dw 0
 vi      dw 0
