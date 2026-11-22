@@ -32,8 +32,20 @@ jobs:
       - name: Build the tools
         run: make
 
-      - uses: actions/upload-artifact@v4
+      - name: Pack the tools
+        id: pack
+        run: |
+          version=$(sed -n "s/^%define VERSION '\(.*\)'.*/\1/p" src/tools/common/version.inc)
+          test -n "$version"
+          dist="tools-$version-$(git rev-parse --short HEAD)"
+          mkdir -p dist
+          cp -r build "dist/$dist"
+          tar czf "$dist.tgz" -C dist "$dist"
+          echo "tgz=$dist.tgz" >> "$GITHUB_OUTPUT"
+
+      # archive: false uploads the .tgz as is, named after the file, instead of zipping it
+      - uses: actions/upload-artifact@v7
         with:
-          name: tools
-          path: build/
+          path: ${{ steps.pack.outputs.tgz }}
+          archive: false
           if-no-files-found: error
