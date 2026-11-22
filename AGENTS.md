@@ -121,11 +121,13 @@ before speed and size there.
 - Test coverage goal: at least 90 % of the ROM's code is executed by the tests 
 - A new behaviour in the rom should come with a test that validates it
 - Emulation is a useful extra check before hardware runs: `src/emu/` runs the ROM's POST and INT 10h, and
-  the DOS tools on top of it, under Unicorn with a VGA register model (`make emu-test ROM=...`). It
+  the DOS tools on top of it, under Unicorn with a VGA register model (`make check`, `src/emu/tests.py`). It
   models registers, the card's video memory behind the banked A0000 window and a virtual clock
   (refresh rates there follow the programmed timing), but has no linear frame buffer (INT 15h AH=87h)
   and no real bus speed, so keep those results apart from real findings; the hardware logs decide.
-- Add a test to `src/emu/tests.py` for new behaviour the model can judge.
+- Add a test to `src/emu/tests.py` for new behaviour the model can judge. A test or check that needs
+  more than the ROM has yet goes in its `EXPECTED_FAIL`, with what it needs; remove the entry when it
+  passes (an XPASS fails the run).
 - Deliver changes as a pull request against main.
 - A bug that has ever been on the main branch (in a ROM, a tool, the patchers or the tests) gets a
   GitHub issue before it is fixed; what is wrong, the cause, the effect of the

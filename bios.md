@@ -64,19 +64,23 @@ three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsh
 flat, as in `build/TOOLS.ZIP`). `rom` builds and tests the ROM and publishes
 `rom-<version>-<shortsha>.zip`: `86c764p.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
 flat; the version and the 8-digit SHA are the ones the sign-on shows. Both zips are uploaded as the
-files themselves. NASM 3.02, Gil's `FNTCOL16.ZIP` and `VGATEST2.ZIP` come from the `ci_files` release.
+files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
 
-The third job, `emu-suite`, runs the full emulator suite (`src/emu/run_tests.py`) on the two
+The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
 artifacts, unpacked, on a ROM built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
 milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts) and modes 12h and 13h (with the text calls AH=06h-0Ah, 0Eh and
-13h drawing characters as pixels there), so the tests that need more (the other graphics modes,
-AH=0Ch/0Dh, AH=1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `run_tests.py` and report XFAIL, so only a
-new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
-artifact. The tests of the DOS tools use the tools from the tools zip (`--tools build/tools --no-fetch`), as
-[reinvga/tools](https://github.com/reinvga/tools) builds them. The vgatest tests take `VGATEST2.ZIP`, the
-same file as `standards/VGATEST2.ZIP` in [reinvga/docs](https://github.com/reinvga/docs) (`--vgatest PATH`).
+13h drawing characters as pixels there), so the tests and checks that need more (the other graphics
+modes, AH=0Ch/0Dh, AH=1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report
+XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes: remove its
+entry). A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
+per check, so one entry names one check. The counts and the result lines go to the job summary, the
+output and logs to the `emu-suite` artifact. The tests of the DOS tools use the tools from the tools
+zip (`--build build/tools`); the tests that assemble a cut-down VALIDATE use NASM 3.02, and the vgatest
+test takes `standards/VGATEST2.ZIP`.
 
-Locally: `make vbios-86c764 tools`, then
-`python3 src/emu/run_tests.py --tools build --no-fetch --vgatest standards/VGATEST2.ZIP -j max`.
-`--list` lists the tests, `-k` and `-t` select them, `--logs` keeps each test's output.
+Locally: `make check` builds the tools and the ROM and runs the tests tagged `clean` on it, with
+the bundled NASM 3.02 (`ROM=<image>` for another image); `tests.py` refuses another NASM version.
+Without `-t clean` it runs every test:
+`python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi -j $(nproc)`.
+`--list` lists the tests, `-k`, `-t` and `--tests` select them, `--logs` keeps the tools' output.
