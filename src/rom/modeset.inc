@@ -95,7 +95,7 @@ i10_get_mode:
 ; set_mode: set a mode of std_modes. In: AL = the mode, bit 7 = keep video memory;
 ; DS = 0040h. The index registers and the S3 locks come back as found (CONV-8, CONV-9): a
 ; program may be in the middle of its own register accesses when it calls us.
-; Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES.
+; Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES, FS.
 ; ---------------------------------------------------------------------------
 set_mode:
         mov bl, al
@@ -149,7 +149,7 @@ set_mode:
         ret
 
 ; program_mode: the mode set proper, in the order spec B and the B00 rules require.
-; In: DS = 0040h, 0040:0049h = the mode. Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES.
+; In: DS = 0040h, 0040:0049h = the mode. Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES, FS.
 program_mode:
         call s3_unlock          ; MODE-139
         call s3_vga_writable    ; POST-35
