@@ -3,6 +3,7 @@
 
     python3 src/rom/vgaparm.py [--vgaref ../tools/src/tools/validate/vgaref.inc] [-o src/rom/vgaparm.inc]
     python3 src/rom/vgaparm.py --dac256 src/rom/dac256.inc   (the mode 13h palette only)
+    python3 src/rom/vgaparm.py --entries200   (entries 00h-03h only, in the existing vgaparm.inc)
 
 vgaref.inc (reinvga/tools) holds IBM's register values and state blocks of the standard VGA modes,
 from VGATEST's published tables (PC Tech Journal, November 1988; CRTC.COL, GENERAL.COL, DSTATE.COL
@@ -12,6 +13,16 @@ parameter table (bios-rules TAB-13 to TAB-15); it adds no value of its own, exce
 07h at 350 lines, which vgaref.inc does not carry): mono07_350 puts it together from two of its
 entries (see there). Any other entry vgaref.inc has no values for is written as 64 zero bytes and
 named so in its comment.
+
+--entries200 writes entries 00h-03h (modes 00h-03h at 200 lines, TAB-14) into the existing
+vgaparm.inc and leaves its other lines as they are; it needs only sources in this repository.
+Their registers are the 200-line columns of Ferraro Table 9.6 (the cleared extract,
+cleanroom/primary-extracts/ferraro-table-9-6-control-register-initial-values.md): MISC, SR01-04,
+CR00-18, AR00-13 and GR00-08 as printed. Bytes 00h-04h: the columns, rows and page length of the
+same mode at 400 lines from vgaref.inc's state block (a scan line choice changes neither the text
+geometry nor the buffer, MODE-3), and the character height from Table 9.6's CR09 (bits 4-0 + 1:
+8, the 8x8 cell of MODE-3). Whether these are the values IBM's table holds is open
+(return/dirty-side-questions.md Q-2026-11-22-4).
 
 Entry (TAB-13), 64 bytes: 00h columns, 01h rows - 1, 02h character height, 03h-04h page length,
 05h-08h SR01-04, 09h MISC, 0Ah-22h CR00-18, 23h-36h AR00-13, 37h-3Fh GR00-08.
@@ -23,10 +34,13 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 FERRARO = os.path.join(HERE, '../../cleanroom-facts/s3/cleanroom/primary-extracts/'
                        'ferraro-table-8-14-color-register-defaults.md')
+FERRARO_9_6 = os.path.join(HERE, '../../cleanroom-facts/s3/cleanroom/primary-extracts/'
+                           'ferraro-table-9-6-control-register-initial-values.md')
+VGAREF = os.path.join(HERE, '../tools/validate/vgaref.inc')    # this repository's copy
 
 # TAB-14/TAB-15: parameter table entry -> (mode, 350-line variant) in vgaref.inc, or None
 ENTRIES = {
-    0x00: None, 0x01: None, 0x02: None, 0x03: None,      # modes 00h-03h at 200 lines
+    0x00: None, 0x01: None, 0x02: None, 0x03: None,      # modes 00h-03h at 200 lines: entry_200
     0x04: (0x04, False), 0x05: (0x05, False), 0x06: (0x06, False),
     0x07: None,                                          # mode 07h at 350 lines: mono07_350
     0x08: None, 0x09: None, 0x0A: None, 0x0B: None, 0x0C: None,   # not VGA modes (MODE-1)
@@ -136,22 +150,86 @@ def mono07_350(m07: list[int], m03: list[int]) -> list[int]:
     return e
 
 
+def table_9_6() -> dict[str, dict[int, dict[int, int]]]:
+    """Ferraro Table 9.6 from the extract: {group: {mode: {index: value}}}, the groups 'general',
+    'sequence', 'crtc', 'graphics' and 'attribute' (the extract's headings)."""
+    groups = {'General': 'general', 'Sequence': 'sequence', 'CRTC': 'crtc',
+              'Graphics': 'graphics', 'Attribute': 'attribute'}
+    out, group, modes = {}, None, None
+    for line in open(FERRARO_9_6):
+        if line.startswith('### '):
+            group = groups[line[4:].split()[0]]
+            out[group] = {}
+            continue
+        if group is None or not line.startswith('| '):
+            continue
+        cells = [c.strip() for c in line.strip().strip('|').split('|')]
+        if cells[0] == 'Index':
+            modes = [int(c, 16) for c in cells[1:]]
+        elif cells[0] != '---':
+            for m, v in zip(modes, cells[1:]):
+                out[group].setdefault(m, {})[int(cells[0], 16)] = int(v, 16)
+    assert all(len(out[g][0x03]) == n for g, n in
+               (('general', 4), ('sequence', 5), ('crtc', 25), ('graphics', 9), ('attribute', 21)))
+    return out
+
+
+def entry_200(mode: int, t96: dict, ref: dict) -> list[int]:
+    """The 64-byte entry (TAB-13) of text mode 00h-03h at 200 lines: registers from Table 9.6, bytes
+    00h, 01h, 03h and 04h from the mode's 400-line state block in vgaref.inc, 02h from CR09."""
+    e400 = entry(*ref[(mode, False)])
+    sr = t96['sequence'][mode]
+    cr = t96['crtc'][mode]
+    ar = t96['attribute'][mode]
+    gr = t96['graphics'][mode]
+    height = (cr[0x09] & 0x1F) + 1
+    assert height == 8, height                           # MODE-3: 8x8 cells at 200 lines
+    e = e400[:2] + [height] + e400[3:5] + [sr[i] for i in range(1, 5)] + [t96['general'][mode][0]]
+    e += [cr[i] for i in range(0x19)] + [ar[i] for i in range(0x14)] + [gr[i] for i in range(9)]
+    assert len(e) == 64
+    return e
+
+
+def write_entries_200(vgaref: str, path: str) -> None:
+    """Entries 00h-03h of the existing vgaparm.inc from entry_200; the other lines stay."""
+    ref, t96 = parse(vgaref), table_9_6()
+    lines = open(path).read().splitlines()
+    for n in range(4):
+        e = entry_200(n, t96, ref)
+        new = ['        ; %02Xh: mode %02Xh at 200 lines, Ferraro Table 9.6 (vgaparm.py entry_200)' % (n, n)]
+        new += ['        db ' + ','.join('0x%02X' % b for b in e[k:k + 16]) for k in range(0, 64, 16)]
+        i = next(k for k, s in enumerate(lines) if re.match(r'\s*(times 64 db 0\s*)?; %02Xh: ' % n, s))
+        if lines[i].lstrip().startswith('times'):
+            lines[i:i + 1] = new
+        else:
+            lines[i:i + 5] = new
+    open(path, 'w').write('\n'.join(lines) + '\n')
+    print('vgaparm.py: %s, entries 00h-03h at 200 lines' % path)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--vgaref', default=os.path.join(HERE, '../../../tools/src/tools/validate/vgaref.inc'))
     ap.add_argument('-o', default=os.path.join(HERE, 'vgaparm.inc'))
     ap.add_argument('--dac256', metavar='FILE',
                     help='write only the 256-colour default palette (dac_col_tab) to FILE, src/rom/dac256.inc')
+    ap.add_argument('--entries200', action='store_true',
+                    help='write only entries 00h-03h (200 lines) into the existing -o file, from this '
+                         'repository\'s vgaref.inc and the Ferraro Table 9.6 extract')
     a = ap.parse_args()
+    if a.entries200:
+        write_entries_200(VGAREF, a.o)
+        return
     if a.dac256:
         write_dac256(a.vgaref, a.dac256)
         return
-    ref = parse(a.vgaref)
+    ref, t96 = parse(a.vgaref), table_9_6()
     out = ['; The video parameter table (bios-rules TAB-13 to TAB-15): 29 entries of 64 bytes.',
            '; Written by src/rom/vgaparm.py from reinvga/tools src/tools/validate/vgaref.inc: IBM\'s',
            '; register values and state blocks from VGATEST\'s published tables (PC Tech Journal, November',
            '; 1988), cross-checked against IBM\'s parameter table as Ferraro Table 11.2 prints it.',
            '; Entry 07h (mode 07h at 350 lines) is put together from entries 19h and 16h (mono07_350).',
+           '; Entries 00h-03h (200 lines) are Ferraro Table 9.6\'s registers (entry_200, --entries200).',
            '; Do not edit: change vgaref.inc or the script and run it again.',
            '; Entry: 00h columns, 01h rows - 1, 02h character height, 03h-04h page length, 05h-08h SR01-04,',
            '; 09h MISC, 0Ah-22h CR00-18, 23h-36h AR00-13, 37h-3Fh GR00-08.',
@@ -161,6 +239,12 @@ def main() -> None:
         if n == 0x07:
             e = mono07_350(entry(*ref[(0x07, False)]), entry(*ref[(0x03, True)]))
             out.append('        ; 07h: mode 07h at 350 lines, from entries 19h and 16h (vgaparm.py mono07_350)')
+            for k in range(0, 64, 16):
+                out.append('        db ' + ','.join('0x%02X' % b for b in e[k:k + 16]))
+            continue
+        if n < 4:
+            e = entry_200(n, t96, ref)
+            out.append('        ; %02Xh: mode %02Xh at 200 lines, Ferraro Table 9.6 (vgaparm.py entry_200)' % (n, n))
             for k in range(0, 64, 16):
                 out.append('        db ' + ','.join('0x%02X' % b for b in e[k:k + 16]))
             continue
