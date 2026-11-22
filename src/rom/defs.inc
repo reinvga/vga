@@ -139,6 +139,7 @@ CALLER_BH       equ CALLER_BX + 1
 ;   SET_CR index, value          CRn = value
 ;   MOD_CR index, clear, set     CRn = (CRn and not clear) or set
 ;   SET_SR, MOD_SR               the same for the sequencer
+;   SET_GR                       the same for the graphics controller (Ferraro 10.5)
 ; They load AX (and BL for MOD_xx) and keep every other register.
 ; ---------------------------------------------------------------------------
 %macro SET_CR 2
@@ -158,6 +159,10 @@ CALLER_BH       equ CALLER_BX + 1
         mov ax, ((%2) << 8) | (%1)
         mov bl, %3
         call sr_mod
+%endmacro
+%macro SET_GR 2
+        mov ax, ((%2) << 8) | (%1)
+        call gr_set
 %endmacro
 ; OUTW port, value: a 16-bit write to a constant port. Clobbers AX, DX.
 %macro OUTW 2
