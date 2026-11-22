@@ -1458,7 +1458,8 @@ tm_pcl: mov ax,0x0600
         int 0x10
         ret
 
-; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h.
+; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h (T64-REG-1: T32/64 data
+; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-4).
 
 ; ======================================================================
 ; Phase 2: the routines moved from S3COMPAT
@@ -1937,7 +1938,9 @@ novesa_lines:
         ret
 
 ; The S3 lock registers as the card had them before the run (SR08, CR38, CR39): the tests unlock
-; them, and restore_locks writes them back at the end so the card is left locked as it was.
+; them, and restore_locks writes them back at the end so the card is left locked as it was. Putting
+; them back as found is the project contract CONV-8, not a data-book rule; writing the old value
+; relocks, as any value without the key does (T64-REG-1).
 save_locks:
         RS 0x08
         mov [olock],al
@@ -1947,7 +1950,7 @@ save_locks:
         mov [olock+2],al
         ret
 
-restore_locks:                          ; CR39, CR38, then SR08 (the key registers take any write)
+restore_locks:                          ; CR39, CR38, then SR08 (T64-REG-1)
         push ax
         push dx
         call crtcport
@@ -5002,7 +5005,8 @@ fcmp:   ; DX:AX font, BX = bytes/char, SI = expected glyph 1, CX = len -> ZF
 ; AH=12h alternate select. Fail bits per test:
 ;   BL=30 scan lines  1 not supported, 2 350 lines not set (CR12) or 40:85 not 14, 4 400 not restored
 ;   BL=30 mode 07h    1 not 350 lines (CR12), 2 not 9 dots wide (SR01 bit 0), 4 40:84 not 24, 40:85
-;                     not 14 or 40:63 not 3B4h (MODE-3: 9x14 cells, 720x350; MODE-12; B12.30)
+;                     not 14 or 40:63 not 3B4h (B12.30-1; MODE-3: 9x14 cells, 720x350; MODE-12;
+;                     BDA-12, BDA-13; MODE-14)
 ;   BL=31 palette     1 not supported, 2 palette reloaded although disabled, 4 not reloaded when enabled
 ;   BL=32 video       1 not supported or CR01 changed
 ;   BL=33 grey        1 not supported, 2 grey summing not applied in 13h, 4 still applied after off

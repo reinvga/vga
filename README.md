@@ -5,6 +5,10 @@
 DOS tools for testing the project's video BIOS on real hardware. [cleanroom.md](cleanroom.md)
 describes the clean-room distribution: its contents, what each tool does, and related repositories.
 
+Rule IDs in the source comments, such as `BDA-13`, `MODE-14`, `T64-REG-1` or `CONV-8`, name facts
+in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-rules.md`,
+`chip-rules.md` and the specs in `cleanroom/`). Each rule there cites its public source.
+
 ## make all
 
 `make all` (or just `make`) builds, in `build/`:
