@@ -43,7 +43,7 @@ jobs:
         run: |
           gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$NASM_SUM"
           sha256sum -c "$NASM_SUM"
-          tar xzf "$NASM_TGZ"
+          tar xzmf "$NASM_TGZ"   # -m: unpacked now, so make sees nasm/ as newer than the tarball
           nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
       - name: Build the DOS tools
@@ -82,7 +82,7 @@ jobs:
         run: |
           gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$NASM_SUM" -p "$FONT_ZIP" -p "$FONT_SUM"
           sha256sum -c "$NASM_SUM" "$FONT_SUM"
-          tar xzf "$NASM_TGZ"
+          tar xzmf "$NASM_TGZ"   # -m: unpacked now, so make sees nasm/ as newer than the tarball
           nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
       - name: Install the emulator dependencies
