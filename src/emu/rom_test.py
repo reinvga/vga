@@ -71,6 +71,18 @@ Tests
                = 00h, 08h, 33h grey summing (bit 1: DAC entry 1 is 05,05,05
                after a mode set), 34h 0040:0087h bit 0; an undefined AL
                comes back as given
+  int10_fonts  in mode 03h, AH=11h: AX=1130h returns the INT 1Fh/43h vectors
+               and the ROM fonts (BH=06h is the 8x16 font in plane 2, 04h is
+               03h + 1024), CX = height, DL = rows - 1, BH=08h as given;
+               AX=1100h puts a user table into the slots of block BL (0, 2,
+               5: at 0, 32 KB, 24 KB), the rest of each slot and the text
+               kept, then the mode's plane access, SR03, the height and the
+               index registers as before; AX=1103h sets SR03; AX=1111h,
+               1112h, 1114h load the ROM font and recalculate (0040:0084h,
+               0085h, 004Ch, CR09, CR12/CR07, CR0A/0B; CR11 bit 7 kept);
+               AX=1110h BH=0 does nothing; AX=1120h-1124h set INT 1Fh/43h,
+               0040:0085h and the rows of BL (or DL); undefined AL change
+               nothing
   int10_string in mode 03h: AH=13h writes a string with attribute BL (AL=0, the
                cursor unchanged) and with attribute bytes (AL=3, the cursor
                left after it); CR and LF act and are not written, a wrap on
@@ -811,6 +823,140 @@ def mode12(m: Recorder) -> None:
           % (m.mu.reg_read(UC_X86_REG_AX) & 0xFF))
 
 
+def t_int10_fonts(c: Ctx) -> None:
+    m, _ = c.hooked()
+    vectors = m.mem(0x7C, 4), m.mem(0x10C, 4)    # INT 1Fh and INT 43h as POST left them
+    try:
+        fonts(m)
+    finally:
+        m.mu.mem_write(0x7C, vectors[0])
+        m.mu.mem_write(0x10C, vectors[1])
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mode 03h again: font, rows and CRTC as POST left them
+
+
+def fonts(m: Recorder) -> None:
+    """The checks of t_int10_fonts (its entry in the module docstring)."""
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    regs = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBP, UC_X86_REG_ES)
+
+    def call(ax: int, bx: int = 0, cx: int = 0, dx: int = 0, es: int = 0, bp: int = 0) -> list[int]:
+        """INT 10h with these registers; AX, BX, CX, DX, BP, ES as returned."""
+        def w(v: int) -> bytes:
+            return struct.pack('<H', v)
+        m.far_call(b'\xB8' + w(es) + b'\x8E\xC0\xBD' + w(bp) + b'\xBB' + w(bx) + b'\xB9' + w(cx)
+                   + b'\xBA' + w(dx) + b'\xB8' + w(ax) + b'\xCD\x10\xF4')
+        return [m.mu.reg_read(r) & 0xFFFF for r in regs]
+
+    def bda(a: int, n: int = 1) -> int:
+        """The BIOS data at 0040:a, n bytes."""
+        return int.from_bytes(m.mem(0x400 + a, n), 'little')
+
+    def plane2(off: int, n: int) -> bytes:
+        """n bytes of plane 2 from off."""
+        return bytes(m.planes[2][off:off + n])
+
+    def vector(n: int) -> tuple[int, int]:
+        """Interrupt vector n as (segment, offset)."""
+        off, seg = struct.unpack('<HH', m.mem(n * 4, 4))
+        return seg, off
+
+    cr, sr, gc = m.r['crtc'], m.r['seq'], m.r['gc']
+    # AX=1130h (B1130-1 to B1130-4)
+    ptr = {}
+    for bh in range(8):
+        ax, bx, cx, dx, bp, es = call(0x1130, bx=bh << 8, dx=0xFF00)
+        check(cx == 16 and dx == 0xFF18, 'AX=1130h BH=%02Xh: CX %04X DX %04X, expected 16 and DH as given, '
+              'DL 18h' % (bh, cx, dx))
+        ptr[bh] = (es, bp)
+    check(ptr[0] == vector(0x1F) and ptr[1] == vector(0x43),
+          'AX=1130h BH=00h/01h are not the INT 1Fh/43h vectors: %s %s' % (ptr[0], ptr[1]))
+    check(all(ptr[bh][0] == 0xC000 for bh in range(2, 8)) and len({ptr[bh] for bh in range(2, 8)}) == 6,
+          'AX=1130h BH=02h-07h: %s' % [ptr[bh] for bh in range(2, 8)])
+    check(ptr[4][1] == ptr[3][1] + 1024, 'AX=1130h BH=04h is not BH=03h + 1024')
+    f16, f14, f8 = (m.mem(ptr[bh][0] * 16 + ptr[bh][1], 4096) for bh in (6, 2, 3))
+    check(f16[0x41 * 16:0x42 * 16] == plane2(0x41 * 32, 16) != bytes(16),
+          'AX=1130h BH=06h: glyph 41h is not the one mode 03h loaded')
+    ax, bx, cx, dx, bp, es = call(0x1130, bx=0x0800, cx=0x1234, dx=0x5678, es=0x1111, bp=0x2222)
+    check((bx, cx, dx, bp, es) == (0x0800, 0x1234, 0x5678, 0x2222, 0x1111), 'AX=1130h BH=08h changed registers')
+
+    # AX=1100h (B1100-1 to B1100-6): 2 glyphs of 16 bytes for codes 80h, 81h of block BL
+    user = bytes(range(1, 33))
+    m.mu.mem_write(0x6000, user)
+    m.mu.mem_write(0xB8000, b'T\x1ET\x1E')        # text, kept by the load
+    for bl, base in ((0, 0), (2, 0x8000), (5, 0x6000)):
+        p2 = bytearray(m.planes[2][0:0x10000])   # slots 7Fh-82h EEh, through the planes setter, which
+        p2[base + 0x7F * 32:base + 0x83 * 32] = b'\xEE' * 128      # keeps the model's window in step
+        m.planes = [m.planes[0][0:0x10000], m.planes[1][0:0x10000], p2]
+        # the caller's sequencer index 01h, graphics controller index 05h: kept (CONV-9)
+        m.far_call(b'\xBA\xC4\x03\xB0\x01\xEE\xBA\xCE\x03\xB0\x05\xEE\xF4')
+        call(0x1100, bx=0x1000 | bl, cx=2, dx=0x80, bp=0x6000)
+        slot = base + 0x80 * 32
+        check(plane2(slot, 16) == user[:16] and plane2(slot + 32, 16) == user[16:],
+              'AX=1100h BL=%d: the glyphs are not at %05Xh' % (bl, slot))
+        check(plane2(slot + 16, 16) == b'\xEE' * 16 and plane2(base + 0x7F * 32, 32) == b'\xEE' * 32
+              and plane2(base + 0x82 * 32, 32) == b'\xEE' * 32, 'AX=1100h BL=%d wrote outside its glyphs' % bl)
+        check((m.r['si'], m.r['gi']) == (1, 5), 'AX=1100h: indexes %02X %02X, expected 01 05'
+              % (m.r['si'], m.r['gi']))
+    check(m.mem(0xB8000, 4) == b'T\x1ET\x1E', 'AX=1100h changed the text')
+    got = [sr.get(i, 0) for i in (2, 3, 4)] + [gc.get(i, 0) for i in (4, 5, 6)] + [bda(0x85, 2), bda(0x84)]
+    check(got == [0x03, 0x00, 0x02, 0x00, 0x10, 0x0E, 16, 24], 'after AX=1100h: SR02-04, GR04-06, '
+          'height, rows - 1 %s, expected the mode\'s 3 0 2 0 10 E, 10, 18' % ['%X' % v for v in got])
+
+    # AX=1103h (B1103-1)
+    m.far_call(b'\xBA\xC4\x03\xB0\x01\xEE\xF4')
+    call(0x1103, bx=0x0005)
+    check(sr.get(3) == 0x05 and m.r['si'] == 1, 'AX=1103h BL=05h: SR03 %02Xh, index %02Xh'
+          % (sr.get(3, 0), m.r['si']))
+    call(0x1103, bx=0x0000)
+
+    # AX=1111h, 1112h, 1114h (B1110-1 to B1110-9): font, height, rows at 400 lines
+    for ax, font, h in ((0x1112, f8, 8), (0x1111, f14, 14), (0x1114, f16, 16)):
+        # CR07 bit 1 (vertical display end bit 8) cleared first, so the recalculation has to write
+        # CR07 past the CR11 protection: mov dx,3D4h ; mov ax,0E11h ; out dx,ax (CR11 bit 7 = 0) ;
+        # mov ax,1D07h ; out dx,ax ; mov ax,8E11h ; out dx,ax (protected again)
+        m.far_call(b'\xBA\xD4\x03\xB8\x11\x0E\xEF\xB8\x07\x1D\xEF\xB8\x11\x8E\xEF\xF4')
+        call(ax, bx=0)
+        rows = 400 // h
+        end = rows * h - 1
+        what = 'AX=%04Xh' % ax
+        check(plane2(0x41 * 32, h) == font[0x41 * h:0x42 * h], '%s: glyph 41h is not the ROM font\'s' % what)
+        got = (bda(0x85, 2), bda(0x84), bda(0x4C, 2))
+        check(got == (h, rows - 1, rows * 160), '%s: height, rows - 1, page length %s, expected %s'
+              % (what, got, (h, rows - 1, rows * 160)))
+        vde = cr.get(0x12, 0) | (cr.get(0x07, 0) >> 1 & 1) << 8 | (cr.get(0x07, 0) >> 6 & 1) << 9
+        check(cr.get(0x09, 0) & 0x1F == h - 1 and vde == end and cr.get(0x11, 0) & 0x80,
+              '%s: CR09 %02Xh, vertical display end %d (expected %d), CR11 %02Xh'
+              % (what, cr.get(0x09, 0), vde, end, cr.get(0x11, 0)))
+        check((cr.get(0x0A, 0) & 0x1F, cr.get(0x0B, 0) & 0x1F) == (h - 2, h - 1), '%s: CR0A/0B %02X/%02X'
+              % (what, cr.get(0x0A, 0), cr.get(0x0B, 0)))
+        _, _, cx, dx, _, _ = call(0x1130, bx=0x0000)
+        check(cx == h and dx & 0xFF == rows - 1, '%s, then AX=1130h: CX %d DL %d' % (what, cx, dx & 0xFF))
+    m.far_call(b'\xB4\x0F\xCD\x10\xF4')
+    check(m.mu.reg_read(UC_X86_REG_EAX) & 0xFFFF == 0x5003, 'AH=0Fh after AX=1114h is not mode 03h')
+    call(0x1110, bx=0x0000, cx=1, dx=0x41, bp=0x6000)       # BH = 0: nothing
+    check(bda(0x85, 2) == 16 and plane2(0x41 * 32, 16) == f16[0x41 * 16:0x42 * 16], 'AX=1110h BH=0 changed something')
+
+    # AX=1120h-1124h (B1120-1, B1120-2, B1121-1 to B1121-3)
+    call(0x1120, es=0x1234, bp=0x5678)
+    check(vector(0x1F) == (0x1234, 0x5678), 'AX=1120h: INT 1Fh %04X:%04X' % vector(0x1F))
+    for ax, bl, dl, cx, want, h, rows in ((0x1121, 0, 20, 10, (0x2000, 0x0100), 10, 20),
+                                          (0x1122, 2, 0, 0, ptr[2], 14, 25),
+                                          (0x1123, 3, 0, 0, ptr[3], 8, 43),
+                                          (0x1124, 1, 0, 0, ptr[6], 16, 14)):
+        call(ax, bx=bl, cx=cx, dx=dl, es=0x2000, bp=0x0100)
+        check(vector(0x43) == want and bda(0x85, 2) == h and bda(0x84) == rows - 1,
+              'AX=%04Xh BL=%d: INT 43h %04X:%04X, height %d, rows - 1 %d; expected %04X:%04X, %d, %d'
+              % ((ax, bl) + vector(0x43) + (bda(0x85, 2), bda(0x84)) + want + (h, rows - 1)))
+
+    # undefined AL: nothing changes (B11-1)
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    before = plane2(0, 0x2000), bda(0x84), bda(0x85, 2), dict(sr), dict(gc)
+    for ax in (0x1105, 0x1113, 0x1115, 0x1125, 0x1131, 0x1140):
+        got = call(ax, bx=0x1000, cx=1, dx=0x41, bp=0x6000)
+        check(got[:4] == [ax, 0x1000, 1, 0x41] and (plane2(0, 0x2000), bda(0x84), bda(0x85, 2), dict(sr),
+              dict(gc)) == before, 'AX=%04Xh changed something' % ax)
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
@@ -818,6 +964,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
+    ('int10_fonts', t_int10_fonts),
 ]
 
 

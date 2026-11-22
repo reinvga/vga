@@ -76,15 +76,15 @@ PIT_HZ = 1193182
 ENTER, ESC, DOWN = 0x1C0D, 0x011B, 0x5000
 
 # The tests that fail on purpose: the ROM carries out the milestone 1 text set (modes 00h-03h
-# and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah) and mode 12h with its text output (AH=06h-0Ah,
-# 0Eh, 13h). fnmatch pattern -> what the test needs.
+# and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=11h, and mode 12h with its text output
+# (AH=06h-0Ah, 0Eh, 13h). fnmatch pattern -> what the test needs.
 EXPECTED_FAIL: dict[str, str] = {
     'mode.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
     'mode.0[D-F]h': 'the EGA graphics modes (past milestone 1)',
     'mode.1[013]h': 'the EGA/VGA graphics modes but 12h (past milestone 1)',
     'dac.mode13': 'mode 13h (past milestone 1)',
+    'validate.ega.ax_1130_bh_1_int43_in_mode_13': 'mode 13h (INT 43h keeps the 8x16 font of an earlier mode 12h set)',
     'int10.palette': 'AH=10h (past milestone 1)',
-    'int10.font': 'AH=11h (past milestone 1)',
     'int10.state': 'AH=1Bh (past milestone 1)',
     'int10.pixel': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
     'vbe': 'VBE (past milestone 1)',
@@ -111,12 +111,6 @@ EXPECTED_FAIL: dict[str, str] = {
     'validate.cga.ah_09_0a_graphics_glyph_*': 'the graphics modes (past milestone 1)',
     'validate.cga.ah_0b_*': 'AH=0Bh (past milestone 1)',
     'validate.*.ax_10[0-9a-f][0-9a-f]_*': 'AH=10h (past milestone 1)',
-    'validate.ega.ax_1130_bh_[36]_*': 'AH=11h (past milestone 1)',
-    'validate.ega.ax_111[12]_font_load_*': 'AH=11h (past milestone 1)',
-    'validate.ega.ax_1100_1104_1110_*': 'AH=11h (past milestone 1)',
-    'validate.ega.ax_1120_1124_*': 'AH=11h (past milestone 1)',
-    'validate.ega.font_load_*': 'AH=11h (past milestone 1)',
-    'validate.vga.text_80x50_ax_1112': 'AH=11h (past milestone 1)',
     'validate.vga.ah_12_bl_31_*': 'past milestone 1 (DAC checks with AH=10h)',
     'validate.vga.ah_12_bl_33_*': 'past milestone 1 (DAC checks with AH=10h)',
     'validate.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
