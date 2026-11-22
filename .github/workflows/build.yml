@@ -137,22 +137,18 @@ jobs:
       - name: Install the emulator dependencies
         run: pip install .
 
+      # download-artifact unpacks a zip artifact into path
       - name: Fetch the ROM the rom job built
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.rom.outputs.zip }}
-          path: build
+          path: build/rom
 
       - name: Fetch the tools the tools job built
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.tools.outputs.zip }}
-          path: build
-
-      - name: Unpack the ROM and the tools
-        run: |
-          unzip -q "build/${{ needs.rom.outputs.zip }}" -d build/rom
-          unzip -q "build/${{ needs.tools.outputs.zip }}" -d build/tools
+          path: build/tools
 
       - name: Run the full emulator suite
         run: |
