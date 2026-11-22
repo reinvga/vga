@@ -14,7 +14,7 @@ source: use the prebuilt NASM 3.02 from this repository's GitHub release.
 |---|---|
 | Release | this repository's release, tag `ci_files` (with an underscore) |
 | Asset | `nasm-3.02-linux-x86_64.tgz` (Linux x86-64) |
-| SHA-256 | `000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952` (pinned as `NASM_SHA256` in the `Makefile` and in `.github/workflows/build.yml`) |
+| SHA-256 | `000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952` (pinned as `NASM_SHA256` in the `Makefile`; in the release as `nasm-3.02-linux-x86_64_SHA256.txt`, which CI checks against) |
 | Unpacks to | `nasm/nasm-3.02/nasm` |
 
 ## Fetch it
@@ -35,5 +35,7 @@ stop and tell the user: don't fall back to another NASM.
 - `make` uses `nasm/nasm-3.02/nasm` when it is there, for the tools and the ROM alike. With only
   the tarball present, `make` checks its SHA-256 and unpacks it itself. `NASM=/path/to/nasm`
   overrides.
-- CI (`.github/workflows/build.yml`) downloads the same asset from the same release with
-  `gh release download ci_files -R "$GITHUB_REPOSITORY"`, checks the hash and unpacks it.
+- CI (`.github/workflows/build.yml`) downloads the same asset and its
+  `nasm-3.02-linux-x86_64_SHA256.txt` from the same release with
+  `gh release download ci_files -R "$GITHUB_REPOSITORY"`, checks it with `sha256sum -c` and
+  unpacks it.
