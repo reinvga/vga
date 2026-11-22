@@ -179,7 +179,8 @@ flush:  cmp byte [tofile],1
         popa
 .r:     ret
 
-; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h.
+; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h (T64-REG-1: T32/64 data
+; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-4).
 unlock: push ax
         push dx
         mov dx,0x3C4
