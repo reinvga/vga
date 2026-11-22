@@ -25,7 +25,7 @@ allowlist entry
 ([allowlist.md](https://github.com/reinvga/docs/blob/main/cleanroom-facts/s3/cleanroom/allowlist.md),
 "Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
 `FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download; CI uses the copy in the
-`ci_tools` release.
+`ci_files` release.
 
 The collection has no 9-dot fonts, so `make fonts` also builds, by our own rules, the ROM's 8x16
 font and the 9x14 and 9x16 alternate tables (`ROM8X16.BIN`, `ALT9X14.BIN`, `ALT9X16.BIN`), in IBM's
@@ -60,7 +60,7 @@ three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsh
 flat, as in `build/TOOLS.ZIP`). `rom` builds and tests the ROM and publishes
 `rom-<version>-<shortsha>.zip`: `86c764p.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
 flat; the version and the 8-digit SHA are the ones the sign-on shows. Both zips are uploaded as the
-files themselves. NASM 3.02, Gil's `FNTCOL16.ZIP` and `VGATEST2.ZIP` come from the `ci_tools` release.
+files themselves. NASM 3.02, Gil's `FNTCOL16.ZIP` and `VGATEST2.ZIP` come from the `ci_files` release.
 
 The third job, `emu-suite`, runs the full emulator suite (`src/emu/run_tests.py`) on the two
 artifacts, unpacked, on a ROM built with
