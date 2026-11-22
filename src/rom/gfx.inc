@@ -1,4 +1,4 @@
-; gfx.inc - INT 10h text output in the planar graphics mode 12h: AH=06h/07h scroll, 08h read
+; gfx.inc - INT 10h text output in the graphics modes 12h and 13h: AH=06h/07h scroll, 08h read
 ; character, 09h/0Ah write character, 0Eh teletype, 13h write string, the characters drawn as
 ; pixels.
 ;
@@ -9,14 +9,21 @@
 ; byte goes into each plane SR02 enables; a read loads the four latches, which write mode 1
 ; writes back to all four planes at once, and which the XOR function (GR03 = 18h) combines with
 ; the CPU's byte; read mode 1 returns, for each of a byte's 8 pixels, whether its colour equals
-; GR02 in the planes GR07 names (colour compare). A character is drawn from the graphics font, INT 43h (the 8x16 ROM font after
-; the mode set, B00-16), one font byte per scan line of its cell, a cell being 8 pixels wide and
-; 0040:0085h lines high, 80 columns by 30 rows (MODE-5; Ferraro 7.1.5-7.1.7, 11.7.2).
+; GR02 in the planes GR07 names (colour compare). A character is drawn from the graphics font,
+; INT 43h (the 8x16 ROM font after the mode set, B00-16), one font byte per scan line of its
+; cell, a cell being 8 pixels wide and 0040:0085h lines high, 80 columns by 30 rows (MODE-5;
+; Ferraro 7.1.5-7.1.7, 11.7.2).
 ;
+; Mode 13h (320x200, 256 colours) is simpler: one byte a pixel, 320 bytes a scan line at A0000h,
+; chain 4 putting each byte in the plane its address picks without the program seeing planes
+; (Ferraro 7.4.15-7.4.16), 40 columns by 25 rows of 8x8 cells (MODE-5). A cell is 8 bytes wide;
+; the colour BL is all 8 bits and there is no XOR (B09-8); a scroll fills with the byte BH
+; (B06-7). These paths write video memory with plain CPU moves and change no register.;
 ; Why it is here: a program that draws in mode 12h, a system BIOS setup or logo screen among them,
-; prints its text with AH=09h and 0Eh (project choice: mode 12h first of the graphics modes).
-; Mode 12h has one page (MODE-7), so a page in BH selects no memory; the cursor used is still
-; that of page BH (B02-5, B09-1).
+; prints its text with AH=09h and 0Eh (project choice: mode 12h first of the graphics modes);
+; programs check the text calls in 13h as well (VGATEST test 5 scrolls and reads back in every
+; mode). Modes 12h and 13h have one page (MODE-7), so a page in BH selects no memory; the cursor
+; used is still that of page BH (B02-5, B09-1).
 ;
 ; The functions keep the caller's sequencer and graphics controller state (gfx_save,
 ; gfx_restore): a program drawing on its own may call them between its own register writes,
@@ -24,20 +31,30 @@
 ; registers these functions change).
 ;
 ; Routines: gfx_scroll, gfx_read_char, gfx_write_char, gfx_teletype, gfx_write_string;
-; planar_mode, gfx_save,
-; gfx_restore, gfx_cell, gfx_draw, gfx_scroll_window.
+; gfx_mode, gfx_cw, gfx_save, gfx_restore, gfx_cell, gfx_draw, gfx_scroll_window.
 
 ; ---------------------------------------------------------------------------
-; planar_mode: CF = 0 if the mode in 0040:0049h is a planar graphics mode of std_modes (12h),
-; else CF = 1. In: DS = 0040h. Kept: everything but AL, DI.
+; gfx_mode: CF = 0 if the mode in 0040:0049h is a graphics mode of std_modes (12h, 13h), else
+; CF = 1. In: DS = 0040h. Kept: everything but AL, DI.
+; gfx_cw: AX = the bytes a cell is wide in the current graphics mode: 1 in a planar mode (8
+; pixels a byte), 8 in mode 13h (a byte a pixel). In: DS = 0040h. Kept: everything but AX.
 ; ---------------------------------------------------------------------------
-planar_mode:
+gfx_mode:
         call current_mode_row
         jc .done
-        test byte [cs:di+TM_FLAGS], TM_PLANAR   ; CF = 0
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS ; CF = 0
         jnz .done
         stc
 .done:  ret
+
+gfx_cw: push di
+        call current_mode_row
+        mov ax, 1
+        test byte [cs:di+TM_FLAGS], TM_256
+        jz .done
+        mov al, 8
+.done:  pop di
+        ret
 
 ; ---------------------------------------------------------------------------
 ; gfx_save: keep the state these functions change in the GFX_SAVED bytes below BP, which the
@@ -99,17 +116,23 @@ gfx_restore:
 
 ; ---------------------------------------------------------------------------
 ; gfx_cell: DI = the offset in A000h of the top scan line of the cell at row DH, column DL:
-; DH x columns x character height + DL (one byte per cell and line; the bytes per scan line
-; equal the columns, 0040:004Ah). In: DS = 0040h. Kept: everything but DI.
+; (DH x columns x character height + DL) x the bytes a cell is wide (gfx_cw; the bytes per scan
+; line are the columns, 0040:004Ah, times that). In: DS = 0040h. Kept: everything but DI.
 ; ---------------------------------------------------------------------------
 gfx_cell:
         push ax
+        push cx
+        call gfx_cw
+        mov cx, ax              ; CX = the bytes a cell is wide
         mov al, [BDA_COLUMNS]
-        mul byte [BDA_CHAR_HEIGHT]      ; AX = the bytes of one text row
+        mul byte [BDA_CHAR_HEIGHT]
+        imul ax, cx             ; AX = the bytes of one text row
         movzx di, dh
         imul di, ax
         movzx ax, dl
+        imul ax, cx
         add di, ax
+        pop cx
         pop ax
         ret
 
@@ -119,7 +142,8 @@ gfx_cell:
 ; first the planes of the colour get the glyph, then the other planes get 00h. BL bit 7 = 1:
 ; the colour is XORed into the pixels whose font bit is 1, the others keep theirs (B09-7): with
 ; the XOR function each glyph byte is combined with the latches a read just loaded, in the planes
-; of the colour. In: ES = A000h, DS = 0040h. Kept: BX, DX, DI. Clobbers: AX, CX, SI, FS.
+; of the colour. Mode 13h: each pixel of the cell gets BL (font bit 1) or 0 (B09-6, B09-8).
+; In: ES = A000h, DS = 0040h. Kept: BX, DX, DI. Clobbers: AX, CX, SI, FS.
 ; ---------------------------------------------------------------------------
 gfx_draw:
         push ds
@@ -129,6 +153,9 @@ gfx_draw:
         pop ds
         mul byte [BDA_CHAR_HEIGHT]
         add si, ax              ; FS:SI = the glyph of AL
+        call gfx_cw
+        cmp al, 8
+        je .bytes
         SET_GR 0x05, 0x00       ; write mode 0
         SET_GR 0x01, 0x00       ; no set/reset
         SET_GR 0x08, 0xFF       ; every bit from the CPU
@@ -165,14 +192,40 @@ gfx_draw:
         jnz .line
         pop di
         ret
+.bytes: push di                 ; mode 13h: 8 bytes a scan line of the cell
+        push dx
+        mov dx, [BDA_COLUMNS]
+        shl dx, 3               ; DX = the bytes in a scan line of the screen
+        movzx cx, byte [BDA_CHAR_HEIGHT]
+.bline: mov ah, [fs:si]         ; AH = the glyph byte, bit 7 the leftmost pixel
+        inc si
+        push cx
+        push di
+        mov cx, 8
+.pixel: xor al, al
+        shl ah, 1
+        jnc .put
+        mov al, bl
+.put:   stosb
+        dec cx
+        jnz .pixel
+        pop di
+        pop cx
+        add di, dx
+        dec cx
+        jnz .bline
+        pop dx
+        pop di
+        ret
 
 ; ---------------------------------------------------------------------------
-; AH=06h/07h in mode 12h (B06-6, B06-7), from i10_scroll with the window clipped to the screen:
+; AH=06h/07h in modes 12h and 13h (B06-6, B06-7), from i10_scroll with the window clipped to the
+; screen:
 ; CH, CL = top, left; DH, DL = bottom, right; BH = the lines to scroll (1 to the window's
 ; height). The cells move with all their scan lines and planes; the new lines get colour BH.
 ; ---------------------------------------------------------------------------
 gfx_scroll:
-        call planar_mode
+        call gfx_mode
         jc int10_return
         sub sp, GFX_SAVED
         call gfx_save
@@ -184,25 +237,32 @@ gfx_scroll:
         call gfx_restore
         jmp int10_return
 
-; gfx_scroll_window: scroll_window (text.inc) for mode 12h, in scan lines: a text row is
-; 0040:0085h scan lines, a cell one byte of each. In: CH, CL = top, left; DH, DL = bottom, right
-; (on the screen, not empty); BH = the text rows to scroll, 1 to the window's height; BL = 06h up
-; or 07h down; AH = the colour of the new lines; ES = A000h; DS = 0040h; DF = 0.
+; gfx_scroll_window: scroll_window (text.inc) for modes 12h and 13h, in scan lines: a text row
+; is 0040:0085h scan lines, a cell gfx_cw bytes of each. In: CH, CL = top, left; DH, DL =
+; bottom, right (on the screen, not empty); BH = the text rows to scroll, 1 to the window's
+; height; BL = 06h up or 07h down; AH = the colour of the new lines; ES = A000h; DS = 0040h;
+; DF = 0.
 ; The lines move with write mode 1, which copies the four latches a read loaded into the four
 ; planes (Ferraro 10.5); the new lines are filled as B06-7 says: FFh in the planes of the colour,
-; 00h in the others. Clobbers: AX, BX, CX, DX, SI, DI; the registers gfx_save keeps.
+; 00h in the others. Mode 13h: plain byte moves, and the new lines' bytes all BH.
+; Clobbers: AX, BX, CX, DX, SI, DI; the registers gfx_save keeps.
 gfx_scroll_window:
         push bp
         mov bp, sp
         push ax                 ; [bp-1]: AH = the colour
+        call gfx_cw
+        push ax                 ; [bp-4]: the bytes a cell is wide, 1 or 8
         mov al, dl
         sub al, cl
         inc al
         movzx ax, al
-        push ax                 ; [bp-4]: the window's width in bytes
-        push word [BDA_COLUMNS] ; [bp-6]: the bytes in a scan line
+        imul ax, [bp-4]
+        push ax                 ; [bp-6]: the window's width in bytes
+        mov ax, [BDA_COLUMNS]
+        imul ax, [bp-4]
+        push ax                 ; [bp-8]: the bytes in a scan line
         movzx ax, byte [BDA_CHAR_HEIGHT]
-        push ax                 ; [bp-8]: the scan lines of a text row
+        push ax                 ; [bp-10]: the scan lines of a text row
         push dx
         mov dx, cx
         call gfx_cell           ; DI = the window's top left byte
@@ -211,14 +271,14 @@ gfx_scroll_window:
         sub al, ch
         inc al
         sub al, bh
-        mul byte [bp-8]
+        mul byte [bp-10]
         mov cx, ax              ; CX = the scan lines that move
         movzx ax, bh
-        mul byte [bp-8]
+        mul byte [bp-10]
         mov dx, ax              ; DX = the scan lines that come in
-        imul ax, [bp-6]         ; AX = the distance from a line to its source, in bytes
+        imul ax, [bp-8]         ; AX = the distance from a line to its source, in bytes
         cmp bl, 0x07
-        mov bx, [bp-6]          ; BX = the step from line to line, one scan line down
+        mov bx, [bp-8]          ; BX = the step from line to line, one scan line down
         je .down
         mov si, di              ; up: the source is below
         add si, ax
@@ -233,19 +293,21 @@ gfx_scroll_window:
         mov si, di              ; the source is above
         sub si, ax
         neg bx
-.move:  push dx
+.move:  cmp byte [bp-4], 1
+        jne .copy               ; mode 13h: plain bytes
+        push dx
         SET_GR 0x05, 0x01       ; write mode 1: the latches into the four planes
         SET_SR 0x02, 0x0F
         pop dx
-        jcxz .blank
+.copy:  jcxz .blank
         push ds
         push es
         pop ds                  ; DS:SI = the source in A000h
 .line:  push cx
         push si
         push di
-        mov cx, [bp-4]
-        rep movsb               ; each byte read loads the latches, its write stores them
+        mov cx, [bp-6]
+        rep movsb               ; planar: each byte read loads the latches, its write stores them
         pop di
         pop si
         pop cx
@@ -254,7 +316,13 @@ gfx_scroll_window:
         dec cx
         jnz .line
         pop ds
-.blank: push dx
+.blank: cmp byte [bp-4], 1
+        je .planes
+        mov al, [bp-1]          ; mode 13h: every byte of the new lines = the colour
+        call .fill
+        jmp .end
+.planes:
+        push dx
         SET_GR 0x05, 0x00       ; write mode 0, every bit from the CPU, replace
         SET_GR 0x01, 0x00
         SET_GR 0x03, 0x00
@@ -273,13 +341,13 @@ gfx_scroll_window:
         call sr_set
         xor al, al              ; ... get 00h
         call .fill
-        mov sp, bp
+.end:   mov sp, bp
         pop bp
         ret
 .fill:  push dx                 ; AL into DX scan lines from DI on, step BX
         push di
 .fline: push di
-        mov cx, [bp-4]
+        mov cx, [bp-6]
         rep stosb
         pop di
         add di, bx
@@ -290,16 +358,17 @@ gfx_scroll_window:
         ret
 
 ; ---------------------------------------------------------------------------
-; AH=08h in mode 12h (B08-2 to B08-5): AL = the code of the first glyph of the graphics font
-; (INT 43h, 256 codes) whose pattern equals the cell at the cursor of page BH, a pixel counting
-; as set when its colour is not 0; AL = 00h when none matches. AH is not defined (B08-6) and
-; comes back as given. The cell's pattern is read with read mode 1, comparing with colour 0 in
-; all four planes, and inverted; it is kept on the stack below the saved registers.
+; AH=08h in modes 12h and 13h (B08-2 to B08-5): AL = the code of the first glyph of the graphics
+; font (INT 43h, 256 codes) whose pattern equals the cell at the cursor of page BH, a pixel
+; counting as set when its colour is not 0; AL = 00h when none matches. AH is not defined
+; (B08-6) and comes back as given. In mode 12h the cell's pattern is read with read mode 1,
+; comparing with colour 0 in all four planes, and inverted; in mode 13h a bit is 1 for each
+; byte not 0. The pattern is kept on the stack below the saved registers.
 ; ---------------------------------------------------------------------------
 GFX_PATTERN equ -GFX_SAVED - 32 ; [bp+GFX_PATTERN]: the cell's pattern, up to 32 lines
 
 gfx_read_char:
-        call planar_mode
+        call gfx_mode
         jc int10_return
         sub sp, GFX_SAVED + 32
         call gfx_save
@@ -308,12 +377,15 @@ gfx_read_char:
         call caller_page
         call cursor_of_page
         call gfx_cell
-        SET_GR 0x05, 0x08       ; read mode 1
-        SET_GR 0x02, 0x00       ; compare with colour 0 ...
-        SET_GR 0x07, 0x0F       ; ... in all four planes
         movzx dx, byte [BDA_CHAR_HEIGHT]        ; DX = the bytes of a glyph
         mov cx, dx
         lea si, [bp+GFX_PATTERN]
+        call gfx_cw
+        cmp al, 8
+        je .bytes
+        SET_GR 0x05, 0x08       ; read mode 1
+        SET_GR 0x02, 0x00       ; compare with colour 0 ...
+        SET_GR 0x07, 0x0F       ; ... in all four planes
 .line:  mov al, [es:di]         ; a bit = 1 for each pixel of colour 0 ...
         not al                  ; ... so 1 for each pixel of the character
         mov [ss:si], al
@@ -321,7 +393,26 @@ gfx_read_char:
         add di, [BDA_COLUMNS]
         dec cx
         jnz .line
-        push ds
+        jmp .match
+.bytes: mov bx, [BDA_COLUMNS]   ; mode 13h
+        shl bx, 3               ; BX = the bytes in a scan line
+.bline: push cx
+        push di
+        mov cx, 8
+.pixel: cmp byte [es:di], 1     ; CF = 1 for a pixel of colour 0 ...
+        cmc                     ; ... so 1 for a pixel of the character
+        rcl ah, 1
+        inc di
+        dec cx
+        jnz .pixel
+        mov [ss:si], ah
+        inc si
+        pop di
+        pop cx
+        add di, bx
+        dec cx
+        jnz .bline
+.match: push ds
         push word 0
         pop ds
         les di, [VEC_INT43]     ; ES:DI = the graphics font
@@ -343,12 +434,12 @@ gfx_read_char:
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
-; AH=09h, 0Ah in mode 12h (B09-5 to B09-10, B0A-2): the character AL in colour BL, CX times from
-; the cursor of page BH on, the cells following each other to the right (B09-9); the cursor
-; stays. 0Ah draws exactly as 09h.
+; AH=09h, 0Ah in modes 12h and 13h (B09-5 to B09-10, B0A-2): the character AL in colour BL, CX
+; times from the cursor of page BH on, the cells following each other to the right (B09-9); the
+; cursor stays. 0Ah draws exactly as 09h.
 ; ---------------------------------------------------------------------------
 gfx_write_char:
-        call planar_mode
+        call gfx_mode
         jc int10_return
         sub sp, GFX_SAVED
         call gfx_save
@@ -357,6 +448,8 @@ gfx_write_char:
         call caller_page
         call cursor_of_page
         call gfx_cell
+        call gfx_cw
+        mov dx, ax              ; DX = the bytes a cell is wide
         mov cx, [bp+CALLER_CX]
         jcxz .done
         mov bl, [bp+CALLER_BL]
@@ -364,19 +457,19 @@ gfx_write_char:
         mov al, [bp+CALLER_AL]
         call gfx_draw
         pop cx
-        inc di                  ; the next cell to the right
+        add di, dx              ; the next cell to the right
         dec cx
         jnz .next
 .done:  call gfx_restore
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
-; AH=0Eh in mode 12h (B0E-1, B0E-4 to B0E-10, B0E-12): AL at the cursor of the active page,
+; AH=0Eh in modes 12h and 13h (B0E-1, B0E-4 to B0E-10, B0E-12): AL at the cursor of the active page,
 ; drawn in colour BL as AH=09h with CX = 1 draws it; CR, LF, BS, BEL and the cursor as in a text
 ; mode (tty_control, tty_advance; below the last row the screen scrolls up, scroll_page_up).
 ; ---------------------------------------------------------------------------
 gfx_teletype:
-        call planar_mode
+        call gfx_mode
         jc int10_return
         sub sp, GFX_SAVED
         call gfx_save
@@ -403,11 +496,11 @@ gfx_teletype:
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
-; AH=13h in mode 12h (B13-1 to B13-7, B13-9): as in a text mode (i10_write_string), the
+; AH=13h in modes 12h and 13h (B13-1 to B13-7, B13-9): as in a text mode (i10_write_string), the
 ; characters drawn as AH=09h draws them, in colour BL or in the string's attribute byte.
 ; ---------------------------------------------------------------------------
 gfx_write_string:
-        call planar_mode
+        call gfx_mode
         jc int10_return
         sub sp, GFX_SAVED
         call gfx_save
