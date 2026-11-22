@@ -34,9 +34,11 @@ in the clean repositories.
   GENERAL, DAC, SEQUENCE, CRTC, ATTRIB and DSTATE, each as .COL and .MON, so SEQUENCE.COL/.MON
   and ATTRIB.COL/.MON exist for the program but are not in this distribution. No graphics
   controller table is named.
-- The allowlist also names The Programmer's Corner copy, `VGATEST.ZIP`
-  (pcorner.com/list/GRAPHUTI/VGATEST.ZIP). Its server answered 503 on 22 November 2026, so its
-  contents are not known. Does it, or another distribution, carry SEQUENCE and ATTRIB?
+- SEQUENCE.COL/.MON and ATTRIB.COL/.MON are taken to be lost (owner decision, 22 November 2026):
+  no distribution in hand has them. The allowlist's other copy, The Programmer's Corner
+  `VGATEST.ZIP` (pcorner.com/list/GRAPHUTI/VGATEST.ZIP), answered 503 on 22 November 2026. So
+  the question is not where to find those tables, but what the older `vgaref.inc` was made from and
+  whether it, or its sources, can cross.
 - Ferraro Table 9.6 ("Control Register Initial Values: VGA", in the allowlisted full text) gives
   SR, AR and GR for modes 00h-13h. It matches `vgaparm.inc` for modes 04h-06h, 0Eh, 0Fh, 12h and
   13h. Its text-mode columns are the 200-line, 8-dot forms (CR09 = C7h, AR10 = 08h, CGA palette),
