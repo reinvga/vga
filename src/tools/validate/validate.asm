@@ -5236,7 +5236,18 @@ vesa_global:
         PS 'mode list inside buffer '
         WARNB 2
 .gn:    call tend
-        push ds                         ; copy mode list
+        ; no VESA BIOS (4F00 not 004Fh or no VESA signature): the block holds the CCh fill, so
+        ; nothing is taken from it - no mode list, no banks (the VRAM test would walk CCCCh banks),
+        ; no VBE version, no OEM string
+        cmp word [tmpw],0x004F
+        jne .nov
+        cmp dword [vbeinfo],'VESA'
+        je .vok
+.nov:   mov word [mlist],0xFFFF
+        mov word [banks],0
+        mov word [vbever],0
+        jmp .oemd
+.vok:   push ds                         ; copy mode list
         lds si,[vbeinfo+0x0E]
         mov di,mlist
         mov cx,127
@@ -5263,7 +5274,7 @@ vesa_global:
         pop es
         mov byte [infoflag],1
         call tend
-        ; 4F00 with VBE2 signature
+.oemd:  ; 4F00 with VBE2 signature
         mov di,vbe2buf
         mov cx,768
         mov al,0xCC
@@ -5291,6 +5302,7 @@ vesa_global:
         loop .vl
         jmp .v2
 .v1:    FAILB 1
+        jmp .v4                         ; no VBE 2.0 block: its string pointers are fill
 .v2:    cmp word [vbe2buf+4],0x0200
         jb .v4
         mov si,0x16                     ; vendor, product, revision strings
@@ -8233,10 +8245,18 @@ markchk:                                ; -> EAX, EDX
 ; for the memory type).
 
 vram_test:
-        TB C_S3,'VRAM all banks, 2 patterns (MCLK)'
-        call tdots
-        mov bx,0x101
+        cmp word [banks],0              ; no VESA BIOS (4F00): no banked window to walk
+        jne .go
+        SKIPL C_S3,'VRAM all banks, 2 patterns (MCLK)','no VESA BIOS (4F00)'
+        ret
+.go:    mov bx,0x101
         call setm
+        cmp ax,0x004F
+        je .set
+        SKIPL C_S3,'VRAM all banks, 2 patterns (MCLK)','4F02 101h failed'
+        ret
+.set:   TB C_S3,'VRAM all banks, 2 patterns (MCLK)'
+        call tdots
         mov dword [vrerr],0
         mov dword [vpat],0
 .pat:   xor si,si                       ; write
