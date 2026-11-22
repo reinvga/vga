@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Tests of the return export (return_export.py), the cases of return-export.md "Tests of the
+exporter", each on a small fixture repository.
+
+    python3 -m unittest return/test_return_export.py
+    make return-export-test
+
+The fixture's "ROM" is its source file copied (the build command), its "emulator test" prints a
+summary line and writes one log; its fake assembler prints a version line.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+EXPORTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'return_export.py')
+SOURCE = ('; the fixture ROM source, a line long enough to compare\n'
+          'mov al, 03h            ; set the mode the fixture sets\n')
+QUESTIONS = """# Questions
+
+## Q-2026-11-22-1
+
+**Milestone:** 1
+
+**Rules:** POST-1, B00-7
+
+**Question:** What must a program read in GR05 after AH=00h sets mode 0Dh?
+
+**Observed:** GR05 = 00h (logs/emu/emu.txt:1).
+
+**Tried:** Ferraro Table 9.6.
+
+**Wanted:** a value.
+"""
+
+
+def read(path, mode='r'):
+    with open(path, mode) as f:
+        return f.read()
+
+
+def git(repo, *args):
+    subprocess.run(['git', '-C', repo, *args], check=True, capture_output=True)
+
+
+class ReturnExport(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='rx-test-')
+        self.repo = os.path.join(self.tmp, 'repo')
+        os.makedirs(os.path.join(self.repo, 'src', 'rom'))
+        with open(os.path.join(self.repo, 'src', 'rom', 'rom.asm'), 'w') as f:
+            f.write(SOURCE)
+        with open(os.path.join(self.repo, 'questions.md'), 'w') as f:
+            f.write(QUESTIONS)
+        git(self.repo, 'init', '-q')
+        git(self.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.')
+        git(self.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'fixture')
+        self.rom = os.path.join(self.tmp, 'rom.bin')
+        shutil.copyfile(os.path.join(self.repo, 'src', 'rom', 'rom.asm'), self.rom)
+        self.nasm = os.path.join(self.tmp, 'nasm')
+        with open(self.nasm, 'w') as f:
+            f.write('#!/bin/sh\necho "NASM version 3.02 (fixture)"\n')
+        os.chmod(self.nasm, 0o755)
+        self.out = os.path.join(self.tmp, 'out')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def export(self, *extra, questions=None):
+        args = [sys.executable, EXPORTER, '--dir', self.out, '--rom', self.rom,
+                '--nasm', self.nasm, '--rom-name', 'rom.bin',
+                '--build-cmd', 'cp src/rom/rom.asm {out}',
+                '--emu-cmd', 'emu=echo "1 passed, 0 failed, 0 skipped"; echo PASS > {logs}/T.LOG',
+                '--questions', questions or os.path.join(self.repo, 'questions.md'), *extra]
+        return subprocess.run(args, cwd=self.repo, capture_output=True, text=True)
+
+    def card_run(self, log_text='VALIDATE 1.0\nMode 03h  PASS\n', rom_sha=None):
+        run = os.path.join(self.tmp, 'cards', 'run1')
+        os.makedirs(run)
+        with open(os.path.join(run, 'RUN.txt'), 'w') as f:
+            f.write('Date: 2026-11-22\nCard: fixture\nMonitor: none\nROM SHA-256: %s\n'
+                    'Command: RUNTESTS\n' % (rom_sha or hashlib.sha256(read(self.rom, 'rb')).hexdigest()))
+        with open(os.path.join(run, 'VALIDATE.LOG'), 'w') as f:
+            f.write(log_text)
+        return os.path.join(self.tmp, 'cards')
+
+    def assertExit(self, r, code):
+        self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+
+    def test_1_committed_tree(self):
+        r = self.export()
+        self.assertExit(r, 0)
+        manifest = read(os.path.join(self.out, 'MANIFEST.txt'))
+        for rel in ('rom/rom.bin', 'rom/BUILD.txt', 'logs/emu/emu.txt', 'logs/emu/emu/T.LOG',
+                    'questions/QUESTIONS.md'):
+            p = os.path.join(self.out, rel)
+            self.assertIn(hashlib.sha256(read(p, 'rb')).hexdigest() + ' ', manifest, rel)
+        self.assertIn('Working tree: unmodified', manifest)
+        build = read(os.path.join(self.out, 'rom', 'BUILD.txt'))
+        self.assertIn('NASM version 3.02', build)
+        self.assertNotIn('mov al', build)
+        with zipfile.ZipFile(self.out + '.zip') as z:
+            self.assertIn('out/MANIFEST.txt', z.namelist())
+        tags = subprocess.run(['git', '-C', self.repo, 'tag'], capture_output=True, text=True).stdout
+        self.assertRegex(tags, r'return-export-\d{4}-\d{2}-\d{2}-1')
+
+    def test_2_modified_tree(self):
+        with open(os.path.join(self.repo, 'questions.md'), 'a') as f:
+            f.write('\n')
+        self.assertExit(self.export(), 2)
+        self.assertFalse(os.path.exists(self.out))
+        r = self.export('--allow-modified')
+        self.assertExit(r, 0)
+        self.assertIn('trial export', read(os.path.join(self.out, 'MANIFEST.txt')))
+
+    def test_3_rom_differs(self):
+        data = bytearray(read(self.rom, 'rb'))
+        data[5] ^= 1
+        with open(self.rom, 'wb') as f:
+            f.write(data)
+        self.assertExit(self.export(), 1)
+        self.assertFalse(os.path.exists(self.out) or os.path.exists(self.out + '.zip'))
+
+    def test_4_assembly_file_in_card_logs(self):
+        cards = self.card_run()
+        shutil.copyfile(self.rom, os.path.join(cards, 'run1', 'ROM.ASM'))
+        self.assertExit(self.export('--cardlogs', cards), 1)
+
+    def test_5_source_line(self):
+        self.assertExit(self.export('--cardlogs', self.card_run(
+            'mov al, 03h            ; set the mode the fixture sets\n')), 1)
+        shutil.rmtree(os.path.join(self.tmp, 'cards'))
+        self.assertExit(self.export('--cardlogs', self.card_run(
+            'Identification: reinVGA fixture identification string\n')), 0)
+
+    def test_6_home_directory(self):
+        home = os.path.expanduser('~')
+        self.assertExit(self.export('--cardlogs', self.card_run('log at %s/x.log\n' % home)), 1)
+        shutil.rmtree(os.path.join(self.tmp, 'cards'))
+        r = self.export('--cardlogs', self.card_run('built in %s/build\n' % self.repo))
+        self.assertExit(r, 0)
+        log = read(os.path.join(self.out, 'logs', 'card', 'run1', 'VALIDATE.LOG'))
+        self.assertEqual(log, 'built in <repo>/build\n')
+
+    def test_7_other_rom_in_run(self):
+        self.assertExit(self.export('--cardlogs', self.card_run(rom_sha='0' * 64)), 1)
+
+    def test_8_question_format(self):
+        bad = os.path.join(self.tmp, 'q-code.md')
+        with open(bad, 'w') as f:
+            f.write(QUESTIONS + '\n```\nout dx, al\n```\n')
+        self.assertExit(self.export(questions=bad), 1)
+        bad = os.path.join(self.tmp, 'q-rules.md')
+        with open(bad, 'w') as f:
+            f.write(QUESTIONS.replace('**Rules:** POST-1, B00-7\n', ''))
+        self.assertExit(self.export(questions=bad), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
