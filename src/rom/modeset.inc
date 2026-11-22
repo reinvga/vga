@@ -1,5 +1,5 @@
-; modeset.inc - INT 10h AH=00h (set video mode) for the text modes and the planar graphics mode
-; 12h, and AH=0Fh (get mode).
+; modeset.inc - INT 10h AH=00h (set video mode) for the text modes and the graphics modes 12h and
+; 13h, and AH=0Fh (get mode).
 ;
 ; A newcomer's map of a VGA mode set: every standard mode is one 64-byte entry of the video
 ; parameter table (tables.inc, PT_* in defs.inc): the values of the miscellaneous output register
@@ -18,8 +18,12 @@
 ; MODE-149 for the S3 registers and the order of the programming.
 ;
 ; The planar graphics mode 12h, the VGA's own 640x480 16-colour mode, is the first graphics mode
-; here (project choice: system BIOS setup and logo screens use it). The other graphics modes
-; (04h-06h, 0Dh-11h, 13h) are not there yet: AH=00h with one of them returns as it came.
+; here (project choice: system BIOS setup and logo screens use it). Mode 13h (320x200, 256 colours)
+; is there as a mode set only, for the programs that set it and then program the registers and
+; video memory themselves: the boot logo of the DOS 7.1 IO.SYS does, and without mode 13h its
+; register changes land on text mode 03h and show noise (project choice; the text calls draw
+; nothing in 13h yet). The other graphics modes (04h-06h, 0Dh-11h) are not there yet: AH=00h
+; with one of them returns as it came.
 
 ; ---------------------------------------------------------------------------
 ; The standard modes this ROM sets (MODE-1 to MODE-5, TAB-15, BDA-10, BDA-11). Columns of a row:
@@ -34,6 +38,8 @@ TM_FLAGS    equ 5
 TM_ROW      equ 6               ; bytes per row
 TM_MONO     equ 0x01            ; TM_FLAGS: monochrome: B000h, CRTC at 3B4h, the mono palette
 TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes at A000h (gfx.inc)
+TM_256      equ 0x04            ; TM_FLAGS: mode 13h: a byte a pixel at A000h (chain 4), 256 colours
+TM_GRAPHICS equ TM_PLANAR | TM_256
 ; Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it). The 200-line
 ; entries 00h-03h have no values in vgaparm.inc yet, so the 200-line choice (AH=12h BL=30h)
 ; sets the 400-line mode, as it does for 07h, which has no 200-line form (MODE-3). A graphics
@@ -45,6 +51,7 @@ std_modes:
         db 0x03, 0x18, 0x16, 0x29, 0x30, 0
         db 0x07, 0x19, 0x07, 0x29, 0x30, TM_MONO
         db 0x12, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR      ; 640x480, 16 colours
+        db 0x13, 0x1C, 0x1C, 0x1E, 0x3F, TM_256         ; 320x200, 256 colours
         db 0xFF
 
 ; mode_row: DI = the row of mode AL in std_modes; CF = 1 if there is none.
@@ -168,8 +175,8 @@ program_mode:
         call load_attr          ; AR00-AR14 (B00-7, B00-9, B00-10)
         call load_palette       ; the DAC (B00-10, B00-11)
         call current_mode_row
-        test byte [cs:di+TM_FLAGS], TM_PLANAR
-        jnz .regs               ; text modes only (B00-14); 12h draws from INT 43h (B00-16)
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
+        jnz .regs               ; text modes only (B00-14); graphics modes use INT 43h (B00-16)
         call font_load          ; plane 2: the font (B00-14; font.inc)
 .regs:  mov dx, SEQ_INDEX       ; SR02-04 and GR00-08 from the entry: font_load changed them
         mov cx, 0x0502
@@ -282,9 +289,9 @@ load_attr:
         out dx, al
         ret
 
-; load_palette: DAC entries 00h-3Fh, unless default palette loading is off: the EGA palette in
-; the colour text modes and in 12h (B00-10, B00-11), the mono palette in mode 07h
-; (palette.inc).
+; load_palette: the DAC, unless default palette loading is off: entries 00h-3Fh get the EGA
+; palette in the colour text modes and in 12h (B00-10, B00-11), the mono palette in mode 07h;
+; all 256 entries get the 256-colour defaults in 13h (B00-10; palette.inc).
 ; Clobbers: AX, BX, CX, DX, DI.
 load_palette:
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
@@ -292,7 +299,11 @@ load_palette:
         call current_mode_row
         test byte [cs:di+TM_FLAGS], TM_MONO
         jnz .mono
+        test byte [cs:di+TM_FLAGS], TM_256
+        jnz .c256
         call dac_ega
+        ret
+.c256:  call dac_256
         ret
 .mono:  call dac_mono
 .done:  ret
@@ -301,10 +312,13 @@ load_palette:
 ; blanks 0720h (space, light grey on black), B800:0000-7FFF, or B000:0000-7FFF in mode 07h. A
 ; planar mode: all four planes of A000:0000-FFFF to 00h, pixel value 0; the entry's SR02 = 0Fh
 ; (every plane), GR05 = 00h (write mode 0), GR01 = GR03 = 00h and GR08 = FFh are loaded by now, so
-; each byte written goes into the four planes as it is (Ferraro 10.5). Clobbers: EAX, CX, DI.
+; each byte written goes into the four planes as it is (Ferraro 10.5). Mode 13h: A000:0000-FFFF
+; to 00h the same way; with chain 4 (the entry's SR04 = 0Eh) each byte goes to the plane of its
+; address bits 1-0, so the 64 KB written are every pixel of the screen and more.
+; Clobbers: EAX, CX, DI.
 clear_buffer:
         call current_mode_row
-        test byte [cs:di+TM_FLAGS], TM_PLANAR
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
         jz .text
         push es
         push word 0xA000
@@ -359,14 +373,18 @@ mode_bda:
         jz .equip
         mov al, 0x30
 .equip: or [BDA_EQUIPMENT], al
-        test byte [cs:di+TM_FLAGS], TM_PLANAR
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
         jz .done
-        push ds                 ; a graphics mode: INT 43h = the ROM font of the cell height,
-        push word 0             ; 8x16 in 12h (B00-16); AH=09h draws from it (gfx.inc)
+        mov ax, font8x16        ; a graphics mode: INT 43h = the ROM font of the cell height,
+        cmp byte [es:si+PT_CHAR_HEIGHT], 16     ; 8x16 in 12h, 8x8 in 13h (B00-16); AH=09h
+        je .int43               ; draws from it (gfx.inc)
+        mov ax, font8x8
+.int43: push ds
+        push word 0
         pop ds
         pushf
         cli                     ; no interrupt may see a half-written vector
-        mov word [VEC_INT43], font8x16
+        mov word [VEC_INT43], ax
         mov word [VEC_INT43+2], ROMSEG
         popf
         pop ds

@@ -7,10 +7,10 @@
 ; one family per AH).
 ;
 ; Milestone 1 (cleanroom/milestone-calls.md) needs the text functions; this ROM has:
-;   00h set mode (text modes, 12h) modeset.inc     0Fh get mode          modeset.inc
+;   00h set mode (text, 12h, 13h) modeset.inc     0Fh get mode          modeset.inc
 ;   01h-05h cursor and page        cursor.inc      12h alternate select  info.inc
 ;   06h-0Ah, 0Eh, 13h text output  text.inc        1Ah display combination  info.inc
-;   the same in mode 12h           gfx.inc
+;   the same in modes 12h, 13h     gfx.inc
 ;   11h fonts                      font.inc
 ; An AH it does not handle, or a subfunction it does not handle, returns with every register
 ; and flag as the caller gave them (B12-1, B1A-1: change nothing).
