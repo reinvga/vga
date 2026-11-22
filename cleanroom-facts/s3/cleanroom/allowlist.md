@@ -1,10 +1,10 @@
 # The crossing allowlist
 
 What may cross to the clean side, per the second-pass leak review of 7 November 2026
-(commit `b257fd66d1cef746fc15d61f5ac4c22da9911c37`, recorded in
-README.md "Independent second-pass review - 2026-11-07") and the delta leak review of
+(commit `b257fd66d1cef746fc15d61f5ac4c22da9911c37`, review record
+"Independent second-pass review - 2026-11-07") and the delta leak review of
 18 November 2026 (base `b257fd66d1cef746fc15d61f5ac4c22da9911c37`, head
-`754934f28d5603186489610509d7162e92ed6dde`, recorded in README.md "Independent delta
+`754934f28d5603186489610509d7162e92ed6dde`, review record "Independent delta
 review - 2026-11-18", PR #315). This file is the
 export control document for the clean repository: **a rule ID crosses only if it is
 listed here as cleared**, and only after its named conditions are applied to the
@@ -30,7 +30,7 @@ selectors are "The clearance table" below.
 
 ## Cleared to cross, conditionally
 
-### docs/chip-rules.md - 29 rule IDs and four prose sections
+### docs/cleanroom-facts/s3/chip-rules.md - 29 rule IDs and four prose sections
 
 The 24 IDs of 7 November (cleared after the CH-1..CH-8 edits and cuts, applied by #204; the full
 record's "Independent part B and chip-rule second-reader review"), confirmed by the delta review of
@@ -62,7 +62,7 @@ counts and cross as such; the dirty-side run material does not cross. The delta 
 18 November 2026 confirmed those edits and cleared all seven sections, the introduction and the
 milestone-1 section of #311 included.
 
-### docs/bios-rules.md - all 325 rule IDs
+### docs/cleanroom-facts/s3/bios-rules.md - all 325 rule IDs
 
 Cleared by the delta review of 18 November 2026, with no held ID and no held question: every rule ID
 of the file, and the prose of the 33 sections its selectors name (the four repeated "Open questions"
@@ -147,13 +147,13 @@ the unimplemented 4F04h); questions 3, 5, 7 and 9 cross. The later-milestone IDs
 
 ### Tools
 
-- **VALIDATE** ([src/tools/validate/](../../src/tools/validate/) with its
-  [vgaref.inc](../../src/tools/validate/vgaref.inc), and the shared includes
-  [src/tools/common/toolbox.inc](../../src/tools/common/toolbox.inc),
-  [vdebug.inc](../../src/tools/common/vdebug.inc), [version.inc](../../src/tools/common/version.inc),
+- **VALIDATE** ([src/tools/validate/](https://github.com/reinvga/tools/tree/main/src/tools/validate) with its
+  [vgaref.inc](https://github.com/reinvga/tools/blob/main/src/tools/validate/vgaref.inc), and the shared includes
+  [src/tools/common/toolbox.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/toolbox.inc),
+  [vdebug.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/vdebug.inc), [version.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/version.inc),
   romver.inc,
-  [pll.inc](../../src/tools/common/pll.inc) and
-  [chip.inc](../../src/tools/common/chip.inc) assembled without `CHIPVAR`) - allowed for the
+  [pll.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/pll.inc) and
+  [chip.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/chip.inc) assembled without `CHIPVAR`) - allowed for the
   clean-room implementation team, on the same condition as DACDUMP: every expectation in it comes
   from a public source - the IBM VGATEST tables shipped in vgaref.inc, the VBE specification, the
   Trio64-family data books, PCI 2.3 - no reference-ROM or patched-ROM values or offsets, no S3
@@ -174,18 +174,18 @@ the unimplemented 4F04h); questions 3, 5, 7 and 9 cross. The later-milestone IDs
   reference-ROM values or offsets, no S3 driver/INF material, no riplin annotations. Written
   dirty-side first, only a copy meeting that condition crosses, after a fresh leak review like
   any other entry here.
-- **The PoC PCI option ROM** ([src/poc-pci-rom/hello.asm](../../src/poc-pci-rom/hello.asm),
-  [build.py](../../src/poc-pci-rom/build.py) and [docs/poc-rom.md](../poc-rom.md); the clean emulator's
-  `poc_test.py` runs it) - owner decision of 19 November 2026, cleared by the leak review of that day
-  at commit `0712f4d` (README.md "Leak review of the PoC option ROM - 2026-11-19"). A
+- **The PoC PCI option ROM** ([src/rom/s3trio64.asm](https://github.com/reinvga/bios/blob/main/src/rom/s3trio64.asm),
+  [build.py](https://github.com/reinvga/bios/blob/main/src/rom/build.py) and [docs/cleanroom-facts/s3/86c764-rom.md](../86c764-rom.md); the clean emulator's
+  `rom_test.py` runs it) - owner decision of 19 November 2026, cleared by the leak review of that day
+  at commit `0712f4d` (review record "Leak review of the PoC option ROM - 2026-11-19"). A
   generic PCI option ROM with no VGA code, from PCI 2.3 section 6.3 (the primary extract), the
   cleared rules ROM-1 to ROM-4, ROM-6 and CONV-6, and public PC facts (the 8254 PIT, port 61h, the
   BIOS data area). A change to these files needs a delta review before it crosses again; until
   then the export carries them as they are at the common pin (the same text as reviewed at
   `0712f4d`, "The pinned tool files" below).
 
-- **VGALOG** ([src/tools/vgalog/vgalog.asm](../../src/tools/vgalog/vgalog.asm), with the shared
-  [version.inc](../../src/tools/common/version.inc)) - owner decision of 19 November 2026 that it
+- **VGALOG** ([src/tools/vgalog/vgalog.asm](https://github.com/reinvga/tools/blob/main/src/tools/vgalog/vgalog.asm), with the shared
+  [version.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/version.inc)) - owner decision of 19 November 2026 that it
   crosses, so the clean side can record the INT 10h calls made to its own ROM on a card the way the
   milestone recordings are made (M2-REC). A resident INT 10h logger: it records the calls a program
   makes and what they return, with `/T` and `/P` also the port accesses during mode sets, and reads
@@ -197,9 +197,9 @@ the unimplemented 4F04h); questions 3, 5, 7 and 9 cross. The later-milestone IDs
   The emulator's `vgalog*` tests are clean-tagged; they SKIP in the distribution until VGALOG.COM
   is built there.
 
-- **VGAREGS and VGAREGSW** ([src/tools/vgaregs/vgaregs.asm](../../src/tools/vgaregs/vgaregs.asm) for
-  DOS, [vgaregsw.asm](../../src/tools/vgaregs/vgaregsw.asm) for the Windows 9x desktop, with the shared
-  [version.inc](../../src/tools/common/version.inc) and [chip.inc](../../src/tools/common/chip.inc)
+- **VGAREGS and VGAREGSW** ([src/tools/vgaregs/vgaregs.asm](https://github.com/reinvga/tools/blob/main/src/tools/vgaregs/vgaregs.asm) for
+  DOS, [vgaregsw.asm](https://github.com/reinvga/tools/blob/main/src/tools/vgaregs/vgaregsw.asm) for the Windows 9x desktop, with the shared
+  [version.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/version.inc) and [chip.inc](https://github.com/reinvga/tools/blob/main/src/tools/common/chip.inc)
   assembled without `CHIPVAR`) - owner decision of 19 November 2026 that they cross, so the clean side
   can take register snapshots of a card running its own ROM (after POST, after a mode set, before and
   after a program). They were S3REGS and S3REGS32 until 19 November 2026, renamed when they were
@@ -215,7 +215,7 @@ the unimplemented 4F04h); questions 3, 5, 7 and 9 cross. The later-milestone IDs
   section flags and zero padding, accounted for there). The emulator's `vgaregs` test is clean-tagged; it SKIPs in the distribution until the tools are built
   there.
 
-- **RUNTESTS.BAT** ([src/tools/runtests.bat](../../src/tools/runtests.bat)) - owner decision of
+- **RUNTESTS.BAT** ([src/tools/runtests.bat](https://github.com/reinvga/tools/blob/main/src/tools/runtests.bat)) - owner decision of
   19 November 2026: RUNALL.BAT without S3ROM and REPORT, so the clean side runs its card tests the way
   ours are run: VALIDATE, `VBESHOW /R` and `VGASHOW /R` with `/V /S`, under `VGALOG /M /XL`, with a
   VGAREGS snapshot before each tool and at the end. It calls only tools listed here and packs nothing.
@@ -232,14 +232,14 @@ the unimplemented 4F04h); questions 3, 5, 7 and 9 cross. The later-milestone IDs
 The crossing copies of the allowlisted tools no longer exist only as a manual task:
 `make cleanroom-export DIR` (`src/cleanroom/cleanroom_export.py`, run by the CI job `cleanroom`) assembles
 them into DIR - the VALIDATE, VBESHOW, VGASHOW and DACDUMP sources and the PoC option ROM
-(`src/poc-pci-rom/`, with `docs/poc-rom.md`) with the shared includes of
+(`src/poc-pci-rom/`, with `docs/cleanroom-facts/s3/86c764-rom.md`) with the shared includes of
 `src/tools/common/`, **chip.inc with its whole `%ifdef CHIPVAR` block cut** (the condition "assembled
 without CHIPVAR" applied to the crossing copy; the driver-derived `chippart`/`chipvar` tables sit in
 that block), the clean emulator core (`src/emu/tests.py`, `vgaemu.py`, `monitor.py`, `codemap.py`,
-`poc_test.py`) **without the dirty-*.py files**, the tracked public sources of
+`rom_test.py`) **without the dirty-*.py files**, the tracked public sources of
 `standards/` and `datasheets/`, the cleared units of the rule files (see "The clearance table"
-below), and the process docs (`docs/clean-room.md`, this file, `readings.md`, `primary-extracts/`). It then writes a Makefile into DIR (`make tools`,
-`make check ROM=...`, `make poc-rom-test`) and runs the leak gate over every exported file we authored: the
+below), and the process docs (`docs/cleanroom-facts/s3/clean-room.md`, this file, `readings.md`, `primary-extracts/`). It then writes a Makefile into DIR (`make tools`,
+`make check ROM=...`, `make vbios-86c775-test`) and runs the leak gate over every exported file we authored: the
 LEAK-REVIEW.md step-1 name and offset searches plus patterns for driver-INF
 material and BIOS-image offsets, failing the export on any hit not in the gate's documented
 allowlist (`ALLOW` in `src/cleanroom/cleanroom_export.py`, each entry with its reason; the public documents in
@@ -278,12 +278,12 @@ sets `commit:` to that commit. A file may have more than one block, each with it
 
 The entries below are the delta review of 18 November 2026, copied verbatim from its record's
 "Exact current-head clearance selectors" at its pinned commit `754934f`; they replace the 7 November
-entries, which they include. The release delta review of v1.0.6 (20 November 2026, #328, record in
-README.md "Release delta review - v1.0.6 - 2026-11-20") cleared the same selections at
+entries, which they include. The release delta review of v1.0.6 (20 November 2026, review #328, record
+"Release delta review - v1.0.6 - 2026-11-20") cleared the same selections at
 the tag commit `c6c35b3`, which adds ROM-7 (the CPU-486 decision) to what crosses, and one more
 section of milestone-calls.md (`Milestone 2: the shell, DIR, MORE and CTMOUSE`), so the blocks that
 named `754934f` name `c6c35b3` now, with that section added. The 18 November review's two exact rewrites of part A (questions 12 and 13) and the
-MODE-151 table header were applied after that commit, by #316 (commit `aefcfd4` on `main`); the two
+MODE-151 table header were applied after that commit, by #316 (commit `aefcfd4` on `main`; the two
 blocks after the part A and part B blocks name that commit and clear exactly those units (LR-4), and
 the holds of questions 12 and 13 are removed from the part A block. Every commit a block names must
 be reachable from `main`, because `rowselect.py` reads the file at it with `git show`: a block names
@@ -292,9 +292,9 @@ the branch commit `2a1bbcc` was named first). The export fails when a named comm
 of the commit it exports.
 
 ```clearance
-file: docs/chip-rules.md
+file: docs/cleanroom-facts/s3/chip-rules.md
 commit: c6c35b3ec17d8555c8a884af4db69cc846f4a870
-record: README.md "Release delta review - v1.0.6 - 2026-11-20"
+record: "Release delta review - v1.0.6 - 2026-11-20"
 ids: T64-ID-1 VP-ID-1 T64-PCI-1 PLL-1 PLL-2 CLK-1 CLK-2 CLK-3 CLK-6 MEM-1 T64-PLL-1 T64-CLK-1
   T64-CLK-2 T64-MEM-1 T64-MEM-2 T64-MEM-3 T64-MEM-5 T64-MEM-6 T64-MEM-7 REG-1 REG-3 T64-REG-1 T64-REG-2 T64-ENG-1
   REG-4 CLK-7 ENG-2 ENG-3 ENG-4
@@ -304,9 +304,9 @@ section: Documents
 section: Interface between the PC and the card
 allow-cite: V2-CLK-1 V2-PLL-1 VP-MEM-5 VP-MEM-2 T64-MEM-4
 
-file: docs/bios-rules.md
+file: docs/cleanroom-facts/s3/bios-rules.md
 commit: c6c35b3ec17d8555c8a884af4db69cc846f4a870
-record: README.md "Release delta review - v1.0.6 - 2026-11-20"
+record: "Release delta review - v1.0.6 - 2026-11-20"
 ids: MODE-1 MODE-2 MODE-3 MODE-4 MODE-5 MODE-6 MODE-7 MODE-8 MODE-9 MODE-10 MODE-11 MODE-12
   MODE-13 MODE-14 MODE-15 MODE-16 B00-1 B00-2 B00-3 B00-4 B00-5 B00-6 B00-7 B00-8
   B00-9 B00-10 B00-11 B00-12 B00-13 B00-14 B00-15 B00-16 B00-17 B00-18 B00-19 B00-20
@@ -369,9 +369,9 @@ section: AH=1Ch: save/restore video state
 section: Fonts, alternate select and state (AH=11h, 12h, 1Ah, 1Bh, 1Ch) > Open questions
 section: Fonts, alternate select and state (AH=11h, 12h, 1Ah, 1Bh, 1Ch) > Sources disagree
 
-file: docs/cleanroom/spec-a-post.md
+file: docs/cleanroom-facts/s3/cleanroom/spec-a-post.md
 commit: c6c35b3ec17d8555c8a884af4db69cc846f4a870
-record: README.md "Release delta review - v1.0.6 - 2026-11-20"
+record: "Release delta review - v1.0.6 - 2026-11-20"
 ids: POST-1 POST-2 POST-3 POST-4 POST-5 POST-6 POST-7 POST-8 POST-9 POST-10 POST-11 POST-12
   POST-13 POST-14 POST-15 POST-16 POST-17 POST-18 POST-19 POST-41 POST-42 POST-20 POST-21 POST-22
   POST-23 POST-24 POST-25 POST-26 POST-27 POST-28 POST-29 POST-30 POST-31 POST-32 POST-33 POST-34
@@ -393,17 +393,17 @@ hold: Open questions #2
 hold: Open questions #11
 
 # the reviewer's exact rewrites A-D1 and A-D2 (questions 12 and 13), cleared at the applying commit (LR-4)
-file: docs/cleanroom/spec-a-post.md
+file: docs/cleanroom-facts/s3/cleanroom/spec-a-post.md
 commit: aefcfd4b276af5484e323cb1e442df22e5450255
-record: README.md "Independent delta review - 2026-11-18"
+record: "Independent delta review - 2026-11-18"
 section: Open questions
 hold: Open questions #1
 hold: Open questions #2
 hold: Open questions #11
 
-file: docs/cleanroom/spec-b-modeset.md
+file: docs/cleanroom-facts/s3/cleanroom/spec-b-modeset.md
 commit: c6c35b3ec17d8555c8a884af4db69cc846f4a870
-record: README.md "Release delta review - v1.0.6 - 2026-11-20"
+record: "Release delta review - v1.0.6 - 2026-11-20"
 ids: MODE-101 MODE-103 MODE-104 MODE-105 MODE-106 MODE-107 MODE-108 MODE-109 MODE-110 MODE-111 MODE-112 MODE-113
   MODE-114 MODE-115 MODE-116 MODE-117 MODE-118 MODE-119 MODE-120 MODE-121 MODE-122 MODE-123 MODE-124 MODE-125
   MODE-126 MODE-127 MODE-128 MODE-129 MODE-130 MODE-131 MODE-132 MODE-133 MODE-134 MODE-135 MODE-136 MODE-138
@@ -424,14 +424,14 @@ hold: Open questions #15
 allow-cite: V2-REG-6
 
 # the reviewer's exact MODE-151 table header, cleared at the applying commit (LR-4)
-file: docs/cleanroom/spec-b-modeset.md
+file: docs/cleanroom-facts/s3/cleanroom/spec-b-modeset.md
 commit: aefcfd4b276af5484e323cb1e442df22e5450255
-record: README.md "Independent delta review - 2026-11-18"
+record: "Independent delta review - 2026-11-18"
 ids: MODE-151
 
-file: docs/cleanroom/spec-c-vbe.md
+file: docs/cleanroom-facts/s3/cleanroom/spec-c-vbe.md
 commit: c6c35b3ec17d8555c8a884af4db69cc846f4a870
-record: README.md "Release delta review - v1.0.6 - 2026-11-20"
+record: "Release delta review - v1.0.6 - 2026-11-20"
 ids: VBE-1 VBE-2 VBE-3 VBE-4 VBE-5 VBE-6 VBE-10 VBE-11 VBE-12 VBE-20 VBE-21 VBE-22
   VBE-23 VBE-24 VBE-25 VBE-26 VBE-27 VBE-30 VBE-31 VBE-32 VBE-33 VBE-34 VBE-35 VBE-36
   VBE-37 VBE-40 VBE-41 VBE-43 VBE-44 VBE-45 VBE-47 VBE-50 VBE-51 VBE-53 VBE-54 VBE-55
@@ -455,9 +455,9 @@ hold: Open questions #13
 hold: Open questions #14
 hold: Open questions #15
 
-file: docs/cleanroom/milestone-calls.md
+file: docs/cleanroom-facts/s3/cleanroom/milestone-calls.md
 commit: c6c35b3ec17d8555c8a884af4db69cc846f4a870
-record: README.md "Release delta review - v1.0.6 - 2026-11-20"
+record: "Release delta review - v1.0.6 - 2026-11-20"
 section: The INT 10h calls of the milestone programs (card record of 2 November 2026)
 section: The contract (crosses after the leak review)
 section: Milestone 1: the host BIOS at POST (the standard text set)
@@ -489,7 +489,7 @@ Rules for the blocks:
   doubled or an unknown entry;
 - `commit:` is a commit on `main`, as for the clearance table: the export fails when it is not an
   ancestor of the commit it exports (#317);
-- `record:` names the review record in README.md that cleared the files;
+- `record:` names the review record that cleared the files;
 - **a file the owner allowed to cross that has had no leak review yet** goes into a block whose
   `commit:` reads `unreviewed`: the export leaves it out and lists it as awaiting its first review,
   and `--pending --diff` prints the whole file for the reviewer. When the review clears it, it moves
@@ -506,7 +506,7 @@ This dated crossing copy records the reviews through 20 November 2026. For later
 
 ```pinned
 commit: d1003a7041e536a4d8be1119b004bafcba1eeb37
-record: README.md "Tool delta review - PR #332 - 2026-11-20"; "Release delta review - v1.0.6 - 2026-11-20"; "Audit of the allowlisted tools - 2026-11-16 (#301)"; "Leak review of the PoC option ROM - 2026-11-19"
+record: "Tool delta review - PR #332 - 2026-11-20"; "Release delta review - v1.0.6 - 2026-11-20"; "Audit of the allowlisted tools - 2026-11-16 (#301)"; "Leak review of the PoC option ROM - 2026-11-19"
 files: src/tools/validate/validate.asm
   src/tools/validate/vgaref.inc
   src/tools/vbeshow/vbeshow.asm
@@ -527,10 +527,10 @@ files: src/tools/validate/validate.asm
   src/emu/vgaemu.py
   src/emu/monitor.py
   src/emu/codemap.py
-  src/emu/poc_test.py
+  src/emu/rom_test.py
   src/poc-pci-rom/hello.asm
   src/poc-pci-rom/build.py
-  docs/poc-rom.md
+  docs/cleanroom-facts/s3/86c764-rom.md
 ```
 
 
@@ -550,7 +550,7 @@ files: src/tools/validate/validate.asm
   R2 and R3 are notes under LR-1.
 - freedos-1.4.md - milestone 6 opened 13 November 2026; still not reviewed, and nothing
   here crosses until the milestone-6 review clears it.
-- Decision 15 November 2026 (#200): the first milestone set for the clean side is **1-4**; milestone 5 and milestone 6 are deferred, so spec-d-sense.md and the FreeDOS docs above stay uncrossed, and their remaining card items are tracked in #293.
+- Decision 15 November 2026 (#200): the first milestone set for the clean side is **1-4**; milestone 5 and milestone 6 are deferred, so spec-d-sense.md and the FreeDOS docs above stay uncrossed, and their remaining card items are tracked separately in #293.
 - Our font files, their build script and the asset manifest (src/roms/fonts/,
   asset-manifest.md) do not cross, and no legal/release clearance is granted.
   The clean side gets Gil's collection from its public origin itself (owner decision 18 November
@@ -579,15 +579,14 @@ files: src/tools/validate/validate.asm
    delta-review-brief.md. Rows cleared then cross: the author enters them in "The clearance
    table" above, and `make cleanroom-export` writes the cleared units of each rule file (since
    17 November 2026; before that the rule files did not cross at all). Done on 18 November 2026
-   (PR #315, record in README.md "Independent delta review - 2026-11-18"); its selectors
+   (PR #315, review record "Independent delta review - 2026-11-18"); its selectors
    are entered in "The clearance table", and its three step-1 false positives are in `ALLOW` of
    `src/cleanroom/cleanroom_export.py`.
 4. **Name the commit of the 18 November rewrites.** Part A questions 12 and 13 (A-D1, A-D2) and the
    MODE-151 table header are applied verbatim, so they are cleared at the commit that applies them
    (LR-4). Done on 18 November 2026: a block for spec-a-post.md (`section: Open questions` with the
    holds of questions 1, 2 and 11) and one for spec-b-modeset.md (`ids: MODE-151`) name commit
-   `aefcfd4` on `main` (#316; #317 replaced the squashed branch commit first named), and the holds of
-   questions 12 and 13 are gone.
+   `aefcfd4` on `main` (#316; #317 replaced the squashed branch commit first named), and the holds of questions 12 and 13 are gone.
 5. **Create the clean repository** at a fixed commit carrying this allowlist, the
    reviewed copies and the public sources ([clean-room.md](../clean-room.md)): `make cleanroom-export`
    on an unmodified checkout of a commit on `main`. The export's MANIFEST.txt names that commit and
@@ -634,7 +633,7 @@ Written by the author from the review's instructions, so they need the delta rev
 
 ### The rewrites of the delta review, as applied (18 November 2026)
 
-Verbatim from README.md "Independent delta review - 2026-11-18", so cleared at the
+Verbatim from the review record "Independent delta review - 2026-11-18", so cleared at the
 commit that applies them, `aefcfd4` on `main` (#316; LR-4; step 4 above):
 
 - spec A: open question 12 (A-D1) and open question 13 (A-D2), each replacing the whole numbered
