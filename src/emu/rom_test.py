@@ -87,6 +87,17 @@ Tests
                cursor unchanged) and with attribute bytes (AL=3, the cursor
                left after it); CR and LF act and are not written, a wrap on
                the last row scrolls, page 1 is written while page 0 shows
+  int10_mode12 AX=0012h (640x480, 16 colours): AH=0Fh, the BIOS data (80x30,
+               8x16 cells, page length A000h, 0065h = 1Eh, 0066h = 3Fh, cursor
+               shape 0), MISC E3h, the four planes cleared, INT 43h at the ROM
+               8x16 font; AH=09h draws the glyph in colour BL (CX cells,
+               background 0, the cursor kept), BL bit 7 XORs it away again;
+               AH=0Eh draws and moves the cursor, a line feed on the last row
+               scrolls the screen up; AH=06h fills a window with colour BH
+               (FFh in its planes, 00h in the others, nothing outside), and
+               AH=06h/07h scroll it; AH=13h draws a string, which AH=08h reads
+               back (00h from a blank cell); SR02, GR03, GR05, GR08 and the
+               indexes come back as the caller left them
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -701,6 +712,117 @@ def t_int10_alt(c: Ctx) -> None:
         mode3()
 
 
+def t_int10_mode12(c: Ctx) -> None:
+    m, _ = c.hooked()
+    try:
+        mode12(m)
+    finally:
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # back to mode 03h for the tests that follow
+
+
+def mode12(m: Recorder) -> None:
+    """The checks of t_int10_mode12 (its entry in the module docstring)."""
+    m.planes = [b'\x55' * 0x10000] * 4           # not 0: the mode set must clear the planes
+    m.far_call(b'\xB8\x12\x00\xCD\x10\xB4\x0F\xCD\x10\xF4')   # mov ax,0012h ; int 10h ; mov ah,0Fh ; int 10h
+    ax = m.mu.reg_read(UC_X86_REG_AX)
+    if ax == 0x0F12:
+        raise Skip('no mode 12h yet (AH=00h came back as given)')
+    check(ax == 0x5012, 'AH=0Fh after AX=0012h: AX %04X, expected 5012h' % ax)
+
+    def bda(a: int, n: int = 1) -> int:
+        """The BIOS data at 0040:a, n bytes."""
+        return int.from_bytes(m.mem(0x400 + a, n), 'little')
+
+    got = (bda(0x4A, 2), bda(0x84), bda(0x85, 2), bda(0x4C, 2), bda(0x65), bda(0x66), bda(0x60, 2),
+           bda(0x10) & 0x30, m.r['misc'])
+    want = (80, 29, 16, 0xA000, 0x1E, 0x3F, 0, 0x20, 0xE3)
+    check(got == want, 'columns, last row, height, page length, 0065h, 0066h, cursor shape, '
+          'equipment, MISC: %s, expected %s' % (['%X' % v for v in got], ['%X' % v for v in want]))
+    check(all(m.planes[p][i] == 0 for p in range(4) for i in range(0, 0x10000, 0x101)),
+          'the planes are not cleared')
+    off, seg = struct.unpack('<HH', m.mem(0x10C, 4))
+    font = m.mem(seg * 16 + off, 4096)
+    check(seg == 0xC000 and font[0x41 * 16:0x42 * 16] != bytes(16),
+          'INT 43h %04X:%04X is not the ROM 8x16 font' % (seg, off))
+
+    def cell(p: int, row: int, col: int) -> bytes:
+        """The 16 bytes of plane p in the cell at row, column (80 bytes a line, 16 lines a row)."""
+        return bytes(m.planes[p][row * 1280 + col + 80 * i] for i in range(16))
+
+    def drawn(row: int, col: int, ch: int, colour: int) -> bool:
+        """The cell holds glyph ch in colour, on colour 0."""
+        g = font[ch * 16:ch * 16 + 16]
+        return all(cell(p, row, col) == (g if colour >> p & 1 else bytes(16)) for p in range(4))
+
+    def solid(row: int, col: int, colour: int) -> bool:
+        """Every pixel of the cell has colour."""
+        return all(cell(p, row, col) == (b'\xFF' if colour >> p & 1 else b'\x00') * 16 for p in range(4))
+
+    def bl(v: int) -> bytes:
+        """mov bl, v"""
+        return bytes([0xB3, v])
+
+    # AH=09h: 'A' in colour 0Eh, 3 cells from row 2 column 3, the first over a cell of colour 0Fh
+    # (its background must become 0); the cursor does not move
+    for p in range(4):
+        for i in range(16):
+            m.planes[p][2 * 1280 + 3 + 80 * i] = 0xFF
+    m.far_call(i10x(0x02, dx=0x0203) + bl(0x0E) + i10x(0x09, al=0x41, cx=3) + b'\xF4')
+    check(all(drawn(2, col, 0x41, 0x0E) for col in (3, 4, 5)), 'AH=09h: the cells are not glyph 41h in 0Eh')
+    check(solid(2, 6, 0), 'AH=09h drew past CX cells')
+    check(m.mem(0x450, 2) == b'\x03\x02', 'AH=09h moved the cursor: %r' % m.mem(0x450, 2))
+    # BL bit 7: XOR, so the same glyph in 8Eh takes it away again
+    m.far_call(bl(0x8E) + i10x(0x09, al=0x41, cx=1) + b'\xF4')
+    check(solid(2, 3, 0), 'AH=09h BL=8Eh did not XOR the glyph away')
+    # the caller's SR02 = 05h, GR03 = 08h, GR05 = 00h, GR08 = 0Fh and the indexes 04h, 06h come
+    # back: mov dx,3C4h ; mov ax,0502h ; out dx,ax ; mov al,04h ; out dx,al ; mov dx,3CEh ;
+    # mov ax,0803h ; out dx,ax ; mov ax,0F08h ; out dx,ax ; mov al,06h ; out dx,al
+    m.far_call(b'\xBA\xC4\x03\xB8\x02\x05\xEF\xB0\x04\xEE\xBA\xCE\x03\xB8\x03\x08\xEF'
+               b'\xB8\x08\x0F\xEF\xB0\x06\xEE' + bl(0x01) + i10x(0x09, al=0x42, cx=1) + b'\xF4')
+    sr, gc = m.r['seq'], m.r['gc']
+    got = (sr.get(2, 0), gc.get(3, 0), gc.get(5, 0), gc.get(8, 0), m.r['si'], m.r['gi'])
+    check(got == (0x05, 0x08, 0x00, 0x0F, 0x04, 0x06), 'AH=09h left SR02, GR03, GR05, GR08 and the '
+          'indexes %s, expected 05 08 00 0F 04 06' % ' '.join('%02X' % v for v in got))
+    # the mode's values again: SR02 = 0Fh, GR03 = 00h, GR08 = FFh
+    m.far_call(b'\xBA\xC4\x03\xB8\x02\x0F\xEF\xBA\xCE\x03\xB8\x03\x00\xEF\xB8\x08\xFF\xEF\xF4')
+    # AH=0Eh: 'H' in 0Fh at row 5 column 0, CR, LF, 'i' in 0Ch; the cursor follows
+    m.far_call(i10x(0x02, dx=0x0500) + bl(0x0F) + i10x(0x0E, al=0x48) + i10x(0x0E, al=0x0D)
+               + i10x(0x0E, al=0x0A) + bl(0x0C) + i10x(0x0E, al=0x69) + b'\xF4')
+    check(drawn(5, 0, 0x48, 0x0F) and drawn(6, 0, 0x69, 0x0C), 'AH=0Eh: H and i are not drawn')
+    check(m.mem(0x450, 2) == b'\x01\x06', 'AH=0Eh: cursor %r, expected row 6 column 1' % m.mem(0x450, 2))
+    # a line feed on the last row scrolls the screen up: row 29 to row 28, row 29 colour 0
+    m.far_call(i10x(0x02, dx=0x1D00) + bl(0x0F) + i10x(0x0E, al=0x5A) + i10x(0x0E, al=0x0A) + b'\xF4')
+    check(drawn(28, 0, 0x5A, 0x0F) and solid(29, 0, 0), 'AH=0Eh LF on row 29 did not scroll')
+    check(drawn(4, 0, 0x48, 0x0F), 'the scroll did not move row 5 to row 4')
+    check(m.mem(0x450, 2) == b'\x01\x1D', 'AH=0Eh LF on the last row: cursor %r' % m.mem(0x450, 2))
+    # AH=06h AL=0: rows 10-11, columns 5-6 in colour 04h; the cells around it stay
+    m.far_call(i10x(0x02, dx=0x0A04) + bl(0x0F) + i10x(0x09, al=0x41, cx=1)
+               + i10x(0x06, al=0, bh=0x04, cx=0x0A05, dx=0x0B06) + b'\xF4')
+    check(all(solid(r, cl, 4) for r in (10, 11) for cl in (5, 6)), 'AH=06h AL=0 BH=04h: the window is not colour 4')
+    check(drawn(10, 4, 0x41, 0x0F) and solid(12, 5, 0) and solid(10, 7, 0), 'AH=06h changed cells outside the window')
+    # AH=07h AL=1 over rows 9-10, column 4: row 9 (colour 0) comes down over the 'A' of row 10,
+    # and row 9 becomes colour 01h
+    m.far_call(i10x(0x07, al=1, bh=0x01, cx=0x0904, dx=0x0A04) + b'\xF4')
+    check(solid(9, 4, 1) and solid(10, 4, 0), 'AH=07h AL=1: rows 9-10 of column 4 are not colour 1, 0')
+    # AH=06h AL=1 over rows 10-12, column 5: row 11 (colour 4) comes up, row 12 (colour 0) to
+    # row 11, and row 12 becomes colour 02h
+    m.far_call(i10x(0x06, al=1, bh=0x02, cx=0x0A05, dx=0x0C05) + b'\xF4')
+    check(solid(10, 5, 4) and solid(11, 5, 0) and solid(12, 5, 2),
+          'AH=06h AL=1: rows 10-12 of column 5 are not colour 4, 0, 2')
+    # AH=13h AL=1: 'Ok' in colour 0Ah at row 20 column 70, the cursor left after it
+    m.mu.mem_write(0x6000, b'Ok')
+    m.far_call(b'\x31\xC0\x8E\xC0\xBD\x00\x60' + bl(0x0A) + i10x(0x13, al=1, cx=2, dx=0x1446) + b'\xF4')
+    check(drawn(20, 70, ord('O'), 0x0A) and drawn(20, 71, ord('k'), 0x0A), 'AH=13h: the string is not drawn')
+    check(m.mem(0x450, 2) == b'\x48\x14', 'AH=13h AL=1: cursor %r, expected row 20 column 72' % m.mem(0x450, 2))
+    # AH=08h reads 'O' back (the colour does not matter), and 00h from a cell of colour 0 (B08-4)
+    m.far_call(i10x(0x02, dx=0x1446) + i10x(0x08) + b'\xF4')
+    check(m.mu.reg_read(UC_X86_REG_AX) & 0xFF == ord('O'), 'AH=08h: AL %02Xh, expected 4Fh'
+          % (m.mu.reg_read(UC_X86_REG_AX) & 0xFF))
+    m.far_call(i10x(0x02, dx=0x1400) + i10x(0x08, al=0x55) + b'\xF4')
+    check(m.mu.reg_read(UC_X86_REG_AX) & 0xFF == 0, 'AH=08h on a blank cell: AL %02Xh, expected 00h'
+          % (m.mu.reg_read(UC_X86_REG_AX) & 0xFF))
+
+
 def t_int10_fonts(c: Ctx) -> None:
     m, _ = c.hooked()
     vectors = m.mem(0x7C, 4), m.mem(0x10C, 4)    # INT 1Fh and INT 43h as POST left them
@@ -841,7 +963,8 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
-    ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_fonts', t_int10_fonts),
+    ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
+    ('int10_fonts', t_int10_fonts),
 ]
 
 
