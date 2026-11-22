@@ -5,6 +5,8 @@
 #   make vbios-86c764 VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
 #   make vbios   (the same as make vbios-86c764)
 #   make vbios-86c764-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
+#   make check   (build the tools and the ROM, then run the emulator suite, src/emu/tests.py -t clean,
+#                 on it; ROM=<image> runs it on another image, CHIP=764x another chip model)
 #   make vbios-86c764-diag   (build/diag/video/rein/vbios-86c764-diag.vbi: the ROM with the
 #                             register check of s3trio64.asm diag, for a real card; in a ROM set
 #                             of its own, build/diag/, as 86Box with -R build may find only the
@@ -37,6 +39,9 @@ ROM_INCS = $(wildcard src/rom/*.inc)
 # PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
 PAD ?= 64
 OFFSET ?= 0
+# make check: the tests at a time, and the chip the emulator models (tests.py --chip)
+JOBS ?= $(shell nproc 2>/dev/null || echo 1)
+CHIP ?= 764p
 FONTS = build/fonts/VGA-ROM.F08 build/fonts/VGA-ROM.F14 build/fonts/VGA-ROM.F16 \
         build/fonts/ROM8X16.BIN build/fonts/ALT9X14.BIN build/fonts/ALT9X16.BIN
 NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
@@ -158,6 +163,12 @@ return-export: $(FONTS) | nasm-check
 return-export-test:
 	python3 -m unittest return/test_return_export.py
 
+# the emulator suite: every test of src/emu/tests.py tagged clean, on the ROM built here or ROM=<image>;
+# a test or check listed in its EXPECTED_FAIL reports XFAIL, so only a new failure fails (exit code 1)
+check: tools $(if $(ROM),,$(VBIOS)) | nasm-check
+	python3 src/emu/tests.py --nasm "$(NASMBIN)" --rom "$(or $(ROM),$(VBIOS))" --build build -t clean \
+	  -j $(JOBS) --logs src/emu/logs --chip $(CHIP)
+
 # empty build/ (the tools, the ROM and everything else in it);
 # without this, a stale build/video/rein/86c764p.vbi makes "make all" say "Nothing to be done" forever
 clean:
@@ -165,4 +176,4 @@ clean:
 
 FORCE:
 
-.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag
+.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag check

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """codemap.py - which bytes of the video BIOS are code, and how much of that code the tests execute.
 
-    python3 src/emu/run_tests.py --rom 764PM50.BIN --coverage cov.bin  (records what the tests execute)
+    python3 src/emu/tests.py --rom 764PM50.BIN --coverage cov.bin     (records what the tests execute)
     python3 src/emu/codemap.py --rom 764PM50.BIN --cover cov.bin [--list] [--min 8]
     make coverage ROM=764PM50.BIN
 
@@ -134,7 +134,7 @@ class Map:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('--rom', required=True)
-    ap.add_argument('--cover', required=True, help='coverage file of src/emu/run_tests.py --coverage')
+    ap.add_argument('--cover', required=True, help='coverage file of src/emu/tests.py --coverage')
     ap.add_argument('--list', action='store_true', help='list the code ranges no test executed')
     ap.add_argument('--min', type=int, default=8, help='smallest unexecuted range to list (bytes)')
     ap.add_argument('--fail-under', type=float, default=0, help='exit code 1 when coverage is below this %%')

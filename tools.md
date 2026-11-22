@@ -38,11 +38,9 @@ The tool version printed by every tool is set in `src/tools/common/version.inc`.
 
 ## Tests
 
-This repo has no tests of its own. The tools are tested in
-[reinvga/bios](https://github.com/reinvga/bios): its emulator suite (`src/emu/run_tests.py`) runs
-DACDUMP, VGAREGS, VGAREGSW, VGASHOW, VBESHOW and VGALOG (`tool.*`) and VALIDATE (`validate.*`, one
-result per check) against the ROM. It takes the tools from a checkout of this repo next to it
-(`make -C ../tools tools`), else from the newest CI artifact of `main`.
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, VGAREGS, VGAREGSW, VGASHOW,
+VBESHOW, VGALOG and VALIDATE (`validate.*`, one result per check) against the ROM, with the tools
+built in `build/` (`--build`).
 
 ## CI
 
