@@ -24,8 +24,9 @@ of palette register 0 to full scale and reading 3C2h bit 4:
   no display:     bit 4 stays 1 for all three drives
 
 vgaemu.py uses this when Machine.monitor is set (None, the default, keeps the old constant 0x10 at
-3C2h, so every existing test sees exactly what it saw before). tests.py's t_sense POSTs once per kind
-and asserts the classification results of spec-d SENSE-5/6/7 and SENSE-8.
+3C2h, so every existing test sees exactly what it saw before). No test in run_tests.py sets it yet:
+a sense test would POST once per kind and assert the classification results of spec-d SENSE-5/6/7
+and SENSE-8.
 """
 
 from __future__ import annotations
