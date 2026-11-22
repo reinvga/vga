@@ -3,7 +3,7 @@
 What the clean side may rely on, in order of authority, for a Trio64 ROM and milestones 1-4
 on the DSP-3364P. Recorded 6 November 2026. The process is in
 [`docs/cleanroom-facts/s3/clean-room.md`](../clean-room.md). Copies kept in this repository are catalogued in
-[`README.md`](../../../README.md) "Third-party reference texts" and [`datasheets/`](../../../datasheets).
+[`docs.md`](../../../docs.md) "Third-party reference texts" and [`datasheets/`](../../../datasheets).
 
 A source counts only for its own subject. When two sources disagree, the one that owns the
 subject wins. A guide does not add a requirement the standard does not have.
