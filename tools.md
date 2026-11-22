@@ -45,6 +45,6 @@ result per check) against the ROM. It takes the tools from a checkout of this re
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) builds the tools on every push to `main` and on pull
-requests and publishes them as the `tools-<version>-<shortsha>.zip` artifact (`build/TOOLS.ZIP`,
-uploaded as the file itself), next to the ROM; NASM 3.02 comes from the `ci_tools` release. The
-emulator suite then runs on the tools in `build/` (see [bios.md](bios.md) "CI").
+requests (the `tools` job) and publishes them as the `tools-<version>-<shortsha>.zip` artifact
+(`build/TOOLS.ZIP`, uploaded as the file itself); NASM 3.02 comes from the `ci_tools` release. The
+`emu-suite` job then runs the emulator suite on the tools from that zip (see [bios.md](bios.md) "CI").
