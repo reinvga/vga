@@ -5,10 +5,10 @@
 # glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
 # as they are (not zipped again). emu-suite then runs the full emulator suite,
 # src/emu/run_tests.py, on those two artifacts; only a new failure fails it.
-# The inputs come from the ci_files release (none of them is in git), each checked against its
-# SHA-256 where it has one: the NASM 3.02 tarball, Gil's FNTCOL16.ZIP (a copy of the archive at its
-# public origin; src/rom/gilfonts.py checks the file hashes) and VGATEST2.ZIP (the vgatest tests,
-# the same file as standards/VGATEST2.ZIP).
+# The inputs come from the ci_files release (none of them is in git), each checked against the
+# SHA-256 in its <file>_SHA256.txt in the same release: the NASM 3.02 tarball, Gil's FNTCOL16.ZIP (a
+# copy of the archive at its public origin; src/rom/gilfonts.py also checks the files in it) and
+# VGATEST2.ZIP (the vgatest tests, the same file as standards/VGATEST2.ZIP).
 name: build
 
 on:
@@ -18,11 +18,13 @@ on:
   workflow_dispatch:
 
 env:
+  # each input and the file in the release with its SHA-256 (sha256sum format)
   NASM_TGZ: nasm-3.02-linux-x86_64.tgz
-  NASM_SHA256: 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
+  NASM_SUM: nasm-3.02-linux-x86_64_SHA256.txt
   FONT_ZIP: FNTCOL16.ZIP
+  FONT_SUM: FNTCOL16.ZIP_SHA256.txt
   VGATEST_ZIP: VGATEST2.ZIP
-  VGATEST_SHA256: 148bba53e402632cf10da9d7ae70efdb044843a4a45adc9e961766a0a9278f17
+  VGATEST_SUM: VGATEST2.ZIP_SHA256.txt
 
 permissions:
   contents: read
@@ -39,8 +41,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
-          echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$NASM_SUM"
+          sha256sum -c "$NASM_SUM"
           tar xzf "$NASM_TGZ"
           nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
@@ -78,8 +80,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$FONT_ZIP"
-          echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$NASM_SUM" -p "$FONT_ZIP" -p "$FONT_SUM"
+          sha256sum -c "$NASM_SUM" "$FONT_SUM"
           tar xzf "$NASM_TGZ"
           nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
@@ -127,8 +129,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$VGATEST_ZIP"
-          echo "$VGATEST_SHA256  $VGATEST_ZIP" | sha256sum -c
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$VGATEST_ZIP" -p "$VGATEST_SUM"
+          sha256sum -c "$VGATEST_SUM"
 
       - uses: actions/setup-python@v7
         with:
