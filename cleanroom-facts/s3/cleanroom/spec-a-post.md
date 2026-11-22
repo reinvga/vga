@@ -14,32 +14,32 @@ are separate parts of this specification; where a rule here depends on them it s
 - **IDs.** `POST-n` the start-up, `CONV-n` the conventions other software relies on, `ROM-n` the option
   ROM image. An ID is never reused for another rule.
 - **Sources.** T32/64: S3 Trio32/Trio64 Integrated Graphics Accelerators, March 1995, cited by section
-  or register (for example "T32/64 11.2.1", "T32/64 CR36"). Rule IDs of [`docs/chip-rules.md`](../chip-rules.md)
-  (`PLL-1`, `T64-MEM-3`, ...) and [`docs/bios-rules.md`](../bios-rules.md) (`BDA-14`, `B00-9`, ...) stand for the source
+  or register (for example "T32/64 11.2.1", "T32/64 CR36"). Rule IDs of [`docs/cleanroom-facts/s3/chip-rules.md`](../chip-rules.md)
+  (`PLL-1`, `T64-MEM-3`, ...) and [`docs/cleanroom-facts/s3/bios-rules.md`](../bios-rules.md) (`BDA-14`, `B00-9`, ...) stand for the source
   those files give. PCI 2.3: PCI Local Bus Specification revision 2.3, section 6.3 (expansion ROMs:
   the ROM header, the PCI data structure, the initialisation entry and the device address in AX,
-  shadowing); [`standards/pci/pci23.pdf`](../../standards/pci/pci23.pdf) and extract
+  shadowing); [`standards/pci/pci23.pdf`](../../../standards/pci/pci23.pdf) and extract
   [`primary-extracts/pci-2.3-section-6.3.md`](primary-extracts/pci-2.3-section-6.3.md)
   (added as the source on 2 November 2026,
   #145; the PDF landed in-tree
   5 November 2026). The subsection numbers cited (6.3.1.1, 6.3.1.2, 6.3.3.1) are the same in
   revision 2.1, which the rules first cited. V53C16256H: Mosel Vitelic V53C16256H data sheet,
   Rev. 2.3, June 1998, the DRAM of the card
-  ([`datasheets/dram/V53C16256H-1.PDF`](../../datasheets/dram/V53C16256H-1.PDF); extract
+  ([`datasheets/dram/V53C16256H-1.PDF`](../../../datasheets/dram/V53C16256H-1.PDF); extract
   [`primary-extracts/v53c16256h-power-up-and-refresh.md`](primary-extracts/v53c16256h-power-up-and-refresh.md)).
   VGADOC: Finn Thoegersen's VGADOC 4b,
-  [`standards/thoegersen/`](../../standards/thoegersen/) (PCI.TXT, S3.TXT). VBE 1.2: the VESA BIOS
-  Extension 1.2 ([`standards/vesa/vbe12.txt`](../../standards/vesa/vbe12.txt); extract
+  [`standards/thoegersen/`](../../../standards/thoegersen) (PCI.TXT, S3.TXT). VBE 1.2: the VESA BIOS
+  Extension 1.2 ([`standards/vesa/vbe12.txt`](../../../standards/vesa/vbe12.txt); extract
   [`primary-extracts/vbe-1.2-status-and-ah0f.md`](primary-extracts/vbe-1.2-status-and-ah0f.md)).
   "README Windows 9x": the black-box record of S3's Windows 9x driver in
-  [README.md](../../README.md), section "Windows 9x driver test". "Project rule": a decision of
+  [README.md](../../../README.md), section "Windows 9x driver test" (kept by the project owner). "Project rule": a decision of
   this project recorded in AGENTS.md ("Hard rules for the ROM"); it is
   binding for our ROMs but is not a data book requirement.
 - **Strength.** *must*: the data book says must, never or illegal, or a program or driver fails
   without it, or a project rule; a violation is a FAIL. *should*: documented good practice, or the
   data book's power-on value where it states no requirement; a WARN at most. *note*: information the
   implementer needs; never a FAIL.
-- **Checked by.** An existing test (S3ROM or VALIDATE result line, emulator test in [`src/emu/tests.py`](../../src/emu/tests.py)),
+- **Checked by.** An existing test (S3ROM or VALIDATE result line, emulator test in [`src/emu/tests.py`](../../../src/emu/tests.py)),
   or "not checked" with the test that would check it. S3ROM and VALIDATE run on the card and in the
   emulator; the emulator's Trio64 model (`--chip 764`) has limits listed under "Emulator limits".
 - **Terms.** *S3 registers*: CR2D-CR6C, SR08-SR18 and the enhanced command registers (x2E8h ports).
@@ -82,7 +82,7 @@ are separate parts of this specification; where a rule here depends on them it s
 | POST-15 | Determine installed memory at POST and encode CR36 bits 7-5 as 110b for 1 MB, 100b for 2 MB, 000b for 4 MB, preserving bits 4-0. A 4 MB result is permitted only for Trio64 fast-page memory. Do not infer installed size from the reset size straps alone. POST-16 specifies a sufficient observable test condition; test ordering is the clean implementation's choice. If no candidate holds, POST writes the 1 MB code and continues: an explicit project fallback, not a verified-capacity claim (decision A-5b); mode 03h text needs 256 KB, and VBE 4F00 TotalMemory then reports what the fallback encoded | T32/64 5.1 ("the S3 BIOS determines this value directly"), CR36, 7.1; T64-MEM-3, T64-MEM-5; decision A-5b (project fallback) | must | not checked: the model returns the strapped size whatever is written to CR36 and does not model missing memory; a model whose video memory ends at the fitted size (reads beyond it float, the bus width follows CR36) would check it. Indirectly: VBE 4F00 TotalMemory (part C) under `make emu-test` with `--vram 1, 2, 4` |
 | POST-16 | A candidate holds when, with its code in CR36 bits 7-5 (which also sets the memory bus width: 32 bits for 1 MB, 64 bits for 2 and 4 MB, T32/64 7.1), distinct test patterns written to the last 64 KB page of the candidate size and to the first page read back unchanged, and the write to the last page did not change the first (no wrap). Each pattern covers at least 8 consecutive bytes, so both 32-bit halves of the 64-bit memory word are tested. The pages can be reached through the 64 KB window at A0000h with Enhanced mode memory mapping (CR31 bit 3 = 1) and the 64 KB page number in CR6A bits 5-0 (CR31 bit 0 = 1); after the test CR31 and CR6A are back to their POST values (POST-36) and the video memory content is undefined until the mode set of POST-34 clears it | T32/64 7.1, 13.1, CR31 bits 0 and 3, CR6A | should | not checked (as POST-15) |
 | POST-17 | 4 MB test: SRA bit 6 = 1 (pin 50 = RAS1, selecting the upper 2 MB) before the 4 MB candidate is tested, and back to 0 before the 2 MB candidate if 4 MB does not hold: on a 2 MB board pin 50 drives the output enable of the second megabyte (OE1 with EDO; with fast page and SRA bit 6 = 0 a copy of OE0). With EDO (CR36 bit 2 = 0) SRA bit 6 is never set (no function there, and 4 MB is fast page only). After POST: SRA bit 6 = 1 exactly when 4 MB was found | T64-MEM-3; T32/64 7.1, SRA bit 6, figures 7-2 and 7-3 | must | not checked (as POST-15) |
-| POST-18 | CR68 (strapped: CAS/OE stretch bits 1-0, RAS low time bit 2, RAS precharge bit 3, monitor information bits 6-4, memory data bus size bit 7) and CR37 (strapped) are never written. The memory timing of the board is the strapping's | T32/64 5.1 table 5-2, CR37, CR68; project design choice ([`docs/clean-room.md`](../clean-room.md) "The parts of the clean ROM", item 1: the strapped timings left alone) | must | not checked: an emulator write log over POST and every call (no write to CR37 or CR68) |
+| POST-18 | CR68 (strapped: CAS/OE stretch bits 1-0, RAS low time bit 2, RAS precharge bit 3, monitor information bits 6-4, memory data bus size bit 7) and CR37 (strapped) are never written. The memory timing of the board is the strapping's | T32/64 5.1 table 5-2, CR37, CR68; project design choice ([`docs/cleanroom-facts/s3/clean-room.md`](../clean-room.md) "The parts of the clean ROM", item 1: the strapped timings left alone) | must | not checked: an emulator write log over POST and every call (no write to CR37 or CR68) |
 | POST-19 | The size found is reported to software only through VBE 4F00 TotalMemory (number of 64 KB blocks; part C) and CR36 bits 7-5. The BIOS data area keeps the VGA value: 0040:0087h bits 6-5 = 11b (256 KB, BDA-14), and AH=12h BL=10h returns BL = 03h (B12.10-2). No public source defines an S3 field in the BIOS data area for the size | BDA-14, B12.10-2; VBE 1.2 (4F00 TotalMemory); T32/64 CR36 | must | VALIDATE 'AH=12 BL=10 EGA info'; part C's 4F00 check |
 | POST-41 | DRAM power-up: before video memory is relied on after a cold start (the memory test of POST-16 and any write that must read back), satisfy the fitted DRAM's documented power-up delay and minimum qualifying RAS-cycle requirements. For the DSP-3364P's V53C16256H that is an initial pause of at least 200 µs after VCC, then at least eight initialization cycles that each contain a RAS clock (any combination of RAS-containing cycles). The ROM must establish that the power-up pause has elapsed before relying on DRAM. At least eight RAS-containing initialization cycles are also required after a period without clocks longer than the refresh interval. The ROM's chosen qualifying sequence (project choice, decision A-1): at least eight ordinary video-memory accesses through the aperture (any mix of reads and writes) before the first write whose result is relied on; the Trio64 generates a RAS clock on each such memory cycle (T32/64 section 7 memory-cycle description). Identify the controller conditions that make the chosen sequence produce RAS cycles on the Trio64. Initialization accesses are not memory-test results. Do not treat eight arbitrary CPU reads of the aperture as proved sufficient without that identification | V53C16256H Power-On (PDF page 17; [`primary-extracts/v53c16256h-power-up-and-refresh.md`](primary-extracts/v53c16256h-power-up-and-refresh.md)); `decisions-milestones-1-4.md` | must | not checked: the emulator does not model DRAM initialisation; on the card, a cold boot with the clean ROM followed by VALIDATE's VRAM test |
 | POST-42 | POST performs no monitor sense (M-SENSE): the SENSE mechanism of the data book (the RAMDAC analog comparators drive the internal SENSE signal active low when any AR, AG or AB output exceeds 330 mV +/- 20%; read at STATUS_0 (3C2h) bit 4, Monitor Sense Status; the book says the information "can be used to detect the existence and type of monitor") is not used, and monochrome output is not supported in milestones 1-4. POST behaves as on a colour monitor: the power-on mode is 03h (POST-34), 0040:0089h bit 2 (monochrome display) = 0 and bit 1 (grey summing) = 0 (BDA-16), 0040:0087h bit 1 (mono monitor) = 0 (BDA-14). A program can still turn grey summing on for its own mode sets (AH=12h BL=33h, B00-12). The sense itself is milestone 5 | project design choice (`decisions-milestones-1-4.md` M-SENSE); T32/64 8.4, section 14 STATUS_0 (the mechanism, permissive); bios-rules BDA-14, BDA-16, B00-12 | must | emu t_post (0040:0089h bits 2 and 1 and 0040:0087h bit 1 after POST) |
@@ -110,7 +110,7 @@ are separate parts of this specification; where a rule here depends on them it s
 | POST-31 | 4AE8h = 0000h after POST: enhanced functions off (bit 0 = 0, VGA and planar modes), linear addressing (bit 4) and MMIO (bit 5) through this register off | T32/64 11.1 (wake-up writes 0 to 4AE8h), 18 (Advanced Function Control) | must | not checked |
 | POST-32 | BEE8h index D and index E are written before the first graphics engine command, by POST or by whichever call first issues one: index D = D000h (source and destination in the first MB unless E says otherwise), index E = E000h (base address bits 0, RSF 0, clipping inside, fast read/modify/write, colour compare off, 16-bit command registers). These are the T32/64 power-on values, but a warm boot leaves what the last program wrote | T32/64 18 (BEE8h index D power-on D000h, index E power-on E000h); project warm-start policy | should | emu t_engine_init (runs on the Trio64V+, Trio64UV+ and Trio64V2 models only; with `--chip 764` not run: to extend) |
 | POST-33 | If the ROM issues graphics engine commands (at POST or in a mode set clear), every command written to 9AE8h has bit 0 = 1, and before the ROM relocks CR40 bit 0, enables linear addressing or returns from the call, it waits until 9AE8h bit 9 = 0 (engine idle). The waits must end on a chip that never reports idle within a bounded time (error return, no hang) | T64-ENG-1, T64-REG-1, T64-REG-2; T32/64 9AE8h | must | not checked: the model counts engine commands (`ge_cmds`) but reads 9AE8h as FFFFh (busy), so a ROM that waits without a bound hangs there |
-| POST-34 | POST ends in mode 03h, set as by INT 10h AH=00h AL=03h with the clear (B00 rules of [`docs/bios-rules.md`](../bios-rules.md)), after the S3 registers hold the values of POST-36. Mode 03h is the power-on default mode on a colour display: the IBM BIOS reference, Figure 2-4 notes item 5, page 2-13: "The power-on default mode with a color display attached is 3" (extract [`primary-extracts/ibm-bios-power-on-mode-and-mono-state.md`](primary-extracts/ibm-bios-power-on-mode-and-mono-state.md)) | bios-rules B00-1 to B00-22, BDA-2; IBM power-on mode (the extract) | must | emu t_post (POST returns, INT 10h vector at C000h); VALIDATE 'Mode 03h' (run after POST) |
+| POST-34 | POST ends in mode 03h, set as by INT 10h AH=00h AL=03h with the clear (B00 rules of [`docs/cleanroom-facts/s3/bios-rules.md`](../bios-rules.md)), after the S3 registers hold the values of POST-36. Mode 03h is the power-on default mode on a colour display: the IBM BIOS reference, Figure 2-4 notes item 5, page 2-13: "The power-on default mode with a color display attached is 3" (extract [`primary-extracts/ibm-bios-power-on-mode-and-mono-state.md`](primary-extracts/ibm-bios-power-on-mode-and-mono-state.md)) | bios-rules B00-1 to B00-22, BDA-2; IBM power-on mode (the extract) | must | emu t_post (POST returns, INT 10h vector at C000h); VALIDATE 'Mode 03h' (run after POST) |
 | POST-35 | Before POST (or any later call) writes a standard VGA register it clears the S3 write locks a warm boot may leave set: CR33 bit 4 = 0 (RAMDAC writes allowed), CR33 bit 6 = 0 (palette and border registers writable), CR35 bits 5-4 = 0 (horizontal and vertical timing registers writable), CR33 bit 1 = 0 (CR07 bits 1 and 6 protected by CR11 bit 7 as on a VGA) | T32/64 11.2.3 table 11-1, CR33, CR35 | must | not checked: an emulator test that sets these bits, calls AH=00h 03h and compares the registers with IBM's (as t_vga_registers does) |
 
 ### State of the S3 registers after POST (mode 03h)
@@ -153,7 +153,7 @@ must produce for mode 03h from the data book, and POST must at least not leave a
 
 | ID | Rule | Source | Strength | Checked by |
 | --- | --- | --- | --- | --- |
-| POST-37 | POST sets up the VGA fields of the BIOS data area and the video vectors as [`docs/bios-rules.md`](../bios-rules.md) describes: 0040:0087h-008Ah (BDA-14, BDA-15, BDA-16, BDA-18), 0040:00A8h (BDA-19), INT 10h, INT 1Fh, INT 43h (TAB-28) and INT 42h/INT 6Dh (TAB-30), then the mode 03h of POST-34 sets the per-mode fields (B00-19) | BDA-14 to BDA-19, TAB-28, TAB-30, B00-19 | must | emu t_post (INT 10h vector at C000h); not checked: the whole 0040:0049h-00ABh after POST against the IBM state block of mode 03h |
+| POST-37 | POST sets up the VGA fields of the BIOS data area and the video vectors as [`docs/cleanroom-facts/s3/bios-rules.md`](../bios-rules.md) describes: 0040:0087h-008Ah (BDA-14, BDA-15, BDA-16, BDA-18), 0040:00A8h (BDA-19), INT 10h, INT 1Fh, INT 43h (TAB-28) and INT 42h/INT 6Dh (TAB-30), then the mode 03h of POST-34 sets the per-mode fields (B00-19) | BDA-14 to BDA-19, TAB-28, TAB-30, B00-19 | must | emu t_post (INT 10h vector at C000h); not checked: the whole 0040:0049h-00ABh after POST against the IBM state block of mode 03h |
 | POST-38 | POST writes no S3-specific field into the BIOS data area or into memory outside the VGA fields of BDA-20: no public source defines one for an S3 BIOS, and the memory size is reported as POST-19 says | BDA-20; VGADOC S3.TXT (no BIOS data area field) | must | not checked: an emulator comparison of 0040:0000h-00FFh before and after POST, outside the BDA-20 fields |
 | POST-39 | POST shows the sign-on on the screen (decision M1-SIGNON, 18 November 2026): an ASCII string in the ROM (ROM-8) identifying the chip (the CR2E/CR30 values of POST-5), the memory size found (POST-15, CR36 bits 7-5), the memory configuration (CR36 bits 3-2 strapping, POST-14: EDO or fast page), and the ROM's version (ROM-8). After it the screen is left as POST-34 sets it (mode 03h, cleared, cursor at row 0 column 0) or the sign-on text stays where the system BIOS continues to write | ROM-8; decision M1-SIGNON | should | not checked: a card boot log of the sign-on text |
 
@@ -218,10 +218,10 @@ must produce for mode 03h from the data book, and POST must at least not leave a
    example uses 1 per line). The data book gives no requirement; the DRAMs need their refresh period
    (cycles per line x line rate >= rows / refresh period of the parts fitted). Which setting at POST
    and in the VGA modes?
-9. **[Open observation - card/bench (board input); moved to #293]** (#200 A3) **CR5C (General Output Port).** Its bits are "user definable" and drive an external latch whose
+9. **[Open observation - card/bench (board input); moved to the bench measurements, #293]** (#200 A3) **CR5C (General Output Port).** Its bits are "user definable" and drive an external latch whose
    wiring is the board maker's (on S3's design the DDC lines; the card's GOP wiring is still open). Which value must POST write on the DSP-3364P, or should it not
-   write CR5C at all? A card configuration input ([`docs/clean-room.md`](../clean-room.md) item 7); the value must come
-   from the board, measured or documented. Moved to #293 (bench measurements part 2), 15 November 2026: the board measurement needs a multimeter at the GOP pins.
+   write CR5C at all? A card configuration input ([`docs/cleanroom-facts/s3/clean-room.md`](../clean-room.md) item 7); the value must come
+   from the board, measured or documented. Moved to the bench measurements, #293 (part 2), 15 November 2026: the board measurement needs a multimeter at the GOP pins.
 10. **[Answered - owner decision M1-SIGNON, 18 November 2026]** **Sign-on on the screen.** POST prints the sign-on
     string identifying the chip, the memory size, the memory configuration (the CR36 bits 3-2 type) and the ROM
     version (POST-39). No standard requires it; it is a project choice. No wait for the monitor is added.
@@ -241,11 +241,11 @@ Classified by the owner: every question below is labelled [Answered], [Project c
   "reserved for use by the S3 BIOS". The CR68 reading is the more consistent one (the strapping table,
   the register description and the card's CR68 = 8Dh, bit 7 = 1 with 2 MB, agree), so "CR6B" in 6.2,
   7.1 and table 4-9 is probably a misprint for CR68. This part avoids the question: POST never writes
-  CR68 (POST-18) and never writes CR6B (CONV-10). [`docs/chip-rules.md`](../chip-rules.md) T64-MEM-6 records the
+  CR68 (POST-18) and never writes CR6B (CONV-10). [`docs/cleanroom-facts/s3/chip-rules.md`](../chip-rules.md) T64-MEM-6 records the
   conflict and forbids programming either disputed field.
 - **CR36 bits 7-5: strapped or written.** T32/64 5.1 says the S3 BIOS determines it and writes it,
   and that boards for an S3 BIOS need not strap PD7-5. POST-15 follows the data book. Bits 3-2 (type)
-  are never written, as [`docs/clean-room.md`](../clean-room.md) "The parts of the clean ROM" (item 1) and AGENTS.md say.
+  are never written, as [`docs/cleanroom-facts/s3/clean-room.md`](../clean-room.md) "The parts of the clean ROM" (item 1) and AGENTS.md say.
 - **Power-on DCLK.** T32/64 9.2 says 25.125 MHz, the SR12 description 25.175 MHz (chip-rules
   "Datasheet errors"); POST does not depend on the difference.
 - **SR15 bit 1.** REG-3 is cited from the Trio64V+ book; the Trio32/Trio64 book's SR15 description
@@ -253,7 +253,7 @@ Classified by the owner: every question below is labelled [Answered], [Project c
 
 ## Emulator limits for these rules
 
-The Trio64 model ([`src/emu/vgaemu.py`](../../src/emu/vgaemu.py), `--chip 764`) starts every register at 00h (not the data
+The Trio64 model ([`src/emu/vgaemu.py`](../../../src/emu/vgaemu.py), `--chip 764`) starts every register at 00h (not the data
 book's power-on values: CR40 is 00h there, not 30h), answers CR2D-CR30 and CR36 with fixed values
 whatever is written (CR36: the strapped type and the `--vram` size), keeps BAR0 in CR59/CR5A, does not
 model missing video memory, bus width, refresh or the PLLs (an MCLK load has no effect), reads 9AE8h
@@ -282,7 +282,7 @@ the engine can be checked there only as register writes, not as effects.
   not expected to be received; revisit only if a later milestone wants those encodings.
 
 PCI 2.3 section 6.3 (ROM-1, ROM-2, ROM-5, ROM-6, POST-1) is in
-[`standards/pci/pci23.pdf`](../../standards/pci/pci23.pdf) with extract
+[`standards/pci/pci23.pdf`](../../../standards/pci/pci23.pdf) with extract
 [`primary-extracts/pci-2.3-section-6.3.md`](primary-extracts/pci-2.3-section-6.3.md). The V53C16256H
-sheet (POST-41, MODE-130) is in [`datasheets/dram/V53C16256H-1.PDF`](../../datasheets/dram/V53C16256H-1.PDF).
+sheet (POST-41, MODE-130) is in [`datasheets/dram/V53C16256H-1.PDF`](../../../datasheets/dram/V53C16256H-1.PDF).
 VGADOC PCI.TXT still covers the PCI BIOS calls and the configuration header, not the ROM format.
