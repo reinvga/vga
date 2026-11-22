@@ -14,10 +14,12 @@
 ; VGA ports (Ferraro chapter 10; T32/64 section 14)
 ; ---------------------------------------------------------------------------
 ATTR_PORT       equ 0x03C0      ; attribute controller: index and data share this port (Ferraro 10.6.1)
+ATTR_DATA_READ  equ 0x03C1      ; attribute controller data, read (Ferraro 10.6.1)
 MISC_WRITE      equ 0x03C2      ; miscellaneous output register, write (Ferraro 10.2.1)
 SEQ_INDEX       equ 0x03C4      ; sequencer index, data at 3C5h (Ferraro 10.3)
 SEQ_DATA        equ 0x03C5
 DAC_MASK        equ 0x03C6      ; PEL mask (Ferraro 10.7.5)
+DAC_READ_INDEX  equ 0x03C7      ; PEL address, read mode (Ferraro 10.7.2)
 DAC_WRITE_INDEX equ 0x03C8      ; PEL address, write mode (Ferraro 10.7.1)
 DAC_DATA        equ 0x03C9      ; PEL data: red, green, blue in turn (Ferraro 10.7.3)
 MISC_READ       equ 0x03CC      ; miscellaneous output register, read back
@@ -133,6 +135,10 @@ CALLER_AL       equ CALLER_AX
 CALLER_AH       equ CALLER_AX + 1
 CALLER_BL       equ CALLER_BX
 CALLER_BH       equ CALLER_BX + 1
+CALLER_CL       equ CALLER_CX
+CALLER_CH       equ CALLER_CX + 1
+CALLER_DL       equ CALLER_DX
+CALLER_DH       equ CALLER_DX + 1
 
 ; ---------------------------------------------------------------------------
 ; Register access macros, for constant indexes and values (the routines are in regs.inc).

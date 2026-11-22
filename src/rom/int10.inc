@@ -11,6 +11,7 @@
 ;   01h-05h cursor and page        cursor.inc      12h alternate select  info.inc
 ;   06h-0Ah, 0Eh, 13h text output  text.inc        1Ah display combination  info.inc
 ;   the same in modes 12h, 13h     gfx.inc
+;   10h palette registers and DAC  palette.inc
 ;   11h fonts                      font.inc
 ; An AH it does not handle, or a subfunction it does not handle, returns with every register
 ; and flag as the caller gave them (B12-1, B1A-1: change nothing).
@@ -66,7 +67,7 @@ int10_table:
         dw int10_return         ; 0Dh, read pixel: not yet
         dw i10_teletype         ; 0Eh
         dw i10_get_mode         ; 0Fh
-        dw int10_return         ; 10h, palette: not yet
+        dw i10_palette          ; 10h
         dw i10_font             ; 11h
         dw i10_alt_select       ; 12h
         dw i10_write_string     ; 13h
