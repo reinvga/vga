@@ -1,5 +1,5 @@
-; modeset.inc - INT 10h AH=00h (set video mode) for the text modes and the graphics modes 12h and
-; 13h, and AH=0Fh (get mode).
+; modeset.inc - INT 10h AH=00h (set video mode) for the standard VGA modes 00h-07h and 0Dh-13h,
+; and AH=0Fh (get mode).
 ;
 ; A newcomer's map of a VGA mode set: every standard mode is one 64-byte entry of the video
 ; parameter table (tables.inc, PT_* in defs.inc): the values of the miscellaneous output register
@@ -18,12 +18,12 @@
 ; MODE-149 for the S3 registers and the order of the programming.
 ;
 ; The planar graphics mode 12h, the VGA's own 640x480 16-colour mode, is the first graphics mode
-; here (project choice: system BIOS setup and logo screens use it). Mode 13h (320x200, 256 colours)
-; is there as a mode set only, for the programs that set it and then program the registers and
-; video memory themselves: the boot logo of the DOS 7.1 IO.SYS does, and without mode 13h its
-; register changes land on text mode 03h and show noise (project choice; the text calls draw
-; nothing in 13h yet). The other graphics modes (04h-06h, 0Dh-11h) are not there yet: AH=00h
-; with one of them returns as it came.
+; here (project choice: system BIOS setup and logo screens use it), and the text calls draw in it
+; and in mode 13h (320x200, 256 colours; gfx.inc). The other standard graphics modes, the CGA
+; modes 04h-06h and the EGA modes 0Dh-11h, are there as mode sets only (project choice, the
+; first step towards MODE-1): AH=00h programs their parameter table entry, palette, INT 43h font,
+; video memory and BIOS data area as the B00 rules say, and a program that draws on its own can
+; use them; the text calls draw nothing in them yet and return as they came.
 
 ; ---------------------------------------------------------------------------
 ; The standard modes this ROM sets (MODE-1 to MODE-5, TAB-15, BDA-10, BDA-11). Columns of a row:
@@ -36,22 +36,35 @@ TM_CGA_MODE equ 3               ; 0040:0065h, the CGA mode select copy (BDA-10; 
 TM_CGA_PAL  equ 4               ; 0040:0066h, the CGA colour select copy (B0B-8)
 TM_FLAGS    equ 5
 TM_ROW      equ 6               ; bytes per row
-TM_MONO     equ 0x01            ; TM_FLAGS: monochrome: B000h, CRTC at 3B4h, the mono palette
-TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes at A000h (gfx.inc)
+TM_MONO     equ 0x01            ; TM_FLAGS: monochrome (07h, 0Fh): CRTC at 3B4h, the mono palette
+TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes at A000h
 TM_256      equ 0x04            ; TM_FLAGS: mode 13h: a byte a pixel at A000h (chain 4), 256 colours
-TM_GRAPHICS equ TM_PLANAR | TM_256
+TM_CGA      equ 0x08            ; TM_FLAGS: a CGA graphics mode (04h-06h): B800h (MODE-2)
+TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h, 0Dh, 0Eh; B00-10)
+TM_DRAW     equ 0x20            ; TM_FLAGS: the text calls draw in this graphics mode (gfx.inc)
+TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
 ; Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it). The 200-line
 ; entries 00h-03h have no values in vgaparm.inc yet, so the 200-line choice (AH=12h BL=30h)
 ; sets the 400-line mode, as it does for 07h, which has no 200-line form (MODE-3). A graphics
-; mode has one entry whatever the scan line choice (MODE-13), so both columns name it.
+; mode has one entry whatever the scan line choice (MODE-13), so both columns name it: 0Fh and
+; 10h use entries 11h and 12h, those of a VGA with more than 64 KB, and 11h uses 1Ah (TAB-15).
+; The CGA copies of the graphics modes are IBM's state block bytes 20h and 21h (vgaref.inc).
 std_modes:
         db 0x00, 0x17, 0x13, 0x2C, 0x30, 0
         db 0x01, 0x17, 0x14, 0x28, 0x30, 0
         db 0x02, 0x18, 0x15, 0x2D, 0x30, 0
         db 0x03, 0x18, 0x16, 0x29, 0x30, 0
+        db 0x04, 0x04, 0x04, 0x2A, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
+        db 0x05, 0x05, 0x05, 0x2E, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
+        db 0x06, 0x06, 0x06, 0x1E, 0x3F, TM_CGA | TM_CGA_DAC   ; 640x200, 2 colours
         db 0x07, 0x19, 0x07, 0x29, 0x30, TM_MONO
-        db 0x12, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR      ; 640x480, 16 colours
-        db 0x13, 0x1C, 0x1C, 0x1E, 0x3F, TM_256         ; 320x200, 256 colours
+        db 0x0D, 0x0D, 0x0D, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 320x200, 16 colours
+        db 0x0E, 0x0E, 0x0E, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 640x200, 16 colours
+        db 0x0F, 0x11, 0x11, 0x29, 0x30, TM_PLANAR | TM_MONO   ; 640x350, monochrome
+        db 0x10, 0x12, 0x12, 0x1E, 0x3F, TM_PLANAR             ; 640x350, 16 colours
+        db 0x11, 0x1A, 0x1A, 0x1E, 0x3F, TM_PLANAR             ; 640x480, 2 colours
+        db 0x12, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR | TM_DRAW   ; 640x480, 16 colours
+        db 0x13, 0x1C, 0x1C, 0x1E, 0x3F, TM_256 | TM_DRAW      ; 320x200, 256 colours
         db 0xFF
 
 ; mode_row: DI = the row of mode AL in std_modes; CF = 1 if there is none.
@@ -289,9 +302,10 @@ load_attr:
         out dx, al
         ret
 
-; load_palette: the DAC, unless default palette loading is off: entries 00h-3Fh get the EGA
-; palette in the colour text modes and in 12h (B00-10, B00-11), the mono palette in mode 07h;
-; all 256 entries get the 256-colour defaults in 13h (B00-10; palette.inc).
+; load_palette: the DAC, unless default palette loading is off: entries 00h-3Fh get the CGA
+; palette in 04h-06h, 0Dh and 0Eh, the EGA palette in the colour text modes and in 10h-12h
+; (B00-10, B00-11), the mono palette in 07h and 0Fh; all 256 entries get the 256-colour defaults
+; in 13h (B00-10; palette.inc).
 ; Clobbers: AX, BX, CX, DX, DI.
 load_palette:
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
@@ -301,7 +315,11 @@ load_palette:
         jnz .mono
         test byte [cs:di+TM_FLAGS], TM_256
         jnz .c256
+        test byte [cs:di+TM_FLAGS], TM_CGA_DAC
+        jnz .cga
         call dac_ega
+        ret
+.cga:   call dac_cga
         ret
 .c256:  call dac_256
         ret
@@ -310,14 +328,17 @@ load_palette:
 
 ; clear_buffer: erase video memory as the mode needs (B00-5). A text mode: the buffer's 32 KB to
 ; blanks 0720h (space, light grey on black), B800:0000-7FFF, or B000:0000-7FFF in mode 07h. A
-; planar mode: all four planes of A000:0000-FFFF to 00h, pixel value 0; the entry's SR02 = 0Fh
-; (every plane), GR05 = 00h (write mode 0), GR01 = GR03 = 00h and GR08 = FFh are loaded by now, so
-; each byte written goes into the four planes as it is (Ferraro 10.5). Mode 13h: A000:0000-FFFF
+; CGA graphics mode (04h-06h): B800:0000-7FFF to 00h, pixel value 0. A planar mode: all four
+; planes of A000:0000-FFFF to 00h, pixel value 0; the entry's SR02 = 0Fh (every plane), GR05 =
+; 00h (write mode 0), GR01 = GR03 = 00h and GR08 = FFh are loaded by now, so each byte written
+; goes into the four planes as it is (Ferraro 10.5). Mode 13h: A000:0000-FFFF
 ; to 00h the same way; with chain 4 (the entry's SR04 = 0Eh) each byte goes to the plane of its
 ; address bits 1-0, so the 64 KB written are every pixel of the screen and more.
 ; Clobbers: EAX, CX, DI.
 clear_buffer:
         call current_mode_row
+        test byte [cs:di+TM_FLAGS], TM_CGA
+        jnz .cga
         test byte [cs:di+TM_FLAGS], TM_GRAPHICS
         jz .text
         push es
@@ -326,6 +347,15 @@ clear_buffer:
         xor di, di
         xor eax, eax
         mov cx, 0x10000 / 4
+        rep stosd
+        pop es
+        ret
+.cga:   push es
+        push word 0xB800
+        pop es
+        xor di, di
+        xor eax, eax
+        mov cx, 0x8000 / 4
         rep stosd
         pop es
         ret
@@ -376,8 +406,11 @@ mode_bda:
         test byte [cs:di+TM_FLAGS], TM_GRAPHICS
         jz .done
         mov ax, font8x16        ; a graphics mode: INT 43h = the ROM font of the cell height,
-        cmp byte [es:si+PT_CHAR_HEIGHT], 16     ; 8x16 in 12h, 8x8 in 13h (B00-16); AH=09h
-        je .int43               ; draws from it (gfx.inc)
+        cmp byte [es:si+PT_CHAR_HEIGHT], 16     ; 8x16 in 11h and 12h, 8x14 in 0Fh and 10h,
+        je .int43               ; 8x8 in the others (B00-16); AH=09h draws from it (gfx.inc)
+        mov ax, font8x14
+        cmp byte [es:si+PT_CHAR_HEIGHT], 14
+        je .int43
         mov ax, font8x8
 .int43: push ds
         push word 0
