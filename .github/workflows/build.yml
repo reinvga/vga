@@ -1,5 +1,12 @@
-# Builds the DOS tools (make: build/*.COM, VGAREGSW.EXE, RUNTESTS.BAT, TOOLS.ZIP) with NASM 3.02,
-# the vendored nasm/ unpacked from the ci_tools release asset (the tarball is not in git).
+# Builds the VBIOS (make vbios-86c764: build/video/rein/86c764p.vbi) and the DOS tools (make
+# build/TOOLS.ZIP) with NASM 3.02, runs the ROM in the emulator (make vbios-86c764-test), and
+# publishes two artifacts, uploaded as they are (not zipped again): 86c764p.vbi and
+# tools-<version>-<shortsha>.zip. Then it runs the full emulator suite, src/emu/run_tests.py, on
+# the ROM and the tools in build/; only a new failure fails it. The inputs come from the ci_tools
+# release (none of them is in git) and are only put on the runner's file system for the later
+# steps, each checked against its SHA-256 where it has one: the NASM 3.02 tarball, Gil's
+# FNTCOL16.ZIP (a copy of the archive at its public origin; src/rom/gilfonts.py checks the file
+# hashes) and VGATEST2.ZIP (the vgatest tests, the same file as standards/VGATEST2.ZIP).
 name: build
 
 on:
@@ -11,41 +18,112 @@ on:
 env:
   NASM_TGZ: nasm-3.02-linux-x86_64.tgz
   NASM_SHA256: 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
+  FONT_ZIP: FNTCOL16.ZIP
+  VGATEST_ZIP: VGATEST2.ZIP
+  VGATEST_SHA256: 148bba53e402632cf10da9d7ae70efdb044843a4a45adc9e961766a0a9278f17
 
 permissions:
   contents: read
 
 jobs:
-  tools:
+  build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch NASM 3.02
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch the inputs from the ci_tools release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci_tools -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
+          gh release download ci_tools -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$FONT_ZIP" -p "$VGATEST_ZIP"
           echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
+          echo "$VGATEST_SHA256  $VGATEST_ZIP" | sha256sum -c
+
+      - name: Unpack NASM 3.02
+        run: |
           tar xzf "$NASM_TGZ"
+          nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
-      - name: Build the tools
-        run: make
+      - name: Install the emulator dependencies
+        run: pip install .
 
-      - name: Pack the tools
+      - name: Build the VBIOS
+        run: make vbios-86c764 FONTZIP="$FONT_ZIP"
+
+      - name: Run the emulator tests
+        run: make vbios-86c764-test
+
+      - name: Build the DOS tools
+        run: make build/TOOLS.ZIP
+
+      - name: Name the tools archive
         id: pack
         run: |
           version=$(sed -n "s/^%define VERSION '\(.*\)'.*/\1/p" src/tools/common/version.inc)
           test -n "$version"
-          dist="tools-$version-$(git rev-parse --short HEAD)"
-          mkdir -p dist
-          cp -r build "dist/$dist"
-          tar czf "$dist.tgz" -C dist "$dist"
-          echo "tgz=$dist.tgz" >> "$GITHUB_OUTPUT"
+          zip="tools-$version-$(git rev-parse --short HEAD).zip"
+          cp build/TOOLS.ZIP "$zip"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
 
-      # archive: false uploads the .tgz as is, named after the file, instead of zipping it
+      # archive: false uploads each file as it is, named after the file, instead of zipping it
       - uses: actions/upload-artifact@v7
         with:
-          path: ${{ steps.pack.outputs.tgz }}
+          path: build/video/rein/86c764p.vbi
           archive: false
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.pack.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+
+      # The full emulator suite (src/emu/run_tests.py), on the ROM and the tools in build/ that the steps above
+      # built and uploaded (--tools build --no-fetch: never the tools artifact of reinvga/tools). The ROM carries
+      # out the milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail;
+      # they are listed in run_tests.py EXPECTED_FAIL and report XFAIL, so only a new failure (FAIL or XPASS) fails
+      # the build. The results go to the job summary and the emu-suite artifact. The ROM has the IDs in its source,
+      # S3's Trio64 (5333:8811), and the emulator models the same chip (--chip 764p, the 86C764P); a test tagged
+      # with another chip code SKIPs.
+      - name: Run the full emulator suite
+        run: |
+          set -o pipefail
+          python3 src/emu/run_tests.py --rom build/video/rein/86c764p.vbi --chip 764p \
+            --tools build --no-fetch --vgatest "$VGATEST_ZIP" --logs emu-logs -j max 2>&1 | tee emu-suite.txt
+
+      - name: Summarise the results
+        if: always()
+        run: |
+          {
+            echo "## Full emulator suite (src/emu/run_tests.py)"
+            grep -q "tools: none" emu-suite.txt && echo "No DOS tools in build/ (make tools): the tests of the DOS tools SKIP."
+            echo
+            echo '```'
+            grep -E '^\S+ +(PASS|FAIL|SKIP|XFAIL|XPASS)\b' emu-suite.txt | awk '{print $2}' | sort | uniq -c
+            echo '```'
+            echo
+            echo "### Skipped tests"
+            echo
+            echo '```'
+            grep -E '^\S+ +SKIP\b' emu-suite.txt | sed -E 's/ +[0-9]+s$//' | cut -c1-160 || echo "(none)"
+            echo '```'
+            echo
+            echo "### All results"
+            echo
+            echo '```'
+            grep -E '^\S+ +(PASS|FAIL|SKIP|XFAIL|XPASS)\b' emu-suite.txt | cut -c1-160
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emu-suite
+          path: |
+            emu-suite.txt
+            emu-logs/
+          if-no-files-found: warn
