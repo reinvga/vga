@@ -1,7 +1,11 @@
 # The clean-room distribution: the allowlisted tools.
 #   make tools NASM=/path/to/nasm-3.02
-# the bundled NASM 3.02 (nasm/) if present, else nasm from PATH
-NASM ?= $(if $(wildcard nasm/nasm-3.02/nasm),nasm/nasm-3.02/nasm,nasm)
+# the bundled NASM 3.02 (nasm/, or unpacked from the tarball if that is here) if present, else nasm
+# from PATH; the tarball is not in git (the ci_tools release asset)
+NASM_TGZ ?= nasm-3.02-linux-x86_64.tgz
+NASM_SHA256 ?= 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
+NASM_LOCAL = nasm/nasm-3.02/nasm
+NASM ?= $(if $(wildcard $(NASM_LOCAL) $(NASM_TGZ)),$(NASM_LOCAL),nasm)
 # a NASM path with a slash is made absolute: the VALIDATE rule runs in its own folder
 NASMBIN := $(if $(findstring /,$(NASM)),$(abspath $(NASM)),$(NASM))
 COMMON = src/tools/common
@@ -13,8 +17,8 @@ TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM
 all: tools build/TOOLS.ZIP
 
 # the bundled NASM 3.02: unpacked from the tarball once its SHA-256 matches
-$(NASM_LOCAL): $(NASM_TGZ) nasm-3.02-linux-x86_64_SHA256.txt
-	sha256sum -c nasm-3.02-linux-x86_64_SHA256.txt
+$(NASM_LOCAL): $(NASM_TGZ)
+	echo "$(NASM_SHA256)  $(NASM_TGZ)" | sha256sum -c
 	tar xzf $(NASM_TGZ) $@
 	touch $@
 
