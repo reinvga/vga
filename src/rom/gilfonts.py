@@ -71,6 +71,7 @@ import sys
 import urllib.request
 import zipfile
 
+# FIXME temporary download until our repository with its release artefacts is public
 URL = "http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip"
 ZIPNAME = "fntcol16.zip"
 
