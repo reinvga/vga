@@ -1076,6 +1076,152 @@ def mode13(m: Recorder) -> None:
     check(list(m.dac[0x20]) == [1, 2, 3], 'palette loading off: DAC entry 20h %s' % list(m.dac[0x20]))
 
 
+def t_int10_palette(c: Ctx) -> None:
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')     # mode 03h
+    try:
+        palette(m)
+    finally:
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+
+
+def palette(m: Recorder) -> None:
+    atc, regs = m.r['atc'], m.r
+    buf = 0x0600                                 # 0000:0600h, the buffer for ES:DX
+
+    def call(ax: int, bx: int = 0, cx: int = 0, dx: int = 0,
+             data: bool = False) -> tuple[int, int, int, int]:
+        """INT 10h with AX, BX, CX, DX and ES = 0 (the attribute flip-flop left at "data" when
+        data); the returned AX, BX, CX, DX. SI, DI, BP and ES must come back as given, and the
+        attribute index with PAS = 1 (B10-2, B10-3)."""
+        code = b''
+        if data:                                 # flip-flop to "index", then an index write
+            code += b'\xBA\xDA\x03\xEC\xBA\xC0\x03\xB0\x20\xEE'
+        code += (b'\x31\xC0\x8E\xC0'             # xor ax,ax ; mov es,ax
+                 b'\xBE\x5A\xA5\xBF\xC3\x3C\xBD\x96\x69'    # SI = A55Ah, DI = 3CC3h, BP = 6996h
+                 + b'\xB8' + struct.pack('<H', ax) + b'\xBB' + struct.pack('<H', bx)
+                 + b'\xB9' + struct.pack('<H', cx) + b'\xBA' + struct.pack('<H', dx)
+                 + b'\xCD\x10\xF4')
+        m.far_call(code)
+        got = tuple(m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_EAX, UC_X86_REG_EBX,
+                                                         UC_X86_REG_ECX, UC_X86_REG_EDX))
+        kept = [m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_ESI, UC_X86_REG_EDI,
+                                                     UC_X86_REG_EBP, UC_X86_REG_ES)]
+        check(kept == [0xA55A, 0x3CC3, 0x6996, 0], 'AX=%04Xh changed SI, DI, BP or ES: %s'
+              % (ax, ' '.join('%04X' % v for v in kept)))
+        check(regs['ai'] & 0x20, 'AX=%04Xh left PAS = 0 (attribute index %02Xh): no picture (B10-3)'
+              % (ax, regs['ai']))
+        return got                               # type: ignore[return-value]
+
+    def same(ax: int, got: tuple[int, ...], want: tuple[int, ...]) -> None:
+        check(got == want, 'AX=%04Xh returned AX BX CX DX %s, expected %s'
+              % (ax, ' '.join('%04X' % v for v in got), ' '.join('%04X' % v for v in want)))
+
+    # AX=1000h/1007h (B1000-1, B1007-1, B10-2), with the flip-flop at "data" (B10-4)
+    same(0x1000, call(0x1000, 0x3B03, 0x1111, 0x2222, data=True), (0x1000, 0x3B03, 0x1111, 0x2222))
+    check(atc.get(3) == 0x3B, 'AX=1000h BX=3B03h: AR03 = %02Xh, expected 3Bh' % atc.get(3, 0))
+    same(0x1007, call(0x1007, 0xFF03, 0x1111, 0x2222, data=True), (0x1007, 0x3B03, 0x1111, 0x2222))
+    # AX=1001h/1008h (B1001-1, B1008-1)
+    same(0x1001, call(0x1001, 0x0500), (0x1001, 0x0500, 0, 0))
+    check(atc.get(0x11) == 0x05, 'AX=1001h BH=05h: AR11 = %02Xh' % atc.get(0x11, 0))
+    same(0x1008, call(0x1008, 0xFF00), (0x1008, 0x0500, 0, 0))
+    # AX=1002h/1009h (B1002-1, B1009-1): 17 bytes; the buffer byte after them kept
+    table = bytes(range(0x21, 0x31)) + b'\x07'
+    m.mu.mem_write(buf, table)
+    same(0x1002, call(0x1002, 0, 0, buf), (0x1002, 0, 0, buf))
+    got = bytes(atc.get(i, 0) for i in range(16)) + bytes([atc.get(0x11, 0)])
+    check(got == table, 'AX=1002h: AR00-0Fh, AR11 = %s, expected %s' % (got.hex(' '), table.hex(' ')))
+    m.mu.mem_write(buf + 0x20, b'\xEE' * 18)
+    same(0x1009, call(0x1009, 0, 0, buf + 0x20), (0x1009, 0, 0, buf + 0x20))
+    got = m.mem(buf + 0x20, 18)
+    check(got == table + b'\xEE', 'AX=1009h wrote %s, expected %s ee' % (got.hex(' '), table.hex(' ')))
+    # AX=1003h (B1003-1, B1003-2): AR10 bit 3 and 0040:0065h bit 5, the other AR10 bits kept
+    ar10 = atc.get(0x10, 0)
+    call(0x1003, 0x0000)
+    check(atc.get(0x10) == ar10 & ~0x08 and not m.mem(0x465, 1)[0] & 0x20,
+          'AX=1003h BL=00h: AR10 %02Xh (was %02Xh), 0040:0065h %02Xh'
+          % (atc.get(0x10, 0), ar10, m.mem(0x465, 1)[0]))
+    call(0x1003, 0x0001)
+    check(atc.get(0x10) == ar10 | 0x08 and m.mem(0x465, 1)[0] & 0x20,
+          'AX=1003h BL=01h: AR10 %02Xh (was %02Xh), 0040:0065h %02Xh'
+          % (atc.get(0x10, 0), ar10, m.mem(0x465, 1)[0]))
+    # AX=1010h/1015h (B1010-1, B1015-1)
+    same(0x1010, call(0x1010, 0x0005, 0x0203, 0x0100), (0x1010, 0x0005, 0x0203, 0x0100))
+    check(m.dac[5] == [1, 2, 3], 'AX=1010h: DAC entry 5 = %s, expected 1, 2, 3' % m.dac[5])
+    same(0x1015, call(0x1015, 0x0005, 0xFFFF, 0xFF77), (0x1015, 0x0005, 0x0203, 0x0177))
+    # AX=1012h/1017h (B1012-1, B1017-1): 16 entries from 20h; entry 30h and the buffer byte
+    # after the block kept
+    block = bytes((i * 7 + 1) & 0x3F for i in range(48))
+    m.mu.mem_write(buf, block)
+    m.dac[0x30] = [9, 9, 9]
+    same(0x1012, call(0x1012, 0x0020, 16, buf), (0x1012, 0x0020, 16, buf))
+    got = bytes(sum((m.dac[0x20 + i] for i in range(16)), []))
+    check(got == block, 'AX=1012h: DAC 20h-2Fh = %s, expected %s' % (got.hex(' '), block.hex(' ')))
+    check(m.dac[0x30] == [9, 9, 9], 'AX=1012h CX=16 changed entry 30h: %s' % m.dac[0x30])
+    m.mu.mem_write(buf + 0x40, b'\xEE' * 49)
+    same(0x1017, call(0x1017, 0x0020, 16, buf + 0x40), (0x1017, 0x0020, 16, buf + 0x40))
+    got = m.mem(buf + 0x40, 49)
+    check(got == block + b'\xEE', 'AX=1017h wrote %s' % got.hex(' '))
+    # AX=1013h/101Ah (B1013-1, B1013-2, B101A-1): sixteen pages, page 3; four pages, page 2
+    call(0x1013, 0x0100)
+    check(atc.get(0x10, 0) & 0x80, 'AX=1013h BX=0100h: AR10 %02Xh, bit 7 clear' % atc.get(0x10, 0))
+    call(0x1013, 0x0301)
+    check(atc.get(0x14, 0) & 0x0F == 0x03, 'AX=1013h BX=0301h: AR14 %02Xh' % atc.get(0x14, 0))
+    same(0x101A, call(0x101A, 0xFFFF), (0x101A, 0x0301, 0, 0))
+    call(0x1013, 0x0000)
+    call(0x1013, 0x0201)
+    check(atc.get(0x10, 0) & 0x80 == 0 and atc.get(0x14, 0) & 0x0C == 0x08,
+          'AX=1013h BX=0000h, 0201h: AR10 %02Xh AR14 %02Xh' % (atc.get(0x10, 0), atc.get(0x14, 0)))
+    same(0x101A, call(0x101A, 0xFFFF), (0x101A, 0x0200, 0, 0))
+    # AX=1018h/1019h (B1018-1, B1019-1)
+    call(0x1018, 0x000F)
+    check(regs.get('pel') == 0x0F, 'AX=1018h BL=0Fh: PEL mask %02Xh' % regs.get('pel', 0xFF))
+    same(0x1019, call(0x1019, 0x5500), (0x1019, 0x550F, 0, 0))
+    call(0x1018, 0x00FF)
+    # AX=101Bh (B101Bh-1, B101B-2): (30 R + 59 G + 11 B + 50) / 100 within 1; entry 45h kept
+    rgbs = ([63, 0, 0], [0, 63, 0], [0, 0, 63], [10, 40, 20], [33, 33, 33])
+    for i, rgb in enumerate(rgbs):
+        m.dac[0x40 + i] = list(rgb)
+    m.dac[0x45] = [1, 2, 3]
+    same(0x101B, call(0x101B, 0x0040, 5), (0x101B, 0x0040, 5, 0))
+    for i, (r, g, b) in enumerate(rgbs):
+        want = (30 * r + 59 * g + 11 * b + 50) // 100
+        e = m.dac[0x40 + i]
+        check(e[0] == e[1] == e[2] and abs(e[0] - want) <= 1,
+              'AX=101Bh: entry %02Xh = %s, expected grey %d (within 1)' % (0x40 + i, e, want))
+    check(m.dac[0x45] == [1, 2, 3], 'AX=101Bh CX=5 changed entry 45h: %s' % m.dac[0x45])
+    # AX=1010h with grey summing on (B10-9): pure red becomes grey 19
+    flags = m.mem(0x489, 1)[0]
+    m.mu.mem_write(0x489, bytes([flags | 0x02]))
+    call(0x1010, 0x0006, 0x0000, 0x3F00)
+    m.mu.mem_write(0x489, bytes([flags]))
+    check(m.dac[6][0] == m.dac[6][1] == m.dac[6][2] and abs(m.dac[6][0] - 19) <= 1,
+          'AX=1010h with grey summing: DAC entry 6 = %s, expected grey 19' % m.dac[6])
+    # a dynamic save area (B10-5): a RAM copy of the save pointer table at 0000:0800h with its
+    # area at 0000:0900h; AR00-0Fh at offsets 00h-0Fh, AR11 at 10h, AR10 nowhere
+    saved = m.mem(0x4A8, 4)
+    off, seg = struct.unpack('<HH', saved)
+    m.mu.mem_write(0x0800, m.mem(seg * 16 + off, 0x1C))
+    m.mu.mem_write(0x0804, struct.pack('<HH', 0x0900, 0))
+    m.mu.mem_write(0x0900, b'\x00' * 0x20)
+    m.mu.mem_write(0x4A8, struct.pack('<HH', 0x0800, 0))
+    try:
+        call(0x1000, 0x2A04)
+        call(0x1001, 0x1300)
+        call(0x1000, 0x0A10)
+        area = m.mem(0x0900, 0x20)
+        check(area == bytes(4) + b'\x2A' + bytes(11) + b'\x13' + bytes(15),
+              'dynamic save area after AX=1000h BX=2A04h, AX=1001h BH=13h, AX=1000h BX=0A10h: %s'
+              % area.hex(' '))
+    finally:
+        m.mu.mem_write(0x4A8, saved)
+    # an AL outside the list changes nothing (B10-1)
+    before = (dict(atc), [list(e) for e in m.dac])
+    for al in (0x04, 0x0A, 0x11, 0x1C):
+        same(0x1000 | al, call(0x1000 | al, 0x1234, 0x5678, 0x9ABC), (0x1000 | al, 0x1234, 0x5678, 0x9ABC))
+    check((dict(atc), [list(e) for e in m.dac]) == before, 'an AL outside the list changed a register')
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
@@ -1084,7 +1230,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
-    ('int10_mode13', t_int10_mode13),
+    ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
 ]
 
 
