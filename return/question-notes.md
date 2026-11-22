@@ -1,21 +1,27 @@
-# Questions to the dirty side
+# The clean side's notes on its questions to the dirty side
 
-Questions from the clean side that only the dirty side can answer, through the wall
-([clean-room-process.md](clean-room-process.md)). An answer crosses only after the leak review,
-as any other material does. Each entry says what is asked, why, and what the clean side already
-knows; mark it answered with the date and where the answer is recorded.
+The background to the questions in [dirty-side-questions.md](dirty-side-questions.md): what the clean
+side found, the sources it checked against its own ROM source, and its plans while a question is
+open. These notes stay on the clean side: the return export carries the questions file only, and
+the questions file names no clean source and no design (RX-21 in
+[return-export.md](../cleanroom-facts/s3/cleanroom/return-export.md)).
 
-## 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
+The notes below are the questions file as it stood on 22 November 2026, before the questions were
+rewritten in the return export's format. Its question 1 became Q-2026-11-22-1 and Q-2026-11-22-2,
+its question 2 became Q-2026-11-22-3. When a question is answered, record here the date and the
+rule the answer became.
+
+### 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
 
 **Asked:** the version of VALIDATE's `vgaref.inc` that holds every register of the standard modes,
 and the source file or files it was generated from, with its generator if there is one, so that the
-clean side can generate [src/rom/vgaparm.inc](src/rom/vgaparm.inc) again. The owner is sure that
+clean side can generate [src/rom/vgaparm.inc](../src/rom/vgaparm.inc) again. The owner is sure that
 this file was made from data files of the VGATEST distribution.
 
-**Why:** [src/rom/vgaparm.py](src/rom/vgaparm.py) wrote the ROM's video parameter table from that
+**Why:** [src/rom/vgaparm.py](../src/rom/vgaparm.py) wrote the ROM's video parameter table from that
 `vgaref.inc`. The `vgaref.inc` in the clean repositories now is the one
-[src/tools/validate/vgaref.py](src/tools/validate/vgaref.py) generates from
-[standards/VGATEST2.ZIP](standards/VGATEST2.ZIP) alone: 15 modes, the sequencer, attribute and
+[src/tools/validate/vgaref.py](../src/tools/validate/vgaref.py) generates from
+[standards/VGATEST2.ZIP](../standards/VGATEST2.ZIP) alone: 15 modes, the sequencer, attribute and
 graphics controller registers set to 00h, and no 350-line text entries. `vgaparm.py` therefore
 stops (KeyError on the 350-line entry of mode 03h), and `vgaparm.inc` can no longer be generated.
 Most of its values can be traced to public sources (below); six cells cannot.
@@ -100,7 +106,7 @@ value and compare on the card and in the emulator, with the clean tools only:
 A test settles what works, not what IBM's table holds; where both values work, the answer to
 question 2 still decides.
 
-## 2. What the Award 4.51PG POST of the EPoX MVP3GM-2 calls for its logo (open, 22 November 2026)
+### 2. What the Award 4.51PG POST of the EPoX MVP3GM-2 calls for its logo (open, 22 November 2026)
 
 **Asked:** a recording of the INT 10h calls (and, if the recorder can, the port writes to
 3C4h/3C5h, 3CEh/3CFh and the video memory writes) that the system BIOS POST of the owner's EPoX
