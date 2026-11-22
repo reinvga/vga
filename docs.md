@@ -12,7 +12,7 @@ of this repository.
 
 ```
 docs/
-├── README.md                    this file: contents and the catalogue of the reference texts
+├── docs.md                      this file: contents and the catalogue of the reference texts
 ├── cleanroom.md                 the clean-room distribution's description of this repository
 ├── reinvga-banner.svg           the banner at the top of this file
 ├── cleanroom-facts/

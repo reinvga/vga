@@ -81,7 +81,7 @@ public domain, but its terms allow posting; the notice is in [`INTERRUP.1ST`](..
 The PCI ID database (`pci.ids`) is not stored in the repository; it is read from the PCI ID
 Project ([pci-ids.ucw.cz](https://pci-ids.ucw.cz/), file at
 [github.com/pciutils/pciids](https://github.com/pciutils/pciids); version 2026.11.09 read on
-10 November 2026, the S3 entries listed in the [README](../../README.md) catalogue). It is a public source for the clean side (owner decision): the PCI
+10 November 2026, the S3 entries listed in the [docs.md](../../docs.md) catalogue). It is a public source for the clean side (owner decision): the PCI
 vendor:device IDs and names are hardware facts, so they may be cited (as PCI-IDS) and cross - for
 example vendor 5333 "S3 Graphics Ltd." with devices 8811, 8812, 8814, 8901, 8904 and 8A13 for the
 Trio32/64, Aurora64V+, Trio64UV+, Trio64V2, Trio3D and Trio3D/2X. What it does not give is anything
