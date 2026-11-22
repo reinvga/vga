@@ -1,6 +1,6 @@
 ---
 name: nasm
-description: Use when NASM is needed to build the ROM or the DOS tools - nasm/nasm-3.02/nasm missing, a "not 3.02" build error, a fresh clone, or CI setup. NASM 3.02 is never installed from the system or built from source; the prebuilt nasm-3.02-linux-x86_64.tgz is downloaded from this repository's GitHub release ci_tools, checked against its SHA-256, and unpacked into the repo.
+description: Use when NASM is needed to build the ROM or the DOS tools - nasm/nasm-3.02/nasm missing, a "not 3.02" build error, a fresh clone, or CI setup. NASM 3.02 is never installed from the system or built from source; the prebuilt nasm-3.02-linux-x86_64.tgz is downloaded from this repository's GitHub release ci_files, checked against its SHA-256, and unpacked into the repo.
 ---
 
 # NASM 3.02
@@ -12,7 +12,7 @@ source: use the prebuilt NASM 3.02 from this repository's GitHub release.
 
 | | |
 |---|---|
-| Release | this repository's release (was [reinvga/bios](https://github.com/reinvga/bios)), tag `ci_tools` (with an underscore) |
+| Release | this repository's release (was [reinvga/bios](https://github.com/reinvga/bios)), tag `ci_files` (with an underscore) |
 | Asset | `nasm-3.02-linux-x86_64.tgz` (Linux x86-64) |
 | SHA-256 | `000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952` (pinned as `NASM_SHA256` in the `Makefile` and in `.github/workflows/build.yml`) |
 | Unpacks to | `nasm/nasm-3.02/nasm` |
@@ -21,7 +21,7 @@ source: use the prebuilt NASM 3.02 from this repository's GitHub release.
 
 At the top of the repository:
 
-    gh release download ci_tools -p nasm-3.02-linux-x86_64.tgz
+    gh release download ci_files -p nasm-3.02-linux-x86_64.tgz
     echo "000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952  nasm-3.02-linux-x86_64.tgz" | sha256sum -c
     tar xzf nasm-3.02-linux-x86_64.tgz
     nasm/nasm-3.02/nasm -v        # NASM version 3.02 ...
@@ -36,4 +36,4 @@ stop and tell the user: don't fall back to another NASM.
   the tarball present, `make` checks its SHA-256 and unpacks it itself. `NASM=/path/to/nasm`
   overrides.
 - CI (`.github/workflows/build.yml`) downloads the same asset from the same release with
-  `gh release download ci_tools -R "$GITHUB_REPOSITORY"`, checks the hash and unpacks it.
+  `gh release download ci_files -R "$GITHUB_REPOSITORY"`, checks the hash and unpacks it.
