@@ -69,9 +69,9 @@ files themselves. NASM 3.02, Gil's `FNTCOL16.ZIP` and `VGATEST2.ZIP` come from t
 The third job, `emu-suite`, runs the full emulator suite (`src/emu/run_tests.py`) on the two
 artifacts, unpacked, on a ROM built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
-milestone 1 text set, AH=11h (fonts) and modes 12h and 13h (with the text calls AH=06h-0Ah, 0Eh and
+milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts) and modes 12h and 13h (with the text calls AH=06h-0Ah, 0Eh and
 13h drawing characters as pixels there), so the tests that need more (the other graphics modes,
-AH=0Ch/0Dh, AH=10h/1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `run_tests.py` and report XFAIL, so only a
+AH=0Ch/0Dh, AH=1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `run_tests.py` and report XFAIL, so only a
 new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
 artifact. The tests of the DOS tools use the tools from the tools zip (`--tools build/tools --no-fetch`), as
 [reinvga/tools](https://github.com/reinvga/tools) builds them. The vgatest tests take `VGATEST2.ZIP`, the
