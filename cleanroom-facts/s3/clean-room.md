@@ -47,41 +47,41 @@ separate session and the similarity check reduce that risk; they do not remove i
 ## Public documents for the clean side
 
 The reading order, and which guide outranks which, is
-[`docs/cleanroom/readings.md`](cleanroom/readings.md). Ralf Brown's Interrupt List outranks
+[`docs/cleanroom-facts/s3/cleanroom/readings.md`](cleanroom/readings.md). Ralf Brown's Interrupt List outranks
 Ferraro's book; both outrank VGADOC (6 November 2026).
 
 The clean side may read the IBM VGA references, the Trio64 data book, and the parts of the VESA
-standards that one of our BIOSes implements (README "VESA standards"): VBE 2.0 and VBE 1.2, VBE/DDC
+standards that one of our BIOSes implements: VBE 2.0 and VBE 1.2, VBE/DDC
 1.0 (4F15) with the DDC1 and DDC2B signalling of DDC 1.0 to 3, VBE/PM 1.0 (4F10) with DPMS 1.0, DMT
-1.0 Rev. 10 and GTF 1.1 for the timings, and the Mode 6Ah standard; of README "VESA standards" and
-"Secondary references", the first VBE (VS891001) and Haakenson's article on the changes from VBE
+1.0 Rev. 10 and GTF 1.1 for the timings, and the Mode 6Ah standard; of the further VESA and secondary
+references, the first VBE (VS891001) and Haakenson's article on the changes from VBE
 1.2 to 2.0, which describe behaviour our BIOSes have; VBE 1.2 is at hand as a retyped text. VGADOC
-([`standards/thoegersen/`](../standards/thoegersen/), freeware whose licence allows any use of its information) describes the
+([`standards/thoegersen/`](../../standards/thoegersen), freeware whose licence allows any use of its information) describes the
 standard INT 10h functions, the VGA, EGA and CGA registers and the S3 registers. Nothing beyond what our BIOSes
 do concerns the clean-room implementation: VBE 3.0, VBE/SCI, VBE/AF and the EDID structure stay out
 of its specification. The timing values of the ROM can then come from DMT and GTF instead of from
 Phoenix's tables. VESA allows only VBE 2.0 to be posted online, so the others go to the clean side as
 files of their own, not in a public repository.
 
-In the repository (5 November 2026): VBE 1.2 as [`standards/vesa/vbe12.txt`](../standards/vesa/vbe12.txt)
+In the repository (5 November 2026): VBE 1.2 as [`standards/vesa/vbe12.txt`](../../standards/vesa/vbe12.txt)
 (VS911022; its mode table restates 6Ah as 102h, which with VBE 2.0 covers the Mode 6Ah standard),
-PCI Local Bus Specification 2.3 as [`standards/pci/pci23.pdf`](../standards/pci/pci23.pdf) (the option
+PCI Local Bus Specification 2.3 as [`standards/pci/pci23.pdf`](../../standards/pci/pci23.pdf) (the option
 ROM header, the start-up call and the VGA palette snoop). DMT 1.0 Rev. 10 was there too until
 6 November 2026; it is read from its public copy now
 ([VESA-DMT-1.10.pdf](https://glenwing.github.io/docs/VESA-DMT-1.10.pdf)). Clean-room extracts of
 the pages the leak review needs are under
-[`docs/cleanroom/primary-extracts/`](cleanroom/primary-extracts/).
+[`docs/cleanroom-facts/s3/cleanroom/primary-extracts/`](cleanroom/primary-extracts/).
 
 Ralf Brown's Interrupt List (release 61) is in the repository since 8 November 2026
-([`standards/rbil-all/`](../standards/rbil-all/)): its notice permits use and redistribution in any way,
+([`standards/rbil-all/`](../../standards/rbil-all)): its notice permits use and redistribution in any way,
 including format conversion, with Ralf Brown's name and addresses, the contributor credits and the
 release information preserved, and waives the credit requirement for excerpts under 2000 lines. Not
-public domain, but its terms allow posting; the notice is in [`INTERRUP.1ST`](../standards/rbil-all/INTERRUP.1ST).
+public domain, but its terms allow posting; the notice is in [`INTERRUP.1ST`](../../standards/rbil-all/INTERRUP.1ST).
 
-The PCI ID database (`pci.ids`) is in the repository since 10 November 2026
-([`standards/pci-ids/`](../standards/pci-ids/), version 2026.11.09, SHA-256 in the folder's
-README.md): the file's own header permits distribution under GPL 2 or higher or the 3-clause BSD
-License. It is a public source for the clean side (owner decision): the PCI
+The PCI ID database (`pci.ids`) is not stored in the repository; it is read from the PCI ID
+Project ([pci-ids.ucw.cz](https://pci-ids.ucw.cz/), file at
+[github.com/pciutils/pciids](https://github.com/pciutils/pciids); version 2026.11.09 read on
+10 November 2026, the S3 entries listed in the [README](../../README.md) catalogue). It is a public source for the clean side (owner decision): the PCI
 vendor:device IDs and names are hardware facts, so they may be cited (as PCI-IDS) and cross - for
 example vendor 5333 "S3 Graphics Ltd." with devices 8811, 8812, 8814, 8901, 8904 and 8A13 for the
 Trio32/64, Aurora64V+, Trio64UV+, Trio64V2, Trio3D and Trio3D/2X. What it does not give is anything
@@ -107,7 +107,7 @@ A link collection for that subject, not itself a standard, is
 https://grokipedia.com/page/VESA_Display_Power_Management_Signaling . Its sync table cites the
 X.Org extension: On both active, Standby horizontal inactive and vertical pulsed, Suspend horizontal
 pulsed and vertical inactive, Off both inactive. The reading order is
-[`docs/cleanroom/readings.md`](cleanroom/readings.md).
+[`docs/cleanroom-facts/s3/cleanroom/readings.md`](cleanroom/readings.md).
 
 ### The X11 project
 
@@ -124,13 +124,13 @@ What those files state:
 - Timeouts are ordered: if off is not 0 it is at least suspend, and if suspend is not 0 it is at least
   standby. Zero means that timeout is unused.
 - They do not say which sync signals Standby, Suspend or Off turn off. VBE 4F10h, as VGADOC
-  [`standards/thoegersen/VESA.TXT`](../standards/thoegersen/VESA.TXT) records it, uses 00h On, 01h
+  [`standards/thoegersen/VESA.TXT`](../../standards/thoegersen/VESA.TXT) records it, uses 00h On, 01h
   Standby, 02h Suspend and 04h Off, so Off is not the same number as in the X11 client.
 
 A black-box tool that dumps the DAC (dacdump) is allowed in the clean-room implementation under
 the same rule as VBESHOW and VGASHOW (AGENTS.md): it may use only plain PCI and
 VGA material that is public - PCI configuration access per
-[`standards/pci/pci23.pdf`](../standards/pci/pci23.pdf), the standard DAC ports 3C6h-3C9h (IBM
+[`standards/pci/pci23.pdf`](../../standards/pci/pci23.pdf), the standard DAC ports 3C6h-3C9h (IBM
 VGA, VGATEST's shipped DAC.COL, VGADOC) and the VBE DAC functions 4F08h and 4F09 - plus S3 facts
 the Trio64 data book states (the RAMDAC registers, the monitor sense at STATUS_0 3C2h bit 4,
 SR18, CR55). No reference-ROM values or offsets, no S3 driver or INF material, no riplin
@@ -139,10 +139,10 @@ and its emulator test keeps the `cleanroom` tag only while that holds.
 
 ## What we have
 
-- [`docs/bios-rules.md`](bios-rules.md): the rules for the standard functions (INT 10h AH=00h-1Ch, the BIOS data
+- [`docs/cleanroom-facts/s3/bios-rules.md`](bios-rules.md): the rules for the standard functions (INT 10h AH=00h-1Ch, the BIOS data
   area, the published tables) from public sources, with the open questions still to settle in the
   emulator: the start of item 1 below.
-- [`docs/chip-rules.md`](chip-rules.md): the chip rules, from the data books and the PCI ID database
+- [`docs/cleanroom-facts/s3/chip-rules.md`](chip-rules.md): the chip rules, from the data books and the PCI ID database
   (PCI-IDS, a public source since 10 November 2026) apart from the CR2F variant-name table taken from
   S3's drivers (marked *derived*; dirty-side only per the ID-INF decision): clock
   limits, memory timing, register meanings, each with its source.
@@ -156,10 +156,10 @@ and its emulator test keeps the `cleanroom` tag only while that holds.
 
 ## What is missing, in order of size
 
-The plan of 31 October 2026. Written since: item 1 in [`docs/bios-rules.md`](bios-rules.md) and parts A
+The plan of 31 October 2026. Written since: item 1 in [`docs/cleanroom-facts/s3/bios-rules.md`](bios-rules.md) and parts A
 and B, item 2 in part C, item 3 in part B, item 4 in part A, the monitor sense in part D ("The parts of
-the clean ROM" below, `docs/cleanroom/`); item 6 is closed. What is still open is
-tracked in `docs/cleanroom/README.md`.
+the clean ROM" below, `docs/cleanroom-facts/s3/cleanroom/`); item 6 is closed. What is still open is
+tracked by the project owner.
 
 1. **A function-by-function interface specification.** For every INT 10h function and subfunction
    the ROM supports: the registers in and out, the BIOS data area fields written, what happens to
@@ -172,18 +172,18 @@ tracked in `docs/cleanroom/README.md`.
 3. **Per-mode register rules.** Timings named as VESA DMT or IBM entries, not as Phoenix's bytes.
    The S3 extended registers (CR31-CR6A, SR15, SR18 and the rest) as data book formulas: for
    example CR3B = CR00 - 5, and the display FIFO M and N values (CR54, CR60) from the bandwidth of
-   the mode and the MCLK (data book section 7.4, #75).
+   the mode and the MCLK (data book section 7.4).
 4. **The POST procedure.** Chip detection, the PCI setup, memory sizing (1, 2 and 4 MB; 4 MB fast
    page only), loading the MCLK, keeping the board's strapping (CR36, CR68), the interrupt vectors,
    the BIOS data area, the sign-on, the PCI ROM header and the checksum.
 5. **The conventions other software relies on.** Which state must the BIOS preserve for drivers and utilities? Document a convention only when a public source defines it or a labelled observation shows that a client depends on it.
 6. **Fonts.** Phoenix's and S3's font bitmaps are not ours to give away. Chosen on
-   2 November 2026 (#145): the five Joseph Gil FNTCOL16 files in
-   `src/roms/fonts/` (#141), with ROM tables built by `fonts.py`.
+   2 November 2026: the five Joseph Gil FNTCOL16 files in
+   `src/roms/fonts/`, with ROM tables built by `fonts.py`.
    Owner decision: that source is **closed** for the project (Gil notice + generated
    tables; see `docs/cleanroom/asset-manifest.md`). The clean side
    downloads Gil's collection from its public origin itself and builds its own tables (owner decision
-   18 November 2026; origin and file hashes in [`docs/cleanroom/allowlist.md`](cleanroom/allowlist.md)
+   18 November 2026; origin and file hashes in [`docs/cleanroom-facts/s3/cleanroom/allowlist.md`](cleanroom/allowlist.md)
    "Public sources cleared to cross"); our `src/roms/fonts/` and `fonts.py` stay on the dirty side.
 7. **A card configuration table.** The values that differ from one card maker to the next (the
    MCLK, CR5C's General Output Port value, the timing bytes) as inputs of the build, like today's
@@ -194,10 +194,9 @@ tracked in `docs/cleanroom/README.md`.
 9. **A traceability matrix.** Each specification item mapped to the test that checks it, so the
    clean side knows when it is done and the dirty side can see what is untested.
 
-## Decisions (#145)
+## Decisions
 
-The owner's answers to the outside review (`docs/cleanroom/review-2026-11-02.md`,
-#145). They replace the plan of 31 October 2026 where the two differ; that plan is kept as the record of
+The owner's answers to the outside review (`docs/cleanroom/review-2026-11-02.md`). They replace the plan of 31 October 2026 where the two differ; that plan is kept as the record of
 how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and licence").
 
 - **Base: empty.** The clean ROM is a full new video BIOS, written from scratch by the clean side from
@@ -205,8 +204,7 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
   an emulator or a vendor BIOS goes into it.
 - **SeaVGABIOS** is a comparison implementation: a source of facts and a ROM to test the
   specification and the tests against, not a base.
-- **Fonts:** Joseph Gil's FNTCOL16 files in `src/roms/fonts/`, as our patched ROMs use them since
-  #141, with tables generated by `fonts.py`. Closed for the project on
+- **Fonts:** Joseph Gil's FNTCOL16 files in `src/roms/fonts/`, as our patched ROMs use them, with tables generated by `fonts.py`. Closed for the project on
   5 November 2026 (`docs/cleanroom/asset-manifest.md`): Gil's notice is the
   permissive basis; FreeDOS cpidos is not an alternative. The clean side takes the collection from
   its public origin, not from this repository (18 November 2026, see item 6 above).
@@ -221,12 +219,14 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
   fonts under that folder's notice; it cannot carry LGPL or GPL code, which stays a source of facts
   only, as before. The MIT licence file is `LICENSE.md`; the asset manifest is
   `docs/cleanroom/asset-manifest.md`.
-- **Distribution:** no workflow uploads patched ROM images. Vendor ROM images stay on the dirty side.
+- **Distribution:** the project distributes only ROM images built from the clean sources in
+  [reinvga/bios](https://github.com/reinvga/bios); no reference ROM and no patched ROM image is
+  distributed.
 - **Scope: six milestones, then a DDC idea** (the
-  first four decided in #145, answering the review's F5; the monitor sense inserted as milestone 5; the DDC milestone 7 added in #117; milestones 1-6 opened). All are judged on the DSP-3364P,
+  first four decided by the owner, answering the review's F5; the monitor sense inserted as milestone 5; the DDC milestone 7 added; milestones 1-6 opened). All are judged on the DSP-3364P,
   in a host from an Intel Pentium 75 to an AMD K6-400 (the project's target machines, recorded
   8 November 2026; performance reasoning for the ROMs assumes that range, not the 80486 of the
-  README's VIDSPEED run), in order:
+  VIDSPEED run), in order:
   1. **Milestone 1: the card posts.** The computer is powered on cold, and the colour monitor shows a
      picture: the system BIOS's POST text, legible (every character line readable as text, no
      garbling, missing rows or unreadable distortion). Some graphical glitches are allowed. Nothing
@@ -249,14 +249,14 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
      performs no sense and always behaves as on a colour monitor
      (`docs/cleanroom/decisions-milestones-1-4.md` M-SENSE, part A POST-42).
      The S3 sense procedure is extracted at
-     [`docs/cleanroom/primary-extracts/vision964-sense-input-utilization.md`](cleanroom/primary-extracts/vision964-sense-input-utilization.md),
+     [`docs/cleanroom-facts/s3/cleanroom/primary-extracts/vision964-sense-input-utilization.md`](cleanroom/primary-extracts/vision964-sense-input-utilization.md),
      the IBM power-on and monochrome-state contract at
-     [`docs/cleanroom/primary-extracts/ibm-bios-power-on-mode-and-mono-state.md`](cleanroom/primary-extracts/ibm-bios-power-on-mode-and-mono-state.md);
+     [`docs/cleanroom-facts/s3/cleanroom/primary-extracts/ibm-bios-power-on-mode-and-mono-state.md`](cleanroom/primary-extracts/ibm-bios-power-on-mode-and-mono-state.md);
      the DAC drive values and the no-display behaviour are decided (M5-DAC, M5-NODISP)
      and specified for this milestone in
      `docs/cleanroom/spec-d-sense.md` (part D, drafted 13 November 2026, not
      yet reviewed; chip rule T64-SENSE-1). The emulator checks the SENSE rows through its monitor model
-     (`src/emu/monitor.py`, `Machine.monitor`, test `t_sense`; PR #276).
+     (`src/emu/monitor.py`, `Machine.monitor`, test `t_sense`).
   6. **Milestone 6: FreeDOS** (opened 13 November 2026). FreeDOS 1.4 boots on the card;
      acceptance (decision M6-BOOT): legible text during boot, a legible command
      prompt, legible text from both TYPE and EDIT, and in EDIT text can be modified without
@@ -267,12 +267,12 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
 
   Milestone 3 needs only standard VGA: mode 13h and the DAC block load AX=1012h. Milestone 4 is the
   first that needs VBE: VESA mode 101h (640x480 in 256 colours, banked; recorded on a card on
-  2 November 2026, [`docs/cleanroom/milestone-calls.md`](cleanroom/milestone-calls.md)). It brings in part C (4F00h, 4F01h for 100h
+  2 November 2026, [`docs/cleanroom-facts/s3/cleanroom/milestone-calls.md`](cleanroom/milestone-calls.md)). It brings in part C (4F00h, 4F01h for 100h
   and 101h, 4F02h, the window function, which the program reaches without an INT 10h call) and part
   B's mode set for that one mode. Everything else stays outside the current scope: the other S3 and
   VESA modes, 132 columns and 50 lines, other games and Windows; those documents are kept for later
   milestones. One idea is recorded for later still, outside every milestone so far
-  (#115): converter-friendly modes next to
+: converter-friendly modes next to
   the VESA ones, on every chip and ROM of ours (Trio64 764, Trio64V+ 765, Trio64V2 775) — 1280x720 at 60 Hz (720p), 1920x1080 interlaced at 60 fields per second (1080i) and
   320x240 at 15.7 kHz (240p), CEA-861 timings a converter or upscaler takes without scaling, at 8 and
   16 bpp (VESA defines no mode number for them, so they need OEM numbers); it waits until a display or
@@ -283,9 +283,8 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
   surround is out of the contract. Text-output functions VGALOG omits still come from the standard or a
   fuller trace where EDIT needs them.
 - **Scope of the leak review:** a clean-room implementation of milestones 1-6. What has crossed so far
-  covers milestones 1-4, the first milestone set for the clean side (decision of 15 November 2026,
-  #200); the rules of milestones 5 and 6 are written but not reviewed, and cross when a review clears
-  them ([`docs/cleanroom/allowlist.md`](cleanroom/allowlist.md) "Not cleared"). Milestone 7 and later
+  covers milestones 1-4, the first milestone set for the clean side (decision of 15 November 2026); the rules of milestones 5 and 6 are written but not reviewed, and cross when a review clears
+  them ([`docs/cleanroom-facts/s3/cleanroom/allowlist.md`](cleanroom/allowlist.md) "Not cleared"). Milestone 7 and later
   get their own review when they are set (`docs/cleanroom/LEAK-REVIEW.md`
   "Scope of this review").
 
@@ -358,7 +357,7 @@ The clean implementers cannot:
 - Take a mode table format, a save area layout or an INT 10h dispatch scheme from these sources;
   IBM's public layouts are the source for those.
 - Take font data from any of them. The fonts come only from Gil's FNTCOL16 collection, fetched from
-  its public origin ([`docs/cleanroom/allowlist.md`](cleanroom/allowlist.md) "Public sources cleared to cross").
+  its public origin ([`docs/cleanroom-facts/s3/cleanroom/allowlist.md`](cleanroom/allowlist.md) "Public sources cleared to cross").
 
 This replaces the earlier "the emulator to read first" for DOSBox-X's `int10_vesa.cpp` and
 `int10_modes.cpp`: they implement the VBE and VGA functions, which makes them Group A. DOSBox-X's
@@ -371,7 +370,7 @@ The clean implementers may:
 - Read the source for chip behaviour: register side effects, the PLL, CR67 and the colour modes, the
   graphics engine, the RAMDAC.
 - Run DOSBox-X with the clean ROM (`vga bios use rom image`, `vga bios rom image`) and change its VBE
-  settings to put test programs into other VBE environments (README "Other emulators to test with").
+  settings to put test programs into other VBE environments.
 - Run 86Box with the clean ROM under the conditions below.
 - Trace every INT 10h call made to the clean ROM in 86Box, from the system BIOS's first call during
   POST onwards (owner decision 86BOX-HOST, 19 November 2026). The conditions: no video ROM in any ROM
@@ -401,8 +400,8 @@ VGATEST), or labelled as a project design choice; never as code, and never as a 
 ## The parts of the clean ROM
 
 What the clean ROM has to do besides the standard VGA functions (INT 10h AH=00h-1Ch,
-[`docs/bios-rules.md`](bios-rules.md)), numbered as the specifications cite them. Parts A, B and C of
-[`docs/cleanroom/`](cleanroom/) specify them, and part D the monitor sense of milestone 5; the milestones above decide which are needed when.
+[`docs/cleanroom-facts/s3/bios-rules.md`](bios-rules.md)), numbered as the specifications cite them. Parts A, B and C of
+[`docs/cleanroom-facts/s3/cleanroom/`](cleanroom/) specify them, and part D the monitor sense of milestone 5; the milestones above decide which are needed when.
 
 1. **Chip start-up at POST** (part A): the S3 register unlock and the lock left as found, the memory
    size, the memory clock, the PCI base, the enhanced mode set-up and the graphics engine reset. The
@@ -422,7 +421,7 @@ What the clean ROM has to do besides the standard VGA functions (INT 10h AH=00h-
 Scope of the first version: the standard VGA functions; VBE 1.2 for the packed modes 100h-117h that
 the card can show at 60 Hz or more, never interlaced, banked through a 64 KB window at A0000h; no VBE 2.0, no 4F10h
 (power management), no 4F15h (DDC); a 32 KB image, built twice into the 64 KB EEPROM image (the board
-maps the upper half, #78). Optional later: a 64 KB linear window for the banked modes, VBE 2.0, 4F15h,
+maps the upper half). Optional later: a 64 KB linear window for the banked modes, VBE 2.0, 4F15h,
 4F10h.
 
 ## Secondary sources (31 October and 1 November 2026)
@@ -457,7 +456,7 @@ maps the upper half, #78). Optional later: a 64 KB linear window for the banked 
 
   | Source | Licence | Use |
   | --- | --- | --- |
-  | SeaBIOS and SeaVGABIOS (the comparison implementation, branch `claude/slim-vgabios` of perchrh/seabios_fork) | LGPLv3 | Group A ("Rules for the open-source BIOSes and emulators" above): spec writers only. The PCI option ROM call (AX = bus, device and function) and the "PCIR" data structure its build script writes; the standard INT 10h functions and IBM's parameter tables; facts only, no code goes into the ROM (owner decision) |
+  | SeaBIOS and SeaVGABIOS (the comparison implementation, a SeaBIOS fork) | LGPLv3 | Group A ("Rules for the open-source BIOSes and emulators" above): spec writers only. The PCI option ROM call (AX = bus, device and function) and the "PCIR" data structure its build script writes; the standard INT 10h functions and IBM's parameter tables; facts only, no code goes into the ROM (owner decision) |
   | DOSBox-X (`src/hardware/vga_s3.cpp`, `src/ints/int10_vesa.cpp`, `int10_modes.cpp`) | GPL 2 or later (file headers) | `int10*.cpp` is Group A and `vga_s3.cpp` Group B ("Rules for the open-source BIOSes and emulators" above). The emulator to read first (owner decision): cross-check of the S3 PLL formula, CR67 and the high-colour modes, the S3 mode numbers and the VBE functions. Closer to our chips than DOSBox Staging: it models the Vision864, Trio32/Trio64 and Trio64V+ as separate cards (CR2E 11h for the Trio64, revision 40h for the Trio64V+) and cites the Vision864 and Trio32/Trio64 data books in its comments; condition 3 for its mode tables |
   | DOSBox Staging (`src/hardware/video/vga_s3.cpp`, `src/ints/int10_vesa.cpp`, `int10_modes.cpp`) | GPL 2 or later (SPDX header) | `int10*.cpp` is Group A and `vga_s3.cpp` Group B ("Rules for the open-source BIOSes and emulators" above). Lower tier: read only where DOSBox-X says nothing. Cross-check of the S3 PLL formula, CR67 and the high-colour modes, the S3 mode numbers and the VBE functions; condition 3 for its mode tables |
   | X.Org server `hw/xfree86/common/vesamodes` | XFree86 Project licence (MIT style) | 34 modelines "distilled from" VESA DMT 1.0 Rev. 0.8 (1998): pixel clock, horizontal and vertical totals, sync positions and polarities, for example 640x480 at 60 Hz (25.175 MHz, 800 x 525), 800x600 at 60 Hz (40 MHz, 1056 x 628), 1024x768 at 60 Hz (65 MHz, 1344 x 806). A stand-in for DMT until DMT itself is at hand |
