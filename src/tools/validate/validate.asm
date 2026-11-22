@@ -1,11 +1,11 @@
 ; VALIDATE.COM - the clean compatibility and conformance tests for Trio64-family video BIOSes
-; (the clean half of the old S3TEST and S3COMPAT, merged into one tool for issue #201): 386+
+; (the clean half of the old S3TEST and S3COMPAT, merged into one tool): 386+
 ;
 ; EVERY expectation in this tool comes from a public source or is pure observation: the IBM VGA
 ; standard (VGATEST's published tables, vgaref.inc), the VESA VBE 2.0 specification, VESA DMT, the
-; chip data books (docs/chip-rules.md), the PCI specification, or zero-error/observation checks.
+; chip data books (reinvga/docs cleanroom-facts/s3/chip-rules.md), the PCI specification, or zero-error/observation checks.
 ; No expected value, tolerance, table or observation comes from a vendor BIOS image. This tool IS
-; allowed for the clean-room implementation team (docs/cleanroom/allowlist.md); the dirty ROM-of-ours
+; allowed for the clean-room implementation team (reinvga/docs cleanroom-facts/s3/cleanroom/allowlist.md); the dirty ROM-of-ours
 ; tests are in S3ROM.COM, which is NOT allowed there. It runs on any ROM - a stock BIOS, a clean ROM
 ; or ours - and on every chip of the family.
 ;
@@ -17,9 +17,9 @@
 ;     scrolls, AH=09h, and the INFO timing lines.
 ;   Phase 2 (from S3COMPAT): the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
 ;     blocks per mode, the DAC), the BIOS function tests, every listed VESA mode banked and linear,
-;     the VBE 2.0 functions, the datasheet register/clock/memory-mapping rules, the #200 bench
+;     the VBE 2.0 functions, the datasheet register/clock/memory-mapping rules, the bench
 ;     observation section, and pass 2 (VGA modes right after a VESA mode: the one prevesa asks for
-;     when 4F01h offers it, else the same mode banked, else 0101h; the line names the mode it set, #331).
+;     when 4F01h offers it, else the same mode banked, else 0101h; the line names the mode it set).
 ;
 ; Usage
 ;   VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG
@@ -267,7 +267,7 @@ start:  cld
         mov al,1
 .x:     int 0x21
 
-; Phase 1: the clean tests of the old S3TEST (#201).
+; Phase 1: the clean tests of the old S3TEST.
 phase1: call t_rom
         call t_chip
         call t_post
@@ -280,7 +280,7 @@ phase1: call t_rom
         call t_time
         ret
 
-; Phase 2: the clean sequence of the old S3COMPAT (#201), as one run. The cut-down emulator
+; Phase 2: the clean sequence of the old S3COMPAT, as one run. The cut-down emulator
 ; builds cut this file at the same call lines.
 compat_run:
         call setup
@@ -307,7 +307,7 @@ compat_run:
         PS 13,10,'--- VESA functions ---',13,10
         call vesa_func
         call vesa_more
-        call bench_more                 ; the #200 bench observations
+        call bench_more                 ; the bench observations
         mov byte [pass],2
         PS 13,10,'--- Pass 2: VGA modes set right after a VESA mode (leftover state) ---',13,10
         call vga_pass
@@ -1942,12 +1942,12 @@ vga_pass:
 prevesa dw 0x4101,0x0111,0x0105,0x0103,0x4111,0x0101,0x0112,0x0107,0x4103,0x0131,0x0133,0x0102,0x0120
         dw 0x0101,0x0101                   ; 07h and 0Fh (the last two entries)
 
-; pvset: pass 2 picks the VESA mode it sets before a VGA mode and prints it (#331). In: AX = the
+; pvset: pass 2 picks the VESA mode it sets before a VGA mode and prints it. In: AX = the
 ; wanted mode (prevesa, or 4101h before Mode X). Out: [pvmode] = the mode to set: the wanted one when
 ; 4F01h reports it as supported (ModeAttributes bit 0; with bit 14, a linear request, also bit 7, linear
 ; frame buffer available, VBE 2.0), else the same mode banked, else 0101h, else 0 (none: the VGA mode
 ; is then set from the state it is in). Prints " after <mode>", " after <mode> (<wanted> not
-; offered)" or " after no VESA mode (<wanted> not offered)". Before #331 pass 2 set the wanted mode
+; offered)" or " after no VESA mode (<wanted> not offered)". Earlier, pass 2 set the wanted mode
 ; without looking at the 4F02h result, so on a BIOS without a linear frame buffer or the S3 mode
 ; numbers (such as a VBE 1.2 BIOS) a line said "after 4101" when 4F02h had refused it. Keeps all
 ; registers.
@@ -2285,7 +2285,7 @@ dac_256:
 ; mismatch is read a second time and, if still there, the mode is set again (vmset) and read once
 ; more. Only a mismatch on all three reads is a FAIL: then the BIOS loaded a wrong value twice. A
 ; byte wrong once (a port read or a DAC write that did not land, seen on the cards once per run at
-; most, docs/765-rom.md) is WARN 2 (right on the second read) or WARN 4 (right after the mode set
+; most) is WARN 2 (right on the second read) or WARN 4 (right after the mode set
 ; again). The first mismatch is printed: " DAC#xx=rr,gg,bb exp rr,gg,bb" and the outcome (dacrep);
 ; on a FAIL of the EGA/CGA check " not EGA" or " not CGA" follows.
 
@@ -3177,7 +3177,7 @@ bios_gaps:
         jne .r1
         cmp word [es:0x14],0
         jne .r2
-.r1:    PS 'not implemented (IBM sets INT 05h)'  ; (a reference-ROM remark removed in the #201 split)
+.r1:    PS 'not implemented (IBM sets INT 05h)'  ; (a reference-ROM remark removed in the split)
         WARNB 1
 .r2:    mov eax,[tmpd]
         mov [es:0x14],eax
@@ -5252,7 +5252,7 @@ vesa_global:
         mov [banks],ax
         mov ax,[vbeinfo+4]              ; VBE version: the VBE 2.0 functions are tested from 2.0 on
         mov [vbever],ax
-        ; OEM string (ES:SI; DS stays the tool's segment, putc is DS-relative, #300)
+        ; OEM string (ES:SI; DS stays the tool's segment, putc is DS-relative)
         TB C_VBE,'OEM string: '
         push es
         mov ax,[vbeinfo+8]
@@ -5298,7 +5298,7 @@ vesa_global:
         call sp1
         mov al,'"'
         call putc
-        push es                         ; ES:SI = the string (DS stays, putc is DS-relative, #300)
+        push es                         ; ES:SI = the string (DS stays, putc is DS-relative)
         mov ax,[vbe2buf+si+2]
         mov es,ax
         mov ax,[vbe2buf+si]
@@ -6236,7 +6236,7 @@ dschk:  call rdall
 .g6:    call regchk
         ret
 
-; Register rules after a VESA mode set (docs/chip-rules.md), on [q_*] from rdall. Every chip:
+; Register rules after a VESA mode set (reinvga/docs cleanroom-facts/s3/chip-rules.md), on [q_*] from rdall. Every chip:
 ;   FAIL 1000 SR15 bit 5 set ("This register must never be left set to 1", REG-1)
 ; Trio64V+, Trio64V2, Trio64UV+ (the chips with a Streams Processor):
 ;   FAIL 1000 CR66 bit 3 = 1 with bit 7 = 0: "illegal and causes a system hang" (Trio64UV+ update
@@ -8317,14 +8317,14 @@ vram_test:
         ret
 
 ; banked write at bank 5 visible through the LFB, LFB write at the end visible through banks. A SKIP
-; line when 4F01 offers 101h no linear frame buffer (ModeAttributes bit 7; VBE 1.x BIOSes, #73)
+; line when 4F01 offers 101h no linear frame buffer (ModeAttributes bit 7; VBE 1.x BIOSes)
 
 ; The banked window and the LFB must be the same memory: write at bank 5 and read through the LFB,
 ; write the last 256 bytes through the LFB and read through the last bank. Fail bits 1 and 2;
 ; WARN 01 when INT 15h AH=87h is not available.
 
 lfb_cross:
-        mov ax,0x4F01                   ; an LFB for 101h at all (#73)?
+        mov ax,0x4F01                   ; an LFB for 101h at all?
         mov cx,0x101
         mov di,mibuf
         int 0x10
@@ -8412,12 +8412,12 @@ lfb_cross:
         ret
 
 ; ======================================================================
-; Bench observations for the card questions (#200). The 4F07 wrap and the planar CR6A pages
+; Bench observations for the card questions. The 4F07 wrap and the planar CR6A pages
 ; always run (plain BIOS behaviour, quick); the SR18 bit 6 stress needs /U and the retention check
 ; /N, a SKIP line without them.
 
 bench_more:
-        PS 13,10,'--- Bench observations (#200) ---',13,10
+        PS 13,10,'--- Bench observations ---',13,10
         call lut_stress
         call retention
         call start_wrap
@@ -8426,7 +8426,7 @@ bench_more:
         int 0x10
         ret
 
-; /B: CR31 bit 2 (the 16-bit VGA bus, spec-b MQ-8 of #200) set for the run; cleanup puts it back
+; /B: CR31 bit 2 (the 16-bit VGA bus, spec-b MQ-8) set for the run; cleanup puts it back
 ; before the mode 03 comparison (CR31 is in the state list).
 
 cr31_bset:
@@ -8501,7 +8501,7 @@ lut_chk:
         jb .rb
         ret
 
-; SR18 bit 6 (the 1-DCLK LUT write cycle, spec-a Q7 of #200): in 101h the VRAM pattern is written
+; SR18 bit 6 (the 1-DCLK LUT write cycle, spec-a Q7): in 101h the VRAM pattern is written
 ; once, then for SR18 bit 6 cleared and set a burst of 64 palette loads runs (256 entries each, as
 ; fast as the DAC takes them) and the pattern is verified. Fail bit 1 with the error count per
 ; value; SR18 is put back as found. Without /U a SKIP line.
@@ -8575,7 +8575,7 @@ lut_sr18:
 .w:     out dx,al
         ret
 
-; Retention under a sustained mode (spec-b MQ-5 of #200): the pattern is written in 101h, the card
+; Retention under a sustained mode (spec-b MQ-5): the pattern is written in 101h, the card
 ; is left alone for [retsec] seconds (the mode stays up, the wait is on the BIOS tick), then the
 ; pattern is verified. Fail bit 1 with the error count. Without /N a SKIP line.
 
@@ -8615,7 +8615,7 @@ retention:
 .ok:    call tend
         ret
 
-; The display start near the end of memory (spec-c 11 of #200): 4F07 sets the start at three
+; The display start near the end of memory (spec-c 11): 4F07 sets the start at three
 ; offsets at the top of the frame buffer (the last full 640x480 frame, the last bank, the last
 ; dword) and the get and CR0C/CR0D/CR69 must hold it again (dword units, CR31 bit 3). Fail bit 1:
 ; the get differs, bit 2: the CRTC differs.
@@ -8702,7 +8702,7 @@ start_wrap:
         call tend
         ret
 
-; The planar window pages past 256 KB per plane (spec-c 4 of #200): in 102h 4F05 selects the page
+; The planar window pages past 256 KB per plane (spec-c 4): in 102h 4F05 selects the page
 ; in all four planes at once and CR6A holds bank*4 (S3ROM's 4F05 test; the window's plane page
 ; starts at bank x 16 KB). Every bank gets a distinct dword at offset 0, then each is read back:
 ; a bank not showing its own dword is an alias (fail 1), CR6A not holding bank*4 is WARN 01 (masked

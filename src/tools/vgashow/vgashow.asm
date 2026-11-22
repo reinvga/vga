@@ -41,7 +41,7 @@
 ;   03h 720x400 70.1 Hz 31.5 kHz 449 lines, 12h 640x480 60.0 Hz 31.5 kHz 525 lines,
 ;   13h 320x200 70.1 Hz 31.5 kHz 449 lines.
 ;   The CRTC and status ports come from MISC (3CCh) bit 0, so the mono modes (07h, 0Fh) are measured
-;   at 3B4h/3BAh, where 3D4h/3DAh are not decoded (#193).
+;   at 3B4h/3BAh, where 3D4h/3DAh are not decoded.
 ;   All standard modes are at most 31.5 kHz line frequency and 70 Hz, safe for every VGA monitor;
 ;   no monitor warning is printed.
 ;
@@ -56,7 +56,7 @@
 ; prints) and every expectation comes from a public source (IBM mode timings); nothing in it may be
 ; taken from a reference or patched ROM - a mode list, a register value, a timing or a tolerance.
 ; Such a change needs an owner decision first and drops the `cleanroom` tag of the `vgashow`
-; emulator test (#201).
+; emulator test.
 bits 16
 cpu 386
 org 0x100
@@ -240,9 +240,9 @@ sfail:  mov [emsg],dx
 ; 11 bytes per entry: db mode, db kind (0 text, 1 packed 8bpp, 2 planar, 3 CGA), dw xres, dw yres,
 ; db colours, dw bytes-per-line, dw text segment. Resolutions and colour depths are the IBM
 ; standard mode attributes (public); the fill patterns below are ours. The text modes are the VGA
-; ones the BIOS sets by default (400 scan lines; docs/bios-rules.md MODE-3: Ferraro 11.2, RBIL #00010):
+; ones the BIOS sets by default (400 scan lines; reinvga/docs cleanroom-facts/s3/bios-rules.md MODE-3: Ferraro 11.2, RBIL #00010):
 ; 00h/01h 40x25 with a 9x16 cell = 360x400, 02h/03h 80x25 = 720x400, 07h 720x400. Up to tools 1.0.6
-; they read 320x200 (00h, CGA), 640x200 (01h, no standard's value) and 640x350 (02h/03h, EGA), #330.
+; they read 320x200 (00h, CGA), 640x200 (01h, no standard's value) and 640x350 (02h/03h, EGA).
 mtab:   db 0x00, 0
         dw 360, 400
         db 16

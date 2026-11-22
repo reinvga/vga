@@ -21,7 +21,7 @@
 ;                        the locks are put back; the override line is printed once at the start.
 ;                        Bench use: CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset
 ;                        and AR13 pixel panning, with the measured refresh and the picture as the
-;                        readout (#200)
+;                        readout
 ;   /L                   alternating 1-pixel vertical lines over the whole screen instead of the bars
 ;   /V                   debug log in VBESHOW.DBG (see src/tools/common/vdebug.inc): the NASM version
 ;                        that assembled this tool (D:ENV NASM=), the ROM version (D:ENV ROM=), every INT 10h call, 4F00/4F01
@@ -31,7 +31,7 @@
 ; Cleanroom rule (AGENTS.md): VBESHOW stays cleanroom permissible. It observes (measures, dumps,
 ; draws) and every expectation comes from a public source; nothing in it may be taken from a
 ; reference or patched ROM - a mode list, a register value, a timing or a tolerance. Such a change
-; needs an owner decision first and drops the `cleanroom` tag of the `vbeshow` emulator test (#201).
+; needs an owner decision first and drops the `cleanroom` tag of the `vbeshow` emulator test.
 ;
 ; The test picture and what to expect
 ;   16 colour bars           every bar a solid, distinct colour (direct colour modes use the 4F01 masks)
@@ -1977,7 +1977,7 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '  /O SR18=40         override a register after each mode set, before the picture and',13,10
         db '                      the measurement: SR/CR/GR/AR with a 1-2 digit hex index and value',13,10
         db '                      (up to 8, repeat /O); S3 extended registers are unlocked for the',13,10
-        db '                      write and the locks put back. For bench observations (#200):',13,10
+        db '                      write and the locks put back. For bench observations:',13,10
         db '                      CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset,',13,10
         db '                      AR13 pixel panning, with the measured refresh and the picture',13,10
         db '  /L                  1-pixel vertical line pattern (LCD clock/phase adjustment)',13,10

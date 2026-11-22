@@ -21,7 +21,7 @@
 ;   CR39 = A5h while reading, restored); GR00-GR08; PCI configuration 00h-3Fh of 5333:8901, 8811 or 8814 through
 ;   ports CF8h/CFCh (CF8h restored). CR45, CR4A and CR4B are not read (a read moves the hardware cursor
 ;   colour stack), nor CRC5, CRCA and CRCB (the same registers on the Trio32/Trio64, which decode CRTC
-;   index bits 6-0 only, #74), and the attribute controller is not touched. The 3C4h, 3CEh and 3D4h
+;   index bits 6-0 only), and the attribute controller is not touched. The 3C4h, 3CEh and 3D4h
 ;   index registers are put back. Watch mode ignores CR46-CR4F (hardware cursor position and pattern
 ;   address, they follow the mouse), their mirrors CRC6-CRCF, and SR17 (the clock synthesizer test
 ;   counter, which runs).
@@ -334,7 +334,7 @@ readstate:
         mov [edi+8],al
         xor ebx,ebx                     ; CR00-FF -> +32
 .cr:    xor ah,ah
-        mov al,bl                       ; CR80-CRFF are CR00-CR7F on the Trio32/Trio64 (#74)
+        mov al,bl                       ; CR80-CRFF are CR00-CR7F on the Trio32/Trio64
         and al,0x7F
         cmp al,0x45
         je .cs
@@ -452,7 +452,7 @@ snapshot:
         stosb
 .c1:    mov al,' '
         stosb
-        mov al,bl                       ; CRC5, CRCA, CRCB as CR45, CR4A, CR4B (#74)
+        mov al,bl                       ; CRC5, CRCA, CRCB as CR45, CR4A, CR4B
         and al,0x7F
         cmp al,0x45
         je .cd
@@ -536,7 +536,7 @@ diff:   xor ebx,ebx
         jb .y
         cmp ebx,32+0x4F
         jbe .n
-        cmp ebx,32+0xC5                 ; and their mirrors CRC5-CRCF on the Trio32/Trio64 (#74)
+        cmp ebx,32+0xC5                 ; and their mirrors CRC5-CRCF on the Trio32/Trio64
         jb .y
         cmp ebx,32+0xCF
         jbe .n

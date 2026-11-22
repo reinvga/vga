@@ -21,7 +21,7 @@
 ;   SR00-SR1F   with SR08 = 06h for the extended ones, SR08 restored
 ;   CR00-CRFF   with CR38 = 48h and CR39 = A5h, both restored; CR45, CR4A and CR4B are not read (a read
 ;               moves the hardware cursor colour stack) and show as "--", as do CRC5, CRCA and CRCB (the
-;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only, #74)
+;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only)
 ;   GR00-GR08
 ;   PCI configuration 00h-3Fh of the card (5333:8901, 8811 or 8814, src/tools/common/chip.inc), read
 ;   through the PCI BIOS (INT 1Ah B10Ah)
@@ -243,7 +243,7 @@ snapshot:
         stosb
 .cr1:   mov al,' '
         stosb
-        mov al,bl                       ; CR80-CRFF are CR00-CR7F on the Trio32/Trio64 (#74)
+        mov al,bl                       ; CR80-CRFF are CR00-CR7F on the Trio32/Trio64
         and al,0x7F
         cmp al,0x45
         je .skp

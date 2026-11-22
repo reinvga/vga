@@ -225,7 +225,7 @@ isr:    cmp byte [cs:mmode],0
         mov [rec+10],ax
         push ax
         push dx
-        call crtcp                      ; DX = the CRTC index port (3B4h or 3D4h, #144)
+        call crtcp                      ; DX = the CRTC index port (3B4h or 3D4h)
         in al,dx                        ; keep the CRTC index
         push ax
         mov al,0x67
@@ -549,7 +549,7 @@ s3regs: push ax
         out dx,ax
         mov al,bl
         out dx,al
-        call crtcp                      ; DX = the CRTC index port (3B4h or 3D4h, #144)
+        call crtcp                      ; DX = the CRTC index port (3B4h or 3D4h)
         in al,dx
         mov bl,al                       ; BL = CR index
         mov al,0x38
@@ -690,7 +690,7 @@ i1:     push bp
         push bx                         ; [bp-8] BX
         cld                             ; the decoder's LODSB walks forward whatever DF the traced code
                                         ; left (the trap does not clear DF; IRET restores the caller's
-                                        ; flags), #144
+                                        ; flags)
         cmp byte [cs:tpend],0
         je .dec
         mov bx,[cs:tpport]              ; the IN that just ran
@@ -945,7 +945,7 @@ tput:   cmp byte [cs:tpost],0           ; /P: count the program trace's events
         ret
 
 ; The CRTC index port of the current mode: 3B4h when MISC bit 0 (I/O address select, read at 3CCh) is 0
-; (the monochrome modes, 07h and 0Fh), else 3D4h. A fixed 3D4h read FFh in mode 07h (#144). Out: DX.
+; (the monochrome modes, 07h and 0Fh), else 3D4h. A fixed 3D4h read FFh in mode 07h. Out: DX.
 ; Changes AL.
 crtcp:  mov dx,0x3CC
         in al,dx
@@ -1385,7 +1385,7 @@ dump:   call findmem
         jc .err
         mov ah,0x0D                     ; disk reset: DOS writes all its dirty buffers, and SMARTDRV
         int 0x21                        ; its write-behind cache, so a reset right after /D keeps the
-        mov dx,s_dump                   ; file (it was lost before, #158)
+        mov dx,s_dump                   ; file (it was lost before)
         mov ah,9
         int 0x21
         mov ax,0x4C00
@@ -1450,7 +1450,7 @@ getinfo:
         push es
         mov si,info + 6 - 26            ; s3regs: SR10 SR11 -> info+6/+7 (and CR58-CR6D -> +8..+11,
         call s3regs                     ; overwritten by the version below)
-        call crtcp                      ; DX = the CRTC index port (3B4h or 3D4h, #144)
+        call crtcp                      ; DX = the CRTC index port (3B4h or 3D4h)
         in al,dx
         mov bl,al                       ; BL = CR index
         mov al,0x38

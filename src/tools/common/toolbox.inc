@@ -1,4 +1,4 @@
-; toolbox.inc - shared helpers of S3ROM.COM and VALIDATE.COM (the #201 split of S3TEST/S3COMPAT)
+; toolbox.inc - shared helpers of S3ROM.COM and VALIDATE.COM (split from S3TEST/S3COMPAT)
 ;
 ; Everything both tools need identically: the output buffer (obuf, written to stdout by the tool's
 ; main or flushed per test when stdout is a file), the print helpers, the S3 register read/unlock
@@ -299,7 +299,7 @@ putz:   push si                         ; SI -> 0-terminated string
         pop si
         ret
 putf:   push si                         ; ES:SI -> 0-terminated string, CX chars at most; DS stays
-        push ax                         ; the tool's segment (putc is DS-relative, #300)
+        push ax                         ; the tool's segment (putc is DS-relative)
 .l:     jcxz .e
         mov al,es:[si]
         inc si
