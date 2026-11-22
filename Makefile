@@ -8,7 +8,7 @@ COMMON = src/tools/common
 INCS = $(wildcard $(COMMON)/*.inc)
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
-TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT
+TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT build/ZIP.EXE
 
 all: tools build/TOOLS.ZIP
 
@@ -54,6 +54,10 @@ build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) | build
 # RUNTESTS.BAT, the test run (VALIDATE, VBESHOW /R, VGASHOW /R under VGALOG, VGAREGS snapshots): copied
 # next to the tools
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
+	cp $< $@
+
+# ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS.ZIP with it
+build/ZIP.EXE: src/tools/ZIP.EXE | build
 	cp $< $@
 
 tools: $(TOOLS)
