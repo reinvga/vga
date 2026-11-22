@@ -29,12 +29,29 @@
 ;     when it comes on the second mode set of a DAC check; a banked choice needs ModeAttributes
 ;     D6 clear, windowed access available).
 ;
+; Test groups (/G): the tests are divided into eight groups, each named by its tag, so that a run
+;   can be split (the emulator suite runs each group in a process of its own, src/emu/tests.py
+;   validate.<tag>). Setup (the initial state, the mode 03h baseline, VRAM zeroed) and cleanup
+;   (mode 03h vs the baseline) run in every run; no group reads what another one leaves behind.
+;     post       ROM checksum, chip ID, POST MCLK and memory type (phase 1), the POST tests (phase 2)
+;     core       phase 1 BIOS checks: mode-set clear, font load, scrolls, AH=09h, INFO timing lines
+;     vgamodes   pass 1: every VGA mode and the Mode X family vs the IBM reference tables
+;     biosfn     the VGA BIOS function tests
+;     vesamodes  4F00h information, every listed VESA mode banked and linear, the S3 SVGA modes
+;     vesafn     the VBE function tests
+;     bench      the #200 bench observations (/U, /N and /B switch parts of them on)
+;     pass2      pass 2: the VGA modes set right after a VESA mode
+;   Without /G every group runs. A group left out prints one SKIP line at the start ("Group <tag>:
+;   ...  SKIP: not selected (/G)"), so the summary counts it.
+;
 ; Usage
-;   VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG
+;   VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] [/G tag[,tag...]] > VALIDATE.LOG
 ;   /H (or /?) prints the parameters and the monitor note.
 ;   /S  silent: no start notice and monitor warning on stderr, no key press (for batch runs).
 ;   /Q  skip the 2 MB VRAM test.  /B  CR31 bit 2 for the whole run.  /N s  retention check (1-60 s).
 ;   /U  SR18 bit 6 stress.  /V  debug log in VALIDATE.DBG.
+;   /G tag[,tag...]  run only these test groups (above); /G may be given more than once, an unknown
+;   tag is a bad argument.
 ;   When stdout is a file, every test line is written and committed (INT 21h AH=40h then AH=68h)
 ;   before the next test starts, so after a freeze the last line in the log names the hung test.
 ;   Exit code 0 = no FAIL, 1 = at least one FAIL.
@@ -66,6 +83,16 @@ C_EGA   equ 3
 C_VGA   equ 4
 C_VBE   equ 5
 C_S3    equ 6
+; Test groups (/G, see the header): a bit each in [groups]
+G_POST  equ 0x01
+G_CORE  equ 0x02
+G_VGAMODES equ 0x04
+G_BIOSFN equ 0x08
+G_VESAMODES equ 0x10
+G_VESAFN equ 0x20
+G_BENCH equ 0x40
+G_PASS2 equ 0x80
+G_VBE   equ G_VESAMODES|G_VESAFN|G_BENCH|G_PASS2   ; the groups that need a VESA BIOS
 %macro TB 2+                            ; category, title
         mov byte [tcat],%1
         call tbegin
@@ -80,6 +107,12 @@ C_S3    equ 6
 %macro TBK 1+                           ; title; the category is already in [tcat]
         call tbegin
         db %1,0
+%endmacro
+%macro GCALL 2                          ; group bit, routine: call it when /G selects the group
+        test byte [groups],%1
+        jz %%n
+        call %2
+%%n:
 %endmacro
 %macro FAILB 1
         or word [fails],%1
@@ -133,7 +166,24 @@ start:  cld
         jne .o6
         mov byte [lutsw],1
         jmp .op
-.o6:    cmp al,'N'
+.o6:    cmp al,'G'
+        jne .o7
+.g1:    lodsb                           ; the tags, after any spaces or a colon
+        cmp al,' '
+        je .g1
+        cmp al,':'
+        je .g1
+        dec si
+.g2:    call grpname                    ; AX = the group's bit, 0 = no such tag
+        or ax,ax
+        jz .nbad
+        or [gsel],al
+        lodsb                           ; a comma: another tag follows
+        cmp al,','
+        je .g2
+        dec si
+        jmp .op
+.o7:    cmp al,'N'
         jne .op
         mov byte [retsw],1
 .ns:    lodsb                           ; the number, after any spaces
@@ -174,7 +224,11 @@ start:  cld
         int 0x21
         mov ax,0x4C00
         int 0x21
-.opd:   mov ax,0x4400                   ; stdout a file? then write + commit after every test step
+.opd:   mov al,[gsel]                   ; /G: only the groups named, else all
+        or al,al
+        jz .ga
+        mov [groups],al
+.ga:    mov ax,0x4400                   ; stdout a file? then write + commit after every test step
         mov bx,1
         int 0x21
         jc .nf
@@ -229,6 +283,7 @@ start:  cld
         PS 'Category column: ROM (image), MDA CGA EGA VGA (IBM BIOS standards), VBE (VESA), S3 (chip).',13,10
         PS 'Values in detail lines: REG=actual(expected), masked to the bits under test.',13,10
         PS 'This tool holds only public-source checks; the ROM-of-ours tests are in S3ROM.COM.',13,10
+        call gskips                     ; /G: a SKIP line per group left out
         ; phase1: the S3TEST-derived clean tests
         call phase1
         call compat_run                 ; the S3COMPAT-derived clean sequence
@@ -278,9 +333,13 @@ start:  cld
 .x:     int 0x21
 
 ; Phase 1: the clean tests of the old S3TEST.
-phase1: call t_rom
+phase1: test byte [groups],G_POST
+        jz .core
+        call t_rom
         call t_chip
         call t_post
+.core:  test byte [groups],G_CORE
+        jz .r
         call t_vclr
         call t_font
         call t_scr13
@@ -288,40 +347,53 @@ phase1: call t_rom
         call t_ah09
         call t_plscr
         call t_time
-        ret
+.r:     ret
 
-; Phase 2: the clean sequence of the old S3COMPAT, as one run. The cut-down emulator
-; builds cut this file at the same call lines.
+; Phase 2: the clean sequence of the old S3COMPAT, as one run; each part runs when /G selects its
+; group (the header), setup and cleanup always. The cut-down emulator builds (src/emu/tests.py,
+; build_validate_*) cut this file at the same call lines.
 compat_run:
         call setup
-        call post_tests
+        GCALL G_POST,post_tests
         cmp byte [busbit],1              ; /B: CR31 bit 2 for the whole run, restored by cleanup
         jne .nb
         call cr31_bset
         PS 'CR31 bit 2 (16-bit VGA bus) set for this run (/B); cleanup restores it.',13,10
 .nb:
         mov byte [pass],1
+        test byte [groups],G_VGAMODES
+        jz .nv
         PS 13,10,'--- VGA BIOS modes vs IBM reference tables (VGATEST, IBM parameter table) ---',13,10
         call vga_pass
         call modex_all
+.nv:    test byte [groups],G_BIOSFN
+        jz .nf
         PS 13,10,'--- VGA BIOS functions ---',13,10
         call bios_tests
         call bios_more
+.nf:    test byte [groups],G_VBE        ; none of the VESA groups: no VESA section
+        jz .clean
         PS 13,10,'--- VESA BIOS ---',13,10
         cmp byte [novesa],1             ; no VESA BIOS (setup's 4F00): the 4F00 line, then one
         jne .vesa                       ; SKIP for the VBE tests and pass 2, which need VBE modes
         call novesa_lines
         jmp .clean
-.vesa:  call vesa_global
+.vesa:  test byte [groups],G_VESAMODES
+        jz .nm
+        call vesa_global
         PS 13,10,'--- VESA modes (every listed mode, banked and linear) ---',13,10
         call rskips                     ; the register rules of other chips, named once
-        call vesa_modes
+        call vesa_modes                 ; reads the mode list vesa_global copied
         PS 13,10,'--- S3 SVGA modes via INT 10h AH=00 (same registers as the VESA set) ---',13,10
         call svga_modes
+.nm:    test byte [groups],G_VESAFN
+        jz .nn
         PS 13,10,'--- VESA functions ---',13,10
         call vesa_func
         call vesa_more
-        call bench_more                 ; the #200 bench observations
+.nn:    GCALL G_BENCH,bench_more        ; the #200 bench observations
+        test byte [groups],G_PASS2
+        jz .clean
         mov byte [pass],2
         PS 13,10,'--- Pass 2: VGA modes set right after a VESA mode (leftover state) ---',13,10
         call vga_pass
@@ -1959,6 +2031,87 @@ novesa_lines:
         call tend
         SKIPL C_VBE,'VESA modes, functions, bench, pass 2','no VESA BIOS (4F00)'
         ret
+
+; grpname: the /G tag at DS:SI -> AX = its group bit (G_*), 0 = no such tag; SI past the tag when
+; found. Letters are compared without case; a tag ends at any character that is no letter or digit
+; (a comma, a space, the CR of the command line). Keeps BX, CX, DX, DI.
+grpname:
+        push bx
+        push cx
+        push di
+        mov bx,grptab
+.t:     mov ax,[bx]                     ; the group's bit, 0 = the end of the table
+        or ax,ax
+        jz .r
+        mov di,[bx+2]
+        push si
+.c:     mov cl,[di]
+        inc di
+        lodsb
+        or al,0x20                      ; lower case; a comma, space or CR stays no letter
+        or cl,cl
+        jz .e
+        cmp al,cl
+        je .c
+.n:     pop si                          ; not this tag: the next one
+        add bx,4
+        jmp .t
+.e:     dec si                          ; the table tag ended: so must the one given
+        cmp al,'0'
+        jb .ok
+        cmp al,'9'
+        jbe .n
+        cmp al,'a'
+        jb .ok
+        cmp al,'z'
+        jbe .n
+.ok:    add sp,2                        ; drop the saved SI: SI stays past the tag
+        mov ax,[bx]
+.r:     pop di
+        pop cx
+        pop bx
+        ret
+
+; The /G tags and their bits (the header lists what each group holds); dw 0 ends the table.
+grptab: dw G_POST,gt_post, G_CORE,gt_core, G_VGAMODES,gt_vgamodes, G_BIOSFN,gt_biosfn
+        dw G_VESAMODES,gt_vesamodes, G_VESAFN,gt_vesafn, G_BENCH,gt_bench, G_PASS2,gt_pass2
+        dw 0
+gt_post db 'post',0
+gt_core db 'core',0
+gt_vgamodes db 'vgamodes',0
+gt_biosfn db 'biosfn',0
+gt_vesamodes db 'vesamodes',0
+gt_vesafn db 'vesafn',0
+gt_bench db 'bench',0
+gt_pass2 db 'pass2',0
+
+; gskips: one SKIP line for each group /G leaves out (nothing is left out silently), in the category
+; of most of its tests. Keeps no registers.
+gskips: test byte [groups],G_POST
+        jnz .1
+        SKIPL 0,'Group post: ROM checksum, chip ID, POST state','not selected (/G)'
+.1:     test byte [groups],G_CORE
+        jnz .2
+        SKIPL C_VGA,'Group core: mode-set clear, font load, scrolls, AH=09h, timing','not selected (/G)'
+.2:     test byte [groups],G_VGAMODES
+        jnz .3
+        SKIPL C_VGA,'Group vgamodes: VGA modes and Mode X vs IBM tables','not selected (/G)'
+.3:     test byte [groups],G_BIOSFN
+        jnz .4
+        SKIPL C_VGA,'Group biosfn: VGA BIOS functions','not selected (/G)'
+.4:     test byte [groups],G_VESAMODES
+        jnz .5
+        SKIPL C_VBE,'Group vesamodes: 4F00h, VESA and S3 SVGA modes','not selected (/G)'
+.5:     test byte [groups],G_VESAFN
+        jnz .6
+        SKIPL C_VBE,'Group vesafn: VESA functions','not selected (/G)'
+.6:     test byte [groups],G_BENCH
+        jnz .7
+        SKIPL C_S3,'Group bench: #200 bench observations','not selected (/G)'
+.7:     test byte [groups],G_PASS2
+        jnz .8
+        SKIPL C_VGA,'Group pass2: VGA modes after a VESA mode','not selected (/G)'
+.8:     ret
 
 ; The S3 lock registers as the card had them before the run (SR08, CR38, CR39): the tests unlock
 ; them, and restore_locks writes them back at the end so the card is left locked as it was. Putting
@@ -9692,13 +9845,15 @@ s_start db 'VALIDATE ',VERSION,': the test takes about 3 minutes. The screen wil
         db 'Press any key to continue, Esc to cancel.',13,10
 s_start_len equ $-s_start
 s_help  db 'VALIDATE ',VERSION,' - VGA / SVGA / VESA conformance test for Trio64-family video BIOSes',13,10
-        db '  VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG',13,10
+        db '  VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] [/G tag[,tag...]] > VALIDATE.LOG',13,10
         db '  /Q                  skip the 2 MB VRAM test',13,10
         db '  /S                  silent: no start notice and monitor warning, no key press',13,10
         db '  /V                  debug log in VALIDATE.DBG (BIOS calls, registers, timing)',13,10
         db '  /B                  set CR31 bit 2 (16-bit VGA bus) for the run; cleanup restores it',13,10
         db '  /N s                retention check: pattern written, s seconds waited, verified (1-60)',13,10
         db '  /U                  SR18 bit 6 stress: palette load bursts vs the VRAM pattern',13,10
+        db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
+        db '                      biosfn vesamodes vesafn bench pass2',13,10
         db '  /H, /?              this help',13,10
         db 'About 3 minutes; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
         db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
@@ -9789,6 +9944,8 @@ vreq    db 0                            ; /V given
 busbit  db 0                            ; /B given
 cr31_0  db 0                            ; CR31 as found before /B
 retsw   db 0                            ; /N given
+groups  db 0xFF                         ; the test groups that run (G_*): all, or those /G names
+gsel    db 0                            ; the groups /G names
 retsec  dw 0                            ; /N: the wait in seconds
 lutsw   db 0                            ; /U given
 lutv    db 0                            ; the SR18 bit 6 value under test
