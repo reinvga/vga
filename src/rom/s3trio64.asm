@@ -69,7 +69,7 @@
 ;   signon.inc   the sign-on and the teletype print routines
 ;   int10.inc    the INT 10h entry and the dispatch table by AH
 ;   modeset.inc  AH=00h, 0Fh: the text mode set
-;   palette.inc  the DAC palettes of a mode set
+;   palette.inc  the DAC palettes of a mode set; AH=10h: palette registers and DAC
 ;   font.inc     the font load of a mode set; AH=11h: fonts
 ;   cursor.inc   AH=01h-05h: cursor and page
 ;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling
