@@ -36,6 +36,14 @@ without `TOOLS.ZIP`; `make clean` removes `build/`.
 
 The tool version printed by every tool is set in `src/tools/common/version.inc`.
 
+## Tests
+
+This repo has no tests of its own. The tools are tested in
+[reinvga/bios](https://github.com/reinvga/bios): its emulator suite (`src/emu/run_tests.py`) runs
+DACDUMP, VGAREGS, VGAREGSW, VGASHOW, VBESHOW and VGALOG (`tool.*`) and VALIDATE (`validate.*`, one
+result per check) against the ROM. It takes the tools from a checkout of this repo next to it
+(`make -C ../tools tools`), else from the newest CI artifact of `main`.
+
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) runs `make` on every push to `main` and on pull
