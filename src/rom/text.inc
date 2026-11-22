@@ -8,7 +8,8 @@
 ; Ferraro 11.6, 11.7, 11.9.3, 11.14). The teletype (AH=0Eh) is the path DOS and the system BIOS
 ; print through, so it interprets CR, LF, BS and BEL and scrolls at the bottom of the screen.
 ;
-; The graphics modes are not there yet: in a graphics mode these calls return as they came.
+; In the planar graphics mode 12h these calls go on in gfx.inc, which draws the characters as
+; pixels; in another graphics mode they return as they came.
 ;
 ; Routines: i10_scroll, i10_read_char, i10_write_char, i10_teletype, i10_write_string;
 ; text_seg, text_wr, caller_page, page_start, cell_offset, scroll_window, scroll_page_up,
@@ -36,11 +37,9 @@ text_seg:
 
 ; text_wr: text_seg for the functions that write the text buffer; in a text mode it also sets
 ; SR02 (map mask) to 03h, the value of every text mode, so the writes land in planes 0 and 1 only
-; and never in the font in plane 2. Why: a system BIOS POST seen on a real mainboard sets mode
-; 12h (not there yet, so that call returns as it came), draws its own logo, leaves SR02 = 0Fh and
-; then prints with AH=09h; without this its text would overwrite the font.
-; TODO: implement mode 12h (640x480, 16 colours), with AH=09h/0Eh drawing the characters as
-; pixels and the AH=10h palette calls, so the POST screen and its logo look as with any VGA.
+; and never in the font in plane 2. Why: a system BIOS POST seen on a real mainboard drew its
+; logo with SR02 = 0Fh in mode 03h and then printed with AH=09h; without this its text would
+; overwrite the font, as any program's that leaves SR02 changed in a text mode (project choice).
 ; Clobbers: AX.
 text_wr:
         call text_seg
@@ -80,12 +79,9 @@ cell_offset:
 ; to DH, DL (lower right) of the active page up (06h) or down (07h) by AL lines; the lines that
 ; come in are blanks (20h) in attribute BH. AL = 0, or AL at least the window's height, blanks
 ; the whole window. A corner beyond the screen is taken at the screen's edge; cells outside the
-; window keep their values.
+; window keep their values. In mode 12h gfx_scroll moves the pixels of the window's cells.
 ; ---------------------------------------------------------------------------
 i10_scroll:
-        call text_wr
-        jc int10_return
-        mov es, ax
         mov cx, [bp+CALLER_CX]  ; CH, CL = top, left
         mov dx, [bp+CALLER_DX]  ; DH, DL = bottom, right
         mov al, [BDA_COLUMNS]
@@ -111,6 +107,9 @@ i10_scroll:
         jb .scroll
 .all:   mov bh, bl              ; the whole window becomes blank
 .scroll:
+        call text_wr
+        jc gfx_scroll           ; a graphics mode: gfx.inc
+        mov es, ax
         mov ah, [bp+CALLER_BH]  ; AH = the blank's attribute
         mov bl, [bp+CALLER_AH]  ; BL = 06h up, 07h down
         mov di, [BDA_PAGE_START]
@@ -198,10 +197,12 @@ scroll_window:
         ret
 
 ; scroll_page_up: the page at DI up one line, as the teletype scrolls (B0E-10, B0E-11): the
-; bottom line becomes blanks in the attribute its first cell had. In: ES = the text buffer.
-; Kept: everything.
+; bottom line becomes blanks in the attribute its first cell had. In: ES = the text buffer, or
+; A000h in mode 12h, where the new line is colour 0 (gfx_scroll_window). Kept: everything.
 scroll_page_up:
         pusha
+        call text_seg
+        jc .graphics
         mov ax, di
         mov dh, [BDA_LAST_ROW]
         xor dl, dl
@@ -216,14 +217,24 @@ scroll_page_up:
         call scroll_window
         popa
         ret
+.graphics:
+        xor cx, cx              ; the whole screen ...
+        mov dh, [BDA_LAST_ROW]
+        mov dl, [BDA_COLUMNS]
+        dec dl
+        mov bx, 0x0106          ; ... one line up
+        xor ah, ah              ; the new line in colour 0, the background (project choice)
+        call gfx_scroll_window
+        popa
+        ret
 
 ; ---------------------------------------------------------------------------
 ; AH=08h (B08-1, B08-7; Ferraro 11.7.1), text modes: AL = the character, AH = the attribute of
-; the cell at the cursor of page BH.
+; the cell at the cursor of page BH. Mode 12h: gfx_read_char.
 ; ---------------------------------------------------------------------------
 i10_read_char:
         call text_seg
-        jc int10_return
+        jc gfx_read_char
         mov es, ax
         call caller_page
         call page_start
@@ -237,11 +248,11 @@ i10_read_char:
 ; AH=09h, 0Ah (B09-1 to B09-4, B0A-1; Ferraro 11.7.2, 11.7.3), text modes: the character AL, CX
 ; times, from the cursor of page BH on, the cells following each other in memory (past the end
 ; of a row into the next); 09h with the attribute BL, 0Ah keeps each cell's attribute. Control
-; codes are written as characters, and the cursor stays.
+; codes are written as characters, and the cursor stays. Mode 12h: gfx_write_char.
 ; ---------------------------------------------------------------------------
 i10_write_char:
         call text_wr
-        jc int10_return
+        jc gfx_write_char
         mov es, ax
         call caller_page
         call page_start
@@ -265,11 +276,11 @@ i10_write_char:
 ; AH=0Eh (B0E-1 to B0E-13; Ferraro 11.9.3), text modes: AL at the cursor of the active page
 ; (B0E-2), the character byte only (B0E-3); CR, LF, BS, BEL as a terminal does (tty_control);
 ; after the last column the next row; below the last row the page scrolls up one line; then the
-; cursor as AH=02h sets it (B0E-12).
+; cursor as AH=02h sets it (B0E-12). Mode 12h: gfx_teletype.
 ; ---------------------------------------------------------------------------
 i10_teletype:
         call text_wr
-        jc int10_return
+        jc gfx_teletype
         mov es, ax
         movzx bx, byte [BDA_ACTIVE_PAGE]
         and bx, 7
@@ -295,13 +306,13 @@ i10_teletype:
 ; followed in the string by its attribute. CR, LF, BS and BEL act as in AH=0Eh and are not
 ; written (and have no attribute byte after them). Wrap as in AH=0Eh; below the last row page BH
 ; scrolls up (a project choice: IBM scrolls the active page, B13-8). AL bit 0 = 1: the cursor of
-; page BH is left after the last character, else it is unchanged.
+; page BH is left after the last character, else it is unchanged. Mode 12h: gfx_write_string.
 ; ---------------------------------------------------------------------------
 STRING_PAGE_START equ -2        ; [bp+STRING_PAGE_START]: the start of page BH
 
 i10_write_string:
         call text_wr
-        jc int10_return
+        jc gfx_write_string
         mov es, ax
         mov fs, [bp+CALLER_ES]  ; FS:SI = the string, the caller's ES:BP
         mov si, [bp+CALLER_BP]
@@ -333,8 +344,7 @@ i10_write_string:
 .end:   test byte [bp+CALLER_AL], 0x01
         jz .done
         call set_cursor         ; the cursor of page BX = DX
-.done:  add sp, 2
-        jmp int10_return
+.done:  jmp int10_return        ; which drops [bp+STRING_PAGE_START]
 
 ; ---------------------------------------------------------------------------
 ; The teletype rules both AH=0Eh and AH=13h follow. In: DX = the cursor (DH row, DL column),
