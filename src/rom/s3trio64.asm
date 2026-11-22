@@ -73,6 +73,7 @@
 ;   font.inc     the font load of a mode set; AH=11h: fonts
 ;   cursor.inc   AH=01h-05h: cursor and page
 ;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling
+;   gfx.inc      the same in the planar graphics mode 12h: characters drawn as pixels
 ;   info.inc     AH=12h, 1Ah: alternate select and display combination
 ;   tables.inc   the published tables (save pointer table, DCC table, vgaparm.inc)
 ;   diag.inc     the diagnostic build only (NASM -DDIAG)
@@ -248,6 +249,7 @@ hook_int10:
 %include "font.inc"
 %include "cursor.inc"
 %include "text.inc"
+%include "gfx.inc"
 %include "info.inc"
 %include "tables.inc"
 %ifdef DIAG

@@ -1,4 +1,5 @@
-; modeset.inc - INT 10h AH=00h (set video mode) for the text modes, and AH=0Fh (get mode).
+; modeset.inc - INT 10h AH=00h (set video mode) for the text modes and the planar graphics mode
+; 12h, and AH=0Fh (get mode).
 ;
 ; A newcomer's map of a VGA mode set: every standard mode is one 64-byte entry of the video
 ; parameter table (tables.inc, PT_* in defs.inc): the values of the miscellaneous output register
@@ -7,45 +8,52 @@
 ; safe order (screen off, sequencer held in reset around MISC), loading the colour palette (DAC)
 ; and, in a text mode, the font into plane 2, clearing the screen, and filling the BIOS data area.
 ; Reading: Ferraro 11.2.1 (AH=00h) and chapter 10 (the registers, one section each); chapter 6
-; (text modes: 6.4 display memory and planes, 6.5 the text modes, 6.7 fonts); RBIL INT 10/AH=00h.
+; (text modes: 6.4 display memory and planes, 6.5 the text modes, 6.7 fonts); chapter 7 (graphics
+; modes: 7.4.10-7.4.14 the planar modes, four planes behind A0000h, 8 pixels a byte); RBIL INT
+; 10/AH=00h.
 ; The S3 chip adds its own registers, which must be put back to VGA values (T32/64 12.1 "VGA
 ; Compatibility"; spec B, "Return to a standard VGA mode").
 ;
 ; The rules: bios-rules B00-n (AH=00h), MODE-1 to MODE-16, TAB-13 to TAB-15; spec B MODE-139 to
 ; MODE-149 for the S3 registers and the order of the programming.
 ;
-; The graphics modes (04h-06h, 0Dh-13h) are not there yet (milestone 1 needs text only): AH=00h
-; with one of them returns as it came.
+; The planar graphics mode 12h, the VGA's own 640x480 16-colour mode, is the first graphics mode
+; here (project choice: system BIOS setup and logo screens use it). The other graphics modes
+; (04h-06h, 0Dh-11h, 13h) are not there yet: AH=00h with one of them returns as it came.
 
 ; ---------------------------------------------------------------------------
-; The standard text modes (MODE-1 to MODE-3, TAB-15, BDA-10). Columns of a row:
+; The standard modes this ROM sets (MODE-1 to MODE-5, TAB-15, BDA-10, BDA-11). Columns of a row:
 ; ---------------------------------------------------------------------------
 TM_MODE     equ 0               ; the mode number
 TM_ENTRY400 equ 1               ; its parameter table entry at 400 scan lines (TAB-15)
 TM_ENTRY350 equ 2               ; its entry at 350 scan lines
 TM_CGA_MODE equ 3               ; 0040:0065h, the CGA mode select copy (BDA-10; IBM's state
                                 ;   blocks via VGATEST, vgaref.inc)
-TM_FLAGS    equ 4
-TM_ROW      equ 5               ; bytes per row
+TM_CGA_PAL  equ 4               ; 0040:0066h, the CGA colour select copy (B0B-8)
+TM_FLAGS    equ 5
+TM_ROW      equ 6               ; bytes per row
 TM_MONO     equ 0x01            ; TM_FLAGS: monochrome: B000h, CRTC at 3B4h, the mono palette
+TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes at A000h (gfx.inc)
 ; Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it). The 200-line
 ; entries 00h-03h have no values in vgaparm.inc yet, so the 200-line choice (AH=12h BL=30h)
-; sets the 400-line mode, as it does for 07h, which has no 200-line form (MODE-3).
-text_modes:
-        db 0x00, 0x17, 0x13, 0x2C, 0
-        db 0x01, 0x17, 0x14, 0x28, 0
-        db 0x02, 0x18, 0x15, 0x2D, 0
-        db 0x03, 0x18, 0x16, 0x29, 0
-        db 0x07, 0x19, 0x07, 0x29, TM_MONO
+; sets the 400-line mode, as it does for 07h, which has no 200-line form (MODE-3). A graphics
+; mode has one entry whatever the scan line choice (MODE-13), so both columns name it.
+std_modes:
+        db 0x00, 0x17, 0x13, 0x2C, 0x30, 0
+        db 0x01, 0x17, 0x14, 0x28, 0x30, 0
+        db 0x02, 0x18, 0x15, 0x2D, 0x30, 0
+        db 0x03, 0x18, 0x16, 0x29, 0x30, 0
+        db 0x07, 0x19, 0x07, 0x29, 0x30, TM_MONO
+        db 0x12, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR      ; 640x480, 16 colours
         db 0xFF
 
-; mode_row: DI = the row of mode AL in text_modes; CF = 1 if there is none.
+; mode_row: DI = the row of mode AL in std_modes; CF = 1 if there is none.
 ; current_mode_row: the same for the mode in 0040:0049h (DS = 0040h).
 ; Kept: everything but DI (and AL for current_mode_row).
 current_mode_row:
         mov al, [BDA_MODE]
 mode_row:
-        mov di, text_modes
+        mov di, std_modes
 .next:  cmp byte [cs:di+TM_MODE], 0xFF
         je .none
         cmp al, [cs:di+TM_MODE]
@@ -64,9 +72,9 @@ i10_set_mode:
         mov al, [bp+CALLER_AL]
         and al, 0x7F
         call mode_row
-        jc int10_return         ; not a text mode: returns as it came
+        jc int10_return         ; not a mode of std_modes: returns as it came
         mov al, [bp+CALLER_AL]
-        call set_text_mode
+        call set_mode
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
@@ -84,12 +92,12 @@ i10_get_mode:
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
-; set_text_mode: set a mode of text_modes. In: AL = the mode, bit 7 = keep video memory;
+; set_mode: set a mode of std_modes. In: AL = the mode, bit 7 = keep video memory;
 ; DS = 0040h. The index registers and the S3 locks come back as found (CONV-8, CONV-9): a
 ; program may be in the middle of its own register accesses when it calls us.
 ; Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES, FS.
 ; ---------------------------------------------------------------------------
-set_text_mode:
+set_mode:
         mov bl, al
         and al, 0x7F
         mov [BDA_MODE], al      ; the mode (BDA-2); from here on the row is found through it
@@ -118,7 +126,7 @@ set_text_mode:
         call cr_get
         push ax
 
-        call program_text_mode
+        call program_mode
 
         pop ax                  ; the S3 keys as found
         mov al, 0x39
@@ -140,9 +148,9 @@ set_text_mode:
         out dx, al
         ret
 
-; program_text_mode: the mode set proper, in the order spec B and the B00 rules require.
+; program_mode: the mode set proper, in the order spec B and the B00 rules require.
 ; In: DS = 0040h, 0040:0049h = the mode. Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES, FS.
-program_text_mode:
+program_mode:
         call s3_unlock          ; MODE-139
         call s3_vga_writable    ; POST-35
         MOD_SR 0x01, 0x00, 0x20 ; screen off (SR01 bit 5) until the end (MODE-140)
@@ -159,8 +167,11 @@ program_text_mode:
         pop si
         call load_attr          ; AR00-AR14 (B00-7, B00-9, B00-10)
         call load_palette       ; the DAC (B00-10, B00-11)
+        call current_mode_row
+        test byte [cs:di+TM_FLAGS], TM_PLANAR
+        jnz .regs               ; text modes only (B00-14); 12h draws from INT 43h (B00-16)
         call font_load          ; plane 2: the font (B00-14; font.inc)
-        mov dx, SEQ_INDEX       ; SR02-04 and GR00-08 from the entry: font_load changed them
+.regs:  mov dx, SEQ_INDEX       ; SR02-04 and GR00-08 from the entry: font_load changed them
         mov cx, 0x0502
         lea di, [si+PT_SEQ+1]
         call load_regs
@@ -173,7 +184,7 @@ program_text_mode:
         out dx, al
         test byte [BDA_VIDEO_CTL], VIDEO_CTL_KEEP_MEM
         jnz .keep
-        call clear_text_buffer  ; B00-5
+        call clear_buffer       ; B00-5
 .keep:  call mode_bda           ; B00-17 to B00-19
         mov al, 0x01            ; screen on: SR01 from the entry (B00-8)
         mov ah, [es:si+PT_SEQ]
@@ -272,7 +283,8 @@ load_attr:
         ret
 
 ; load_palette: DAC entries 00h-3Fh, unless default palette loading is off: the EGA palette in
-; the colour text modes (B00-10, B00-11), the mono palette in mode 07h (palette.inc).
+; the colour text modes and in 12h (B00-10, B00-11), the mono palette in mode 07h
+; (palette.inc).
 ; Clobbers: AX, BX, CX, DX, DI.
 load_palette:
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
@@ -285,10 +297,25 @@ load_palette:
 .mono:  call dac_mono
 .done:  ret
 
-; clear_text_buffer: the buffer's 32 KB to blanks 0720h (space, light grey on black; B00-5):
-; B800:0000-7FFF, or B000:0000-7FFF in mode 07h. Clobbers: EAX, CX, DI.
-clear_text_buffer:
+; clear_buffer: erase video memory as the mode needs (B00-5). A text mode: the buffer's 32 KB to
+; blanks 0720h (space, light grey on black), B800:0000-7FFF, or B000:0000-7FFF in mode 07h. A
+; planar mode: all four planes of A000:0000-FFFF to 00h, pixel value 0; the entry's SR02 = 0Fh
+; (every plane), GR05 = 00h (write mode 0), GR01 = GR03 = 00h and GR08 = FFh are loaded by now, so
+; each byte written goes into the four planes as it is (Ferraro 10.5). Clobbers: EAX, CX, DI.
+clear_buffer:
+        call current_mode_row
+        test byte [cs:di+TM_FLAGS], TM_PLANAR
+        jz .text
         push es
+        push word 0xA000
+        pop es
+        xor di, di
+        xor eax, eax
+        mov cx, 0x10000 / 4
+        rep stosd
+        pop es
+        ret
+.text:  push es
         call text_seg
         mov es, ax
         xor di, di
@@ -320,7 +347,8 @@ mode_bda:
         call current_mode_row
         mov al, [cs:di+TM_CGA_MODE]
         mov [BDA_CGA_MODE], al
-        mov byte [BDA_CGA_PALETTE], 0x30        ; BDA-11
+        mov al, [cs:di+TM_CGA_PAL]
+        mov [BDA_CGA_PALETTE], al               ; BDA-11, B0B-8
         mov al, [es:si+PT_LAST_ROW]
         mov [BDA_LAST_ROW], al
         movzx ax, byte [es:si+PT_CHAR_HEIGHT]
@@ -331,7 +359,18 @@ mode_bda:
         jz .equip
         mov al, 0x30
 .equip: or [BDA_EQUIPMENT], al
-        ret
+        test byte [cs:di+TM_FLAGS], TM_PLANAR
+        jz .done
+        push ds                 ; a graphics mode: INT 43h = the ROM font of the cell height,
+        push word 0             ; 8x16 in 12h (B00-16); AH=09h draws from it (gfx.inc)
+        pop ds
+        pushf
+        cli                     ; no interrupt may see a half-written vector
+        mov word [VEC_INT43], font8x16
+        mov word [VEC_INT43+2], ROMSEG
+        popf
+        pop ds
+.done:  ret
 
 ; The S3 registers of a standard VGA mode (MODE-145 to MODE-148), rows of (index, bits to
 ; clear, bits to set): no colour mode, no clock doubling, the VGA memory mapping with the 256 KB
