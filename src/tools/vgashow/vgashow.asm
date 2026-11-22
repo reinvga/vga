@@ -240,7 +240,7 @@ sfail:  mov [emsg],dx
 ; 11 bytes per entry: db mode, db kind (0 text, 1 packed 8bpp, 2 planar, 3 CGA), dw xres, dw yres,
 ; db colours, dw bytes-per-line, dw text segment. Resolutions and colour depths are the IBM
 ; standard mode attributes (public); the fill patterns below are ours. The text modes are the VGA
-; ones the BIOS sets by default (400 scan lines; docs/bios-rules.md MODE-3: Ferraro 11.2, RBIL #00010):
+; ones the BIOS sets by default (400 scan lines; reinvga/docs cleanroom-facts/s3/bios-rules.md MODE-3: Ferraro 11.2, RBIL #00010):
 ; 00h/01h 40x25 with a 9x16 cell = 360x400, 02h/03h 80x25 = 720x400, 07h 720x400. Up to tools 1.0.6
 ; they read 320x200 (00h, CGA), 640x200 (01h, no standard's value) and 640x350 (02h/03h, EGA).
 mtab:   db 0x00, 0

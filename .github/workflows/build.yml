@@ -1,0 +1,39 @@
+# Builds the DOS tools (make: build/*.COM, VGAREGSW.EXE, RUNTESTS.BAT, TOOLS.ZIP) with NASM 3.02,
+# the vendored nasm/ unpacked from the ci_files release asset (the tarball is not in git).
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  NASM_TGZ: nasm-3.02-linux-x86_64.tgz
+  NASM_SHA256: 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch NASM 3.02
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
+          echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
+          tar xzf "$NASM_TGZ"
+
+      - name: Build the tools
+        run: make
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tools
+          path: build/
+          if-no-files-found: error

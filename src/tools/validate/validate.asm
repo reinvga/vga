@@ -3,13 +3,13 @@
 ;
 ; EVERY expectation in this tool comes from a public source or is pure observation: the IBM VGA
 ; standard (VGATEST's published tables, vgaref.inc), the VESA VBE 2.0 specification, VESA DMT, the
-; chip data books (docs/chip-rules.md), the PCI specification, or zero-error/observation checks.
+; chip data books (reinvga/docs cleanroom-facts/s3/chip-rules.md), the PCI specification, or zero-error/observation checks.
 ; No expected value, tolerance, table or observation comes from a vendor BIOS image. The tolerances
 ; are project test choices, since no standard gives one: a measured refresh within 1.5 Hz of the IBM
 ; or DMT rate, a measured refresh within 2 % (at least 1 Hz) of the rate the CRTC and clock registers
 ; predict, a factor 2 either way a WARN (a doubled or halved scan), and the DAC tolerance per component
 ; that each DAC check states. This tool IS
-; allowed for the clean-room implementation team (docs/cleanroom/allowlist.md); the dirty ROM-of-ours
+; allowed for the clean-room implementation team (reinvga/docs cleanroom-facts/s3/cleanroom/allowlist.md); the dirty ROM-of-ours
 ; tests are in S3ROM.COM, which is NOT allowed there. It runs on any ROM - a stock BIOS, a clean ROM
 ; or ours - and on every chip of the family.
 ;
@@ -1970,7 +1970,7 @@ prevesa dw 0x4101,0x0111,0x0105,0x0103,0x4111,0x0101,0x0112,0x0107,0x4103,0x0131
 ; 4F01h reports it as supported (ModeAttributes bit 0; with bit 14, a linear request, also bit 7, linear
 ; frame buffer available, without it bit 6 clear, windowed access available, VBE 2.0), else the same mode banked, else 0101h, else 0 (none: the VGA mode
 ; is then set from the state it is in). Prints " after <mode>", " after <mode> (<wanted> not
-; offered)" or " after no VESA mode (<wanted> not offered)". Earlier versions of pass 2 set the wanted mode
+; offered)" or " after no VESA mode (<wanted> not offered)". Earlier, pass 2 set the wanted mode
 ; without looking at the 4F02h result, so on a BIOS without a linear frame buffer or the S3 mode
 ; numbers (such as a VBE 1.2 BIOS) a line said "after 4101" when 4F02h had refused it. Keeps all
 ; registers.
@@ -2358,7 +2358,7 @@ dac_256:
 ; mismatch is read a second time and, if still there, the mode is set again (vmset) and read once
 ; more. Only a mismatch on all three reads is a FAIL: then the BIOS loaded a wrong value twice. A
 ; byte wrong once (a port read or a DAC write that did not land, seen on the cards once per run at
-; most, docs/765-rom.md) is WARN 2 (right on the second read) or WARN 4 (right after the mode set
+; most) is WARN 2 (right on the second read) or WARN 4 (right after the mode set
 ; again). The first mismatch is printed: " DAC#xx=rr,gg,bb exp rr,gg,bb" and the outcome (dacrep);
 ; on a FAIL of the EGA/CGA check " not EGA" or " not CGA" follows.
 
@@ -6306,7 +6306,7 @@ dschk:  call rdall
 .g6:    call regchk
         ret
 
-; Register rules after a VESA mode set (docs/chip-rules.md), on [q_*] from rdall. Every chip:
+; Register rules after a VESA mode set (reinvga/docs cleanroom-facts/s3/chip-rules.md), on [q_*] from rdall. Every chip:
 ;   FAIL 1000 SR15 bit 5 set ("This register must never be left set to 1", REG-1)
 ; Trio64V+, Trio64V2, Trio64UV+ (the chips with a Streams Processor):
 ;   FAIL 1000 CR66 bit 3 = 1 with bit 7 = 0: "illegal and causes a system hang" (Trio64UV+ update

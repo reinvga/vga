@@ -1,0 +1,37 @@
+<p align="center"><a href="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg"><img src="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg?raw=true" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></a></p>
+
+# tools
+
+DOS tools for testing the project's video BIOS on real hardware. [cleanroom.md](cleanroom.md)
+describes the clean-room distribution: its contents, what each tool does, and related repositories.
+
+## make all
+
+`make all` (or just `make`) builds, in `build/`:
+
+- `VALIDATE.COM`: the VBIOS test tool: INT 10h, VBE and the chip setup against public sources;
+- `VBESHOW.COM`: shows each VBE mode and measures its refresh and line frequency;
+- `VGASHOW.COM`: shows the standard VGA modes;
+- `DACDUMP.COM`: dumps the DAC;
+- `VGALOG.COM`: resident INT 10h logger;
+- `VGAREGS.COM`: register snapshot (SR, CR, GR, PCI) appended to VGAREGS.TXT;
+- `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
+- `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots;
+- `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
+
+The .COM programs are 16-bit DOS programs for a 386 or later. `make tools` builds the programs
+without `TOOLS.ZIP`; `make clean` removes `build/`.
+
+## Requirements
+
+- NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with
+  `NASM=/path/to/nasm`. The build stops if the assembler is not 3.02.
+- `zip`, for `TOOLS.ZIP`.
+
+The tool version printed by every tool is set in `src/tools/common/version.inc`.
+
+## CI
+
+GitHub Actions (`.github/workflows/build.yml`) runs `make` on every push to `main` and on pull
+requests, and uploads `build/` as the `tools` artifact. NASM 3.02 comes from the `ci_files`
+release.
