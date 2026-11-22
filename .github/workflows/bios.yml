@@ -16,6 +16,8 @@ env:
   NASM_TGZ: nasm-3.02-linux-x86_64.tgz
   NASM_SHA256: 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
   FONT_ZIP: FNTCOL16.ZIP
+  VGATEST_ZIP: VGATEST2.ZIP
+  VGATEST_SHA256: 148bba53e402632cf10da9d7ae70efdb044843a4a45adc9e961766a0a9278f17
 
 permissions:
   contents: read
@@ -72,25 +74,20 @@ jobs:
   # models the same chip (--chip 764p, the 86C764P); a test tagged with another chip code SKIPs. The DOS tools are
   # not built here: run_tests.py downloads the newest tools-<version>-<sha>.tgz artifact of reinvga/tools' main
   # branch (a private repository) with gh, through the TOOLS_TOKEN secret (a fine-grained token with read access
-  # to that repository's Actions); without it the tool tests SKIP. VGATEST2.ZIP (the vgatest tests) comes from
-  # reinvga/docs, checked out with the DOCS_SSH_KEY secret (a read-only deploy key on reinvga/docs).
+  # to that repository's Actions); without it the tool tests SKIP. VGATEST2.ZIP (the vgatest tests) comes from the
+  # ci_files release, the same file as standards/VGATEST2.ZIP in reinvga/docs (checked by its SHA-256).
   emu-suite:
     needs: vbios
     runs-on: ubuntu-24.04
-    env:
-      DOCS_SSH_KEY: ${{ secrets.DOCS_SSH_KEY }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check out reinvga/docs (VGATEST2.ZIP)
-        if: env.DOCS_SSH_KEY != ''
-        uses: actions/checkout@v4
-        with:
-          repository: reinvga/docs
-          ssh-key: ${{ secrets.DOCS_SSH_KEY }}
-          path: docs-repo
-          sparse-checkout: standards/VGATEST2.ZIP
-          sparse-checkout-cone-mode: false
+      - name: Fetch VGATEST2.ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$VGATEST_ZIP"
+          echo "$VGATEST_SHA256  $VGATEST_ZIP" | sha256sum -c
 
       - uses: actions/setup-python@v5
         with:
@@ -111,12 +108,8 @@ jobs:
           GH_TOKEN: ${{ secrets.TOOLS_TOKEN }}
         run: |
           set -o pipefail
-          args=()
-          if [ -d docs-repo ]; then
-            args+=(--vgatest docs-repo/standards/VGATEST2.ZIP)
-          fi
           python3 src/emu/run_tests.py --rom build/video/rein/86c764p.vbi --chip 764p \
-            --logs emu-logs -j max "${args[@]}" 2>&1 | tee emu-suite.txt
+            --vgatest "$VGATEST_ZIP" --logs emu-logs -j max 2>&1 | tee emu-suite.txt
 
       - name: Summarise the results
         if: always()

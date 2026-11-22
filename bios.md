@@ -70,9 +70,9 @@ artifact. The tests of the DOS tools use the tools as the private
 [reinvga/tools](https://github.com/reinvga/tools) builds them: its CI artifact `tools-<version>-<sha>.tgz`,
 the newest of its `main` branch, which `run_tests.py` downloads with the gh CLI through the `TOOLS_TOKEN`
 secret (a fine-grained token with read access to that repository's Actions); without the secret they SKIP.
-The vgatest tests take `standards/VGATEST2.ZIP` from [reinvga/docs](https://github.com/reinvga/docs)
-through `DOCS_SSH_KEY` (a read-only deploy key on reinvga/docs); locally from a docs checkout next to
-this one, or `--vgatest PATH`.
+The vgatest tests take `VGATEST2.ZIP` from the `ci_files` release (the same file as
+`standards/VGATEST2.ZIP` in [reinvga/docs](https://github.com/reinvga/docs)); locally from a docs
+checkout next to this one, or `--vgatest PATH`.
 
 Locally: `python3 src/emu/run_tests.py -j max`. The tools come from a reinvga/tools checkout next to
 this one when it has built them (`make -C ../tools tools`), else the newest artifact is downloaded
