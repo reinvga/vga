@@ -3121,7 +3121,8 @@ bios_tests:
 ;                         AX=1130h BH=3, 8 AX=1104h: the 8x16 glyph of BH=6, 10h AX=1110h (8x8 user
 ;                         glyph): in plane 2, 20h and recalculated: BDA 485h = 8, 484h = 49, CR09 = 7,
 ;                         40h AX=1103h: SR03 = the block specifier BL (05h, then 00h)
-;   AH=12h BL=20h         WARN 1 INT 05h (cleared first) does not point into the video BIOS segment
+;   AH=12h BL=20h         WARN 1 INT 05h (cleared first) does not point into the video BIOS,
+;                         segments C000h-C7FFh (not the INT 10h segment: /V and VGALOG hook INT 10h)
 
 bios_gaps:
         mov ax,4
@@ -3316,11 +3317,10 @@ bios_gaps:
         mov ah,0x12
         mov bl,0x20
         int 0x10
-        mov ax,[es:0x16]
-        cmp ax,[es:0x42]                ; the video BIOS segment (INT 10h)
-        jne .r1
-        cmp word [es:0x14],0
-        jne .r2
+        mov ax,[es:0x16]                ; the segment of INT 05h in the video BIOS, C000h-C7FFh
+        sub ax,0xC000                   ; (IBM 'Adapter ROM': C0000h); not compared with INT 10h,
+        cmp ax,0x0800                   ; which /V, VGALOG or a TSR may have hooked
+        jb .r2
 .r1:    PS 'not implemented (IBM sets INT 05h)'  ; (a reference-ROM remark removed in the split)
         WARNB 1
 .r2:    mov eax,[tmpd]

@@ -908,8 +908,8 @@ Return a font pointer and the current text geometry.
 
 | ID | Rule | Source | Strength | Checked by |
 | --- | --- | --- | --- | --- |
-| B12.20-1 | Sets the INT 05h vector (0000:0014h) to a print-screen routine in the video BIOS that prints the number of rows the screen has (0040:0084h + 1), not only 25 | RBIL AH=12h/BL=20h; VGADOC VGABIOS.TXT | should | VALIDATE 'AH=12 BL=20 alternate print screen' (WARN 1 when INT 05h does not point into the video BIOS segment) |
-| B12.20-2 | The routine keeps the print-screen status in 0050:0000h: 01h while printing, 00h when done, FFh after an error | RBIL MEM 0050:0000h; Ferraro 11.13.2, Table 11.22 | should | not checked |
+| B12.20-1 | Sets the INT 05h vector (0000:0014h) to a print-screen routine in the video BIOS that prints the number of rows the screen has (0040:0084h + 1), not only 25 | RBIL AH=12h/BL=20h; VGADOC VGABIOS.TXT | should | VALIDATE 'AH=12 BL=20 alternate print screen' (WARN 1 when INT 05h does not point into the video BIOS segment); emu int10.prtsc (25 and 50 rows printed) |
+| B12.20-2 | The routine keeps the print-screen status in 0050:0000h: 01h while printing, 00h when done, FFh after an error | RBIL MEM 0050:0000h; Ferraro 11.13.2, Table 11.22 | should | emu int10.prtsc (00h after a print, FFh after a printer timeout) |
 | B12.20-3 | Some adapters disable print-screen instead of enhancing it | RBIL AH=12h/BL=20h | note | not checked |
 
 ### AH=12h BL=30h: select scan lines for text modes

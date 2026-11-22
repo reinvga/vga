@@ -52,7 +52,7 @@ jobs:
         run: |
           version=$(sed -n "s/^%define VERSION '\(.*\)'.*/\1/p" src/tools/common/version.inc)
           test -n "$version"
-          zip="tools-$version-$(git rev-parse --short HEAD).zip"
+          zip="tools-$version-$(git rev-parse --short=8 HEAD).zip"   # the SHA the tools print (version.inc)
           cp build/TOOLS.ZIP "$zip"
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
 

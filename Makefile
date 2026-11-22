@@ -48,6 +48,11 @@ NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
 # the commit the sign-on names (build.py): build/sha.txt changes when it does, so a new commit
 # or a change in src/rom builds the ROM again
 SHA := $(shell git rev-parse --short=8 HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- src/rom 2>/dev/null || echo +)
+# the same for the tools (version.inc: VERSION-GITSHA on their first line), "+" when src/tools has
+# changes not committed; build/toolsha.txt builds them again when it changes. VERSION=x overrides
+# the base version of version.inc
+TOOLSHA := $(shell git rev-parse --short=8 HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- src/tools 2>/dev/null || echo +)
+TOOLDEFS = $(if $(TOOLSHA),-DGITSHA="'$(TOOLSHA)'") $(if $(VERSION),-DVERSION="'$(VERSION)'")
 
 all: tools build/TOOLS.ZIP vbios-86c764 $(NOTICE)
 
@@ -67,28 +72,28 @@ $(TOOLS) $(VBIOS) $(DIAGBIOS): | nasm-check
 build:
 	mkdir -p build
 
-build/VALIDATE.COM: src/tools/validate/validate.asm src/tools/validate/vgaref.inc $(INCS) | build
-	cd src/tools/validate && "$(NASMBIN)" -f bin -i../common/ -o ../../../$@ validate.asm
+build/VALIDATE.COM: src/tools/validate/validate.asm src/tools/validate/vgaref.inc $(INCS) build/toolsha.txt | build
+	cd src/tools/validate && "$(NASMBIN)" -f bin $(TOOLDEFS) -i../common/ -o ../../../$@ validate.asm
 
-build/VBESHOW.COM: src/tools/vbeshow/vbeshow.asm $(INCS) | build
-	"$(NASMBIN)" -f bin -i$(COMMON)/ -o $@ $<
+build/VBESHOW.COM: src/tools/vbeshow/vbeshow.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-build/VGASHOW.COM: src/tools/vgashow/vgashow.asm $(INCS) | build
-	"$(NASMBIN)" -f bin -i$(COMMON)/ -o $@ $<
+build/VGASHOW.COM: src/tools/vgashow/vgashow.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-build/DACDUMP.COM: src/tools/dacdump/dacdump.asm $(INCS) | build
-	"$(NASMBIN)" -f bin -i$(COMMON)/ -o $@ $<
+build/DACDUMP.COM: src/tools/dacdump/dacdump.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
 # VGALOG, the INT 10h logger
-build/VGALOG.COM: src/tools/vgalog/vgalog.asm $(INCS) | build
-	"$(NASMBIN)" -f bin -i$(COMMON)/ -o $@ $<
+build/VGALOG.COM: src/tools/vgalog/vgalog.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
 # VGAREGS (DOS) and VGAREGSW (Windows 9x console), the register snapshot
-build/VGAREGS.COM: src/tools/vgaregs/vgaregs.asm $(INCS) | build
-	"$(NASMBIN)" -f bin -i$(COMMON)/ -o $@ $<
+build/VGAREGS.COM: src/tools/vgaregs/vgaregs.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) | build
-	"$(NASMBIN)" -f bin -i$(COMMON)/ -o $@ $<
+build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
 # RUNTESTS.BAT, the test run (VALIDATE, VBESHOW /R, VGASHOW /R under VGALOG, VGAREGS snapshots): copied
 # next to the tools
@@ -108,6 +113,9 @@ build/TOOLS.ZIP: $(TOOLS)
 
 build/sha.txt: FORCE | build
 	@echo '$(SHA)' | cmp -s - $@ || echo '$(SHA)' > $@
+
+build/toolsha.txt: FORCE | build
+	@echo '$(TOOLSHA)' | cmp -s - $@ || echo '$(TOOLSHA)' > $@
 
 # the ROM goes where 86Box finds it with -R build: build/video/rein/ is its place in a ROM set
 build/video/rein:
