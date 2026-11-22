@@ -164,7 +164,7 @@ the unimplemented 4F04h); questions 3, 5, 7 and 9 cross. The later-milestone IDs
   BIOS's choice, driver-derived comments and dead strings); the crossing copy is now assembled
   mechanically, see "The tool crossing copies" below. VALIDATE, the other tools, the shared includes
   and the clean emulator core cross as they are at the commit of their last review ("The pinned
-  tool files" below). The PR #332 review
+  tool files" below). The tool delta #332 review of 20 November 2026
   verified the three exact #329 comment rewrites and cleared VALIDATE at the common pin.
   This is the decision through 20 November. Use the current review record for the first whole-file decision on VALIDATE.
 - **DACDUMP** (a DAC dump tool) - allowed for the clean-room implementation, on the condition
@@ -592,7 +592,7 @@ files: src/tools/validate/validate.asm
    on an unmodified checkout of a commit on `main`. The export's MANIFEST.txt names that commit and
    says "working tree unmodified"; an export from a modified tree says so and is not a fixed commit.
    The v1.0.6 review (#328) moved the six rule selections and 23 tool pins to `c6c35b3`.
-   The PR #332 review confirmed the #329
+   The tool delta #332 review of 20 November 2026 confirmed the #329
    rewrites and moved all 24 tool pins to `d1003a7`.
 
 ### The rewrites as applied (17 November 2026)
