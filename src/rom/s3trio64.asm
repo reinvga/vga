@@ -38,8 +38,10 @@
 ;
 ; INT 10h: the init points the INT 10h vector at int10 below and sets mode 03h through it.
 ; int10 counts the calls, in the doubleword at 0040:00F8h (the inter-application area, next
-; to the done flag; 0 after the init; 86Box: memr 0x4F8 4), and carries out AH=00h for mode
-; 03h and AH=0Fh; every other call returns with every register and flag as given.
+; to the done flag; 0 after the init; 86Box: memr 0x4F8 4), and carries out the milestone 1
+; set (see int10): AH=00h for the text modes 00h-03h and 07h, AH=01h-0Ah, 0Eh, 0Fh and 13h in
+; the text modes, AH=12h BL=10h, 30h-34h and 36h, and AX=1A00h; every other call returns with
+; every register and flag as given.
 ; Real-mode code for a 486 or later (ROM-7): 32-bit registers where they fit, written plainly,
 ; with nothing that is slow on a Pentium (no LOOP, ENTER or LEAVE).
 bits 16
