@@ -7,6 +7,7 @@ the tools, the VBIOS, and their validation.
 We are doing a cleanroom implementation. You are on the cleanroom side. 
 You receive cleanroom-exports from the dirty side. 
 You can pass on questions and your rom to the dirty-side for their (filtered) feedback.
+The MANIFEST.txt is made by the dirty side. You don't modify it. 
 
 ## Project context
 
