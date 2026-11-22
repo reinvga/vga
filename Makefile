@@ -10,6 +10,10 @@
 #                             of its own, build/diag/, as 86Box with -R build may find only the
 #                             clean ROM under build/video/)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
+#   make return-export DIR=../out ROM=build/video/rein/86c764p.vbi [CARDLOGS=folder] [QUESTIONS=file]
+#                (the return export to the dirty side, return/return_export.py; the questions file
+#                 is return/dirty-side-questions.md unless QUESTIONS names another; ALLOW_MODIFIED=1
+#                 makes a trial export of a modified tree, not to be handed over)
 #   make fonts   (fetch Gil's FNTCOL16 fonts into build/fonts/ and build the 9x14 and 9x16
 #                 alternate tables; FONTZIP=path uses a local copy of the archive)
 # NASM 3.02 is needed (nasm 3.01 assembles "jmp near" as a short jump and shifts the ROM header).
@@ -140,6 +144,20 @@ vbios: vbios-86c764
 vbios-86c764-test: $(VBIOS)
 	python3 src/emu/rom_test.py $(VBIOS)
 
+# the return export (cleanroom-facts/s3/cleanroom/return-export.md): the ROM, its build record,
+# the emulator test output, the card logs and the questions, checked and packed into $(DIR).zip;
+# VENDOR/DEVICE/PAD/OFFSET as the image was built with them, so that the export can build it again
+QUESTIONS ?= return/dirty-side-questions.md
+return-export: $(FONTS) | nasm-check
+	@test -n "$(DIR)" -a -n "$(ROM)" || { echo "return-export: set DIR=<folder> and ROM=<image>"; exit 2; }
+	python3 return/return_export.py --dir "$(DIR)" --rom "$(ROM)" --questions "$(QUESTIONS)" \
+	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) --offset $(OFFSET) \
+	  $(if $(CARDLOGS),--cardlogs "$(CARDLOGS)") $(if $(ALLOW_MODIFIED),--allow-modified) \
+	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+
+return-export-test:
+	python3 -m unittest return/test_return_export.py
+
 # empty build/ (the tools, the ROM and everything else in it);
 # without this, a stale build/video/rein/86c764p.vbi makes "make all" say "Nothing to be done" forever
 clean:
@@ -147,4 +165,4 @@ clean:
 
 FORCE:
 
-.PHONY: all tools nasm-check clean FORCE fonts vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag
+.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag
