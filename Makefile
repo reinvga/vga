@@ -14,7 +14,7 @@
 #                 alternate tables; FONTZIP=path uses a local copy of the archive)
 # NASM 3.02 is needed (nasm 3.01 assembles "jmp near" as a short jump and shifts the ROM header).
 # the bundled NASM 3.02 (nasm/, or unpacked from the tarball if that is here) if present, else nasm
-# from PATH; the tarball is not in git (the ci_tools release asset)
+# from PATH; the tarball is not in git (the ci_files release asset)
 NASM_TGZ ?= nasm-3.02-linux-x86_64.tgz
 NASM_SHA256 ?= 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
 NASM_LOCAL = nasm/nasm-3.02/nasm
