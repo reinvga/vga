@@ -61,6 +61,38 @@ Most of its values can be traced to public sources (below); six cells cannot.
 - The cleanroom export received on 22 November 2026 (from commit c856891) has the same
   `vgaref.inc`, the same `VGATEST2.ZIP` and the same primary extracts: none of the above.
 
+**So the questions are:**
+
+1. Where did the older `vgaref.inc`'s sequencer, attribute and graphics values and its 350-line
+   text entries come from? The dirty side has the same `VGATEST2.ZIP` (owner, 22 November 2026),
+   so not from that distribution, and the sources its header names (the IBM BIOS Interface
+   Technical Reference, Ferraro Table 11.2) print no register values. `vgaparm.inc`, in the clean
+   ROM since 21 November 2026, was written from that file, so its provenance rests on the answer.
+2. In the six cells above, which values are IBM's?
+
+**The clean side's plan meanwhile:** rewrite `vgaparm.py` to build `vgaparm.inc` from VGATEST
+(`vgaref.inc`), a cleared extract of Ferraro Table 9.6 and the rules listed above, each rule a
+written project choice, with the six cells as listed overrides until question 2 is answered. The
+output is to match the current `vgaparm.inc` byte for byte; where it does not, the difference is
+explained or the table changes.
+
+**The six cells can also be decided by test, on the clean side:** build ROMs with each candidate
+value and compare on the card and in the emulator, with the clean tools only:
+
+- GR05 in 0Dh and 10h: with bit 4 (odd/even) set, a planar mode's CPU writes and reads pair the
+  planes; VALIDATE's planar checks ('AH=0C/0D pixels', 'Planar scroll 12h/0Dh') and a program
+  drawing in 0Dh/10h show which value works as a VGA mode must.
+- GR07 in 0Dh, 10h and 11h: it changes only read mode 1 (colour compare), so the default is
+  invisible on the screen; a test that reads with read mode 1 right after the mode set, without
+  setting GR07 itself, tells the values apart. Programs that rely on the default are the case to
+  look for.
+- AR13 in mode 07h: in a 9-dot mode the panning value 08h leaves characters where they are and 00h
+  shifts the picture by one dot; the screen, a line-graphics border at the left edge, shows which
+  is right.
+
+A test settles what works, not what IBM's table holds; where both values work, the answer to
+question 2 still decides.
+
 ## 2. What the Award 4.51PG POST of the EPoX MVP3GM-2 calls for its logo (open, 22 November 2026)
 
 **Asked:** a recording of the INT 10h calls (and, if the recorder can, the port writes to
