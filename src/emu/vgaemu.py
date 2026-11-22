@@ -50,7 +50,9 @@ What is emulated
     is plane A AND 3 at address A / 4) and the window's plane address starts at page x 16 KB, with the
     plane logic: map mask, read map, bit mask, set/reset, latches, write modes 0-2, read modes 0 and 1.
     With linear addressing on at another base (CR58 bit 4) the window at A0000 is off: writes are
-    lost and reads give FFh, as on the chip. B0000-BFFFF (text modes, CGA, MDA) is plain RAM.
+    lost and reads give FFh, as on the chip. It is off the same way while GR06 bits 3-2 map only
+    B0000h or B8000h (the text modes; T32/64 GR6), unless CR31 bit 3 forces the 64 KB map at A0000h
+    (T32/64 CR31) or the linear window is on. B0000-BFFFF (text modes, CGA, MDA) is plain RAM.
 Model defaults (project design choices: no data book gives them; a test result that rests on one is a
 statement about the model, not about a card)
   - A sequencer, CRTC, graphics or attribute register that nothing has written reads 0; CR2D-CR30 and
@@ -270,7 +272,7 @@ class Machine:
         mu.hook_add(UC_HOOK_INSN, self._in, None, 1, 0, UC_X86_INS_IN)
         mu.hook_add(UC_HOOK_INSN, self._out, None, 1, 0, UC_X86_INS_OUT)
         mu.hook_add(UC_HOOK_MEM_READ, self._tread, None, 0x46C, 0x46D)
-        # the A0000-BFFFF access hooks exist only while the window is planar (_vhooks); it starts
+        # the A0000-BFFFF access hooks exist only while the window is planar or off (_vhooks); it starts
         # packed, where the shadow RAM at A0000 is plain memory and a hook per access would only
         # cost time
         self.h_vw: int | None = None
@@ -582,12 +584,15 @@ class Machine:
     def _wkey(self) -> tuple[str, int]:
         """What the window at A0000h should show now: ('off' | 'planar' | 'packed', page base)."""
         """What the window A0000-AFFFF shows (module docstring): ('packed', byte offset), ('planar', plane
-        address) or ('off', 0) when linear addressing is on at another base than A0000h."""
+        address) or ('off', 0) when linear addressing is on at another base than A0000h or GR06 maps
+        only B0000h/B8000h."""
         cr = self.r['crtc']
         if cr.get(0x58, 0) & 0x10 and not (cr.get(0x58, 0) & 3 == 0 and cr.get(0x59, 0) == 0
                                            and cr.get(0x5A, 0) == 0x0A):
             return ('off', 0)
-        page = 0
+        if (self.r['gc'].get(6, 0) >> 2) & 3 >= 2 and not cr.get(0x58, 0) & 0x10 and not cr.get(0x31, 0) & 0x08:
+            return ('off', 0)       # GR06 maps only B0000h or B8000h (T32/64 GR6 bits 3-2); CR31 bit 3 would
+        page = 0                    # force the 64 KB map at A0000h (T32/64 CR31), as the linear window does
         if cr.get(0x31, 0) & 1:                         # CR31 bit 0: the base address offset is on
             page = cr.get(0x6A, 0) & 0x3F or ((cr.get(0x35, 0) & 0x0F) | ((cr.get(0x51, 0) >> 2) & 3) << 4)
         if self._planar():
@@ -603,20 +608,25 @@ class Machine:
             base %= n
             self.vram[base:base + 0x10000] = data[:n - base]
 
-    def _vhooks(self, on: bool) -> None:
-        """The A0000-BFFFF access hooks, on only while the window is planar. In a packed window the
-        shadow RAM at A0000 is plain memory, so the hooks would only add a Python call per access
-        (and one virtual-clock count per write); in an off window the FFh fill of _remap already
-        makes reads return FFh."""
+    def _vhooks(self, kind: str) -> None:
+        """The A0000-BFFFF access hooks for the window kind ('packed', 'planar', 'off'). Planar: both
+        hooks. Packed: none, the shadow RAM at A0000 is plain memory, so the hooks would only add a
+        Python call per access (and one virtual-clock count per write). Off: the read hook only, which
+        returns FFh whatever a write left in the shadow RAM (_remap puts the page back when the window
+        comes on again), so text-mode writes at B0000-BFFFF cost no hook and no clock count."""
+        on = kind == 'planar'
         if on and self.h_vw is None:
             self.h_vw = self.mu.hook_add(UC_HOOK_MEM_WRITE, self._vwrite, None, 0xA0000, 0xBFFFF)
-            self.h_vr = self.mu.hook_add(UC_HOOK_MEM_READ, self._vread, None, 0xA0000, 0xAFFFF)
             self._rephooks(True)
         elif not on and self.h_vw is not None:
             self.mu.hook_del(self.h_vw)
-            self.mu.hook_del(self.h_vr)
-            self.h_vw = self.h_vr = None
+            self.h_vw = None
             self._rephooks(False)
+        if kind != 'packed' and self.h_vr is None:
+            self.h_vr = self.mu.hook_add(UC_HOOK_MEM_READ, self._vread, None, 0xA0000, 0xAFFFF)
+        elif kind == 'packed' and self.h_vr is not None:
+            self.mu.hook_del(self.h_vr)
+            self.h_vr = None
 
     def _repscan(self) -> dict[int, tuple[bytes, int]]:
         """The ROM image's rep stos instructions for _rep: offset in the image mapped to
@@ -711,7 +721,7 @@ class Machine:
         elif kind == 'off':
             self.mu.mem_write(0xA0000, b'\xff' * 0x10000)
         self.win = k
-        self._vhooks(kind == 'planar')
+        self._vhooks(kind)
 
     @property
     def planes(self) -> list[_Plane]:
@@ -1308,7 +1318,7 @@ class Machine:
         self.t = s['t']
         self.tick_base = s['tick_base']
         self.win = s['win']
-        self._vhooks(self.win[0] == 'planar')
+        self._vhooks(self.win[0])
         self.latch = list(s['latch'])
         self.ge_cmds = s['ge_cmds']
         self.bee8 = set(s['bee8'])

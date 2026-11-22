@@ -32,6 +32,10 @@ Tests
   int10.font       AH=11h: AX=1130h font pointers, and the 8x8, 8x14 and 8x16 text fonts
   int10.state      AH=1Bh: the state block in mode 03h (Ralf Brown's list, table 00040)
   int10.pixel      AH=0Ch/0Dh: write and read pixels in modes 04h, 0Dh, 12h and 13h
+  int10.m3_calls   the milestone 3 calls in order (Superscape 3D Bench, milestone-calls.md OBS-M3):
+                   AX=0013h erases the screen, five AX=1012h BX=0 CX=0100h load all 256 DAC entries
+                   (table and registers kept), AX=0003h gives the registers and EGA colours of a fresh
+                   mode 03h
   vbe              VBE 4F00h-4F03h: controller information, mode 101h information, set and get
   vga_registers    every VGA mode in validate/vgaref.inc: the registers VGATEST establishes (MISC, FEAT,
                    CR00-18, vgamask) and the AH=1Bh state block equal the IBM reference; one check per
@@ -150,6 +154,8 @@ Tests
   sr8_readback     (emulator only, Trio64 model) T64-REG-1/#237: SR8 bits 7-4 are reserved and do not
                    read back as written on the 86C764X (06h written reads 46h); bits 3-0, the lock
                    key, read back as written
+  window_map       (emulator only) the A0000h window follows GR06 bits 3-2: off in mode 03h (a CPU
+                   read gives FFh after a write, as on the card), on in mode 13h
   sr8_lock         (emulator only, every chip model) REG-4: a write to SR9+ while SR8 does not hold
                    the unlock key xxxx0110b is dropped, the Trio64V2 included (CLK-3; the V2 book
                    does not redefine SR8); bits 3-0 of SR8 are the key, bits 7-4 don't-care
@@ -2703,11 +2709,75 @@ def t_int10_prtsc(c):
     check(bda(m, 0x50, 2) == 0x0507, 'printer timeout: cursor %04Xh, expected 0507h' % bda(m, 0x50, 2))
 
 
-CALL_TESTS = ([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
+def t_int10_m3_calls(c):
+    """The calls of milestone 3 (milestone-calls.md, Superscape 3D Bench 1.0c, OBS-M3) in their order:
+    AX=0013h erases the screen (B00-5), five AX=1012h BX=0 CX=0100h load all 256 DAC entries from
+    ES:DX and change neither the table nor BX, CX, DX, ES (B1012-1), and AX=0003h sets every standard
+    register and the EGA colours as a mode 03h set from power-on does (B00-7, B00-11, B00-22)."""
+    ref = c.machine()
+    ref.int10(0x0003)
+    want03 = ref.snapshot()
+    m = c.machine()
+    m.int10(0x0013)
+    m.mu.mem_write(0xA0000, b'\x5A' * 0x10000)          # what an earlier program left in mode 13h
+    m.int10(0x0003)
+    m.int10(0x0013)
+    ax = m.int10(0x0F00)['ax']
+    check(ax & 0x7F == 0x13 and ax >> 8 == 40, 'AX=0013h: AH=0Fh gives mode %02Xh, %d columns' % (ax & 0x7F, ax >> 8))
+    left = sum(b != 0 for b in m.mem(0xA0000, 64000))
+    check(not left, 'AX=0013h: %d of the 64000 screen bytes not erased' % left)
+    for n in range(5):
+        table = bytes((i * 7 + n * 11) & 0x3F for i in range(768))  # 6-bit values, another set each time
+        m.mu.mem_write(0x6000 + n * 0x400, table)
+        dx = n * 0x400
+        r = m.int10(0x1012, bx=0, cx=0x0100, es=0x0600, dx=dx)
+        check((r['ax'], r['bx'], r['cx'], r['dx'], r['es']) == (0x1012, 0, 0x0100, dx, 0x0600),
+              'load %d: AX %04X BX %04X CX %04X DX %04X ES %04X, expected as given' % (
+                  n + 1, r['ax'], r['bx'], r['cx'], r['dx'], r['es']))
+        bad = [i for i in range(256) if m.dac_bytes()[3 * i:3 * i + 3] != table[3 * i:3 * i + 3]]
+        check(not bad, 'load %d: %d DAC entries differ from the table, first %02Xh' % (n + 1, len(bad), bad[0] if bad else 0))
+        check(m.mem(0x6000 + dx, 768) == table, 'load %d: the table at ES:DX was changed' % (n + 1))
+    m.int10(0x0003)
+    ax = m.int10(0x0F00)['ax']
+    check(ax & 0x7F == 3 and ax >> 8 == 80, 'AX=0003h: AH=0Fh gives mode %02Xh, %d columns' % (ax & 0x7F, ax >> 8))
+    got = m.snapshot()
+    bad = ['%s %02X (%02X)' % (REGNAMES[i], g, w) for i, (g, w) in enumerate(zip(got, want03)) if g != w]
+    check(not bad, 'AX=0003h after mode 13h: %d registers differ from a fresh mode 03h: %s' % (len(bad), ', '.join(bad[:6])))
+    bad = ['%02X' % i for i in range(64) if list(m.dac[i]) != ega64(i)]
+    check(not bad, 'AX=0003h: %d of the 64 EGA colours not loaded, first %s' % (len(bad), bad[0] if bad else ''))
+    return 'mode 13h erased, 5 x 256 DAC entries, mode 03h as from power-on'
+
+
+def t_window_map(c):
+    """(emulator only) The model's A0000h window follows GR06 bits 3-2 (T32/64 GR6): in mode 03h
+    (B8000h only) a write at A0000h is lost and a read gives FFh, so VALIDATE's mode memory test
+    fails there as on the card (FAIL bit 10h when a mode is not set); in mode 13h (A0000h 64 KB) a
+    write reads back again."""
+    m = c.machine()
+    mu = m.mu
+    # mov ax,0A000h / mov es,ax / mov byte [es:1234h],5Ah / mov al,[es:1234h] / hlt
+    mu.mem_write(0x7D80, bytes.fromhex('b800a08ec026c60634125a26a03412f4'))
+
+    def poke_peek():
+        mu.reg_write(UC_X86_REG_CS, 0)
+        mu.reg_write(UC_X86_REG_EFLAGS, 0x202)
+        mu.emu_start(0x7D80, 0x7D8F, count=100)
+        return mu.reg_read(UC_X86_REG_AX) & 0xFF
+
+    m.int10(0x0003)
+    got = poke_peek()
+    check(got == 0xFF, 'mode 03h: a CPU read of A000:1234h after writing 5Ah gives %02Xh, expected FFh (not mapped)' % got)
+    m.int10(0x0013)
+    got = poke_peek()
+    check(got == 0x5A, 'mode 13h: a CPU read of A000:1234h after writing 5Ah gives %02Xh' % got)
+    return 'A0000h off in mode 03h, on in mode 13h'
+
+
+CALL_TESTS =([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
                ('int10.font', t_int10_font), ('int10.state', t_int10_state), ('int10.pixel', t_int10_pixel),
-               ('int10.prtsc', t_int10_prtsc), ('vbe', t_vbe)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('vbe', t_vbe)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
                  'vbe emu cleanroom clean' if n == 'vbe' else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
@@ -2719,7 +2789,8 @@ TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('sense', t_sense), ('display_switch', t_display_switch),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
-         ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock)]
+         ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
+         ('window_map', t_window_map)]
 TESTS += CALL_TESTS
 TESTS[3:3] = VALIDATE_TESTS             # after vga_palettes, where the one validate test was
 
@@ -2815,6 +2886,7 @@ TAGS = {
     'display_switch': 'vga emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
     'csel2': 'vga emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
+    'window_map': 'vga emu cleanroom clean',
 }
 TAGS.update(CALL_TAGS)
 # VALIDATE's groups: the categories of their checks
