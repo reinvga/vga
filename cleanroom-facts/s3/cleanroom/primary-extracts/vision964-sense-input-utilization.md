@@ -2,13 +2,13 @@
 
 Source: Vision964 Graphics Accelerator data book, section 8.2.7 "SENSE Input
 Utilization" (page 8-6), in
-[`datasheets/s3/pdf/86c964-vision964.pdf`](../../../datasheets/s3/pdf/86c964-vision964.pdf)
+[`datasheets/s3/pdf/86c964-vision964.pdf`](../../../../datasheets/s3/pdf/86c964-vision964.pdf)
 (markdown copy:
-[`datasheets/s3/markdown/86c964-vision964.pdf.md`](../../../datasheets/s3/markdown/86c964-vision964.pdf.md);
+[`datasheets/s3/markdown/86c964-vision964.pdf.md`](../../../../datasheets/s3/markdown/86c964-vision964.pdf.md);
 that conversion is lossy on this two-column page, so this excerpt is the
 authoritative text, provided by the owner on 8 November 2026). The same section,
 verbatim the same, is in the Vision864 book (db008-b, section 8.2.7,
-[`datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf`](../../../datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf)).
+[`datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf`](../../../../datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf)).
 Kept for milestone 5, the monitor sense (decisions M-SENSE).
 
 ## Verbatim excerpt

@@ -1,11 +1,11 @@
 # Trio32/Trio64 data book: updating display memory, the Graphics Engine, rectangle fill (extract)
 
 Source: S3 Trio32/Trio64 Integrated Graphics Accelerators, March 1995,
-[`datasheets/s3/pdf/358_357_86c732-86c764_trio32_64.pdf`](../../../datasheets/s3/pdf/358_357_86c732-86c764_trio32_64.pdf)
+[`datasheets/s3/pdf/358_357_86c732-86c764_trio32_64.pdf`](../../../../datasheets/s3/pdf/358_357_86c732-86c764_trio32_64.pdf)
 (sections 6.1, 7.4, 13, 13.1, 13.3.3, register 9AE8h; the second scan
 `trio32-trio64-graphics-accelerators-mar1995.pdf` has the same text). Used for
-[`docs/chip-rules.md`](../../chip-rules.md) ENG-2, ENG-3, ENG-4 and
-[`docs/cleanroom/spec-b-modeset.md`](../spec-b-modeset.md) MODE-151: clearing video memory
+[`docs/cleanroom-facts/s3/chip-rules.md`](../../chip-rules.md) ENG-2, ENG-3, ENG-4 and
+[`docs/cleanroom-facts/s3/cleanroom/spec-b-modeset.md`](../spec-b-modeset.md) MODE-151: clearing video memory
 with the graphics engine at a mode set.
 
 ASCII transcription (the scan's OCR errors lightly corrected). Prefer the PDF on any
