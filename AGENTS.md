@@ -3,6 +3,11 @@
 Guidance for anyone, human or AI agent, changing this repository. Read README.md first: it describes
 the tools, the VBIOS, and their validation. 
 
+## Cleanroom implementation
+We are doing a cleanroom implementation. You are on the cleanroom side. 
+You receive cleanroom-exports from the dirty side. 
+You can pass on questions and your rom to the dirty-side for their (filtered) feedback.
+
 ## Project context
 
 - Hardware: the project covers four members of the S3 Trio64 family, each with its ROM and its test
