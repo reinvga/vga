@@ -937,7 +937,7 @@ class Machine:
             uc.reg_write(UC_X86_REG_AX, ax)
 
     def _zip_exe(self, tail: str) -> int:
-        """The ZIP.EXE call REPORT.COM makes: pack the named files into the archive in the
+        """A program's AH=4Bh call of ZIP.EXE: pack the named files into the archive in the
         machine's file store, deflate (method 8), updating an archive that is already there.
         Returns ZIP.EXE's exit code: 0 ok, 1 a name was not matched, 11 none was."""
         import io, zipfile
