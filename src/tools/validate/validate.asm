@@ -308,7 +308,11 @@ compat_run:
         call bios_tests
         call bios_more
         PS 13,10,'--- VESA BIOS ---',13,10
-        call vesa_global
+        cmp byte [novesa],1             ; no VESA BIOS (setup's 4F00): the 4F00 line, then one
+        jne .vesa                       ; SKIP for the VBE tests and pass 2, which need VBE modes
+        call novesa_lines
+        jmp .clean
+.vesa:  call vesa_global
         PS 13,10,'--- VESA modes (every listed mode, banked and linear) ---',13,10
         call rskips                     ; the register rules of other chips, named once
         call vesa_modes
@@ -322,6 +326,7 @@ compat_run:
         PS 13,10,'--- Pass 2: VGA modes set right after a VESA mode (leftover state) ---',13,10
         call vga_pass
         call modex_all
+.clean:
         call cleanup
         ret
 
@@ -1833,13 +1838,24 @@ setup:  ; log what the card looked like, then put it into a known state
         mov ax,0x4F00
         mov di,vbeinfo
         int 0x10
+        mov [novax],ax
         cmp ax,0x004F
-        jne .nv
-        mov ax,[vbeinfo+0x12]
+        je .v
+        mov byte [novesa],1             ; no VESA BIOS: no banked window to zero VRAM through, and
+        mov word [banks],0              ; no memory size from 4F00
+        mov ax,3
+        int 0x10
+        call unlock
+        call tdots
+        PS 'VRAM not zeroed: no VESA BIOS (4F00)'
+        mov byte [infoflag],1
+        call tend
+        ret
+.v:     mov ax,[vbeinfo+0x12]
         mov [banks],ax
         mov ax,[vbeinfo+4]              ; VBE version: the VBE 2.0 functions are tested from 2.0 on
         mov [vbever],ax
-.nv:    call zero_vram
+        call zero_vram
         jnc .z
         FAILB 1
 .z:     mov ax,3
@@ -1910,6 +1926,8 @@ cleanup:
         call tend
         TB C_VGA,'Cleanup: VRAM zeroed, mode 03'
         call flush
+        cmp byte [novesa],1             ; no VESA BIOS: no banked window, VRAM left as it is
+        je .nz
         call zero_vram
         jnc .z
         FAILB 1
@@ -1917,6 +1935,28 @@ cleanup:
         int 0x10
         call tdots
         call tend
+        ret
+.nz:    mov ax,3
+        int 0x10
+        call tdots
+        PS 'VRAM not zeroed: no VESA BIOS (4F00)'
+        mov byte [infoflag],1
+        call tend
+        ret
+
+; No VESA BIOS (setup's 4F00 did not return 004Fh): the 4F00 line fails once with what came back,
+; and the VBE tests and pass 2 (VGA modes after a VESA mode) are one SKIP line instead of a FAIL
+; per test read from a block the BIOS never filled.
+novesa_lines:
+        TB C_VBE,'4F00 VESA BIOS information'
+        call tdots
+        PS 'no VESA BIOS (AX='
+        mov ax,[novax]
+        call phex4
+        PS ')'
+        FAILB 1
+        call tend
+        SKIPL C_VBE,'VESA modes, functions, bench, pass 2','no VESA BIOS (4F00)'
         ret
 
 ; The S3 lock registers as the card had them before the run (SR08, CR38, CR39): the tests unlock
@@ -9728,6 +9768,8 @@ pass    db 0
 fails   dw 0
 warns   dw 0
 infoflag db 0
+novesa  db 0                            ; 1: setup's 4F00 failed, no VESA BIOS
+novax   dw 0                            ; what setup's 4F00 returned in AX
 olock   db 0,0,0                        ; SR08, CR38, CR39 at start (save_locks)
 mm_n    db 0
 ent     dw 0
