@@ -62,14 +62,19 @@ and on pull requests, and uploads `build/video/rein/86c764p.vbi` with `build/COP
 artifact (the ROM in `video/rein/` in it, the notices at its top). NASM 3.02 and
 Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
 
-A second job, `emu-suite`, runs the full emulator suite (`src/emu/tests.py`) on a ROM built with
+A second job, `emu-suite`, runs the full emulator suite (`src/emu/run_tests.py`) on a ROM built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
-milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report XFAIL, so only a
+milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `run_tests.py` and report XFAIL, so only a
 new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
-artifact. The tests that need the tool sources take them from the private
-[reinvga/tools](https://github.com/reinvga/tools) through the `TOOLS_SSH_KEY` secret (the private half of
-a read-only deploy key on reinvga/tools); without the secret they SKIP. The vgatest test takes
-`standards/VGATEST2.ZIP` from [reinvga/docs](https://github.com/reinvga/docs) the same way
-(`DOCS_SSH_KEY`, a read-only deploy key on reinvga/docs); locally from a docs checkout next to
-this one, or `--vgatest PATH`. Locally:
-`python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --tools ../tools/src/tools --build ../tools/build`.
+artifact. The tests of the DOS tools use the tools as the private
+[reinvga/tools](https://github.com/reinvga/tools) builds them: its CI artifact `tools-<version>-<sha>.tgz`,
+the newest of its `main` branch, which `run_tests.py` downloads with the gh CLI through the `TOOLS_TOKEN`
+secret (a fine-grained token with read access to that repository's Actions); without the secret they SKIP.
+The vgatest tests take `standards/VGATEST2.ZIP` from [reinvga/docs](https://github.com/reinvga/docs)
+through `DOCS_SSH_KEY` (a read-only deploy key on reinvga/docs); locally from a docs checkout next to
+this one, or `--vgatest PATH`.
+
+Locally: `python3 src/emu/run_tests.py -j max`. The tools come from a reinvga/tools checkout next to
+this one when it has built them (`make -C ../tools tools`), else the newest artifact is downloaded
+into `build/` with your gh login (`--tools PATH` takes an artifact or a folder, `--no-fetch` stays
+offline). `--list` lists the tests, `-k` and `-t` select them, `--logs` keeps each test's output.
