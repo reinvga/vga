@@ -4,6 +4,7 @@
 ;   crtc_port          DX = the CRTC index port the hardware decodes now (3D4h or 3B4h)
 ;   cr_get, cr_set, cr_mod     CRTC registers      (AL = index; AH = value or bits to clear;
 ;   sr_get, sr_set, sr_mod     sequencer registers   BL = bits to set for the _mod forms)
+;   gr_get, gr_set     graphics controller registers (AL = index; AH = value)
 ;   reg_table          apply a table of (index, clear, set) rows through cr_mod or sr_mod
 ;   gr_table           write a table of (index, value) pairs to the graphics controller
 ;   s3_unlock, s3_lock the S3 register keys (POST-3, POST-8)
@@ -28,7 +29,10 @@ crtc_port:
 .done:  pop ax
         ret
 
-; cr_get / sr_get: AH = the register AL. Kept: everything but AH.
+; cr_get / sr_get / gr_get: AH = the register AL. Kept: everything but AH.
+gr_get: push dx
+        mov dx, GC_INDEX
+        jmp reg_get
 cr_get: push dx
         call crtc_port
         jmp reg_get
@@ -43,8 +47,8 @@ reg_get:                        ; DX = index port (DX of the caller on the stack
         pop dx
         ret
 
-; cr_set / sr_set: the register AL = AH, one 16-bit write (index, then data at index + 1).
-; Kept: everything.
+; cr_set / sr_set / gr_set: the register AL = AH, one 16-bit write (index, then data at
+; index + 1). Kept: everything.
 cr_set: push dx
         call crtc_port
         out dx, ax
@@ -52,6 +56,11 @@ cr_set: push dx
         ret
 sr_set: push dx
         mov dx, SEQ_INDEX
+        out dx, ax
+        pop dx
+        ret
+gr_set: push dx
+        mov dx, GC_INDEX
         out dx, ax
         pop dx
         ret

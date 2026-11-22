@@ -75,12 +75,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 PIT_HZ = 1193182
 ENTER, ESC, DOWN = 0x1C0D, 0x011B, 0x5000
 
-# The tests that fail on purpose: the ROM carries out the milestone 1 text set only (modes 00h-03h
-# and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah). fnmatch pattern -> what the test needs.
+# The tests that fail on purpose: the ROM carries out the milestone 1 text set (modes 00h-03h
+# and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah) and mode 12h with its text output (AH=06h-0Ah,
+# 0Eh, 13h). fnmatch pattern -> what the test needs.
 EXPECTED_FAIL: dict[str, str] = {
     'mode.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
     'mode.0[D-F]h': 'the EGA graphics modes (past milestone 1)',
-    'mode.1[0-3]h': 'the EGA/VGA graphics modes (past milestone 1)',
+    'mode.1[013]h': 'the EGA/VGA graphics modes but 12h (past milestone 1)',
     'dac.mode13': 'mode 13h (past milestone 1)',
     'int10.palette': 'AH=10h (past milestone 1)',
     'int10.font': 'AH=11h (past milestone 1)',
@@ -103,7 +104,7 @@ EXPECTED_FAIL: dict[str, str] = {
     'validate.vga.mode_[xy]_*': 'the unchained 256-colour modes (past milestone 1)',
     'validate.vga.mode_13h_scroll_*': 'mode 13h (past milestone 1)',
     'validate.vga.vga_mode_set_clear_*': 'modes 12h and 13h (past milestone 1)',
-    'validate.*.planar_scroll_*': 'the planar graphics modes (past milestone 1)',
+    'validate.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
     'validate.cga.ah_05_pages_*': 'mode 0Dh (past milestone 1)',
     'validate.*.ah_0c_0d_pixels_*': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
     'validate.cga.ah_06_07_cga_graphics_scroll_*': 'the CGA graphics modes (past milestone 1)',
