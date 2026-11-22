@@ -3,7 +3,7 @@
 Milestones 1-4 provide the reviewed 4F00h, 4F01h queries for 100h/101h, 4F02h set of 101h, 4F05h and its far entry, and general status/index contracts. Other functions and modes are deferred. The ROM is written from scratch.
 
 The register timings of 101h (CRTC, PLL, FIFO) are part B's; the standard INT 10h functions are in
-[`docs/bios-rules.md`](../bios-rules.md); the data book rules in [`docs/chip-rules.md`](../chip-rules.md). The rows for the
+[`docs/cleanroom-facts/s3/bios-rules.md`](../bios-rules.md); the data book rules in [`docs/cleanroom-facts/s3/chip-rules.md`](../chip-rules.md). The rows for the
 other functions and modes, the S3 mode numbers and 4F14h, kept for later milestones, are in "Later
 milestones" at the end; they are not reviewed for milestones 1-4 and do not cross.
 
@@ -13,15 +13,15 @@ milestones" at the end; they are not reviewed for milestones 1-4 and do not cros
 
   | Short name | Document |
   | --- | --- |
-  | VBE12 | VESA Super VGA BIOS Extension, Standard VS911022, 22 October 1991, VBE version 1.2 ([`standards/vesa/vbe12.txt`](../../standards/vesa/vbe12.txt); extract [`primary-extracts/vbe-1.2-status-and-ah0f.md`](primary-extracts/vbe-1.2-status-and-ah0f.md)); cited by its section numbers (4 mode numbers, 5 windows, 6.1 status, 6.2-6.10 functions 00h-08h) |
-  | VBE20 | VESA BIOS Extension Core Functions 2.0, Rev. 1.1 ([`standards/vesa/vbe20.pdf`](../../standards/vesa/vbe20.pdf)), for the shared definitions (4.1 status, 4.3 ModeInfoBlock, 4.7-4.11); never a source of a 2.0-only feature |
-  | T32/64 | S3 Trio32/Trio64 data book, March 1995 ([`datasheets/`](../../datasheets/)), by section, table, figure or register |
-  | chip-rules | [`docs/chip-rules.md`](../chip-rules.md), by rule ID (CLK-1, T64-MEM-6, ...) |
-  | bios-rules | [`docs/bios-rules.md`](../bios-rules.md), by rule ID (B00-4, BDA-14, ...) |
-  | VGADOC | Finn Thoegersen's VGADOC 4b, [`standards/thoegersen/`](../../standards/thoegersen/) (VESA.TXT, S3.TXT) |
+  | VBE12 | VESA Super VGA BIOS Extension, Standard VS911022, 22 October 1991, VBE version 1.2 ([`standards/vesa/vbe12.txt`](../../../standards/vesa/vbe12.txt); extract [`primary-extracts/vbe-1.2-status-and-ah0f.md`](primary-extracts/vbe-1.2-status-and-ah0f.md)); cited by its section numbers (4 mode numbers, 5 windows, 6.1 status, 6.2-6.10 functions 00h-08h) |
+  | VBE20 | VESA BIOS Extension Core Functions 2.0, Rev. 1.1 ([`standards/vesa/vbe20.pdf`](../../../standards/vesa/vbe20.pdf)), for the shared definitions (4.1 status, 4.3 ModeInfoBlock, 4.7-4.11); never a source of a 2.0-only feature |
+  | T32/64 | S3 Trio32/Trio64 data book, March 1995 ([`datasheets/`](../../../datasheets)), by section, table, figure or register |
+  | chip-rules | [`docs/cleanroom-facts/s3/chip-rules.md`](../chip-rules.md), by rule ID (CLK-1, T64-MEM-6, ...) |
+  | bios-rules | [`docs/cleanroom-facts/s3/bios-rules.md`](../bios-rules.md), by rule ID (B00-4, BDA-14, ...) |
+  | VGADOC | Finn Thoegersen's VGADOC 4b, [`standards/thoegersen/`](../../../standards/thoegersen) (VESA.TXT, S3.TXT) |
   | DMT | VESA DMT pixel clocks as published industry figures: 640x480 at 60 Hz 25.175 MHz, 800x600 at 60 Hz 40.000 MHz, 1024x768 at 60 Hz 65.000 MHz, 1280x1024 at 60 Hz 108.000 MHz; 640x400 at 70 Hz is the IBM VGA 400-line timing, 25.175 MHz (bios-rules MODE-11) |
-  | Haakenson | B. Haakenson, "Examining the VESA VBE 2.0 Specification", DDJ July 1995 (README "VESA standards") |
-  | README | this repository's README, for the behaviour of programs and drivers logged on the cards (VGALOG, S3REGS) |
+  | Haakenson | B. Haakenson, "Examining the VESA VBE 2.0 Specification", DDJ July 1995 |
+  | README | the project's record of the behaviour of programs and drivers logged on the cards (VGALOG, S3REGS), kept by the project owner |
   | AGENTS | the project's hard rules for the ROM (`AGENTS.md`) |
 
 - **IDs.** `VBE-n` the VBE functions and the mode list, `S3M-n` the S3 mode numbers through AH=00h,
@@ -31,7 +31,7 @@ milestones" at the end; they are not reviewed for milestones 1-4 and do not cros
   specification that a public source supports; a WARN at most. *note*: information, never a FAIL.
   *observed*: taken from black-box behaviour of BIOS images or of programs, not from a standard
   (every S3M and OEM rule that is not about the VBE principle); WARN or INFO at most.
-- **Checked by.** An VALIDATE line, S3ROM line or emulator test ([`src/emu/tests.py`](../../src/emu/tests.py)), or "not checked"
+- **Checked by.** An VALIDATE line, S3ROM line or emulator test ([`src/emu/tests.py`](../../../src/emu/tests.py)), or "not checked"
   with the test that would check it.
 - **Terms.**
   - *Listed mode*: a mode number of the 4F00h mode list (VBE-10). *Available mode*: a listed mode
@@ -85,8 +85,8 @@ pointer), 12h TotalMemory (word), 14h Reserved (236 bytes).
 | --- | --- | --- | --- | --- |
 | VBE-20 | Output AX = 004Fh; every register other than AX is returned as given (ES and DI included) | VBE12 6.2 ("All other registers are preserved") | must | VALIDATE '4F00 VESA sig' (fail 1 status) |
 | VBE-21 | Exactly 256 bytes are written at ES:DI, whatever the caller put in the signature field: a 'VBE2' signature does not make a 1.2 BIOS write 512 bytes. Bytes 14h-FFh (Reserved) are written as 00h | VBE12 6.2 ("The information block size is 256 bytes"); VBE12 6.3 notes (unused fields zero, from 1.1); Haakenson (the 512-byte block and 'VBE2' are 2.0) | must (256), should (zeros) | VALIDATE '4F00 VESA sig' (warn 1 wrote past 256 bytes); VALIDATE '4F00 VBE2 sig, 512 byte block' (fail 1 past 512) |
-| VBE-22 | VESASignature = 'VESA' (56h 45h 53h 41h); VESAVersion = 0102h | VBE12 6.2; project design choice ([`docs/clean-room.md`](../clean-room.md) "The parts of the clean ROM", item 3) | must | VALIDATE '4F00 VESA sig' (fail 1: signature, version below 1.2) |
-| VBE-23 | OEMStringPtr: a far pointer into the ROM (segment C000h) to an ASCII string ending in 00h, of this BIOS's own wording (open question 3, answered: contain "Trio64" and the vendor name); it is never a string of another BIOS | VBE12 6.2 ("There are no restrictions on the format of the string"); VBE20 function 00h ("may be used to identify the graphics controller chip or OEM product family for hardware specific display drivers"); [`docs/clean-room.md`](../clean-room.md) item 2 ("our own OEM strings") | must (pointer, NUL), should (wording) | VALIDATE 'OEM string:' (INFO, prints it) |
+| VBE-22 | VESASignature = 'VESA' (56h 45h 53h 41h); VESAVersion = 0102h | VBE12 6.2; project design choice ([`docs/cleanroom-facts/s3/clean-room.md`](../clean-room.md) "The parts of the clean ROM", item 3) | must | VALIDATE '4F00 VESA sig' (fail 1: signature, version below 1.2) |
+| VBE-23 | OEMStringPtr: a far pointer into the ROM (segment C000h) to an ASCII string ending in 00h, of this BIOS's own wording (open question 3, answered: contain "Trio64" and the vendor name); it is never a string of another BIOS | VBE12 6.2 ("There are no restrictions on the format of the string"); VBE20 function 00h ("may be used to identify the graphics controller chip or OEM product family for hardware specific display drivers"); [`docs/cleanroom-facts/s3/clean-room.md`](../clean-room.md) item 2 ("our own OEM strings") | must (pointer, NUL), should (wording) | VALIDATE 'OEM string:' (INFO, prints it) |
 | VBE-24 | Capabilities = 00000000h: bit D0 = 0, the DAC has a fixed width of 6 bits per primary (hardware); D1-D31 reserved = 0 | VBE12 6.2; T32/64 section 8 ("three 256 6-bit word color look-up table (LUT) RAMs"), 14.7 (3C9h: "The least significant 6 bits of each byte") | must | VALIDATE '4F00 capabilities vs 4F08' (fail 1 bit 0 against 4F08h, 2 bit 1 set) |
 | VBE-25 | VideoModePtr: a far pointer to the list of VBE-10 as words, ending in FFFFh, kept in the ROM (not built inside the caller's 256-byte block, which a VBE 1.x program may copy or reuse) | VBE12 6.2 (ROM or RAM allowed); VBE20 4.2 note on the Reserved field (2.0 allows the list there) | must (list, FFFFh), should (in ROM) | VALIDATE '4F00 VESA sig' (warn 2 mode list inside the caller's buffer) |
 | VBE-26 | TotalMemory = M / 65536: 16 (0010h) with 1 MB, 32 (0020h) with 2 MB, 64 (0040h) with 4 MB, from the memory size found at POST (CR36 bits 7-5) | VBE12 6.2 ("number of 64kb blocks of memory currently installed"); T64-MEM-5 | must | VALIDATE '4F00 VESA sig' (prints the KB); VALIDATE '4F14 S3 OEM functions' compares SI with it; emu tests run with 1, 2 and 4 MB (`vram` tag) |
@@ -159,7 +159,7 @@ VBE20 4.3, the same for 1.2; VGADOC VESA.TXT):
 
 ## Open questions
 
-3. **[Answered - survey of public sources, 14 November 2026]** (#200 E2) OEM string wording (VBE-23): the project's own text. Yes, programs match the OEM string to pick a chip-specific path, and the standard invites it: VBE 2.0, function 00h, OemStringPtr - "This string may be used to identify the graphics controller chip or OEM product family for hardware specific display drivers. There are no restrictions on the format of the string" ([`standards/vesa/vbe20.pdf`](../../standards/vesa/vbe20.pdf), function 00h field description). Two public clients found: the Allegro game library 4.2.2 (`src/dos/vesa.c`, public mirror [github.com/msikma/allegro-4.2.2-xc](https://github.com/msikma/allegro-4.2.2-xc)) runs `if (strstr(oem_string, "Trio64"))` to set VGA mode 13h first, working around a "bug in S3 Trio64 drivers (can't set SVGA without VGA first)"; and SciTech SNAP / Display Doctor (`svgaoem.c` in the public [github.com/kendallb/scitech-snap-graphics](https://github.com/kendallb/scitech-snap-graphics) tree) reads the 4F00h OEM string and matches it against a manufacturer table that includes "S3 Incorporated". HWiNFO for DOS 6.2.6 ([hwinfo.com](https://www.hwinfo.com), surveyed 14 November 2026) reads the 4F00h block and reports the OEM string as "VESA Manufacturer:" (plus the VBE2 vendor/product/revision strings), but detects the chipset by direct register reads ("Checking: S3" reads the S3 chip-ID registers) and the card by ROM strings and PCI IDs, not by matching the OEM string. So the string should contain the word "Trio64" and the vendor name "S3"; the exact wording stays the project's choice (VBE-23 "should").
+3. **[Answered - survey of public sources, 14 November 2026]** (#200 E2) OEM string wording (VBE-23): the project's own text. Yes, programs match the OEM string to pick a chip-specific path, and the standard invites it: VBE 2.0, function 00h, OemStringPtr - "This string may be used to identify the graphics controller chip or OEM product family for hardware specific display drivers. There are no restrictions on the format of the string" ([`standards/vesa/vbe20.pdf`](../../../standards/vesa/vbe20.pdf), function 00h field description). Two public clients found: the Allegro game library 4.2.2 (`src/dos/vesa.c`, public mirror [github.com/msikma/allegro-4.2.2-xc](https://github.com/msikma/allegro-4.2.2-xc)) runs `if (strstr(oem_string, "Trio64"))` to set VGA mode 13h first, working around a "bug in S3 Trio64 drivers (can't set SVGA without VGA first)"; and SciTech SNAP / Display Doctor (`svgaoem.c` in the public [github.com/kendallb/scitech-snap-graphics](https://github.com/kendallb/scitech-snap-graphics) tree) reads the 4F00h OEM string and matches it against a manufacturer table that includes "S3 Incorporated". HWiNFO for DOS 6.2.6 ([hwinfo.com](https://www.hwinfo.com), surveyed 14 November 2026) reads the 4F00h block and reports the OEM string as "VESA Manufacturer:" (plus the VBE2 vendor/product/revision strings), but detects the chipset by direct register reads ("Checking: S3" reads the S3 chip-ID registers) and the card by ROM strings and PCI IDs, not by matching the OEM string. So the string should contain the word "Trio64" and the vendor name "S3"; the exact wording stays the project's choice (VBE-23 "should").
 5. **[Project choice - this specification refuses]** 4F02h with BH = 0 and BL bit 7 set (0083h, 00E9h): AH=00h semantics (mode BL & 7Fh without the
    clear) or a refusal? Haakenson reports that some 1.2 programs used bit 7 as the no-clear flag.
 7. **[Project choice - this specification refuses]** 4F05h-4F07h in the standard modes 00h-13h (VBE-6): VBE 1.2 says 4F06h and 4F07h "are also valid in
