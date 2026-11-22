@@ -28,13 +28,179 @@ in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-
 The .COM programs are 16-bit DOS programs for a 386 or later. `make tools` builds the programs
 without `TOOLS.ZIP`; `make clean` removes `build/`.
 
+## Running the tools
+
+Every tool takes `/H` or `/?` for its help, and prints its version on its first line. Options are
+not case sensitive. A mode number is hex, written `106`, `0x106` or `106h`. The tools that write a
+log write to standard output, so `> FILE.LOG` keeps it.
+
+Monitor warning: VALIDATE and VBESHOW set VESA modes up to a 91 kHz line frequency (1280x1024 at
+85 Hz in the 4F14h refresh test; 1600x1200 at 60 Hz is 75 kHz). An LCD shows "out of range" and
+takes no harm. An old fixed-frequency or low-end CRT can be damaged: do not use one. VGASHOW stays
+within 31.5 kHz and 70 Hz, which every VGA monitor takes.
+
+### VALIDATE
+
+Tests the video BIOS (INT 10h, VBE and the chip setup) against public sources and prints one
+result line per test: PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the reason. Takes about
+3 minutes; a key starts it, Esc cancels. Exit code 0 when nothing failed, 1 otherwise.
+
+```
+VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG
+```
+
+| Option | Meaning |
+| --- | --- |
+| `/Q` | skip the 2 MB video memory test |
+| `/S` | silent: no start notice, no monitor warning, no key press to start |
+| `/V` | debug log in `VALIDATE.DBG`: the BIOS calls, registers and timing |
+| `/B` | set CR31 bit 2 (16-bit VGA bus) for the run; the cleanup puts it back |
+| `/N s` | memory retention check: a pattern is written, `s` seconds waited (1-60), then verified |
+| `/U` | SR18 bit 6 stress: bursts of palette loads against the video memory pattern |
+| `/H`, `/?` | the help |
+
+Example, the run RUNTESTS.BAT makes: `VALIDATE /V /S > VALIDATE.LOG`
+
+### VBESHOW
+
+Shows the VESA modes the BIOS reports. Each mode shows a white frame and a pattern, and VBESHOW
+measures its refresh, line frequency and total lines.
+
+```
+VBESHOW                 list the VESA modes the BIOS reports
+VBESHOW mode [/L]       show one mode; any key returns
+VBESHOW /I [/L]         interactive: arrows select a mode, Enter shows it, Esc quits
+VBESHOW /A [/L]         every graphics mode in turn, a key for the next, summary at the end
+VBESHOW /R [/L]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
+```
+
+| Option | Meaning |
+| --- | --- |
+| `mode` | the VESA mode to show, in hex (`101`, `0x101`, `101h`) |
+| `/I` | interactive mode list |
+| `/A` | every graphics mode in turn, waiting for a key after each |
+| `/R` | robot: every graphics mode for about 0.5 s, for logs of every mode switch |
+| `/L` | a 1-pixel vertical line pattern instead of the colour bars (LCD clock and phase adjustment) |
+| `/O reg=val` | override a register after each mode set, before the picture and the measurement: `SRxx`, `CRxx`, `GRxx` or `ARxx`, index and value in hex with 1-2 digits, up to 8 (repeat `/O`). The S3 extended registers are unlocked for the write and the locks put back |
+| `/V` | debug log in `VBESHOW.DBG`: the ROM version, the BIOS calls, registers and timing |
+| `/S` | silent: no monitor warning, no key press before the modes |
+| `/H`, `/?`, `/HELP` | the help |
+
+Examples: `VBESHOW 101`, `VBESHOW 111 /L`, `VBESHOW /R /V /S > VBESHOW.LOG`,
+`VBESHOW 101 /O SR18=40`
+
+### VGASHOW
+
+Shows the 15 standard modes 00h-13h (MDA, CGA, EGA, VGA): a checker in the text modes, 16 bars in
+the graphics modes, and a box with the mode, resolution and the measured refresh, line frequency
+and total lines. On return it prints a result line for the mode.
+
+```
+VGASHOW                 list the 15 standard modes with resolution and colour depth
+VGASHOW mode [/S]       show one mode; any key returns
+VGASHOW /A [/S]         every mode in turn, a key for the next, summary at the end
+VGASHOW /R [/S]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
+VGASHOW /I [/S]         interactive: arrows select a mode, Enter shows it, Esc quits
+```
+
+| Option | Meaning |
+| --- | --- |
+| `mode` | the mode to show, in hex (`0D`, `0x0D`, `0Dh`) |
+| `/A`, `/R`, `/I` | as in VBESHOW |
+| `/V` | debug log in `VGASHOW.DBG`: the ROM version, the BIOS calls, registers and timing |
+| `/S` | silent: no key waits |
+| `/H`, `/?`, `/HELP` | the help |
+
+Examples: `VGASHOW 13`, `VGASHOW /R /V /S > VGASHOW.LOG`
+
+### DACDUMP
+
+Prints the miscellaneous output register (read at 3C2h and 3CCh) and the 256 DAC entries, one line
+`nn: RR GG BB` each. It only reads: the DAC read index is set to 0 at 3C7h and 768 bytes are read
+from 3C9h. Exit code 0 always.
+
+| Option | Meaning |
+| --- | --- |
+| (none) | the dump |
+| `/H`, `/?` | the help |
+
+Example: `DACDUMP > DAC.TXT`
+
+### VGALOG
+
+A resident logger of INT 10h calls: the mode sets (AH=00h) and VBE 4F01h, 4F02h and 4F06h, written
+to `VGALOG.BIN` in the current folder. In memory mode it keeps the calls in RAM until `/D`, which
+also works under Windows 9x.
+
+| Option | Meaning |
+| --- | --- |
+| (none) | install; `VGALOG.BIN` is created new and written as the calls come |
+| `/M` | install in memory mode: the last 1024 INT 10h calls in RAM (text and pixel calls only counted) |
+| `/M /XL` | as `/M` with a 128 KB ring: the last 4096 calls |
+| `/T` | as `/M`, and every VGA and S3 port access of the mode sets (AH=00h, 4F02h) |
+| `/P` | as `/T`, and the port accesses of the program itself for a while after its 4F02h |
+| `/W` | as `/M`, and the far calls through the window function (4F01h WinFuncPtr) |
+| `/D` | memory mode: write the calls, the trace and the text call counts to `VGALOG.BIN` |
+| `/U` | unload: INT 10h put back, `VGALOG.BIN` closed |
+| `/H`, `/?`, `/HELP` | the help |
+
+Example:
+
+```
+VGALOG /M /XL
+VGASHOW /R /S
+VGALOG /D
+VGALOG /U
+```
+
+### VGAREGS
+
+Appends one snapshot of the registers (sequencer, CRTC, graphics controller, PCI) to `VGAREGS.TXT`.
+
+| Option | Meaning |
+| --- | --- |
+| `label` | an optional label for the snapshot, up to 60 characters |
+| `/H`, `/?`, `/HELP` | the help |
+
+Example: `VGAREGS before VALIDATE`
+
+### VGAREGSW
+
+The same snapshot as VGAREGS, in the same format, from a Windows 9x console (a Win32 program).
+
+| Option | Meaning |
+| --- | --- |
+| `label` | an optional label for the snapshot |
+| `/W n` | the snapshot, then every register change for `n` seconds, checked every 100 ms |
+| `/H`, `/?` | the help |
+
+Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`
+
+### RUNTESTS.BAT
+
+The test run for a real card, no options. It runs VALIDATE, `VBESHOW /R` and `VGASHOW /R`, each
+with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
+and packs the logs into `RESULTS.ZIP` with `ZIP.EXE` (Info-ZIP for DOS). Copy `TOOLS.ZIP`'s files
+to one folder on the DOS machine and run it there:
+
+```
+RUNTESTS
+```
+
+`RESULTS.ZIP` holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their `.DBG` files,
+`VGAREGS.TXT` and `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW) and
+`VGALOG3.BIN` (VGASHOW).
+
 ## Requirements
 
 - NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with
   `NASM=/path/to/nasm`. The build stops if the assembler is not 3.02.
 - `zip`, for `TOOLS.ZIP`.
 
-The tool version printed by every tool is set in `src/tools/common/version.inc`.
+The tool version printed by every tool is set in `src/tools/common/version.inc`. In a git clone the
+Makefile appends the commit the tools were built from, git's 8-digit short SHA of HEAD, with a `+`
+when `src/tools` has changes not committed: `VALIDATE 1.0.0-33154bba`. A log then names the build
+that wrote it, as the ROM's sign-on (`reinVGA-0.1-<sha>`) names the ROM.
 
 ## Tests
 

@@ -5,6 +5,7 @@
 ; itself (a mainboard's POST was seen turning the screen off and on with BL=36h). AX=1A00h is
 ; the usual VGA presence test (RBIL INT 10/AX=1A00h; Ferraro 9.5.1 "Testing for Adapters").
 ; Every subfunction not here returns as it came (B12-1, B1A-1).
+; BL=20h installs the print-screen routine of prtsc.inc.
 ; Reading: Ferraro 11.13 (AH=12h, one section per BL), 11.15.1 (AH=1Ah), 9.4.6 (the DCC).
 
 ; ---------------------------------------------------------------------------
@@ -14,6 +15,8 @@ i10_alt_select:
         mov al, [bp+CALLER_BL]
         cmp al, 0x10
         je alt_ega_info
+        cmp al, 0x20
+        je alt_print_screen
         cmp al, 0x36
         je alt_screen
         sub al, 0x30

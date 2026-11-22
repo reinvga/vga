@@ -77,6 +77,10 @@ BDA_SWITCHES     equ 0x88       ; EGA/VGA switches and feature bits (BDA-15)
 BDA_VGA_FLAGS    equ 0x89       ; VGA mode set options (BDA-16)
 BDA_DCC_INDEX    equ 0x8A       ; display combination code table index (BDA-18)
 BDA_SAVE_PTR     equ 0xA8       ; far pointer: the save pointer table (BDA-19, TAB-16)
+BDA_PRTSC_STATUS equ 0x100      ; print-screen status, 0050:0000h = 0040:0100h (B12.20-2; RBIL MEM 0050h:0000h):
+PRTSC_IDLE       equ 0x00       ;   not active
+PRTSC_BUSY       equ 0x01       ;   printing
+PRTSC_ERROR      equ 0xFF       ;   the last print ended with a printer error
 ; Our own use of the inter-application communication area 0040:00F0h-00FFh (RBIL #M0024 "intra-
 ; applications communications area"): project choices, documented in s3trio64.asm.
 BDA_I10_COUNT    equ 0xF8       ; dword: INT 10h calls since POST
@@ -90,8 +94,9 @@ VGA_FLAGS_NO_PAL   equ 0x08     ; 0089h bit 3: default palette loading off (B12.
 VGA_FLAGS_GREY     equ 0x02     ; 0089h bit 1: grey summing on (B12.33-1)
 
 ; ---------------------------------------------------------------------------
-; Interrupt vectors, segment 0000h, 4 bytes each, offset first (RBIL INT 1F, 42, 43, 6D; TAB-28, TAB-30)
+; Interrupt vectors, segment 0000h, 4 bytes each, offset first (RBIL INT 05, 1F, 42, 43, 6D; TAB-28, TAB-30)
 ; ---------------------------------------------------------------------------
+VEC_INT05       equ 0x05 * 4    ; print screen: our routine after AH=12h BL=20h (prtsc.inc)
 VEC_INT10       equ 0x10 * 4    ; video services: our handler
 VEC_INT1F       equ 0x1F * 4    ; the 8x8 glyphs of codes 80h-FFh
 VEC_INT42       equ 0x42 * 4    ; the system BIOS's video handler that we replaced
