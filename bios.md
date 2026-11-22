@@ -8,7 +8,9 @@ clean-room distribution: its contents, related repositories, and the emulator se
 `make all` (or just `make`) builds:
 
 - `build/video/rein/86c764p.vbi`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
-  from `src/rom/s3trio64.asm` by `src/rom/build.py`, checksum patched) followed by FFh padding.
+  from [src/rom/s3trio64.asm](src/rom/s3trio64.asm) and the `.inc` files it includes, one topic each
+  (the file map, the provenance statement and the citation legend are in its header), by
+  [src/rom/build.py](src/rom/build.py), checksum patched) followed by FFh padding.
   It is in `video/rein/`, its place in an 86Box ROM set, so that 86Box finds it with `-R build`.
 - `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
 - `build/FONTS.TXT`: which ROM fonts are Gil's (unmodified) and which are ours (the narrowed 8x16 glyphs, the 9x14

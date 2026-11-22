@@ -1,0 +1,178 @@
+; cursor.inc - INT 10h AH=01h-05h: cursor shape, cursor position, light pen, display page.
+;
+; Background: the BIOS keeps a cursor position for each of the eight text pages in the BIOS data
+; area (0040:0050h); only the active page's cursor is shown, by the CRTC's cursor location
+; registers CR0Eh/CR0Fh, and its shape by CR0Ah/CR0Bh (Ferraro 6.6 "The Cursor", 10.4.11-10.4.16;
+; BIOS calls: Ferraro 11.3, 11.5). A page is a slice of the text buffer; the CRTC's start address
+; CR0Ch/CR0Dh selects which one is shown (Ferraro 6.4, 11.5.1).
+;
+; Routines: i10_cursor_shape, i10_set_cursor, i10_get_cursor, i10_light_pen, i10_set_page;
+; set_cursor, cursor_of_page, crtc_write_pair.
+
+; ---------------------------------------------------------------------------
+; AH=01h (B01-1 to B01-8; Ferraro 11.3.1): the cursor shape, CH = start line (bit 5 = cursor
+; off), CL = end line. CX goes to 0040:0060h as given (B01-2); in a text mode CR0Ah/CR0Bh get it,
+; scaled to the character height when cursor emulation is on (cursor_emulate).
+; ---------------------------------------------------------------------------
+i10_cursor_shape:
+        mov cx, [bp+CALLER_CX]
+        mov [BDA_CURSOR_SHAPE], cx
+        call text_seg           ; text modes only (B01-8)
+        jc int10_return
+        call cursor_emulate
+        mov al, 0x0A            ; CR0Ah = CH, CR0Bh = CL
+        call crtc_write_pair
+        jmp int10_return
+
+; cursor_emulate: CX = the shape as programs give it for an 8-line CGA cell, scaled to the
+; character height (0040:0085h) when emulation is on (0040:0087h bit 0 = 0; B01-4, B01-5; Ferraro
+; 11.13.7). The scaling is a project choice within Ferraro 11.13.7:
+;   cursor off (CH bit 5), an 8-line cell, or an overbar (end line <= 3): unchanged;
+;   an underline (start + 2 >= end): the same thickness, ending on line height - 2 (0607h ->
+;     0D0Eh at 16 lines, 0B0Ch at 14: IBM's defaults, B00-18);
+;   a full block (start <= 2): from the start to the last line;
+;   otherwise a half block: from line height / 2 to the last line.
+; Clobbers: AX, BL, DL.
+cursor_emulate:
+        test byte [BDA_VIDEO_CTL], VIDEO_CTL_NO_EMUL
+        jnz .done               ; emulation off: as given (B01-3)
+        test ch, 0x20
+        jnz .done               ; cursor off: as given
+        mov bl, [BDA_CHAR_HEIGHT]
+        cmp bl, 8
+        jbe .done               ; an 8-line cell needs no scaling
+        mov al, ch
+        and al, 0x1F            ; AL = start
+        mov ah, cl
+        and ah, 0x1F            ; AH = end
+        cmp ah, 3
+        jbe .done               ; overbar
+        mov dl, al
+        add dl, 2
+        cmp dl, ah
+        jb .block
+        sub ah, al              ; underline: AH = its thickness - 1
+        mov cl, bl
+        sub cl, 2               ; end on height - 2
+        mov ch, cl
+        sub ch, ah
+        ret
+.block: mov cl, bl              ; a block ends on the last line
+        dec cl
+        cmp al, 2
+        jbe .done               ; full block: its start stays
+        mov ch, bl              ; half block: from the middle
+        shr ch, 1
+.done:  ret
+
+; ---------------------------------------------------------------------------
+; AH=02h (B02-1 to B02-4; Ferraro 11.3.2): the cursor of page BH (0-7) = DX (row DH, column DL);
+; the hardware cursor follows when BH is the active page in a text mode.
+; ---------------------------------------------------------------------------
+i10_set_cursor:
+        call caller_page
+        mov dx, [bp+CALLER_DX]
+        call set_cursor
+        jmp int10_return
+
+; ---------------------------------------------------------------------------
+; AH=03h (B03-1, B03-2; Ferraro 11.3.3): DX = the cursor of page BH, CX = the cursor shape, both
+; from the BIOS data area.
+; ---------------------------------------------------------------------------
+i10_get_cursor:
+        call caller_page
+        call cursor_of_page
+        mov [bp+CALLER_DX], dx
+        mov ax, [BDA_CURSOR_SHAPE]
+        mov [bp+CALLER_CX], ax
+        jmp int10_return
+
+; ---------------------------------------------------------------------------
+; AH=04h (B04-1; Ferraro 11.4.1): a VGA has no light pen input: AH = 00h (not triggered), every
+; other register as given.
+; ---------------------------------------------------------------------------
+i10_light_pen:
+        mov byte [bp+CALLER_AH], 0
+        jmp int10_return
+
+; ---------------------------------------------------------------------------
+; AH=05h (B05-1 to B05-4; Ferraro 11.5.1), text modes: the active page AL. 0040:0062h = AL,
+; 0040:004Eh = AL x 0040:004Ch, the CRTC start address CR0Ch/CR0Dh = that offset / 2 (the CRTC
+; counts in words in a text mode), and the hardware cursor at that page's cursor. Video memory
+; is not changed.
+; ---------------------------------------------------------------------------
+i10_set_page:
+        call text_seg
+        jc int10_return
+        movzx bx, byte [bp+CALLER_AL]
+        and bx, 7
+        mov [BDA_ACTIVE_PAGE], bl
+        call page_start
+        mov [BDA_PAGE_START], ax
+        shr ax, 1
+        mov cx, ax
+        mov al, 0x0C            ; CR0Ch = start address high, CR0Dh = low
+        call crtc_write_pair
+        call cursor_of_page
+        call set_cursor         ; the hardware cursor at the new page's cursor (B05-3)
+        jmp int10_return
+
+; ---------------------------------------------------------------------------
+; set_cursor: the cursor of page BX (0-7) = DX (BDA-6). For the active page in a text mode the
+; hardware cursor follows: CR0Eh/CR0Fh = (0040:004Eh + 2 x (row x columns + column)) / 2
+; (B02-2). Kept: BX, DX, SI, DI. Clobbers: AX, CX.
+; ---------------------------------------------------------------------------
+set_cursor:
+        push si
+        mov si, bx
+        add si, si
+        mov [BDA_CURSOR_POS+si], dx
+        pop si
+        cmp bl, [BDA_ACTIVE_PAGE]
+        jne .done
+        call text_seg
+        jc .done
+        push dx
+        push di
+        mov ax, [BDA_PAGE_START]
+        call cell_offset        ; DI = the cell's byte offset in the buffer
+        mov cx, di
+        shr cx, 1               ; the CRTC counts in cells
+        mov al, 0x0E            ; CR0Eh = location high, CR0Fh = low
+        call crtc_write_pair
+        pop di
+        pop dx
+.done:  ret
+
+; cursor_of_page: DX = the cursor of page BX (0-7), from 0040:0050h. Kept: everything but DX.
+cursor_of_page:
+        push bx
+        add bx, bx
+        mov dx, [BDA_CURSOR_POS+bx]
+        pop bx
+        ret
+
+; crtc_write_pair: CR(AL) = CH, CR(AL+1) = CL, the high and low halves of a CRTC address
+; (cursor shape, start address, cursor location), at the CRTC port in 0040:0063h, its index kept
+; (CONV-9). Nothing is written if 0040:0063h holds neither 3D4h nor 3B4h.
+; Kept: everything but AX, DX.
+crtc_write_pair:
+        mov dx, [BDA_CRTC_PORT]
+        cmp dx, CRTC_COLOR
+        je .write
+        cmp dx, CRTC_MONO
+        jne .done
+.write: push bx
+        mov bl, al
+        in al, dx
+        push ax                 ; the CRTC index as found
+        mov al, bl
+        mov ah, ch
+        out dx, ax
+        inc al
+        mov ah, cl
+        out dx, ax
+        pop ax
+        out dx, al
+        pop bx
+.done:  ret
