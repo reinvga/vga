@@ -25,7 +25,7 @@ allowlist entry
 ([allowlist.md](https://github.com/reinvga/docs/blob/main/cleanroom-facts/s3/cleanroom/allowlist.md),
 "Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
 `FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download; CI uses the copy in the
-`ci_files` release.
+`ci_tools` release.
 
 The collection has no 9-dot fonts, so `make fonts` also builds, by our own rules, the ROM's 8x16
 font and the 9x14 and 9x16 alternate tables (`ROM8X16.BIN`, `ALT9X14.BIN`, `ALT9X16.BIN`), in IBM's
@@ -55,24 +55,19 @@ image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 
 ## CI
 
-GitHub Actions (`.github/workflows/build.yml`) builds and tests the ROM on every push to `main`
-and on pull requests, and uploads `build/video/rein/86c764p.vbi` with `build/COPYLEFT.TXT` and `build/FONTS.TXT` as the `86c764`
-artifact (the ROM in `video/rein/` in it, the notices at its top). NASM 3.02 and
-Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
+GitHub Actions (`.github/workflows/build.yml`) builds and tests the ROM and builds the DOS tools on
+every push to `main` and on pull requests, and publishes two artifacts, each uploaded as the file
+itself: `86c764p.vbi` and `tools-<version>-<shortsha>.zip` (the tools, flat, as in `build/TOOLS.ZIP`).
+NASM 3.02, Gil's `FNTCOL16.ZIP` and `VGATEST2.ZIP` come from the `ci_tools` release.
 
-A second job, `emu-suite`, runs the full emulator suite (`src/emu/run_tests.py`) on a ROM built with
+The same job then runs the full emulator suite (`src/emu/run_tests.py`) on the ROM and the tools in
+`build/`, on a ROM built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
 milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `run_tests.py` and report XFAIL, so only a
 new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
-artifact. The tests of the DOS tools use the tools as the private
-[reinvga/tools](https://github.com/reinvga/tools) builds them: its CI artifact `tools-<version>-<sha>.tgz`,
-the newest of its `main` branch, which `run_tests.py` downloads with the gh CLI through the `TOOLS_TOKEN`
-secret (a fine-grained token with read access to that repository's Actions); without the secret they SKIP.
-The vgatest tests take `VGATEST2.ZIP` from the `ci_files` release (the same file as
-`standards/VGATEST2.ZIP` in [reinvga/docs](https://github.com/reinvga/docs)); locally from a docs
-checkout next to this one, or `--vgatest PATH`.
+artifact. The tests of the DOS tools use the tools in `build/` (`--tools build --no-fetch`). The vgatest
+tests take `VGATEST2.ZIP`, the same file as `standards/VGATEST2.ZIP` (`--vgatest PATH`).
 
-Locally: `python3 src/emu/run_tests.py -j max`. The tools come from a reinvga/tools checkout next to
-this one when it has built them (`make -C ../tools tools`), else the newest artifact is downloaded
-into `build/` with your gh login (`--tools PATH` takes an artifact or a folder, `--no-fetch` stays
-offline). `--list` lists the tests, `-k` and `-t` select them, `--logs` keeps each test's output.
+Locally: `make vbios-86c764 tools`, then
+`python3 src/emu/run_tests.py --tools build --no-fetch --vgatest standards/VGATEST2.ZIP -j max`.
+`--list` lists the tests, `-k` and `-t` select them, `--logs` keeps each test's output.
