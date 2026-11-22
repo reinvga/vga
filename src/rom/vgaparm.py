@@ -2,6 +2,7 @@
 """Write src/rom/vgaparm.inc, the video parameter table, from VALIDATE's vgaref.inc.
 
     python3 src/rom/vgaparm.py [--vgaref ../tools/src/tools/validate/vgaref.inc] [-o src/rom/vgaparm.inc]
+    python3 src/rom/vgaparm.py --dac256 src/rom/dac256.inc   (the mode 13h palette only)
 
 vgaref.inc (reinvga/tools) holds IBM's register values and state blocks of the standard VGA modes,
 from VGATEST's published tables (PC Tech Journal, November 1988; CRTC.COL, GENERAL.COL, DSTATE.COL
@@ -20,6 +21,8 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+FERRARO = os.path.join(HERE, '../../cleanroom-facts/s3/cleanroom/primary-extracts/'
+                       'ferraro-table-8-14-color-register-defaults.md')
 
 # TAB-14/TAB-15: parameter table entry -> (mode, 350-line variant) in vgaref.inc, or None
 ENTRIES = {
@@ -67,6 +70,39 @@ def dac_mono(path: str) -> list[int]:
     return vals
 
 
+def dac_col(path: str) -> list[int]:
+    """The 256 entries (768 bytes) of vgaref.inc's dac_col table, IBM's 256-colour default palette
+    of mode 13h, checked entry for entry against Ferraro Table 8.14 as the cleared extract carries
+    it (B00-10: the two public sources are identical)."""
+    t = open(path).read()
+    i = t.index('dac_col:')
+    vals = [int(x, 16) for x in re.findall(r'0x([0-9a-f]+)', t[i:])][:256 * 3]
+    assert len(vals) == 768 and all(v < 64 for v in vals)
+    ferraro = []
+    for line in open(FERRARO):
+        cells = [c.strip() for c in line.strip().strip('|').split('|')] if line.startswith('| ') else []
+        for k in range(0, len(cells) - 1, 2):
+            if cells[k].isdigit():
+                assert int(cells[k]) == len(ferraro) // 3, (cells[k], len(ferraro))
+                ferraro += [int(v) for v in cells[k + 1].split()]
+    assert ferraro == vals, 'vgaref.inc dac_col and Ferraro Table 8.14 differ'
+    return vals
+
+
+def write_dac256(vgaref: str, path: str) -> None:
+    """src/rom/dac256.inc: dac_col_tab, the 256-colour default palette of mode 13h (dac_col)."""
+    col = dac_col(vgaref)
+    out = ['; The 256-colour default DAC palette of mode 13h (B00-10), entries 00h-FFh, red, green, blue',
+           '; (6 bits): VGATEST DAC.COL as reinvga/tools vgaref.inc carries it (dac_col), checked entry for',
+           '; entry against Ferraro Table 8.14 (cleanroom/primary-extracts). 16 CGA colours, 16 greys, then',
+           '; nine hue rings. Written by src/rom/vgaparm.py --dac256; do not edit.',
+           'dac_col_tab:']
+    for k in range(0, 256 * 3, 12):
+        out.append('        db ' + ','.join('0x%02X' % b for b in col[k:k + 12]))
+    open(path, 'w').write('\n'.join(out) + '\n')
+    print('vgaparm.py: %s, 256 entries' % path)
+
+
 def entry(regs: list[int], state: list[int]) -> list[int]:
     """The 64-byte entry (TAB-13) from the register values and the AH=1Bh state block (offset 04h on)."""
     cols = state[0x05 - 4] | state[0x06 - 4] << 8
@@ -104,7 +140,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--vgaref', default=os.path.join(HERE, '../../../tools/src/tools/validate/vgaref.inc'))
     ap.add_argument('-o', default=os.path.join(HERE, 'vgaparm.inc'))
+    ap.add_argument('--dac256', metavar='FILE',
+                    help='write only the 256-colour default palette (dac_col_tab) to FILE, src/rom/dac256.inc')
     a = ap.parse_args()
+    if a.dac256:
+        write_dac256(a.vgaref, a.dac256)
+        return
     ref = parse(a.vgaref)
     out = ['; The video parameter table (bios-rules TAB-13 to TAB-15): 29 entries of 64 bytes.',
            '; Written by src/rom/vgaparm.py from reinvga/tools src/tools/validate/vgaref.inc: IBM\'s',
