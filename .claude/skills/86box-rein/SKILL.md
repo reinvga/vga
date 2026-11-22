@@ -129,20 +129,19 @@ C0000h.
    dialog before it runs, so automation requests get no answer. As a copy it gets a new `uuid`
    and network MAC, so it never clashes with `rein_1` running at the same time. If 86Box does not
    answer after `start`, look for a dialog on the screen and tell the user.
-6. Boot to the DOS prompt. While the clean ROM has no INT 10h handler (no VGA code yet), the
-   screen stays blank: no frame is drawn (`"frames": 0`), INT 10h is still the system BIOS's,
-   which sets mode 7 (monochrome, CRTC at 3B4h), and DOS output does not show. So check the boot
-   through the disk (tested 21 November 2026: DOS at the prompt within 60 s):
+6. Boot to the DOS prompt. The clean ROM draws the screen (text mode 3, 720x400), so wait for
+   the prompt (tested 22 November 2026: the prompt after 14.8 s of emulated time; `"matched":
+   false` means it timed out: take a screenshot and look):
+
+       python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
+
+   If the screen does not show (`"frames": 0`, or a blank screenshot, e.g. after a change that
+   breaks the ROM's video code), check the boot through the disk instead:
 
        python3 $S cmd step 60000
        python3 $S type 'echo booted > c:\booted.txt\n'
        python3 $S cmd step 3000
        python3 $S disk get /BOOTED.TXT          # "booted": DOS ran the command
-
-   Once the ROM draws the screen, wait for the prompt instead (`"matched": false` means it timed
-   out: take a screenshot and look):
-
-       python3 $S cmd wait text 60000 Now you are in MS-DOS 7.10 prompt
 
    `cmd regs` shows how far it got: `cr0` with bit 31 and EFLAGS with VM (bit 17) mean EMM386
    is running, so `CONFIG.SYS` was processed.
@@ -162,8 +161,8 @@ loaded by 86Box: that is observing the vendor's ROM (dirty-side work, `clean-roo
 machine's card is `s3_trio64_pci`, runs `verify` (C0000h is the clean ROM), and only then reads
 the vectors and the BIOS data area; if any of them fails, nothing is read. Read INT 10h
 information by hand (`cmd memr`, `cmd regs`) only after the same three have passed in this run.
-Tested 21 November 2026: with the clean ROM, which has no INT 10h handler yet, INT 10h is still
-the system BIOS's (F000:F065), mode 7, CRTC at 3B4h.
+Tested 22 November 2026: at the DOS prompt, INT 10h and INT 6Dh are the clean ROM's (C000:0DE9),
+INT 1Fh and 43h point at its fonts, mode 3, CRTC at 3D4h.
 
 ## Automation requests
 
