@@ -33,7 +33,7 @@ jobs:
     outputs:
       zip: ${{ steps.pack.outputs.zip }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Fetch NASM 3.02
         env:
@@ -68,9 +68,9 @@ jobs:
     outputs:
       zip: ${{ steps.pack.outputs.zip }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -121,7 +121,7 @@ jobs:
     needs: [tools, rom]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Fetch VGATEST2.ZIP
         env:
@@ -130,7 +130,7 @@ jobs:
           gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$VGATEST_ZIP"
           echo "$VGATEST_SHA256  $VGATEST_ZIP" | sha256sum -c
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -180,7 +180,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: emu-suite
