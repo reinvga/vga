@@ -11,3 +11,5 @@ they always skip there (also listed in reinvga/bios `todo.md`):
 - **REPORT.COM** (`src/tools/report/report.asm`, packs a run's files into one ZIP with ZIP.EXE):
   not here either. RUNTESTS.BAT now packs RESULTS.ZIP with ZIP.EXE itself, so REPORT.COM may not
   be needed: either bring it over or drop the bios `report` test.
+
+There are no tests in this repo, they are in bios. I think we should either join those repos or move some tests over here.
