@@ -1,11 +1,6 @@
 # Note
 
-After the export, this command was run:
-
-   rm -rf *.toml src Makefile
-
-The reason for this is that the export is divided up into three parts, docs, bios and tools, which goes to separate git repositories.
-This is done for practical reasons. 
-
-The full export is available in the cleanroom-export repository.
+After the export, the files were split into three repositories. 
+Those repositories were later merged again. Git history was mostly preserved, but not entirely. 
+Dates before 2026-11-22 on commits may be wrong.
 
