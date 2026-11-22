@@ -17,9 +17,8 @@ this file was made from data files of the VGATEST distribution.
 [src/tools/validate/vgaref.py](src/tools/validate/vgaref.py) generates from
 [standards/VGATEST2.ZIP](standards/VGATEST2.ZIP) alone: 15 modes, the sequencer, attribute and
 graphics controller registers set to 00h, and no 350-line text entries. `vgaparm.py` therefore
-stops (KeyError on the 350-line entry of mode 03h), and `vgaparm.inc` can no longer be generated;
-its values for SR01-04, AR00-13, GR00-08 and parameter table entries 07h and 13h-16h have no source
-in the clean repositories.
+stops (KeyError on the 350-line entry of mode 03h), and `vgaparm.inc` can no longer be generated.
+Most of its values can be traced to public sources (below); six cells cannot.
 
 **What the clean side has found:**
 
@@ -39,12 +38,28 @@ in the clean repositories.
   `VGATEST.ZIP` (pcorner.com/list/GRAPHUTI/VGATEST.ZIP), answered 503 on 22 November 2026. So
   the question is not where to find those tables, but what the older `vgaref.inc` was made from and
   whether it, or its sources, can cross.
+- Ferraro Table 11.2, which that header names, lists the display modes (resolution, cell size,
+  colours, pages) and no register values; the IBM BIOS Interface Technical Reference gives the
+  parameter table's layout and no values; VGADOC (VGABIOS.TXT) gives the layout too.
 - Ferraro Table 9.6 ("Control Register Initial Values: VGA", in the allowlisted full text) gives
-  SR, AR and GR for modes 00h-13h. It matches `vgaparm.inc` for modes 04h-06h, 0Eh, 0Fh, 12h and
-  13h. Its text-mode columns are the 200-line, 8-dot forms (CR09 = C7h, AR10 = 08h, CGA palette),
-  not the 400- and 350-line forms the ROM uses, and it differs from `vgaparm.inc` in GR05 (10h in
-  modes 0Dh and 10h, which would select odd/even in a planar mode) and GR07 (modes 0Dh, 10h, 11h).
-  Which values in those cells are IBM's?
+  the general, sequencer, CRTC, graphics and attribute registers of modes 00h-13h; its text columns
+  are the 200-line, 8-dot forms (CR09 = C7h, CGA palette). With VGATEST and the rules it accounts
+  for every byte of `vgaparm.inc` but six (checked 22 November 2026):
+  - graphics modes: MISC and CRTC from VGATEST, SR, AR and GR from Table 9.6;
+  - 400-line text (entries 17h-19h): CRTC and MISC from VGATEST; SR02-04 and GR from Table 9.6;
+    SR01 and AR10 = 0Ch for 9-dot characters (MODE-12); AR00-0Fh the EGA palette values (B00-11);
+  - 350-line text (entries 13h-16h): the horizontal timing, SR, AR and GR are Table 9.6's 200-line
+    text columns; the vertical timing (CR06, CR07, CR10-12, CR15, CR16) and MISC A3h are mode
+    10h's in VGATEST; CR09 = 4Dh is the 14-line cell, CR0A/0B = 0Bh/0Ch the 14-line cursor;
+  - mode 07h at 350 lines (entry 07h): horizontal timing from VGATEST's 07h, vertical from its
+    0Fh; MISC A6h is 0Fh's A2h with the 28 MHz clock of 9-dot characters.
+
+  The six cells where Table 9.6 and `vgaparm.inc` disagree, and nothing else in hand decides:
+  GR05 in modes 0Dh and 10h (Table 9.6: 10h, odd/even, against 00h), GR07 in modes 0Dh, 10h and
+  11h (Table 9.6: 00h, 00h, 05h against 0Fh, 0Fh, 01h), and AR13 in mode 07h (Table 9.6: 00h,
+  against 08h, the value that leaves a 9-dot character unshifted). Which are IBM's?
+- The cleanroom export received on 22 November 2026 (from commit c856891) has the same
+  `vgaref.inc`, the same `VGATEST2.ZIP` and the same primary extracts: none of the above.
 
 ## 2. What the Award 4.51PG POST of the EPoX MVP3GM-2 calls for its logo (open, 22 November 2026)
 
