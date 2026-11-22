@@ -70,7 +70,7 @@
 ;   int10.inc    the INT 10h entry and the dispatch table by AH
 ;   modeset.inc  AH=00h, 0Fh: the text mode set
 ;   palette.inc  the DAC palettes of a mode set
-;   font.inc     the font load of a mode set
+;   font.inc     the font load of a mode set; AH=11h: fonts
 ;   cursor.inc   AH=01h-05h: cursor and page
 ;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling
 ;   info.inc     AH=12h, 1Ah: alternate select and display combination
