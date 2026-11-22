@@ -36,12 +36,9 @@ text_seg:
 
 ; text_wr: text_seg for the functions that write the text buffer; in a text mode it also sets
 ; SR02 (map mask) to 03h, the value of every text mode, so the writes land in planes 0 and 1 only
-; and never in the font in plane 2. Why: a system BIOS POST seen on a real mainboard sets mode
-; 12h (not there yet, so that call returns as it came), draws its own logo, leaves SR02 = 0Fh and
-; then prints with AH=09h; without this its text would overwrite the font.
-; TODO: implement mode 12h (640x480, 16 colours), with AH=09h/0Eh drawing the characters as
-; pixels and the AH=10h palette calls, so the POST screen and its logo look as with any VGA.
-; Clobbers: AX.
+; and never in the font in plane 2. Why: a system BIOS POST seen on a real mainboard draws its
+; logo, leaves SR02 = 0Fh and then prints with AH=09h; without this its text would overwrite the
+; font, as any program's that leaves SR02 changed in a text mode (project choice). Clobbers: AX.
 text_wr:
         call text_seg
         jc .done                ; a graphics mode: SR02 as it is
