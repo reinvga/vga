@@ -3,7 +3,7 @@
 # (make vbios-86c764-test). The ROM fonts come from Gil's FNTCOL16.ZIP, a copy of the archive at
 # its public origin kept in the ci_files release (src/rom/gilfonts.py checks the file hashes);
 # his notice ships with the ROM in the artifact, with FONTS.TXT (the 9-dot alternates are ours).
-# The emu-suite job runs the full emulator suite, src/emu/tests.py, without failing the build.
+# The emu-suite job runs the full emulator suite, src/emu/run_tests.py; only a new failure fails it.
 name: build
 
 on:
@@ -64,31 +64,21 @@ jobs:
             build/FONTS.TXT
           if-no-files-found: error
 
-  # The full emulator suite (src/emu/tests.py): the ROM carries out the milestone 1 text set only, so the tests
-  # that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail; they are listed in tests.py EXPECTED_FAIL and report XFAIL, so only a new failure fails the build. The results
-  # go to the job summary and the emu-suite artifact. The ROM is built with the IDs in its source,
-  # S3's Trio64 (5333:8811), and the emulator models the same chip (--chip 764p, the 86C764P), so
-  # the tests tagged 775 or 765 (Trio64V2 or Trio64V+ models only) SKIP; the post test asks for S3's
-  # vendor ID. The tests that need the tool sources take them from
-  # reinvga/tools, a private repository: with the TOOLS_SSH_KEY secret (the private half of a
-  # read-only deploy key on reinvga/tools) it is checked out and its DOS tools built; without it
-  # those tests SKIP. VGATEST2.ZIP (the vgatest test) comes from reinvga/docs the same way, with the
-  # DOCS_SSH_KEY secret (a read-only deploy key on reinvga/docs).
+  # The full emulator suite (src/emu/run_tests.py): the ROM carries out the milestone 1 text set only, so the tests
+  # that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail; they are listed in run_tests.py EXPECTED_FAIL and
+  # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. The results go to the job summary and the
+  # emu-suite artifact. The ROM is built with the IDs in its source, S3's Trio64 (5333:8811), and the emulator
+  # models the same chip (--chip 764p, the 86C764P); a test tagged with another chip code SKIPs. The DOS tools are
+  # not built here: run_tests.py downloads the newest tools-<version>-<sha>.tgz artifact of reinvga/tools' main
+  # branch (a private repository) with gh, through the TOOLS_TOKEN secret (a fine-grained token with read access
+  # to that repository's Actions); without it the tool tests SKIP. VGATEST2.ZIP (the vgatest tests) comes from
+  # reinvga/docs, checked out with the DOCS_SSH_KEY secret (a read-only deploy key on reinvga/docs).
   emu-suite:
     runs-on: ubuntu-24.04
     env:
-      TOOLS_SSH_KEY: ${{ secrets.TOOLS_SSH_KEY }}
       DOCS_SSH_KEY: ${{ secrets.DOCS_SSH_KEY }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check out reinvga/tools
-        if: env.TOOLS_SSH_KEY != ''
-        uses: actions/checkout@v4
-        with:
-          repository: reinvga/tools
-          ssh-key: ${{ secrets.TOOLS_SSH_KEY }}
-          path: tools-repo
 
       - name: Check out reinvga/docs (VGATEST2.ZIP)
         if: env.DOCS_SSH_KEY != ''
@@ -118,29 +108,24 @@ jobs:
       - name: Build the VBIOS with the Trio64's IDs
         run: make vbios-86c764 FONTZIP="$FONT_ZIP"
 
-      - name: Build the DOS tools
-        if: env.TOOLS_SSH_KEY != ''
-        run: make -C tools-repo tools NASM="$PWD/nasm/nasm-3.02/nasm"
-
       - name: Run the full emulator suite
+        env:
+          GH_TOKEN: ${{ secrets.TOOLS_TOKEN }}
         run: |
           set -o pipefail
-          tools=()
-          if [ -d tools-repo ]; then
-            tools=(--tools tools-repo/src/tools --build tools-repo/build)
-          fi
+          args=()
           if [ -d docs-repo ]; then
-            tools+=(--vgatest docs-repo/standards/VGATEST2.ZIP)
+            args+=(--vgatest docs-repo/standards/VGATEST2.ZIP)
           fi
-          python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi --chip 764p --nasm nasm/nasm-3.02/nasm \
-            --logs emu-logs -j max "${tools[@]}" 2>&1 | tee emu-suite.txt
+          python3 src/emu/run_tests.py --rom build/video/rein/86c764p.vbi --chip 764p \
+            --logs emu-logs -j max "${args[@]}" 2>&1 | tee emu-suite.txt
 
       - name: Summarise the results
         if: always()
         run: |
           {
-            echo "## Full emulator suite (src/emu/tests.py)"
-            [ -d tools-repo ] || echo "No TOOLS_SSH_KEY secret: the tests that need reinvga/tools SKIP."
+            echo "## Full emulator suite (src/emu/run_tests.py)"
+            grep -q "tools: none" emu-suite.txt && echo "No tools artifact (TOOLS_TOKEN secret): the tests of the DOS tools SKIP."
             echo
             echo '```'
             grep -E '^\S+ +(PASS|FAIL|SKIP|XFAIL|XPASS)\b' emu-suite.txt | awk '{print $2}' | sort | uniq -c

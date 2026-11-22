@@ -75,7 +75,7 @@ What is not emulated (results that depend on it are meaningless here)
     its DDC lines are not modelled.
   - Equipment-dependent BIOS state (AH=1Bh +26h alternate display, +2Dh flags).
 
-Usage (see tests.py for complete examples)
+Usage (see run_tests.py and rom_test.py for complete examples)
   m = Machine(open('775M50.BIN','rb').read())
   m.post()
   m.int10(0x0003); print(m.snapshot())         # registers after a mode set
@@ -403,7 +403,7 @@ class Machine:
             # CR36 bits 7-5 = the memory size (110b 1 MB, 100b 2 MB, 000b 4 MB); bits 3-2 the memory type:
             # 1-cycle EDO (00b) on the Trio64V2/V+ models, EDO (10b) on the Trio32/Trio64, whose 00b is
             # reserved, and fast page (11b) on the Trio64 with 4 MB, which the data book requires for it
-            # (pin 50 as RAS1, T64-MEM-3; tests.py --vram 4 by hand only, make emu-test and CI stop at
+            # (pin 50 as RAS1, T64-MEM-3; run_tests.py --vram 4 by hand only, make emu-test and CI stop at
             # 2 MB on the Trio64; the Trio32 takes at most 2 MB)
             c = chip_ids()
             cr36 = {1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram]
@@ -1266,8 +1266,8 @@ class Machine:
         return seg, off
 
     # ------------------------------------------------------------------ POST snapshots
-    # SNAP_REGS: everything post() leaves in the CPU. tests.py runs POST once per process and starts
-    # every machine from the snapshot (Ctx.machine), instead of running the ROM initialisation again
+    # SNAP_REGS: everything post() leaves in the CPU. run_tests.py runs POST once per process and starts
+    # every machine from the snapshot (T.machine), instead of running the ROM initialisation again
     # for each one.
     SNAP_REGS = [UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_SI, UC_X86_REG_DI,
                  UC_X86_REG_BP, UC_X86_REG_SP, UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS,
