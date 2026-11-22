@@ -28,6 +28,8 @@ INCS = $(wildcard $(COMMON)/*.inc)
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764p.vbi
 DIAGBIOS = build/diag/video/rein/vbios-86c764-diag.vbi
+# the ROM source: s3trio64.asm and the .inc files it includes (vgaparm.inc among them)
+ROM_INCS = $(wildcard src/rom/*.inc)
 # PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
 PAD ?= 64
 OFFSET ?= 0
@@ -120,7 +122,7 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
-$(VBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) build/sha.txt | build/video/rein
+$(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt | build/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764: $(VBIOS) $(NOTICE)
@@ -128,7 +130,7 @@ vbios-86c764: $(VBIOS) $(NOTICE)
 build/diag/video/rein:
 	mkdir -p $@
 
-$(DIAGBIOS): src/rom/s3trio64.asm src/rom/vgaparm.inc src/rom/build.py $(FONTS) build/sha.txt | build/diag/video/rein
+$(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt | build/diag/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764-diag: $(DIAGBIOS) $(NOTICE)
