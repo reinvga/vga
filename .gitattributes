@@ -1,0 +1,3 @@
+# .bat files keep their CRLF line endings, byte for byte
+*.bat -text
+*.BAT -text
