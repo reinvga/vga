@@ -1,0 +1,122 @@
+# Questions to the dirty side
+
+Questions from the clean side that only the dirty side can answer, through the wall
+([clean-room-process.md](clean-room-process.md)). An answer crosses only after the leak review,
+as any other material does. Each entry says what is asked, why, and what the clean side already
+knows; mark it answered with the date and where the answer is recorded.
+
+## 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
+
+**Asked:** the version of VALIDATE's `vgaref.inc` that holds every register of the standard modes,
+and the source file or files it was generated from, with its generator if there is one, so that the
+clean side can check [src/rom/vgaparm.inc](src/rom/vgaparm.inc) against IBM's values. The owner is sure that
+this file was made from data files of the VGATEST distribution.
+
+**Why:** [src/rom/vgaparm.py](src/rom/vgaparm.py) builds the ROM's video parameter table
+from the `vgaref.inc` that [src/tools/validate/vgaref.py](src/tools/validate/vgaref.py)
+generates from [standards/VGATEST2.ZIP](standards/VGATEST2.ZIP) alone (MISC, CRTC and the
+state block of 15 modes; the sequencer, attribute and graphics controller registers set to
+00h, and no 350-line text entries) and from Ferraro Table 9.6, with written rules for the 350-
+and 400-line text forms. Its SR01-04, AR00-13 and GR00-08 values and its entries 07h and
+13h-16h therefore rest on Table 9.6 and those rules, not on an IBM table.
+Four cells differ from Table 9.6 (below).
+
+**What the clean side has found:**
+
+- An older `vgaref.inc` exists in local copies of earlier exports (19 modes, the 350-line text
+  variants flagged by memtype bit 7, every register filled). Its header says the sequencer,
+  attribute and graphics values come from IBM's parameter table as the IBM BIOS Interface Technical
+  Reference (April 1987) and Ferraro Table 11.2 publish it, cross-checked against VGATEST, and that
+  its generator was not kept. The clean side has not used it: the cleanroom export replaced it, and
+  whether it is cleared is not recorded.
+- The allowlisted `VGATEST2.ZIP` (SHA-256 148bba53...9278f17, from the SimTel CD) contains CRTC,
+  GENERAL, DSTATE and DAC tables (.COL and .MON) and no others. `VGATEST.EXE` names six tables:
+  GENERAL, DAC, SEQUENCE, CRTC, ATTRIB and DSTATE, each as .COL and .MON, so SEQUENCE.COL/.MON
+  and ATTRIB.COL/.MON exist for the program but are not in this distribution. No graphics
+  controller table is named.
+- SEQUENCE.COL/.MON and ATTRIB.COL/.MON are taken to be lost (owner decision, 22 November 2026):
+  no distribution in hand has them. The allowlist's other copy, The Programmer's Corner
+  `VGATEST.ZIP` (pcorner.com/list/GRAPHUTI/VGATEST.ZIP), answered 503 on 22 November 2026. So
+  the question is not where to find those tables, but what the older `vgaref.inc` was made from and
+  whether it, or its sources, can cross.
+- Ferraro Table 11.2, which that header names, lists the display modes (resolution, cell size,
+  colours, pages) and no register values; the IBM BIOS Interface Technical Reference gives the
+  parameter table's layout and no values; VGADOC (VGABIOS.TXT) gives the layout too.
+- Ferraro Table 9.6 ("Control Register Initial Values: VGA", in the allowlisted full text) gives
+  the general, sequencer, CRTC, graphics and attribute registers of modes 00h-13h; its text columns
+  are the 200-line, 8-dot forms (CR09 = C7h, CGA palette). With VGATEST and the rules of
+  `vgaparm.py` it accounts for every byte of `vgaparm.inc` but four:
+  - graphics modes: MISC and CRTC from VGATEST, SR, AR and GR from Table 9.6;
+  - 400-line text (entries 17h and 18h): CRTC and MISC from VGATEST; SR02-04, GR and AR11-12 from
+    Table 9.6; SR01 and AR10 = 0Ch for 9-dot characters (MODE-12); AR00-0Fh the EGA palette values
+    (B00-11); AR13 = 08h, which leaves a 9-dot character unshifted (T32/64 AR13);
+  - mode 07h at 400 lines (entry 19h): CRTC and MISC from VGATEST's mono record; SR, AR and GR
+    from Table 9.6's column 07h, but AR13 = 08h;
+  - 350-line text (entries 13h-16h): the mode's 400-line CRTC from VGATEST with the vertical timing
+    (CR06, CR07, CR10-12, CR15, CR16) and MISC A3h of mode 10h in VGATEST; CR09 = 4Dh is the
+    14-line cell, CR0A/0B = 0Bh/0Ch the cursor on the same lines from the bottom of the cell as
+    VGATEST's 400-line 0Dh/0Eh; SR, AR10-13 and GR from Table 9.6's 200-line text column;
+    AR00-0Fh the EGA palette values;
+  - mode 07h at 350 lines (entry 07h): entry 19h with the character height, the vertical timing,
+    the cell and cursor (CR09-0B) and the MISC sync polarities of entry 16h, the same horizontal
+    timing, and the underline (CR14) on the last line of the 14-line cell.
+
+  The four cells where Table 9.6 and `vgaparm.inc` disagree, and nothing else in hand decides:
+  GR05 in modes 0Dh and 10h (Table 9.6: 10h, odd/even, against 00h), GR07 in mode 11h (Table 9.6:
+  05h, against 00h), and AR13 in mode 07h (Table 9.6: 00h, against 08h, the value that leaves a
+  9-dot character unshifted, T32/64 AR13). Which are IBM's?
+
+  The owner checked the printed pages (Ferraro pages 303-305, page images of 22 November 2026)
+  against the OCR'd full text: the transcription is right, and the four cells are printed so in the
+  book, not misread. Rows as printed, modes 00h-07h, 0Dh-13h: GR05 `10 10 10 10 30 30 00 10 10
+  00 00 10 00 00 40`; GR07 `00 00 00 00 00 00 00 00 00 0F 05 00 05 0F 0F`; AR13 00h in every
+  mode. Column 0Eh has GR07 = 0Fh, as `vgaparm.inc` has; the CRTC column of 07h and most of 0Fh
+  print FFh, values not given.
+- The cleanroom export received on 22 November 2026 (from commit c856891) has the same
+  `vgaref.inc`, the same `VGATEST2.ZIP` and the same primary extracts: none of the above.
+
+**So the questions are:**
+
+1. Where did the older `vgaref.inc`'s sequencer, attribute and graphics values and its 350-line
+   text entries come from? The dirty side has the same `VGATEST2.ZIP` (owner, 22 November 2026),
+   so not from that distribution, and the sources its header names (the IBM BIOS Interface
+   Technical Reference, Ferraro Table 11.2) print no register values. If that file, or the source
+   it rests on, can cross, it gives IBM's values for what `vgaparm.inc` takes from Table 9.6 and
+   the rules.
+2. In the four cells above, which values are IBM's?
+
+**Meanwhile:** `vgaparm.py` builds `vgaparm.inc` from VGATEST (`vgaref.inc`), the cleared extract
+of Ferraro Table 9.6 and the rules listed above, each rule a written project choice, with the four
+cells as listed values until question 2 is answered.
+
+**The four cells can also be decided by test, on the clean side:** build ROMs with each candidate
+value and compare on the card and in the emulator, with the clean tools only:
+
+- GR05 in 0Dh and 10h: with bit 4 (odd/even) set, a planar mode's CPU writes and reads pair the
+  planes; VALIDATE's planar checks ('AH=0C/0D pixels', 'Planar scroll 12h/0Dh') and a program
+  drawing in 0Dh/10h show which value works as a VGA mode must.
+- GR07 in 11h: it changes only read mode 1 (colour compare), so the default is
+  invisible on the screen; a test that reads with read mode 1 right after the mode set, without
+  setting GR07 itself, tells the values apart. Programs that rely on the default are the case to
+  look for.
+- AR13 in mode 07h: in a 9-dot mode the panning value 08h leaves characters where they are and 00h
+  shifts the picture by one dot; the screen, a line-graphics border at the left edge, shows which
+  is right.
+
+A test settles what works, not what IBM's table holds; where both values work, the answer to
+question 2 still decides.
+
+## 2. What the Award 4.51PG POST of the EPoX MVP3GM-2 calls for its logo (open, 22 November 2026)
+
+**Asked:** a recording of the INT 10h calls (and, if the recorder can, the port writes to
+3C4h/3C5h, 3CEh/3CFh and the video memory writes) that the system BIOS POST of the owner's EPoX
+MVP3GM-2 makes from the video BIOS init to the end of its POST screen, with a reference video BIOS
+on the same card, as the milestone 2-4 caller recordings were made. Inputs and order only, as the
+milestone contracts give them.
+
+**Why:** with the clean ROM (PR #10, AH=11h) the EPoX's Award 4.51PG POST (BIOS dated 02/02/2000,
+"For Apollo MVP3 AGP/PCIset") shows no logo: the two cells at the top left where its icon belongs
+are blank, and nothing shows at the top right. The same ROM shows the icon and the Energy Star logo
+under the Award 4.51PG of the DFI K6BV3+ in 86Box, which loads the logo glyphs with AH=11h. An
+earlier diagnostic run on the EPoX saw SR02 = 0Fh left after the logo was drawn. The clean side
+cannot tell which calls or direct register writes the EPoX build relies on.
