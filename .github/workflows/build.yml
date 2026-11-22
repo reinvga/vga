@@ -1,5 +1,5 @@
 # Builds the DOS tools (make: build/*.COM, VGAREGSW.EXE, RUNTESTS.BAT, TOOLS.ZIP) with NASM 3.02,
-# the vendored nasm/ unpacked from the ci_files release asset (the tarball is not in git).
+# the vendored nasm/ unpacked from the ci_tools release asset (the tarball is not in git).
 name: build
 
 on:
@@ -25,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
+          gh release download ci_tools -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ"
           echo "$NASM_SHA256  $NASM_TGZ" | sha256sum -c
           tar xzf "$NASM_TGZ"
 
