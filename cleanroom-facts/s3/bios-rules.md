@@ -4,8 +4,8 @@ This file describes what a VGA-compatible video BIOS must do, function by functi
 caller can observe: registers in and out, flags, the BIOS data area, video memory, the I/O port state
 and the interrupt vectors. It covers the IBM-compatible part of our ROMs, INT 10h AH=00h-1Ch, the BIOS
 data area and the tables a VGA BIOS publishes; no VBE and no S3 registers (those are in
-[`docs/chip-rules.md`](chip-rules.md)). Like [chip-rules.md](chip-rules.md) it is meant as part of a clean-room specification
-([`docs/clean-room.md`](clean-room.md)): someone who has never seen a BIOS image or BIOS source should be able to
+[`docs/cleanroom-facts/s3/chip-rules.md`](chip-rules.md)). Like [chip-rules.md](chip-rules.md) it is meant as part of a clean-room specification
+([`docs/cleanroom-facts/s3/clean-room.md`](clean-room.md)): someone who has never seen a BIOS image or BIOS source should be able to
 write a compatible BIOS from it.
 
 ## Conventions
@@ -13,7 +13,7 @@ write a compatible BIOS from it.
 - **Sources.** Every rule rests on a public source: Ferraro (R. Ferraro, Programmer's Guide to the
   EGA, VGA and Super VGA Cards, 3rd edition, 1994; cited by section), RBIL (Ralf Brown's Interrupt
   List, release 61, 2000; cited by entry and table number), VGADOC (Finn Thoegersen's VGADOC 4b,
-  [`standards/thoegersen/`](../standards/thoegersen/)), or IBM (the IBM VGA BIOS behaviour as VGATEST, PC Tech Journal, November
+  [`standards/thoegersen/`](../../standards/thoegersen)), or IBM (the IBM VGA BIOS behaviour as VGATEST, PC Tech Journal, November
   1988, "The VGA Compatibility Test" by Ed McNierney and Kent Quirk, page 48, gives it; VGATEST is a public source per the
   owner decision of 8 November 2026, a mass-market magazine publication, its issue text in hand from
   [pcjs.org](https://www.pcjs.org/documents/magazines/pctj/); the distribution itself, the SimTel mirror VGATEST2.ZIP, is allowlisted material in hand
@@ -29,7 +29,7 @@ write a compatible BIOS from it.
 - **Strength.** *must*: IBM behaviour that programs rely on; a violation is a FAIL. *should*:
   documented, but BIOSes differ; a WARN at most. *note*: a known difference between BIOSes or
   documents; never a FAIL.
-- **Checked by.** The VALIDATE line, S3ROM line or emulator test ([`src/emu/tests.py`](../src/emu/tests.py)) that checks the
+- **Checked by.** The VALIDATE line, S3ROM line or emulator test ([`src/emu/tests.py`](https://github.com/reinvga/bios/blob/main/src/emu/tests.py)) that checks the
   rule, or "not checked". `make 775-ref-compare` compares every call in the CGA, EGA and MDA modes with
   the unpatched reference BIOS: it finds regressions, it does not prove IBM behaviour.
 - **General rule.** Project design choice: a register not named as an output is returned as the caller gave it, except where a rule explicitly specifies otherwise. This preservation contract is not inferred solely from a public source listing no output.
