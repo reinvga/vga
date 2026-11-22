@@ -34,7 +34,10 @@ without `TOOLS.ZIP`; `make clean` removes `build/`.
   `NASM=/path/to/nasm`. The build stops if the assembler is not 3.02.
 - `zip`, for `TOOLS.ZIP`.
 
-The tool version printed by every tool is set in `src/tools/common/version.inc`.
+The tool version printed by every tool is set in `src/tools/common/version.inc`. In a git clone the
+Makefile appends the commit the tools were built from, git's 8-digit short SHA of HEAD, with a `+`
+when `src/tools` has changes not committed: `VALIDATE 1.0.0-33154bba`. A log then names the build
+that wrote it, as the ROM's sign-on (`reinVGA-0.1-<sha>`) names the ROM.
 
 ## Tests
 
