@@ -65,6 +65,13 @@ Four cells differ from Table 9.6 (below).
   GR05 in modes 0Dh and 10h (Table 9.6: 10h, odd/even, against 00h), GR07 in mode 11h (Table 9.6:
   05h, against 00h), and AR13 in mode 07h (Table 9.6: 00h, against 08h, the value that leaves a
   9-dot character unshifted, T32/64 AR13). Which are IBM's?
+
+  The owner checked the printed pages (Ferraro pages 303-305, page images of 22 November 2026)
+  against the OCR'd full text: the transcription is right, and the four cells are printed so in the
+  book, not misread. Rows as printed, modes 00h-07h, 0Dh-13h: GR05 `10 10 10 10 30 30 00 10 10
+  00 00 10 00 00 40`; GR07 `00 00 00 00 00 00 00 00 00 0F 05 00 05 0F 0F`; AR13 00h in every
+  mode. Column 0Eh has GR07 = 0Fh, as `vgaparm.inc` has; the CRTC column of 07h and most of 0Fh
+  print FFh, values not given.
 - The cleanroom export received on 22 November 2026 (from commit c856891) has the same
   `vgaref.inc`, the same `VGATEST2.ZIP` and the same primary extracts: none of the above.
 
