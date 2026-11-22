@@ -1,7 +1,7 @@
 # PCI Local Bus 2.3 section 6.3: Expansion ROMs (extract)
 
 Source: PCI Local Bus Specification, Revision 2.3,
-[`standards/pci/pci23.pdf`](../../../standards/pci/pci23.pdf), section 6.3
+[`standards/pci/pci23.pdf`](../../../../standards/pci/pci23.pdf), section 6.3
 (document pages 209-216; PDF pages 223-230 of that file). Used for part A
 ROM-1 to ROM-6 and POST-1.
 

@@ -2,7 +2,7 @@
 
 Source: VESA Super VGA BIOS Extension Standard VS911022, 22 October 1991
 (VBE version 1.2), retyped text
-[`standards/vesa/vbe12.txt`](../../../standards/vesa/vbe12.txt). Used for
+[`standards/vesa/vbe12.txt`](../../../../standards/vesa/vbe12.txt). Used for
 part C returned generalizations (status / failure, AH=0Fh reinit advice,
 ModeAttributes D0) and related VBE- rows.
 

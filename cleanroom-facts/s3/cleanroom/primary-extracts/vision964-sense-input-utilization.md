@@ -2,13 +2,13 @@
 
 Source: Vision964 Graphics Accelerator data book, section 8.2.7 "SENSE Input
 Utilization" (page 8-6), in
-[`datasheets/s3/pdf/86c964-vision964.pdf`](../../../datasheets/s3/pdf/86c964-vision964.pdf)
+[`datasheets/s3/pdf/86c964-vision964.pdf`](../../../../datasheets/s3/pdf/86c964-vision964.pdf)
 (markdown copy:
-[`datasheets/s3/markdown/86c964-vision964.pdf.md`](../../../datasheets/s3/markdown/86c964-vision964.pdf.md);
+[`datasheets/s3/markdown/86c964-vision964.pdf.md`](../../../../datasheets/s3/markdown/86c964-vision964.pdf.md);
 that conversion is lossy on this two-column page, so this excerpt is the
 authoritative text, provided by the owner on 8 November 2026). The same section,
 verbatim the same, is in the Vision864 book (db008-b, section 8.2.7,
-[`datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf`](../../../datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf)).
+[`datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf`](../../../../datasheets/s3/pdf/db008-b-86c864-vision864-graphics-accelerator.pdf)).
 Kept for milestone 5, the monitor sense (decisions M-SENSE).
 
 ## Verbatim excerpt
@@ -43,6 +43,6 @@ Kept for milestone 5, the monitor sense (decisions M-SENSE).
   [`ibm-bios-power-on-mode-and-mono-state.md`](ibm-bios-power-on-mode-and-mono-state.md);
   the DAC drive values and the no-display behaviour were open for milestone 5 and are now
   decided (decisions M5-DAC and M5-NODISP in
-  [`../decisions-milestones-1-4.md`](../decisions-milestones-1-4.md)): drive the selected
+  `../decisions-milestones-1-4.md`): drive the selected
   primary at full scale (63 on the driven channel, 0 on the others), and no monitor detected
   means behave exactly as on a colour monitor.
