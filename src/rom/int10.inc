@@ -13,6 +13,7 @@
 ;   the same in modes 12h, 13h     gfx.inc
 ;   10h palette registers and DAC  palette.inc
 ;   11h fonts                      font.inc
+;   12h BL=20h print screen (INT 05h)  prtsc.inc
 ; An AH it does not handle, or a subfunction it does not handle, returns with every register
 ; and flag as the caller gave them (B12-1, B1A-1: change nothing).
 ;

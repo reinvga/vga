@@ -1163,12 +1163,12 @@ def t_validate_vga(c):
     check(len(func) >= 35, 'only %d VGA BIOS function lines' % len(func))
     # lines that may give WARN/INFO instead of PASS, each with its public or project source:
     # the 8x14 font is missing in the current ROMs and that is accepted (AGENTS.md: a WARN, never
-    # a FAIL); AH=12h BL=20h (alternate print screen) is optional (RBIL); in the mono modes the
+    # a FAIL); in the mono modes the
     # palette may differ from VGATEST's DAC.MON, which VALIDATE warns, not fails; the Chip ID
     # line is INFO by design (no tolerance here rests on a vendor BIOS's values)
     # (INFO lines are no checks); one check each, validate_vga.<category>.<check>
     known = (('Mode 10h', 'WARN 01'), ('AX=1130 BH=2', 'WARN 01'), ('AX=1120-1124', 'WARN 01'),
-             ('AH=12 BL=20', 'WARN 01'), ('Mode 07h', 'WARN 01'), ('Mode 0Fh', 'WARN 01'))
+             ('Mode 07h', 'WARN 01'), ('Mode 0Fh', 'WARN 01'))
     validate_subs(c, 'validate_vga', r0.stdout.decode('latin1'),
                   lambda cat, name, st: st == 'PASS' or any(name.startswith(a) and st == b for a, b in known))
     if v:
@@ -2585,11 +2585,76 @@ def t_vbe(c):
     check(r['ax'] & 0xFFFF == 0x004F and r['bx'] & 0x3FFF == 0x101, '4F03h: AX %04X BX %04X' % (r['ax'] & 0xFFFF, r['bx']))
 
 
+
+# a stand-in for the system BIOS's INT 17h at 0000:7E00: each character goes to 0000:8000 on, the
+# count to 0000:7FFE, and AH = the status in 0000:7FFC (90h: not busy, selected; RBIL #00631)
+PRINTER = bytes.fromhex('1E 53 31DB 8EDB 8B1EFE7F 888700 80 FF06FE7F 8A26FC7F 5B 1F CF'.replace(' ', ''))
+
+
+def int_call(m, n, ret=0xF4):
+    """INT n from a stub at 0000:7D40 that stops before the byte ret after the INT instruction."""
+    mu = m.mu
+    mu.mem_write(0x7D40, bytes([0xCD, n, ret]))
+    for reg, v in ((UC_X86_REG_CS, 0), (UC_X86_REG_SS, 0), (UC_X86_REG_SP, 0x7000), (UC_X86_REG_DS, 0),
+                   (UC_X86_REG_ES, 0), (UC_X86_REG_EFLAGS, 0x202)):
+        mu.reg_write(reg, v)
+    mu.emu_start(0x7D40, 0x7D42, count=Machine.call_limit)
+    check(mu.reg_read(UC_X86_REG_IP) == 0x7D42, 'INT %02Xh did not return' % n)
+
+
+def t_int10_prtsc(c):
+    """AH=12h BL=20h installs the ROM's INT 05h print screen (B12.20-1): it prints every row of the
+    screen (25, and 50 after AX=1112h) to INT 17h, keeps the status in 0050:0000h (B12.20-2) and puts
+    the cursor back; the project choices of prtsc.inc: control codes print as spaces, a call while
+    the status is 01h or from a failed BOUND prints nothing, a printer error gives status FFh."""
+    m = c.machine()
+    mu = m.mu
+    mu.mem_write(0x7E00, PRINTER)
+    mu.mem_write(0x17 * 4, struct.pack('<HH', 0x7E00, 0))
+
+    def prtsc(status=0x90, ret=0xF4):
+        mu.mem_write(0x7FFC, bytes([status, 0, 0, 0]))
+        int_call(m, 5, ret)
+        return m.mem(0x8000, word(m, 0x7FFE))
+
+    def screen(rows):
+        lines = [(b'row %02d' % r).ljust(80, b'.') for r in range(rows)]
+        lines[1] = b'\x00\x07\x0A\x0C\x0D\x1B\x01' + lines[1][7:]
+        for r, l in enumerate(lines):
+            mu.mem_write(0xB8000 + 160 * r, bytes(b for ch in l for b in (ch, 0x07)))
+        return b'\r\n' + b''.join(l.replace(b'\x00', b' ')[:7].translate(
+            bytes(32 if 7 <= i <= 13 or i == 0x1B else i for i in range(256))) + l[7:] + b'\r\n' for l in lines)
+
+    m.int10(0x0003)
+    r = m.int10(0x1200, bx=0x20)
+    check(r['ax'] == 0x1200 and r['bx'] == 0x20, 'AH=12h BL=20h: AX %04X BX %04X, expected as given' % (r['ax'], r['bx']))
+    off, seg = struct.unpack('<HH', m.mem(0x14, 4))
+    check(seg == 0xC000, 'INT 05h %04X:%04X does not point into the ROM' % (seg, off))
+    for rows, ax in ((25, None), (50, 0x1112)):
+        if ax:
+            m.int10(ax, bx=0)
+        want = screen(rows)
+        m.int10(0x0200, dx=0x0507)
+        out = prtsc()
+        check(out == want, '%d rows: printed %d bytes, expected %d; first difference at %d' % (
+            rows, len(out), len(want), next((i for i, (a, b) in enumerate(zip(out, want)) if a != b), min(len(out), len(want)))))
+        check(m.mem(0x500, 1)[0] == 0, '%d rows: status %02Xh after the print, expected 00h' % (rows, m.mem(0x500, 1)[0]))
+        check(bda(m, 0x50, 2) == 0x0507, '%d rows: cursor %04Xh, expected 0507h (put back)' % (rows, bda(m, 0x50, 2)))
+    mu.mem_write(0x500, b'\x01')
+    check(prtsc() == b'', 'status 01h (printing): a second print started')
+    mu.mem_write(0x500, b'\x00')
+    check(prtsc(ret=0x62) == b'', 'INT 05h from a failed BOUND (return address at 62h) printed')
+    out = prtsc(status=0x01)                    # timeout on the first character
+    check(out == b'\r' and m.mem(0x500, 1)[0] == 0xFF,
+          'printer timeout: printed %r, status %02Xh, expected one CR and FFh' % (out[:8], m.mem(0x500, 1)[0]))
+    check(bda(m, 0x50, 2) == 0x0507, 'printer timeout: cursor %04Xh, expected 0507h' % bda(m, 0x50, 2))
+
+
 CALL_TESTS = ([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
                ('int10.font', t_int10_font), ('int10.state', t_int10_state), ('int10.pixel', t_int10_pixel),
-               ('vbe', t_vbe)])
+               ('int10.prtsc', t_int10_prtsc), ('vbe', t_vbe)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
                  'vbe emu cleanroom clean' if n == 'vbe' else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}

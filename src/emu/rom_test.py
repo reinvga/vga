@@ -648,8 +648,9 @@ def t_int10_ident(c: Ctx) -> None:
     ax, bx, cx = call(0x1200, 0xFF10)            # BH = FFh: a caller's test that BH changed
     check(bx == 0x0003 and cx == 0x0009 and ax >> 8 == 0x12,
           'AH=12h BL=10h: AX %04X BX %04X CX %04X, expected AH 12h, BX 0003h, CX 0009h' % (ax, bx, cx))
-    ax, bx, cx = call(0x1200, 0xFF20)            # BL=20h: not there, as given
-    check(bx == 0xFF20 and cx == 0x1234, 'AH=12h BL=20h changed BX %04X CX %04X' % (bx, cx))
+    ax, bx, cx = call(0x1200, 0xFF20)            # BL=20h: returns nothing, every register as given
+    check(ax == 0x1200 and bx == 0xFF20 and cx == 0x1234,
+          'AH=12h BL=20h changed AX %04X BX %04X CX %04X' % (ax, bx, cx))
     ax, bx, cx = call(0x04AA, 0x5678)            # AH=04h: no light pen (M1-LPEN)
     check(ax == 0x00AA and bx == 0x5678 and cx == 0x1234,
           'AH=04h: AX %04X BX %04X CX %04X, expected AX 00AAh, the rest as given' % (ax, bx, cx))
