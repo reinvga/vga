@@ -17,7 +17,7 @@ the tools, the VBIOS, and their validation.
   | 86C775, Trio64V2/DX (and the 86C785 GX) | Gainward GW503A (board ICUVGA-GW503A, 2 MB EDO 40 ns, PCI 5333:8901) and ST775C rev C (1 MB EDO) |
 
 - Layout: `src/tools/` holds the DOS tools (VBESHOW, VGASHOW, VALIDATE, VGALOG, VGAREGS, VGAREGSW, DACDUMP) and shared includes (`src/tools/common/`); 
-  `src/roms/` holds the video bios (the PCI option rom)
+  `src/rom/` holds the video bios (the PCI option rom)
   `src/emu/` holds the emulator 
 - Test machine: plain DOS on a 386 or later. Monitors: an Eizo EIZO FlexScan S2134 LCD (native 1600x1200) and a Dell
   2001FP LCD (EDID over DDC2 is supported by this monitor under Windows 98).
@@ -62,6 +62,36 @@ the tools, the VBIOS, and their validation.
 - We want the code to run fast on 486, secondarily to run fast on Pentium p54c. 
 - Use local labels (`.name`) inside routines; NASM reports clashes as "inconsistently redefined".
   Avoid names that NASM treats as reserved or instructions (`r13`, `wait`, `bpl` and similar).
+- Say in the routine comment what goes in and out (registers, flags) and which registers are kept.
+  Preserve the registers callers rely on; several bugs came from helpers clobbering AH, BX or DI.
+- Read port values in the size the hardware defines (`movzx` for byte fields, not `[dword]` reads of
+  byte variables).
+
+## ROM source
+
+The ROM is a clean-room work, and its source has to show that. Readability and simplicity come
+before speed and size there.
+
+- Every comment that explains why the code does something cites its clean-side source: a rule ID
+  of the specification (`POST-n`, `B0E-n`, `TAB-n`, ...), a public standard or data book section
+  (`PCI 2.3 6.3.1.2`, `T32/64 11.1`, `Ferraro 11.13.7`, `RBIL`), or "project choice" with the
+  reason. The citation legend and the provenance statement are at the top of
+  [src/rom/s3trio64.asm](src/rom/s3trio64.asm); keep them current.
+- Nothing comes from a vendor BIOS: no code, tables, strings, labels, routine structure or comments
+  from a vendor ROM, its disassembly or its source. Neither the source nor the image names a BIOS
+  vendor (rule ROM-10); the chip maker and the chip ("S3", "Trio64") may be named. A system BIOS
+  seen on a real board is described by what it does, not by its maker.
+- Help the reader who has not written an option ROM or a VGA BIOS before: a short note at the top
+  of a file or routine on what is going on and where to read about it (a chapter or section of
+  PCI 2.3, the S3 data book, Ferraro, RBIL or the IBM reference). Point to the book; do not repeat
+  it beyond the minimum needed to follow the code.
+- Use the names in [src/rom/defs.inc](src/rom/defs.inc) (ports, BIOS data area fields, the INT 10h
+  caller frame `[bp+CALLER_xx]`, the `SET_CR`/`MOD_CR`/`SET_SR`/`MOD_SR` macros) instead of bare
+  numbers.
+- One topic per file: `s3trio64.asm` holds the header, the init outline and the include list;
+  each `.inc` file starts with what it holds and the sources it rests on. A new INT 10h function
+  goes into the file of its group and into `int10_table` (int10.inc).
+- A jump table ends with `dw 0`, so `src/emu/codemap.py` (the coverage map) sees where it ends.
 
 ## Documentation
 
@@ -75,7 +105,7 @@ the tools, the VBIOS, and their validation.
 - Generated documents and README text: no long dashes, no emoji, no accented letters such as e-acute.
 - In Markdown files, a reference to another Markdown file is a relative link
   (`[docs/764-rom.md](docs/764-rom.md)`, from docs/ `[764-rom.md](764-rom.md)`), and so is a reference to a
-  directory or source file in the repository (`[src/roms/trio64](src/roms/trio64/)`). Plain text is
+  directory or source file in the repository (`[src/rom](src/rom/)`). Plain text is
   kept only in code blocks, headings and for reference ROM images.
 
 ## Verifying a change
