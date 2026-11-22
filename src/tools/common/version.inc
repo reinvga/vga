@@ -5,5 +5,5 @@
 ;          appends the short git hash of HEAD in a clone: a build prints e.g. 1.0.1-a87d7f1da:
 ;              make VERSION=0.9          (or: nasm -DVERSION="'0.9'" ...)
 %ifndef VERSION
-%define VERSION '1.0.6'
+%define VERSION '1.0.0'
 %endif
