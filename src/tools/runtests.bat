@@ -4,6 +4,7 @@
 @rem VGASHOW.LOG, the .DBG files, VGAREGS.TXT, VGALOG1.BIN (VALIDATE), VGALOG2.BIN (VBESHOW),
 @rem VGALOG3.BIN (VGASHOW) and VGALOG.BIN (after the tests). The numbers match the project's full
 @rem run (RUNALL.BAT on the dirty side), which writes VGALOG0.BIN for a tool that does not cross.
+@rem At the end they are packed into RESULTS.ZIP with ZIP.EXE (Info-ZIP), one file to copy back.
 vgalog /M /XL
 if exist vgaregs.txt del vgaregs.txt
 vgaregs before tests
@@ -31,5 +32,8 @@ vgalog /M /XL
 vgaregs after tests
 vgalog /D
 vgalog /U
+if exist results.zip del results.zip
+zip -q results.zip validate.log vbeshow.log vgashow.log validate.dbg vbeshow.dbg vgashow.dbg
+zip -q results.zip vgaregs.txt vgalog.bin vgalog1.bin vgalog2.bin vgalog3.bin
 
 echo 

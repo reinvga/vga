@@ -16,7 +16,9 @@ describes the clean-room distribution: its contents, what each tool does, and re
 - `VGALOG.COM`: resident INT 10h logger;
 - `VGAREGS.COM`: register snapshot (SR, CR, GR, PCI) appended to VGAREGS.TXT;
 - `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
-- `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots;
+- `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots,
+  and packs the logs into `RESULTS.ZIP`;
+- `ZIP.EXE`: Info-ZIP for DOS, which `RUNTESTS.BAT` packs the results with;
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
 
 The .COM programs are 16-bit DOS programs for a 386 or later. `make tools` builds the programs
