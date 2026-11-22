@@ -4,8 +4,8 @@ This file describes what a VGA-compatible video BIOS must do, function by functi
 caller can observe: registers in and out, flags, the BIOS data area, video memory, the I/O port state
 and the interrupt vectors. It covers the IBM-compatible part of our ROMs, INT 10h AH=00h-1Ch, the BIOS
 data area and the tables a VGA BIOS publishes; no VBE and no S3 registers (those are in
-[`docs/chip-rules.md`](chip-rules.md)). Like [chip-rules.md](chip-rules.md) it is meant as part of a clean-room specification
-([`docs/clean-room.md`](clean-room.md)): someone who has never seen a BIOS image or BIOS source should be able to
+[`docs/cleanroom-facts/s3/chip-rules.md`](chip-rules.md)). Like [chip-rules.md](chip-rules.md) it is meant as part of a clean-room specification
+([`docs/cleanroom-facts/s3/clean-room.md`](clean-room.md)): someone who has never seen a BIOS image or BIOS source should be able to
 write a compatible BIOS from it.
 
 ## Conventions
@@ -13,7 +13,7 @@ write a compatible BIOS from it.
 - **Sources.** Every rule rests on a public source: Ferraro (R. Ferraro, Programmer's Guide to the
   EGA, VGA and Super VGA Cards, 3rd edition, 1994; cited by section), RBIL (Ralf Brown's Interrupt
   List, release 61, 2000; cited by entry and table number), VGADOC (Finn Thoegersen's VGADOC 4b,
-  [`standards/thoegersen/`](../standards/thoegersen/)), or IBM (the IBM VGA BIOS behaviour as VGATEST, PC Tech Journal, November
+  [`standards/thoegersen/`](../../standards/thoegersen)), or IBM (the IBM VGA BIOS behaviour as VGATEST, PC Tech Journal, November
   1988, "The VGA Compatibility Test" by Ed McNierney and Kent Quirk, page 48, gives it; VGATEST is a public source per the
   owner decision of 8 November 2026, a mass-market magazine publication, its issue text in hand from
   [pcjs.org](https://www.pcjs.org/documents/magazines/pctj/); the distribution itself, the SimTel mirror VGATEST2.ZIP, is allowlisted material in hand
@@ -29,7 +29,7 @@ write a compatible BIOS from it.
 - **Strength.** *must*: IBM behaviour that programs rely on; a violation is a FAIL. *should*:
   documented, but BIOSes differ; a WARN at most. *note*: a known difference between BIOSes or
   documents; never a FAIL.
-- **Checked by.** The VALIDATE line, S3ROM line or emulator test ([`src/emu/tests.py`](../src/emu/tests.py)) that checks the
+- **Checked by.** The VALIDATE line, S3ROM line or emulator test ([`src/emu/tests.py`](https://github.com/reinvga/bios/blob/main/src/emu/tests.py)) that checks the
   rule, or "not checked". `make 775-ref-compare` compares every call in the CGA, EGA and MDA modes with
   the unpatched reference BIOS: it finds regressions, it does not prove IBM behaviour.
 - **General rule.** Project design choice: a register not named as an output is returned as the caller gave it, except where a rule explicitly specifies otherwise. This preservation contract is not inferred solely from a public source listing no output.
@@ -205,10 +205,10 @@ for the clean specification must state its source and pass leak review.
    bits 31-16 of the 32-bit registers kept?
 3. Mode 07h or 0Fh set while the equipment word (0040:0010h bits 5-4) says colour, and a colour mode
    while it says monochrome: is the requested mode set as asked (the CRTC moved to 3B4h/3D4h), or is it
-   replaced by mode 00h or 07h? Is the equipment word changed in either case? Partially answered on the V1-940 (15 November 2026, #200 H4 run): setting 07h on a colour display sets the mode as asked, moves the CRTC to 3B4h, changes the equipment word bits 5-4 to 11b (27h -> 37h) and sets 0040:0087h bit 1 = 1, while 0040:0089h bit 2 stays 0 (set by the POST sense, not by the mode set). The 0Fh and colour-while-monochrome cases stay open.
+   replaced by mode 00h or 07h? Is the equipment word changed in either case? Partially answered on the V1-940 (15 November 2026, H4 run): setting 07h on a colour display sets the mode as asked, moves the CRTC to 3B4h, changes the equipment word bits 5-4 to 11b (27h -> 37h) and sets 0040:0087h bit 1 = 1, while 0040:0089h bit 2 stays 0 (set by the POST sense, not by the mode set). The 0Fh and colour-while-monochrome cases stay open.
 4. Which DAC does a mode set load in 07h and 0Fh (a monochrome palette, or the EGA palette), in the
    200-line text modes (CGA or EGA palette), and what do entries 40h-FFh hold after a mode set of a mode
-   other than 13h (left as they were, or written)? Partially answered on the V1-940 (15 November 2026, #200 H4): a 07h mode set loads the monochrome grey ramp in DAC entries 0-63 and leaves entries 64-255 at 00 00 00. The 0Fh and 200-line cases stay open.
+   other than 13h (left as they were, or written)? Partially answered on the V1-940 (15 November 2026): a 07h mode set loads the monochrome grey ramp in DAC entries 0-63 and leaves entries 64-255 at 00 00 00. The 0Fh and 200-line cases stay open.
 5. Does every mode set with default palette loading on also set the PEL mask (3C6h) to FFh, and does it
    do so with palette loading disabled?
 6. Does the clear erase all of video memory (every plane of A000h-BFFFh, 256 KB) or only the mode's
@@ -219,7 +219,7 @@ for the clean specification must state its source and pass leak review.
    public sources BDA-15 through BDA-17.
 8. 0040:0087h after a mode set: are bits 3 (inactive), 2 (wait for display enable) and 1 (monochrome
    display) cleared or set according to the mode, or left as POST set them? Is 0040:0089h bit 2
-   changed by the mode set of 07h or 0Fh? One data point on the V1-940 (15 November 2026, #200 H4 run): after a 07h set, 0040:0087h = 62h (bit 1 = 1, set per the mode) and 0040:0089h bit 2 stays 0.
+   changed by the mode set of 07h or 0Fh? One data point on the V1-940 (15 November 2026, H4 run): after a 07h set, 0040:0087h = 62h (bit 1 = 1, set per the mode) and 0040:0089h bit 2 stays 0.
 9. Mode 07h with 200 lines selected (AH=12h BL=30h AL=00h): 350 or 400 lines, and which font?
 10. 0040:0060h and CR0Ah/CR0Bh after a mode set of a 200-line text mode: 0607h (the 8x8 cell), or the
     400-line value 0D0Eh? And after 07h at 350 and 400 lines? Is cursor emulation applied to the

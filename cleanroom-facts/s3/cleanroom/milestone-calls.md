@@ -1,7 +1,7 @@
 # The INT 10h calls of the milestone programs (card record of 2 November 2026)
 
 What the host BIOS and the programs of milestones 2-4 ask of the video BIOS
-([`docs/clean-room.md`](../clean-room.md) "Decisions", [#145](https://github.com/perchrh/trio64-vbios-tools/issues/145)); milestones 2-4 were recorded on a card with VGALOG
+([`docs/cleanroom-facts/s3/clean-room.md`](../clean-room.md) "Decisions"); milestones 2-4 were recorded on a card with VGALOG
 in memory mode on 2 November 2026, and recorded again, with milestone 2 widened to the programs of
 M2-SCOPE, on 20 November 2026 (M2-REC). "The contract" lists the calls as the programs make them: inputs only, and
 what the standards say they must return. It crosses to the clean side after the leak review. The
@@ -9,7 +9,7 @@ provenance and what our ROMs answered stay on the dirty side.
 
 Milestone 2 is recorded for the programs of M2-SCOPE: the shell, `DIR /P`, `DIR /W`, MORE
 through redirection and through a pipe, EDIT, and CTMOUSE with EDIT (below). Owner policy M2-BOOT
-([`decisions-milestones-1-4.md`](decisions-milestones-1-4.md)): acceptance boots without `CONFIG.SYS` /
+(`decisions-milestones-1-4.md`): acceptance boots without `CONFIG.SYS` /
 `AUTOEXEC.BAT` and with an empty PATH, so shell surround (CLS, DOSKEY, ...) is out of the contract; the shell's own calls are in it.
 
 ## The contract (crosses after the leak review)
@@ -28,7 +28,7 @@ Milestone 1 has no card run: its contract is the standard text set named below, 
 sources only (decision M1-SRC).
 
 Owner policy for 100h, and for AH=0Fh after 101h (AL = 40h):
-[`decisions-milestones-1-4.md`](decisions-milestones-1-4.md).
+`decisions-milestones-1-4.md`.
 
 ### Milestone 1: the host BIOS at POST (the standard text set)
 
@@ -167,7 +167,7 @@ Counted, not logged (20 November 2026): AH=02h 10, AH=03h 13, AH=08h 4, AH=0Eh 2
 
 What follows for the clean ROM:
 - **VESA mode 101h** is settable. **100h** is queryable with truthful geometry; ModeAttributes D0
-  clear so it is not settable in milestones 1-4 ([`decisions-milestones-1-4.md`](decisions-milestones-1-4.md)).
+  clear so it is not settable in milestones 1-4 (`decisions-milestones-1-4.md`).
 - **Banking:** No 4F05h or WinFuncPtr call was observed during drawing in the recorded window-call
   trace. The program uses direct CR35 banking. After 4F02h 101h, require CR6A = 00h, CR51 bits 3-2 = 0,
   CR35 bits 3-0 = 0, and CR31 bits 0 and 3 = 1. Sources: observed client interface requirement; T32/64
