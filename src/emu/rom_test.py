@@ -87,6 +87,15 @@ Tests
                cursor unchanged) and with attribute bytes (AL=3, the cursor
                left after it); CR and LF act and are not written, a wrap on
                the last row scrolls, page 1 is written while page 0 shows
+  int10_mode13 AX=0013h (320x200, 256 colours): AH=0Fh, the BIOS data (40x25,
+               8x8 cells, page length 2000h, 0065h = 1Eh, 0066h = 3Fh, cursor
+               shape 0), MISC 63h, SR04 0Eh (chain 4), video memory cleared,
+               INT 43h at the ROM 8x8 font, all 256 DAC entries = Ferraro
+               Table 8.14 (read from the cleared extract, not from the ROM);
+               grey summing makes entry 20h grey, palette loading off keeps
+               the DAC; AH=09h draws in the 8-bit colour BL (no XOR), AH=0Eh
+               draws and scrolls on the last row, AH=06h/07h fill with BH and
+               scroll, AH=08h reads a character back (00h from a blank cell)
   int10_mode12 AX=0012h (640x480, 16 colours): AH=0Fh, the BIOS data (80x30,
                8x16 cells, page length A000h, 0065h = 1Eh, 0066h = 3Fh, cursor
                shape 0), MISC E3h, the four planes cleared, INT 43h at the ROM
@@ -957,6 +966,116 @@ def fonts(m: Recorder) -> None:
               dict(gc)) == before, 'AX=%04Xh changed something' % ax)
 
 
+FERRARO_8_14 = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../cleanroom-facts/s3/cleanroom/'
+                            'primary-extracts/ferraro-table-8-14-color-register-defaults.md')
+
+
+def ferraro_dac() -> list[list[int]]:
+    """The 256 [red, green, blue] of Ferraro Table 8.14, from the cleared extract."""
+    vals: list[int] = []
+    for line in open(FERRARO_8_14):
+        cells = [c.strip() for c in line.strip().strip('|').split('|')] if line.startswith('| ') else []
+        for k in range(0, len(cells) - 1, 2):
+            if cells[k].isdigit():
+                vals += [int(v) for v in cells[k + 1].split()]
+    assert len(vals) == 768
+    return [vals[i:i + 3] for i in range(0, 768, 3)]
+
+
+def t_int10_mode13(c: Ctx) -> None:
+    m, _ = c.hooked()
+    vga = m.mem(0x489, 1)
+    try:
+        mode13(m)
+    finally:
+        m.mu.mem_write(0x489, vga)
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # back to mode 03h for the tests that follow
+
+
+def mode13(m: Recorder) -> None:
+    """The checks of t_int10_mode13 (its entry in the module docstring)."""
+    # the ROM 8x8 font, from AX=1130h BH=03h: mov bh,03h ; mov ax,1130h ; int 10h
+    m.far_call(b'\xB7\x03\xB8\x30\x11\xCD\x10\xF4')
+    font8 = struct.pack('<HH', m.mu.reg_read(UC_X86_REG_EBP) & 0xFFFF, m.mu.reg_read(UC_X86_REG_ES))
+    m.planes = [b'\x55' * 0x10000] * 4           # not 0: the mode set must clear video memory
+    m.dac[0x20] = [1, 2, 3]
+    m.far_call(b'\xB8\x13\x00\xCD\x10\xB4\x0F\xCD\x10\xF4')   # mov ax,0013h ; int 10h ; mov ah,0Fh ; int 10h
+    ax = m.mu.reg_read(UC_X86_REG_AX)
+    if ax == 0x0F13:
+        raise Skip('no mode 13h yet (AH=00h came back as given)')
+    check(ax == 0x2813, 'AH=0Fh after AX=0013h: AX %04X, expected 2813h' % ax)
+
+    def bda(a: int, n: int = 1) -> int:
+        """The BIOS data at 0040:a, n bytes."""
+        return int.from_bytes(m.mem(0x400 + a, n), 'little')
+
+    got = (bda(0x4A, 2), bda(0x84), bda(0x85, 2), bda(0x4C, 2), bda(0x65), bda(0x66), bda(0x60, 2),
+           bda(0x10) & 0x30, m.r['misc'], m.r['seq'].get(4, 0))
+    want = (40, 24, 8, 0x2000, 0x1E, 0x3F, 0, 0x20, 0x63, 0x0E)
+    check(got == want, 'columns, last row, height, page length, 0065h, 0066h, cursor shape, '
+          'equipment, MISC, SR04: %s, expected %s' % (['%X' % v for v in got], ['%X' % v for v in want]))
+    check(all(m.planes[p][i] == 0 for p in range(4) for i in range(0, 16000, 7)),
+          'video memory is not cleared')
+    check(m.mem(0x10C, 4) == font8, 'INT 43h %r is not the ROM 8x8 font %r' % (m.mem(0x10C, 4), font8))
+    want_dac = ferraro_dac()
+    bad = [i for i in range(256) if list(m.dac[i]) != want_dac[i]]
+    check(not bad, 'DAC entries differ from Ferraro Table 8.14: %s, first %02Xh = %s, expected %s'
+          % (len(bad), bad[0], list(m.dac[bad[0]]), want_dac[bad[0]]) if bad else '')
+    vram = 0xA0000                               # chain 4: the window shows the pixels, a byte each
+    m.far_call(b'\xB7\x03\xB8\x30\x11\xCD\x10\xF4')   # AX=1130h BH=03h: the 8x8 font
+    font = m.mem(m.mu.reg_read(UC_X86_REG_ES) * 16 + (m.mu.reg_read(UC_X86_REG_EBP) & 0xFFFF), 2048)
+
+    def cell(row: int, col: int) -> bytes:
+        """The 64 pixel bytes of the cell at row, column (320 bytes a line, 8 lines a row)."""
+        return b''.join(m.mem(vram + (row * 8 + y) * 320 + col * 8, 8) for y in range(8))
+
+    def drawn(row: int, col: int, ch: int, colour: int) -> bool:
+        """The cell holds glyph ch in colour, on colour 0."""
+        return cell(row, col) == bytes(colour if font[ch * 8 + y] << x & 0x80 else 0
+                                       for y in range(8) for x in range(8))
+
+    # AH=09h: 'A' in colour 8Fh (all 8 bits, no XOR: B09-8), 2 cells from row 2 column 3, the
+    # first over pixels of colour 55h (the background must become 0); the cursor stays
+    for y in range(8):
+        m.mu.mem_write(vram + (16 + y) * 320 + 24, b'\x55' * 8)
+    m.far_call(i10x(0x02, dx=0x0203) + bytes([0xB3, 0x8F]) + i10x(0x09, al=0x41, cx=2) + b'\xF4')
+    check(drawn(2, 3, 0x41, 0x8F) and drawn(2, 4, 0x41, 0x8F) and cell(2, 5) == bytes(64),
+          'AH=09h in mode 13h: the cells are not glyph 41h in 8Fh')
+    check(m.mem(0x450, 2) == b'\x03\x02', 'AH=09h moved the cursor: %r' % m.mem(0x450, 2))
+    # AH=0Eh 'Z' in 0Ch at row 24 column 0, then LF on the last row: the screen scrolls up, the
+    # new row 24 is colour 0, the 'A' of row 2 moves to row 1
+    m.far_call(i10x(0x02, dx=0x1800) + bytes([0xB3, 0x0C]) + i10x(0x0E, al=0x5A) + b'\xF4')
+    check(drawn(24, 0, 0x5A, 0x0C), 'AH=0Eh in mode 13h: Z is not drawn')
+    check(m.mem(0x450, 2) == b'\x01\x18', 'AH=0Eh in mode 13h: cursor %r' % m.mem(0x450, 2))
+    m.far_call(bytes([0xB3, 0x0C]) + i10x(0x0E, al=0x0A) + b'\xF4')
+    check(drawn(23, 0, 0x5A, 0x0C) and cell(24, 0) == bytes(64) and drawn(1, 3, 0x41, 0x8F),
+          'AH=0Eh LF on the last row of mode 13h did not scroll')
+    # AH=06h AL=0: rows 10-11, columns 5-6 filled with colour 9Ah (B06-7); the cells around stay
+    m.far_call(i10x(0x06, al=0, bh=0x9A, cx=0x0A05, dx=0x0B06) + b'\xF4')
+    check(all(cell(r, c) == b'\x9A' * 64 for r in (10, 11) for c in (5, 6)), 'AH=06h in mode 13h: window not 9Ah')
+    check(cell(9, 5) == bytes(64) and cell(10, 7) == bytes(64), 'AH=06h in mode 13h changed cells outside')
+    # AH=07h AL=1 over rows 10-12, column 5: row 10 comes down, row 10 becomes 21h
+    m.far_call(i10x(0x07, al=1, bh=0x21, cx=0x0A05, dx=0x0C05) + b'\xF4')
+    check(cell(10, 5) == b'\x21' * 64 and cell(11, 5) == b'\x9A' * 64 and cell(12, 5) == b'\x9A' * 64,
+          'AH=07h AL=1 in mode 13h: rows 10-12 of column 5')
+    # AH=08h reads 'A' back at row 1 column 3, and 00h from a blank cell
+    m.far_call(i10x(0x02, dx=0x0103) + i10x(0x08) + b'\xF4')
+    check(m.mu.reg_read(UC_X86_REG_AX) & 0xFF == 0x41, 'AH=08h in mode 13h: AL %02Xh, expected 41h'
+          % (m.mu.reg_read(UC_X86_REG_AX) & 0xFF))
+    m.far_call(i10x(0x02, dx=0x0300) + i10x(0x08, al=0x55) + b'\xF4')
+    check(m.mu.reg_read(UC_X86_REG_AX) & 0xFF == 0, 'AH=08h on a blank cell in mode 13h: AL %02Xh'
+          % (m.mu.reg_read(UC_X86_REG_AX) & 0xFF))
+    # grey summing on (0040:0089h bit 1): entry 20h (0, 0, 63) is loaded as grey 7 (B12.33-2)
+    m.mu.mem_write(0x489, bytes([m.mem(0x489, 1)[0] | 0x02]))
+    m.far_call(b'\xB8\x13\x00\xCD\x10\xF4')
+    check(list(m.dac[0x20]) == [7, 7, 7], 'grey summing: DAC entry 20h %s, expected 7, 7, 7' % list(m.dac[0x20]))
+    # default palette loading off (bit 3): the DAC is kept (B12.31-2)
+    m.mu.mem_write(0x489, bytes([m.mem(0x489, 1)[0] & ~0x02 | 0x08]))
+    m.dac[0x20] = [1, 2, 3]
+    m.far_call(b'\xB8\x13\x00\xCD\x10\xF4')
+    check(list(m.dac[0x20]) == [1, 2, 3], 'palette loading off: DAC entry 20h %s' % list(m.dac[0x20]))
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
@@ -965,6 +1084,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
+    ('int10_mode13', t_int10_mode13),
 ]
 
 
