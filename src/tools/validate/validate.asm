@@ -5001,6 +5001,8 @@ fcmp:   ; DX:AX font, BX = bytes/char, SI = expected glyph 1, CX = len -> ZF
 
 ; AH=12h alternate select. Fail bits per test:
 ;   BL=30 scan lines  1 not supported, 2 350 lines not set (CR12) or 40:85 not 14, 4 400 not restored
+;   BL=30 mode 07h    1 not 350 lines (CR12), 2 not 9 dots wide (SR01 bit 0), 4 40:84 not 24, 40:85
+;                     not 14 or 40:63 not 3B4h (MODE-3: 9x14 cells, 720x350; MODE-12; B12.30)
 ;   BL=31 palette     1 not supported, 2 palette reloaded although disabled, 4 not reloaded when enabled
 ;   BL=32 video       1 not supported or CR01 changed
 ;   BL=33 grey        1 not supported, 2 grey summing not applied in 13h, 4 still applied after off
@@ -5038,6 +5040,38 @@ altsel: TB C_VGA,'AH=12 BL=30 350 / 400 scan lines'
         je .d
         FAILB 4
 .d:     call tend
+        TB C_MDA,'AH=12 BL=30 mode 07h at 350 lines'
+        call tdots
+        mov ax,0x1201
+        mov bl,0x30
+        int 0x10
+        mov ax,7
+        int 0x10
+        call getvde                     ; the mono CRTC at 3B4h (readreg follows MISC bit 0)
+        cmp ax,350
+        je .m1
+        FAILB 1
+.m1:    RS 1
+        test al,1                       ; SR01 bit 0 = 0: 9-dot characters
+        jz .m2
+        FAILB 2
+.m2:    push es
+        xor ax,ax
+        mov es,ax
+        cmp byte [es:0x484],24
+        jne .m3x
+        cmp byte [es:0x485],14
+        jne .m3x
+        cmp word [es:0x463],0x3B4
+        je .m3
+.m3x:   FAILB 4
+.m3:    pop es
+        mov ax,0x1202
+        mov bl,0x30
+        int 0x10
+        mov ax,3
+        int 0x10
+        call tend
         TB C_VGA,'AH=12 BL=31 default palette loading'
         call tdots
         mov ax,0x1201
