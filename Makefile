@@ -22,7 +22,7 @@ $(NASM_LOCAL): $(NASM_TGZ)
 	tar xzf $(NASM_TGZ) $@
 	touch $@
 
-# the tools need NASM 3.02 (README.md); the assembler is checked before the first one is built
+# the tools need NASM 3.02 (tools.md); the assembler is checked before the first one is built
 nasm-check: $(if $(filter $(NASM_LOCAL),$(NASM)),$(NASM_LOCAL))
 	@"$(NASMBIN)" -v | grep -q 'version 3\.02' || \
 	  { echo "NASM 3.02 needed, $(NASM) is: $$("$(NASMBIN)" -v)" >&2; exit 1; }
