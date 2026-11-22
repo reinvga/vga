@@ -3,12 +3,12 @@
 # build/video/rein/86c764p.vbi), runs it in the emulator (make vbios-86c764-test) and publishes
 # rom-<version>-<shortsha>.zip: the ROM with Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
 # glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
-# as they are (not zipped again). emu-suite then runs the full emulator suite,
-# src/emu/run_tests.py, on those two artifacts; only a new failure fails it.
+# as they are (not zipped again). emu-suite then runs the emulator suite, src/emu/tests.py, on
+# those two artifacts; only a new failure fails it.
 # The inputs come from the ci_files release (none of them is in git), each checked against the
-# SHA-256 in its <file>_SHA256.txt in the same release: the NASM 3.02 tarball, Gil's FNTCOL16.ZIP (a
-# copy of the archive at its public origin; src/rom/gilfonts.py also checks the files in it) and
-# VGATEST2.ZIP (the vgatest tests, the same file as standards/VGATEST2.ZIP).
+# SHA-256 in its <file>_SHA256.txt in the same release: the NASM 3.02 tarball and Gil's FNTCOL16.ZIP
+# (a copy of the archive at its public origin; src/rom/gilfonts.py also checks the files in it).
+# VGATEST2.ZIP, for the vgatest test, is in git (standards/).
 name: build
 
 on:
@@ -23,8 +23,6 @@ env:
   NASM_SUM: nasm-3.02-linux-x86_64_SHA256.txt
   FONT_ZIP: FNTCOL16.ZIP
   FONT_SUM: FNTCOL16.ZIP_SHA256.txt
-  VGATEST_ZIP: VGATEST2.ZIP
-  VGATEST_SUM: VGATEST2.ZIP_SHA256.txt
 
 permissions:
   contents: read
@@ -112,25 +110,28 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # The full emulator suite (src/emu/run_tests.py), on the two artifacts the tools and rom jobs published,
-  # unpacked: the ROM from the rom zip, and the tools from the tools zip (--tools build/tools --no-fetch: never the tools artifact of
-  # reinvga/tools). The ROM carries out the milestone 1 text set only, so the tests that need more (graphics
-  # modes, AH=10h/11h/1Bh, VBE) fail; they are listed in run_tests.py EXPECTED_FAIL and report XFAIL, so only a
-  # new failure (FAIL or XPASS) fails the build. The results go to the job summary and the emu-suite artifact.
-  # The ROM has the IDs in its source, S3's Trio64 (5333:8811), and the emulator models the same chip (--chip
-  # 764p, the 86C764P); a test tagged with another chip code SKIPs.
+  # The emulator suite (src/emu/tests.py, every test), on the two artifacts the tools and rom jobs
+  # published, unpacked: the ROM from the rom zip, and the tools from the tools zip (--build
+  # build/tools); the tests that assemble a cut-down VALIDATE use NASM 3.02. The ROM carries out the
+  # milestone 1 text set, AH=10h, AH=11h and modes 12h and 13h, so the tests and checks that need more
+  # (the other graphics modes, AH=1Bh, VBE) fail; they are listed in tests.py EXPECTED_FAIL and
+  # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. The results go to the job
+  # summary and the emu-suite artifact. The ROM has the IDs in its source, S3's Trio64 (5333:8811),
+  # and the emulator models the same chip (--chip 764p, the 86C764P); a test of another chip SKIPs.
   emu-suite:
     needs: [tools, rom]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
-      - name: Fetch VGATEST2.ZIP
+      - name: Fetch NASM 3.02
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$VGATEST_ZIP" -p "$VGATEST_SUM"
-          sha256sum -c "$VGATEST_SUM"
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$NASM_SUM"
+          sha256sum -c "$NASM_SUM"
+          tar xzmf "$NASM_TGZ"
+          nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
       - uses: actions/setup-python@v7
         with:
@@ -152,33 +153,33 @@ jobs:
           name: ${{ needs.tools.outputs.zip }}
           path: build/tools
 
-      - name: Run the full emulator suite
+      - name: Run the emulator suite
         run: |
           set -o pipefail
-          python3 src/emu/run_tests.py --rom build/rom/86c764p.vbi --chip 764p \
-            --tools build/tools --no-fetch --vgatest "$VGATEST_ZIP" --logs emu-logs -j max 2>&1 | tee emu-suite.txt
+          python3 src/emu/tests.py --nasm nasm/nasm-3.02/nasm --rom build/rom/86c764p.vbi --chip 764p \
+            --build build/tools --logs emu-logs -j "$(nproc)" 2>&1 | tee emu-suite.txt
 
+      # the result lines: a test's at the start of the line, its checks indented by two spaces
       - name: Summarise the results
         if: always()
         run: |
           {
-            echo "## Full emulator suite (src/emu/run_tests.py)"
-            grep -q "tools: none" emu-suite.txt && echo "No DOS tools in build/tools: the tests of the DOS tools SKIP."
+            echo "## Emulator suite (src/emu/tests.py)"
             echo
             echo '```'
-            grep -E '^\S+ +(PASS|FAIL|SKIP|XFAIL|XPASS)\b' emu-suite.txt | awk '{print $2}' | sort | uniq -c
+            tail -n 1 emu-suite.txt
             echo '```'
             echo
-            echo "### Skipped tests"
+            echo "### Failures, unexpected passes and skips"
             echo
             echo '```'
-            grep -E '^\S+ +SKIP\b' emu-suite.txt | sed -E 's/ +[0-9]+s$//' | cut -c1-160 || echo "(none)"
+            grep -E '^(  )?\S+ +(FAIL|XPASS|SKIP) ' emu-suite.txt | sed -E 's/ +[0-9]+s$//' | cut -c1-200 || echo "(none)"
             echo '```'
             echo
             echo "### All results"
             echo
             echo '```'
-            grep -E '^\S+ +(PASS|FAIL|SKIP|XFAIL|XPASS)\b' emu-suite.txt | cut -c1-160
+            grep -E '^(  )?\S+ +(PASS|FAIL|SKIP|XFAIL|XPASS) ' emu-suite.txt | cut -c1-200
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

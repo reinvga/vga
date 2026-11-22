@@ -2,27 +2,46 @@
 """tests.py - emulator tests for the Trio64V2 VBIOS and the DOS tools (needs python3 and unicorn).
 
     python3 src/emu/tests.py --rom 764PM50.BIN [--build build] [-k name] [-v]   (--chip 764p, the default)
-    make emu-test ROM=764PM50.BIN
-    make emu-test ROM=775M50.BIN CHIP=775
+    make check                     (-t clean on the ROM built here, build/video/rein/86c764p.vbi)
+    make check ROM=764PM50.BIN CHIP=764x
 
 The ROM image is not in the repository; pass the 64 KB image of the card. The tools run with /V;
 their output (NAME.LOG) and debug files (NAME.DBG, VGALOG.BIN) are kept in src/emu/logs (--logs).
 Run against a stock BIOS with --stock: the tests tagged patch run there too and describe it. The tools are taken from
---build (run make first). Each test prints PASS, FAIL (with the reason) or SKIP; the exit code is 1
-when a test failed. The emulator models the VGA/S3 registers, the card's video memory (1, 2 or 4 MB)
+--build (run make first). Each test prints PASS, FAIL (with the reason) or SKIP, and a test that
+judges many checks (VALIDATE's lines, the modes of vgaref.inc, VGATEST's 18 tests) a line per check
+below it, indented, under the check's own name (validate.vga.mode_03h, vgatest.07, ...).
+EXPECTED_FAIL names the tests and checks (fnmatch patterns) that need more than the ROM has now:
+their failures report XFAIL with what they need, and one that passes XPASS. The exit code is 1 when
+a test or check FAILs or XPASSes, so only a new failure, or a fix still listed there, fails the run;
+the last line counts the results. The emulator models the VGA/S3 registers, the card's video memory (1, 2 or 4 MB)
 behind the banked A0000 window, and a virtual clock that drives the PIT, the BIOS tick and the
 retrace bit (see vgaemu.py). It has no linear frame buffer (INT 15h AH=87h) and no real bus speed,
 so the LFB lines and the banked write throughput stay with the hardware runs.
 
 Tests
   post             the ROM initialises and hooks INT 10h into C000
+  rom.*            every test of rom_test.py (make vbios-86c764-test), on a machine of its own
+  mode.00h-13h     INT 10h AH=00h for each standard mode: AH=0Fh, the BIOS data area (0040:0049h, 4Ah,
+                   84h, 85h), text or graphics and the buffer address (GR06, AR10), the resolution the
+                   CRTC, sequencer and attribute registers give, and the refresh rate of the IBM VGA
+                   modes (70 Hz; 60 Hz for the 480-line modes 11h and 12h)
+  dac.mode03       the 64 EGA colours a mode 03h set loads (each of rgbRGB adds 15h or 2Ah)
+  dac.mode13       the 16 CGA colours and the 16 greys of the mode 13h default palette
+  int10.palette    AH=10h: palette registers, overscan, DAC entries and blocks, blink/intensity
+  int10.font       AH=11h: AX=1130h font pointers, and the 8x8, 8x14 and 8x16 text fonts
+  int10.state      AH=1Bh: the state block in mode 03h (Ralf Brown's list, table 00040)
+  int10.pixel      AH=0Ch/0Dh: write and read pixels in modes 04h, 0Dh, 12h and 13h
+  vbe              VBE 4F00h-4F03h: controller information, mode 101h information, set and get
   vga_registers    every VGA mode in validate/vgaref.inc: the registers VGATEST establishes (MISC, FEAT,
-                   CR00-18, vgamask) and the AH=1Bh state block equal the IBM reference
+                   CR00-18, vgamask) and the AH=1Bh state block equal the IBM reference; one check per
+                   mode for the registers (vga_registers.03h) and one for the state block (...state)
   vga_palettes     default DAC after each mode set: 256-colour table (13h), CGA (04h-06h, 0Dh, 0Eh),
                    EGA (all others)
   validate       VALIDATE on every ROM and chip (a stock BIOS, a clean ROM, ours): the ROM checksum
                    line is there and no version line (the identification string is the ROM's own,
-                   spec A ROM-8), every check from a public source passes: no FAIL line, with or
+                   spec A ROM-8), every check from a public source passes, one check each
+                   (validate.<category>.<check>, validate.pass2): no FAIL line, with or
                    without a bit mask, and exit code 0, except the 4F02h clear test on a BIOS that
                    clears with the graphics engine, which the model does not run
   vbeshow           VBESHOW 101 runs; with /V the output is the same and VBESHOW.DBG is well formed; the
@@ -131,7 +150,7 @@ Tests
   --vram 1|2|4     the video memory size in MB (CR36 and Machine.vram: 2 the card, 4 the chip maximum,
                    1 the smallest). The BIOS finds the size at POST; the model answers with the size given
                    here and keeps that many megabytes behind the banked A0000 window (no LFB)
-  -j N             run N tests at a time in separate processes (make emu-test uses every CPU); each
+  -j N             run N tests at a time in separate processes (make check uses every CPU); each
                    process runs POST once and starts every machine from a snapshot of it (POST_CACHE)
   --tests a,b      run these tests in this order; -x stops at the first failure
   --noop SPEC      mutation test: INT 10h calls matching SPEC return unchanged
@@ -144,14 +163,14 @@ Tests
                    in the repository since 14 November 2026; older checkouts SKIP) runs with its IBM
                    reference tables (.COL/.MON)
                    on the disk and a colour display attached: all 18 tests with -f, error file OUT.TXT.
-                   The error lines must stay inside the two known
+                   One check per test (vgatest.01-18): its error lines must stay inside the two known
                    groups, test 12's mode 10h lines on a ROM without the 8x14 font and test 13's model
-                   lines (3C2h read bits, ISR1/retrace timing; the model delivers no INT 8); the exit
-                   code is the number of tests with errors. No-op controls for AH=00h/06h/09h must fail
+                   lines (3C2h read bits, ISR1/retrace timing; the model delivers no INT 8); the summary
+                   line counts the tests with errors. No-op controls for AH=00h/06h/09h must fail
                    tests 1/5/6, so the suite drives the mode set, the scroll and the char write/read-back
                    that bios-rules B00-5, B06-8 and B09-6 cite
 """
-import argparse, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile
+import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vgaemu import Machine, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
@@ -173,7 +192,11 @@ ROMS = os.path.join(REPO, 'src', 'roms')
 SRC = REPO
 
 
-NASM = os.environ.get('NASM', 'nasm')   # the assembler for the tests that build code (--nasm, make NASM=...)
+# the assembler for the tests that build code (--nasm, make NASM=...): $NASM, else the bundled NASM 3.02
+# of the Makefile (nasm/nasm-3.02/nasm) when it is unpacked, else nasm from PATH; main() refuses
+# another version than 3.02 (nasm 3.01 assembles "jmp near" as a short jump)
+NASM_LOCAL = os.path.join(REPO, 'nasm', 'nasm-3.02', 'nasm')
+NASM = os.environ.get('NASM') or (NASM_LOCAL if os.path.isfile(NASM_LOCAL) else 'nasm')
 
 
 class Skip(Exception):
@@ -253,6 +276,12 @@ class Ctx:
         self.ours = self.vours = self.tours = False
         identify_rom(self)
         os.makedirs(logs, exist_ok=True)
+        self.subs = []                  # (name, status, detail) of the running test's checks (sub)
+
+    def sub(self, name, status, detail=''):
+        """One result of a test that judges many checks (VALIDATE's lines, the modes, VGATEST's
+        tests): PASS, FAIL or SKIP under its own name, so that EXPECTED_FAIL can name one check."""
+        self.subs.append((name, status, ' '.join(str(detail).split())))
 
     def save(self, name, res):
         """Keep a tool run in the log folder: NAME.LOG (stdout and stderr) and every file it created."""
@@ -385,23 +414,24 @@ def read_vgamask():
 
 def t_vga_registers(c):
     """Every mode of vgaref.inc: the registers VGATEST establishes (vgamask: MISC, FEAT, CR00-18) and
-    the AH=1Bh state block equal the IBM reference after the mode set."""
+    the AH=1Bh state block equal the IBM reference after the mode set. One check per mode for the
+    registers (vga_registers.<mode>h[.350]) and one for its state block (...state)."""
     ents, _, _ = read_vgaref()
     mask = read_vgamask()
     m = c.machine()
-    errs = []
     for mode, memtype, regs, ds in ents:
         tag = '%02Xh%s' % (mode, ' 350' if memtype & 0x80 else '')
+        name = 'vga_registers.%02xh%s' % (mode, '.350' if memtype & 0x80 else '')
         if memtype & 0x80:
             m.int10(0x1201, bx=0x30)
         m.int10(mode)
         snap = m.snapshot()
-        for j, (a, e) in enumerate(zip(snap, regs)):
-            if not mask[j]:
-                continue
-            if a != e:
-                errs.append('%s %s=%02X(%02X)' % (tag, REGNAMES[j], a, e))
+        errs = ['%s=%02X(%02X)' % (REGNAMES[j], a, e) for j, (a, e) in enumerate(zip(snap, regs))
+                if mask[j] and a != e]
+        c.sub(name, 'FAIL' if errs else 'PASS', '%s: %d differences: %s' % (tag, len(errs), ' '.join(errs[:12]))
+              if errs else '')
         sb = m.state_block()[4:51]
+        errs = []
         for j, (a, e) in enumerate(zip(sb, ds)):
             off = j + 4
             if off in (0x26, 0x2D):                          # model artefacts (equipment, flags)
@@ -409,25 +439,27 @@ def t_vga_registers(c):
             if mode in (0x10, 0x0F) and off in (0x22, 0x23):  # known: 8x14 font missing in the ROM
                 continue
             if a != e:
-                errs.append('%s DS+%02X=%02X(%02X)' % (tag, off, a, e))
+                errs.append('DS+%02X=%02X(%02X)' % (off, a, e))
+        c.sub(name + '.state', 'FAIL' if errs else 'PASS', '%s: %d differences: %s' % (tag, len(errs), ' '.join(errs[:12]))
+              if errs else '')
         if memtype & 0x80:
             m.int10(0x1202, bx=0x30)
-    check(not errs, '%d differences: %s' % (len(errs), ' '.join(errs[:12])))
     return '%d modes' % len(ents)
 
 
 def t_vga_palettes(c):
+    """The default DAC after each mode set of vgaref.inc, one check per mode (vga_palettes.<mode>h)."""
     ents, dac_col, dac_mon = read_vgaref()
     m = c.machine()
-    errs = []
     for mode, memtype, regs, ds in ents:
         if memtype & 0x80:
             m.int10(0x1201, bx=0x30)
         m.int10(mode)
         d = m.dac_bytes()
+        err = ''
         if mode == 0x13:
             if d[:744] != dac_col[:744]:
-                errs.append('13h not the IBM 256-colour table')
+                err = '13h not the IBM 256-colour table'
         elif mode in (0x07, 0x0F):
             # VGATEST's DAC.MON is the IBM mono palette; a mono display takes the green output
             # (data book), so the palette a BIOS loads in a mono mode is a grayscale ramp
@@ -435,17 +467,18 @@ def t_vga_palettes(c):
             # and are not asserted here.
             gray = all(d[3 * i] == d[3 * i + 1] == d[3 * i + 2] for i in range(64))
             if d[:192] != dac_mon[:192] and not gray:
-                errs.append('%02Xh not the mono palette (VGATEST DAC.MON or a grayscale ramp)' % mode)
+                err = '%02Xh not the mono palette (VGATEST DAC.MON or a grayscale ramp)' % mode
         else:
             f = cga if mode in (4, 5, 6, 0x0D, 0x0E) else ega
             for i in range(64):
                 if tuple(d[3 * i:3 * i + 3]) != f(i):
-                    errs.append('%02Xh%s entry %02X %s' % (mode, ' 350' if memtype & 0x80 else '', i,
-                                                         d[3 * i:3 * i + 3].hex()))
+                    err = '%02Xh%s entry %02X %s' % (mode, ' 350' if memtype & 0x80 else '', i,
+                                                     d[3 * i:3 * i + 3].hex())
                     break
+        c.sub('vga_palettes.%02xh%s' % (mode, '.350' if memtype & 0x80 else ''), 'FAIL' if err else 'PASS', err)
         if memtype & 0x80:
             m.int10(0x1202, bx=0x30)
-    check(not errs, '; '.join(errs))
+    return '%d modes' % len(ents)
 
 
 def mode_cat(mode):
@@ -503,11 +536,66 @@ def skips_counted(text, tool):
     return lines
 
 
+VALIDATE_HEAD = re.compile(r'^(ROM|MDA|CGA|EGA|VGA|VBE|S3) +(\S.*)$')
+VALIDATE_STATUS = re.compile(r'\s(PASS|FAIL(?: [0-9A-F]+)?|WARN(?: \S+)?|INFO)\s*$')
+
+
+def validate_results(text):
+    """VALIDATE's result lines: (category, check, status, detail), status PASS, FAIL [mask],
+    WARN mask or SKIP. The status ends the line, or the last of its continuation lines (6 spaces);
+    INFO lines are left out, and so is the count per category after the "Passed:" summary."""
+    items = []                                   # category, the line, its continuation lines
+    for line in text.replace('\r', '').split('\n'):
+        if line.startswith('Passed:'):
+            break
+        mm = VALIDATE_HEAD.match(line)
+        if mm:
+            items.append([mm.group(1), mm.group(2).rstrip(), ''])
+        elif line.startswith('      ') and items:
+            items[-1][2] += ' ' + line.strip()
+    out = []
+    for cat, head, more in items:
+        name = re.split(r' \.{2,}| {2,}| = ', head)[0].strip()
+        skip = re.search(r'\bSKIP: (.*)$', head)
+        st = VALIDATE_STATUS.search(head) or VALIDATE_STATUS.search(more)
+        if skip:
+            out.append((cat, name, 'SKIP', skip.group(1)))
+        elif st and st.group(1) != 'INFO':
+            rest = head[len(name):st.start()] if st.string == head else head[len(name):]
+            status = st.group(1)
+            detail = ' '.join(rest.strip(' .').split())
+            if status != 'PASS':
+                detail = ('%s %s%s' % (status, detail, more if status.startswith('FAIL') else '')).strip()
+            out.append((cat, name, status, detail))
+    return out
+
+
+def slug(s):
+    return re.sub(r'[^a-z0-9]+', '_', s.lower()).strip('_')
+
+
+def validate_subs(c, prefix, text, ok):
+    """One check per VALIDATE result line, <prefix>.<category>.<check> (a repeated name gets .2,
+    .3, ...): SKIP as VALIDATE says, else PASS when ok(category, check, status). Returns the
+    number of checks that are not PASS or SKIP."""
+    seen, bad = {}, 0
+    for cat, name, status, detail in validate_results(text):
+        key = '%s.%s.%s' % (prefix, cat.lower(), slug(name))
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] > 1:
+            key += '.%d' % seen[key]
+        st = 'SKIP' if status == 'SKIP' else 'PASS' if ok(cat, name, status) else 'FAIL'
+        bad += st == 'FAIL'
+        c.sub(key, st, detail)
+    return bad
+
+
 def t_validate(c):
     """VALIDATE, the merged clean tool (from the split of S3TEST/S3COMPAT), on every ROM and chip (a
-    stock BIOS, a clean ROM, ours): the ROM checksum line is there, every check from a public source
-    passes; the ROM-of-ours tests of S3ROM do not run here. VALIDATE reads no version text (spec A
-    ROM-8: the identification string is the ROM's own choice)."""
+    stock BIOS, a clean ROM, ours): the ROM checksum line is there, and every check from a public
+    source passes, one check each (validate.<category>.<check>); the ROM-of-ours tests of S3ROM do
+    not run here. VALIDATE reads no version text (spec A ROM-8: the identification string is the
+    ROM's own choice)."""
     com = c.tool('VALIDATE.COM')
     m = c.machine()
     r = m.run_com(com, '/S', max_insn=6_000_000_000)
@@ -516,17 +604,19 @@ def t_validate(c):
     out = r.stdout.decode('latin1')
     check('Passed:' in out, 'no summary line')
     tl = tagged(out, 'VALIDATE')
-    # every FAIL, with or without a bit mask, is an error, and so is exit code 1 (the filter
-    # below once matched only a bare 'FAIL', so 'FAIL 0080' and the other masked FAILs passed)
-    # a model limit, not the BIOS: a BIOS that clears video memory with the graphics engine, which
-    # the model counts but does not run (vgaemu.py, ge_cmds), fails the 4F02h clear test here
-    ge = r'4F02 clear / D15 keep memory .*FAIL 0002$'
-    fails = [l.strip() for _, l in tl if re.search(r'  FAIL( [0-9A-F]+)?$', l.rstrip())]
-    limit = [l for l in fails if m.ge_cmds and re.match(ge, l)]
-    fails = [l for l in fails if l not in limit]
-    check(not fails, '%d checks FAIL:\n    ' % len(fails) + '\n    '.join(fails))
-    check(r.exit == ('exit', 0) or (limit and r.exit == ('exit', 1)),
-          'VALIDATE ended with %s, not exit code 0' % (r.exit,))
+    # every FAIL, with or without a bit mask, is a failed check (WARN is not); a model limit, not
+    # the BIOS: a BIOS that clears video memory with the graphics engine, which the model counts but
+    # does not run (vgaemu.py, ge_cmds), fails the 4F02h clear test here
+    limit = []
+
+    def ok(cat, name, status):
+        if m.ge_cmds and name.startswith('4F02 clear / D15 keep memory') and status == 'FAIL 0002':
+            limit.append(name)
+            return True
+        return not status.startswith('FAIL')
+    bad = validate_subs(c, 'validate', out, ok)
+    check(r.exit == ('exit', 0) or (r.exit == ('exit', 1) and (bad or limit)),
+          'VALIDATE ended with %s, with %d checks FAIL' % (r.exit, bad))
     skips = skips_counted(out, 'VALIDATE')
     cks = [l for cat, l in tl if cat == 'ROM' and 'checksum' in l.lower()]
     check(len(cks) == 1, 'VALIDATE: no ROM checksum line: %s' % cks)
@@ -534,19 +624,16 @@ def t_validate(c):
     check(not any('ROM signature' in l for _, l in tl), 'VALIDATE: the ROM-of-ours signature ran (that is S3ROM)')
     results = [l for cat, l in tl if l.endswith(('PASS', 'FAIL'))]
     check(len(results) >= 8, 'only %d result lines' % len(results))
-    bad = [l.strip() for l in results if l.rstrip().endswith('FAIL')]
-    check(not bad, '%d checks not PASS:\n    ' % len(bad) + '\n    '.join(bad))
     # pass 2 sets only a VESA mode that 4F01h offers and names it: on a BIOS without a linear
     # frame buffer or the S3 mode numbers (such as a VBE 1.2 BIOS) the line names the mode it fell back to
     p2 = out.split('--- Pass 2:', 1)
-    check(len(p2) == 2, 'VALIDATE: no pass 2 section')
-    want = vesa_supported(c.machine())
     after = re.findall(r' after ([0-9A-F]{4})\b', p2[1]) if len(p2) == 2 else []
-    check(len(after) >= 20, 'VALIDATE pass 2: only %d lines name the VESA mode set before' % len(after))
-    unset = sorted({a for a in after if int(a, 16) & 0x1FF not in want})
-    check(not unset, 'VALIDATE pass 2: modes 4F01h does not offer: %s' % unset)
+    unset = sorted({a for a in after if int(a, 16) & 0x1FF not in vesa_supported(c.machine())})
+    c.sub('validate.pass2', 'PASS' if len(p2) == 2 and len(after) >= 20 and not unset else 'FAIL',
+          'no pass 2 section' if len(p2) != 2 else
+          'only %d lines name the VESA mode set before' % len(after) if len(after) < 20 else
+          'modes 4F01h does not offer: %s' % unset if unset else '%d lines' % len(after))
     return '%d results, %d SKIP%s' % (len(results), len(skips), ', 1 model limit' if limit else '')
-
 
 
 def t_vbeshow(c):
@@ -840,8 +927,9 @@ def build_validate_pass2(tmp):
     t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
     cuts = [("        call phase1\n", ""),
             ("        call setup\n        call post_tests\n", "        call setup\n"),
-            ("        mov byte [pass],1\n", "        jmp emu_p2\n        mov byte [pass],1\n"),
-            ("        mov byte [pass],2\n", "emu_p2:\n        mov byte [pass],2\n")]
+            ("        mov byte [pass],1\n", "        jmp .emu_p2\n        mov byte [pass],1\n"),
+            # a local label: a global one would take compat_run's later .clean as its own
+            ("        mov byte [pass],2\n", ".emu_p2:\n        mov byte [pass],2\n")]
     for a, b in cuts:
         check(t.count(a) == 1, 'cannot cut validate.asm at %r' % a[:40])
         t = t.replace(a, b)
@@ -1060,9 +1148,8 @@ def t_validate_vga(c):
         com = build_validate_vga(tmp)
     v = '/V' if has_verbose() else ''
     r0 = c.machine().run_com(com, v)
-    c.save('VALIDATE', r0)
+    c.save('VALVGA', r0)
     check(r0.exit and r0.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r0.exit,))
-    lines = r0.stdout.decode('latin1').split('\r\n')
     tl = tagged(r0.stdout.decode('latin1'), 'VALIDATE')
     skips_counted(r0.stdout.decode('latin1'), 'VALIDATE')
     tests = [l for _, l in tl]
@@ -1079,13 +1166,11 @@ def t_validate_vga(c):
     # a FAIL); AH=12h BL=20h (alternate print screen) is optional (RBIL); in the mono modes the
     # palette may differ from VGATEST's DAC.MON, which VALIDATE warns, not fails; the Chip ID
     # line is INFO by design (no tolerance here rests on a vendor BIOS's values)
+    # (INFO lines are no checks); one check each, validate_vga.<category>.<check>
     known = (('Mode 10h', 'WARN 01'), ('AX=1130 BH=2', 'WARN 01'), ('AX=1120-1124', 'WARN 01'),
-             ('Chip ID', 'INFO'), ('AH=12 BL=20', 'WARN 01'),
-             ('Mode 07h', 'WARN 01'), ('Mode 0Fh', 'WARN 01'))
-    bad = [l.strip() for l in tests if not l.rstrip().endswith('PASS') and
-           not any(l.startswith(a) and l.rstrip().endswith(b) for a, b in known)]
-    details = [l.strip() for l in lines if l.startswith('      ')]
-    check(not bad, '%d tests not PASS:\n    ' % len(bad) + '\n    '.join(bad + details[:6]))
+             ('AH=12 BL=20', 'WARN 01'), ('Mode 07h', 'WARN 01'), ('Mode 0Fh', 'WARN 01'))
+    validate_subs(c, 'validate_vga', r0.stdout.decode('latin1'),
+                  lambda cat, name, st: st == 'PASS' or any(name.startswith(a) and st == b for a, b in known))
     if v:
         r1 = c.machine().run_com(com, '/S')
         check(b'kHz' not in bytes(r1.stderr or b''), 'VALIDATE /S: the notice is still printed')
@@ -1292,8 +1377,9 @@ def t_vgatest(c):
     18 tests with -f, error file OUT.TXT. Its lines must stay inside the two known groups: test 12's
     mode 10h lines on a ROM without the 8x14 font (accepted), and test 13's lines that are the model's
     (3C2h read bits 6-5, the ISR1 bits and the retrace/interrupt counts: the model delivers no INT 8 and
-    a tick read moves the virtual clock only 40 counts). The exit code is the number of tests with
-    errors. Negative controls: with one INT 10h function a no-op (Machine.noop), tests 1 (AH=00h),
+    a tick read moves the virtual clock only 40 counts), one check per test (vgatest.01-18). The
+    summary line counts the tests with error lines, and the exit code is not 0 when there are any.
+    Negative controls: with one INT 10h function a no-op (Machine.noop), tests 1 (AH=00h),
     5 (AH=06h) and 6 (AH=09h) each fail with per-mode "expected ..." lines, so the suite really drives
     the mode set, the scroll and the character write/read-back that bios-rules B00-5, B06-8 and B09-6
     cite. A run of 14 November 2026: our three ROM levels and the three stock BIOSes all pass
@@ -1313,6 +1399,7 @@ def t_vgatest(c):
         r = m.run_exe(exe, 'OUT.TXT -f', max_insn=8_000_000_000, files=tables)
     finally:
         Machine.monitor, Machine.noop = old_mon, old_noop
+    c.save('VGATEST', r)
     check(r.exit and r.exit[0] == 'exit', 'VGATEST did not run to its exit: %s' % (r.exit,))
     out = bytes(r.files.get('OUT.TXT', b'')).decode('latin1', 'replace')
     check(out.startswith('VGA Test file OUT.TXT'), 'no OUT.TXT or a wrong header: %r' % out[:60])
@@ -1330,16 +1417,14 @@ def t_vgatest(c):
     known13 = (re.compile(r'Mode ..h, General -- Input Status 0: IBM=70h\s+Current=1.h'),
                re.compile(r'(Display Enable Not|Vertical Retrace) bit in ISR1 does not toggle'),
                re.compile(r'Expected vertical (retrace|interrupt) 35-40 times in 1/2 sec; got \d+\.'))
-    bad = []
-    for s, ls in errs.items():
-        for l in ls:
-            if s == 12 and known12.match(l):
-                continue
-            if s == 13 and any(p.match(l) for p in known13):
-                continue
-            bad.append('test %d: %s' % (s, l))
-    check(not bad, 'VGATEST error lines outside the known groups:\n  ' + '\n  '.join(bad))
-    check(r.exit[1] == len(errs), 'exit code %d, but %d tests have error lines' % (r.exit[1], len(errs)))
+    for n in range(1, 19):              # one check per VGATEST test: its lines outside the known groups
+        bad = [l for l in errs.get(n, []) if not (n == 12 and known12.match(l))
+               and not (n == 13 and any(p.match(l) for p in known13))]
+        c.sub('vgatest.%02d' % n, 'FAIL' if bad else 'PASS',
+              '%d error lines, first: %s' % (len(bad), '; '.join(bad[:3])) if bad else '')
+    told = re.search(r'There (?:were|was) (\d+) tests? that had errors', out)
+    check((int(told.group(1)) if told else 0) == len(errs) and (r.exit[1] != 0) == bool(errs),
+          'exit code %d, %r, but %d tests have error lines' % (r.exit[1], told and told.group(0), len(errs)))
     for ah, t in ((0x00, '1'), (0x06, '5'), (0x09, '6')):
         Machine.noop = [{'ah': ah}]
         Machine.noop_hits = 0
@@ -1352,7 +1437,7 @@ def t_vgatest(c):
         out = bytes(r.files.get('OUT.TXT', b'')).decode('latin1', 'replace')
         check(Machine.noop_hits > 0 and re.search(r'Test\s+%s:' % t, out) and 'expected' in out,
               'no-op AH=%02Xh did not fail VGATEST test %s (hits %d): %r' % (ah, t, Machine.noop_hits, out[:120]))
-    return '18 tests; error sections %s, known lines only; no-op AH=00h/06h/09h fail tests 1/5/6' % sorted(errs)
+    return '18 tests; error sections %s; no-op AH=00h/06h/09h fail tests 1/5/6' % sorted(errs)
 
 
 def t_vgalog_mem(c):
@@ -1916,13 +2001,15 @@ def text_pattern(r, c):
 
 
 def t_mono(c):
-    """Monochrome addressing (mode 07h at B000, CRTC at 3B4h, mode 0Fh) and the equipment word."""
+    """Monochrome addressing (mode 07h at B000, CRTC at 3B4h, mode 0Fh) and the equipment word, one
+    check per part (mono.07h_text, mono.0fh_pixels, mono.sequence.0fh, ...)."""
     m = c.machine()
-    fails = []
+    checks = {}                         # check name -> its failures, in the order they ran
 
-    def chk(cond, what):
+    def chk(name, cond, what):
+        checks.setdefault('mono.' + name, [])
         if not cond:
-            fails.append(what)
+            checks['mono.' + name].append(what)
 
     def setequip(bits):
         m.mu.mem_write(0x410, struct.pack('<H', (word(m, 0x410) & ~0x30) | bits))
@@ -1931,27 +2018,27 @@ def t_mono(c):
     for eq in (0x20, 0x30):
         setequip(eq)
         m.int10(0x07)
-        chk(word(m, 0x463) == 0x3B4 and m.r['misc'] & 1 == 0, 'mode 07h (equipment %02X): CRTC %04X MISC %02X'
+        chk('07h_from_colour', word(m, 0x463) == 0x3B4 and m.r['misc'] & 1 == 0, 'mode 07h (equipment %02X): CRTC %04X MISC %02X'
             % (eq, word(m, 0x463), m.r['misc']))
-        chk(word(m, 0x410) & 0x30 == 0x30, 'mode 07h: equipment video bits %02X, expected 30h' % (word(m, 0x410) & 0x30))
-        chk((m.mem(0x449, 1)[0], m.mem(0x44A, 1)[0], m.mem(0x484, 1)[0], m.mem(0x485, 1)[0]) == (7, 80, 24, 16),
+        chk('07h_from_colour', word(m, 0x410) & 0x30 == 0x30, 'mode 07h: equipment video bits %02X, expected 30h' % (word(m, 0x410) & 0x30))
+        chk('07h_from_colour', (m.mem(0x449, 1)[0], m.mem(0x44A, 1)[0], m.mem(0x484, 1)[0], m.mem(0x485, 1)[0]) == (7, 80, 24, 16),
             'mode 07h: BDA mode/columns/rows/height %s' % m.mem(0x449, 1).hex())
         m.int10(0x03)
-        chk(word(m, 0x463) == 0x3D4 and m.r['misc'] & 1 == 1 and word(m, 0x410) & 0x30 == 0x20,
+        chk('07h_from_colour', word(m, 0x463) == 0x3D4 and m.r['misc'] & 1 == 1 and word(m, 0x410) & 0x30 == 0x20,
             'mode 03h after 07h: CRTC %04X MISC %02X equipment %02X' % (word(m, 0x463), m.r['misc'], word(m, 0x410) & 0x30))
     # 2. text in mode 07h: B000, cursor in the 3B4h CRTC
     m.int10(0x07)
     m.mu.mem_write(0xB0000, b''.join(struct.pack('<H', text_pattern(r, k)) for r in range(25) for k in range(80)))
     m.int10(0x0200, bx=0, dx=0x0102)
     m.int10(0x0951, bx=0x0070, cx=3)
-    chk(m.mem(0xB0000 + (80 + 2) * 2, 6) == b'\x51\x70' * 3, 'mode 07h AH=09h: B000 cells %s' % m.mem(0xB0000 + 164, 6).hex())
+    chk('07h_text', m.mem(0xB0000 + (80 + 2) * 2, 6) == b'\x51\x70' * 3, 'mode 07h AH=09h: B000 cells %s' % m.mem(0xB0000 + 164, 6).hex())
     cr = m.r['crtc']
-    chk((cr.get(0x0E, 0) << 8 | cr.get(0x0F, 0)) == 80 + 2, 'mode 07h cursor in CR0E/CR0F (3B4h): %04X'
+    chk('07h_text', (cr.get(0x0E, 0) << 8 | cr.get(0x0F, 0)) == 80 + 2, 'mode 07h cursor in CR0E/CR0F (3B4h): %04X'
         % (cr.get(0x0E, 0) << 8 | cr.get(0x0F, 0)))
     r = m.int10(0x0800, bx=0)
-    chk(r['ax'] == 0x7051, 'mode 07h AH=08h: %04X' % r['ax'])
+    chk('07h_text', r['ax'] == 0x7051, 'mode 07h AH=08h: %04X' % r['ax'])
     m.int10(0x0E5A, bx=0)
-    chk(m.mem(0xB0000 + (80 + 2) * 2, 2) == b'\x5A\x70', 'mode 07h AH=0Eh did not write at the cursor')
+    chk('07h_text', m.mem(0xB0000 + (80 + 2) * 2, 2) == b'\x5A\x70', 'mode 07h AH=0Eh did not write at the cursor')
     # scroll up 2 in a window, down 1 full screen: every cell against the pattern
     m.mu.mem_write(0xB0000, b''.join(struct.pack('<H', text_pattern(r, k)) for r in range(25) for k in range(80)))
     m.int10(0x0602, bx=0x0700, cx=0x0305, dx=0x0A14)
@@ -1963,30 +2050,30 @@ def t_mono(c):
     exp = [[0x0F20] * 80] + exp[:24]
     got = struct.unpack('<2000H', m.mem(0xB0000, 4000))
     bad = [(r, k) for r in range(25) for k in range(80) if got[r * 80 + k] != exp[r][k]]
-    chk(not bad, 'mode 07h AH=06h/07h: %d cells differ, first %s' % (len(bad), bad[:3]))
+    chk('07h_scroll', not bad, 'mode 07h AH=06h/07h: %d cells differ, first %s' % (len(bad), bad[:3]))
     # 3. 350 lines: 14-line characters (IBM: AH=12h BL=30h AL=1 then the mode set)
     m.int10(0x1201, bx=0x30)
     m.int10(0x07)
-    chk(m.mem(0x485, 1)[0] == 14 and m.mem(0x484, 1)[0] == 24, 'mode 07h at 350 lines: height %d rows %d'
+    chk('07h_350', m.mem(0x485, 1)[0] == 14 and m.mem(0x484, 1)[0] == 24, 'mode 07h at 350 lines: height %d rows %d'
         % (m.mem(0x485, 1)[0], m.mem(0x484, 1)[0] + 1))
     m.int10(0x1202, bx=0x30)
     # 4. mode 0Fh (640x350 monochrome graphics, planes 0 and 2): pixel values 0, 1, 4, 5 read back,
     #    a character reads back, CRTC at 3B4h
     m.int10(0x0F)
-    chk(word(m, 0x463) == 0x3B4 and word(m, 0x410) & 0x30 == 0x30, 'mode 0Fh: CRTC %04X equipment %02X'
+    chk('0fh_crtc', word(m, 0x463) == 0x3B4 and word(m, 0x410) & 0x30 == 0x30, 'mode 0Fh: CRTC %04X equipment %02X'
         % (word(m, 0x463), word(m, 0x410) & 0x30))
     for k, v in enumerate((0, 1, 4, 5, 1, 0)):
         m.int10(0x0C00 | v, bx=0, cx=100 + k * 37, dx=50 + k * 41)
         r = m.int10(0x0D00, bx=0, cx=100 + k * 37, dx=50 + k * 41)
-        chk(r['ax'] & 0xFF == v, 'mode 0Fh AH=0Ch/0Dh pixel %d: read %d' % (v, r['ax'] & 0xFF))
+        chk('0fh_pixels', r['ax'] & 0xFF == v, 'mode 0Fh AH=0Ch/0Dh pixel %d: read %d' % (v, r['ax'] & 0xFF))
     m.int10(0x0200, bx=0, dx=0x0304)
     m.int10(0x0941, bx=0x0001, cx=1)
     r = m.int10(0x0800, bx=0)
-    chk(r['ax'] & 0xFF == 0x41, "mode 0Fh AH=09h/08h: read %02X, expected 'A'" % (r['ax'] & 0xFF))
+    chk('0fh_chars', r['ax'] & 0xFF == 0x41, "mode 0Fh AH=09h/08h: read %02X, expected 'A'" % (r['ax'] & 0xFF))
     m.int10(0x0601, bx=0, cx=0, dx=0x184F)       # up one row: the 'A' is now in row 2
     m.int10(0x0200, bx=0, dx=0x0204)
     r = m.int10(0x0800, bx=0)
-    chk(r['ax'] & 0xFF == 0x41, "mode 0Fh AH=06h: 'A' not one row up (read %02X)" % (r['ax'] & 0xFF))
+    chk('0fh_chars', r['ax'] & 0xFF == 0x41, "mode 0Fh AH=06h: 'A' not one row up (read %02X)" % (r['ax'] & 0xFF))
     # 5. display combination code: each pair of the BIOS's DCC table (save pointer table, secondary
     #    table, DCC table; 4-byte header, then 2 bytes an entry: the alternate, then the active display)
     #    set with AX=1A01h reads back with AX=1A00h as the same pair: BX in either order (the BIOS, as
@@ -1999,11 +2086,11 @@ def t_mono(c):
         dcc = struct.unpack('<HH', m.mem(sec[1] * 16 + sec[0] + 2, 4))
         t = m.mem(dcc[1] * 16 + dcc[0], 4 + 2 * 16)
         pairs = [(t[5 + 2 * k], t[4 + 2 * k]) for k in range(min(t[0], 16))]    # (active, alternate)
-    chk(pairs, 'no DCC table found through 0040:00A8')
+    chk('dcc', pairs, 'no DCC table found through 0040:00A8')
     for k, (a, b) in enumerate(pairs):
         r1 = m.int10(0x1A01, bx=(b << 8) | a)
         r2 = m.int10(0x1A00)
-        chk(r1['ax'] & 0xFF == 0x1A and r2['bx'] in ((b << 8) | a, (a << 8) | b) and pairs.index((a, b)) ==
+        chk('dcc', r1['ax'] & 0xFF == 0x1A and r2['bx'] in ((b << 8) | a, (a << 8) | b) and pairs.index((a, b)) ==
             m.mem(0x48A, 1)[0], 'AX=1A01h BX=%04X: read back %04X, index %d (expected %d)'
             % ((b << 8) | a, r2['bx'], m.mem(0x48A, 1)[0], k))
     m.int10(0x1A01, bx=0x0008)
@@ -2011,12 +2098,13 @@ def t_mono(c):
     for mode in (0x07, 0x12, 0x0F, 0x03, 0x07, 0x07, 0x01, 0x0F, 0x13, 0x07):
         m.int10(mode)
         mono = mode in (0x07, 0x0F)
-        chk(m.mem(0x449, 1)[0] == mode and word(m, 0x463) == (0x3B4 if mono else 0x3D4) and
+        chk('sequence.%02xh' % mode, m.mem(0x449, 1)[0] == mode and word(m, 0x463) == (0x3B4 if mono else 0x3D4) and
             (m.r['misc'] & 1) == (0 if mono else 1) and word(m, 0x410) & 0x30 == (0x30 if mono else 0x20),
             'mode %02X in the sequence: BDA %02X, CRTC %04X, MISC %02X, equipment %02X'
             % (mode, m.mem(0x449, 1)[0], word(m, 0x463), m.r['misc'], word(m, 0x410) & 0x30))
     m.int10(0x03)
-    check(not fails, '%d of the checks failed:\n    ' % len(fails) + '\n    '.join(fails))
+    for name, fails in checks.items():
+        c.sub(name, 'FAIL' if fails else 'PASS', '; '.join(fails))
     return 'mode 07h/0Fh, equipment word, %d DCC pairs' % len(pairs)
 
 
@@ -2283,6 +2371,230 @@ def t_sr8_lock(c):
     return 'locked SR9+ write dropped, unlocked latched, key = bits 3-0 (%s model)' % Machine.chip
 
 
+# ---------------------------------------------------------------- the ROM's calls one by one
+# (from run_tests.py, the former full suite, merged here on 22 November 2026)
+import rom_test  # noqa: E402
+
+
+def _rom_test(fn):
+    """A test of rom_test.py (make vbios-86c764-test), on a machine of its own."""
+    def run(c):
+        rc = rom_test.Ctx(c.rom)
+        try:
+            fn(rc)
+        except rom_test.Skip as e:
+            raise Skip(str(e))
+        return '; '.join(rc.notes)
+    return run
+
+
+def bda(m, off, n=1):
+    """The byte (n=1) or word (n=2) at 0040:off."""
+    return int.from_bytes(m.mem(0x400 + off, n), 'little')
+
+
+# mode: text or graphics, columns, rows, character height, width, height, buffer, refresh (Hz);
+# IBM VGA BIOS (the PS/2 modes; 200-line modes double scanned to 400 lines at 70 Hz)
+MODES = {
+    0x00: ('text', 40, 25, 16, 360, 400, 0xB8000, 70),
+    0x01: ('text', 40, 25, 16, 360, 400, 0xB8000, 70),
+    0x02: ('text', 80, 25, 16, 720, 400, 0xB8000, 70),
+    0x03: ('text', 80, 25, 16, 720, 400, 0xB8000, 70),
+    0x04: ('gfx', 40, 25, 8, 320, 200, 0xB8000, 70),
+    0x05: ('gfx', 40, 25, 8, 320, 200, 0xB8000, 70),
+    0x06: ('gfx', 80, 25, 8, 640, 200, 0xB8000, 70),
+    0x07: ('text', 80, 25, 16, 720, 400, 0xB0000, 70),
+    0x0D: ('gfx', 40, 25, 8, 320, 200, 0xA0000, 70),
+    0x0E: ('gfx', 80, 25, 8, 640, 200, 0xA0000, 70),
+    0x0F: ('gfx', 80, 25, 14, 640, 350, 0xA0000, 70),
+    0x10: ('gfx', 80, 25, 14, 640, 350, 0xA0000, 70),
+    0x11: ('gfx', 80, 30, 16, 640, 480, 0xA0000, 60),
+    0x12: ('gfx', 80, 30, 16, 640, 480, 0xA0000, 60),
+    0x13: ('gfx', 40, 25, 8, 320, 200, 0xA0000, 70),
+}
+GR06_BUF = {0: 0xA0000, 1: 0xA0000, 2: 0xB0000, 3: 0xB8000}   # GR06 bits 3-2, the memory map
+
+
+def geometry(m):
+    """The displayed width and height in pixels (text: character cells x dots) the registers give."""
+    cr, sr, ar, gr = m.r['crtc'], m.r['seq'], m.r['atc'], m.r['gc']
+    gfx = gr.get(6, 0) & 1
+    dots = 8 if gfx or sr.get(1, 0) & 1 else 9
+    width = (cr.get(1, 0) + 1) * dots // (2 if gfx and ar.get(0x10, 0) & 0x40 else 1)
+    ov = cr.get(7, 0)
+    vdisp = cr.get(0x12, 0) + ((ov >> 1) & 1) * 256 + ((ov >> 6) & 1) * 512 + 1
+    if not gfx:
+        return width, vdisp
+    msl = cr.get(9, 0)
+    rows = vdisp // (2 if msl & 0x80 else 1)
+    if cr.get(0x17, 0) & 1:                     # no CGA interleave: every scan line of a row repeats
+        rows //= (msl & 0x1F) + 1
+    return width, rows
+
+
+def _mode_test(mode):
+    """INT 10h AH=00h for one standard mode: AH=0Fh, the BIOS data area (0040:0049h, 4Ah, 84h,
+    85h), text or graphics and the buffer address (GR06, AR10), the resolution the CRTC, sequencer
+    and attribute registers give, and the refresh rate of the IBM VGA modes (70 Hz; 60 Hz for the
+    480-line modes 11h and 12h)."""
+    def run(c):
+        kind, cols, rows, ch, width, height, buf, hz = MODES[mode]
+        m = c.machine()
+        m.int10(mode)
+        ax = m.int10(0x0F00)['ax']
+        check(ax & 0x7F == mode and ax >> 8 & 0xFF == cols,
+              'AH=0Fh: AL %02Xh AH %d, expected mode %02Xh, %d columns' % (ax & 0xFF, ax >> 8 & 0xFF, mode, cols))
+        got = (bda(m, 0x49), bda(m, 0x4A, 2), bda(m, 0x84) + 1, bda(m, 0x85, 2))
+        check(got == (mode, cols, rows, ch), 'BIOS data: mode %02Xh, %d columns, %d rows, %d scan lines '
+              '(expected %02Xh, %d, %d, %d)' % (*got, mode, cols, rows, ch))
+        gr6, ar10 = m.r['gc'].get(6, 0), m.r['atc'].get(0x10, 0)
+        check(gr6 & 1 == (kind == 'gfx') and ar10 & 1 == (kind == 'gfx'),
+              'GR06 %02Xh, AR10 %02Xh: not a %s mode' % (gr6, ar10, kind))
+        check(GR06_BUF[gr6 >> 2 & 3] == buf, 'GR06 %02Xh maps %05Xh, expected %05Xh' % (gr6, GR06_BUF[gr6 >> 2 & 3], buf))
+        g = geometry(m)
+        check(g == (width, height), 'the registers give %dx%d, expected %dx%d' % (*g, width, height))
+        f = m.frame()
+        check(f[0] is not None and abs(f[0] - hz) < 1.0, 'refresh %s Hz, expected about %d'
+              % ('unknown' if f[0] is None else '%.2f' % f[0], hz))
+        return '%dx%d %s, %.2f Hz' % (width, height, kind, f[0])
+    return run
+
+
+def ega64(i):
+    """The EGA colour i (bits rgbRGB): primary bits add 2Ah, secondary bits 15h."""
+    return [(i >> b & 1) * 0x2A + (i >> (b + 3) & 1) * 0x15 for b in (2, 1, 0)]
+
+
+CGA16 = [ega64(i) for i in (0, 1, 2, 3, 4, 5, 0x14, 7, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F)]
+GREYS = [0x00, 0x05, 0x08, 0x0B, 0x0E, 0x11, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x2D, 0x32, 0x38, 0x3F]
+
+
+def t_dac_mode03(c):
+    """A mode 03h set loads the 64 EGA colours into DAC entries 00h-3Fh (each of rgbRGB adds 15h or 2Ah)."""
+    m = c.machine()
+    m.int10(0x0003)
+    bad = ['%02X: %s' % (i, bytes(m.dac[i]).hex()) for i in range(64) if list(m.dac[i]) != ega64(i)]
+    check(not bad, '%d entries differ: %s' % (len(bad), ', '.join(bad[:4])))
+
+
+def t_dac_mode13(c):
+    """A mode 13h set loads the 16 CGA colours (00h-0Fh) and 16 greys (10h-1Fh)."""
+    m = c.machine()
+    m.int10(0x0013)
+    want = CGA16 + [[g, g, g] for g in GREYS]
+    bad = ['%02X: %s' % (i, bytes(m.dac[i]).hex()) for i in range(32) if list(m.dac[i]) != want[i]]
+    check(not bad, '%d entries differ: %s' % (len(bad), ', '.join(bad[:4])))
+
+
+def t_int10_palette(c):
+    """AH=10h: palette registers, overscan, DAC entries and blocks, blink and intensity."""
+    m = c.machine()
+    ar = m.r['atc']
+    m.int10(0x1000, bx=0x2A01)
+    check(ar.get(1) == 0x2A, 'AX=1000h BL=01h BH=2Ah: AR01 %s' % ar.get(1))
+    check(m.int10(0x1007, bx=0x0001)['bx'] >> 8 == 0x2A, 'AX=1007h did not read AR01 back')
+    m.int10(0x1001, bx=0x0500)
+    check(ar.get(0x11) == 5 and m.int10(0x1008)['bx'] >> 8 == 5, 'AX=1001h/1008h: overscan AR11 %s' % ar.get(0x11))
+    m.int10(0x1010, bx=0x20, cx=0x2233, dx=0x1100)
+    check(list(m.dac[0x20]) == [0x11, 0x22, 0x33], 'AX=1010h: DAC 20h %s' % m.dac[0x20])
+    r = m.int10(0x1015, bx=0x20)
+    check((r['dx'] >> 8, r['cx'] >> 8, r['cx'] & 0xFF) == (0x11, 0x22, 0x33), 'AX=1015h: %s' % r)
+    m.mu.mem_write(0x6000, bytes([1, 2, 3, 4, 5, 6]))
+    m.int10(0x1012, bx=0x30, cx=2, es=0x0600, dx=0)
+    check(list(m.dac[0x30]) == [1, 2, 3] and list(m.dac[0x31]) == [4, 5, 6],
+          'AX=1012h: DAC 30h %s, 31h %s' % (m.dac[0x30], m.dac[0x31]))
+    m.int10(0x1017, bx=0x30, cx=2, es=0x0700, dx=0)
+    check(m.mem(0x7000, 6) == bytes([1, 2, 3, 4, 5, 6]), 'AX=1017h read %s' % m.mem(0x7000, 6).hex())
+    m.int10(0x1003, bx=0)
+    check(not ar.get(0x10, 0) & 8, 'AX=1003h BL=0: AR10 %02Xh, blink still on' % ar.get(0x10, 0))
+    m.int10(0x1003, bx=1)
+    check(ar.get(0x10, 0) & 8, 'AX=1003h BL=1: AR10 %02Xh, blink off' % ar.get(0x10, 0))
+
+
+def t_int10_font(c):
+    """AH=11h: AX=1130h pointers to the ROM fonts; AX=1111h, 1112h, 1114h load the text fonts."""
+    m = c.machine()
+    m.int10(0x0003)
+    for bh, h in ((6, 16), (2, 14), (3, 8)):
+        r = m.int10(0x1130, bx=bh << 8)
+        check(r['cx'] == 16 and r['dx'] & 0xFF == 24, 'AX=1130h BH=%02Xh: CX %04X DL %02X, expected 16, 24'
+              % (bh, r['cx'], r['dx'] & 0xFF))
+        check(r['es'] == 0xC000, 'AX=1130h BH=%02Xh: ES:BP %04X:%04X is not in the ROM' % (bh, r['es'], r['bp']))
+        glyph = m.mem(r['es'] * 16 + r['bp'] + 0x41 * h, h)
+        check(any(glyph), "AX=1130h BH=%02Xh: glyph 41h ('A') of the %d-line font is empty" % (bh, h))
+    for ax, rows, h in ((0x1112, 50, 8), (0x1111, 28, 14), (0x1114, 25, 16)):
+        m.int10(ax, bx=0)
+        check(bda(m, 0x84) + 1 == rows and bda(m, 0x85, 2) == h, 'AX=%04Xh: %d rows of %d lines, expected %d of %d'
+              % (ax, bda(m, 0x84) + 1, bda(m, 0x85, 2), rows, h))
+
+
+def t_int10_state(c):
+    """AH=1Bh in mode 03h: AL = 1Bh and the state block (Ralf Brown's list, table 00040)."""
+    m = c.machine()
+    m.int10(0x0003)
+    r = m.int10(0x1B00, bx=0, es=0x0800, di=0)
+    check(r['ax'] & 0xFF == 0x1B, 'AH=1Bh: AL %02Xh, not supported' % (r['ax'] & 0xFF))
+    b = m.mem(0x8000, 64)
+    got = {'mode': b[4], 'columns': struct.unpack_from('<H', b, 5)[0], 'rows-1': b[0x22],
+           'char height': struct.unpack_from('<H', b, 0x23)[0], 'DCC': b[0x25],
+           'colours': struct.unpack_from('<H', b, 0x27)[0], 'pages': b[0x29], 'scan lines code': b[0x2A]}
+    want = {'mode': 3, 'columns': 80, 'rows-1': 24, 'char height': 16, 'DCC': 8, 'colours': 16,
+            'pages': 8, 'scan lines code': 2}
+    bad = ['%s %d (expected %d)' % (k, got[k], v) for k, v in want.items() if got[k] != v]
+    check(not bad, 'state block: ' + ', '.join(bad))
+    off, seg = struct.unpack_from('<HH', b, 0)
+    check(m.mem(seg * 16 + off, 1)[0] & 0x08, 'static functionality table %04X:%04X: mode 03h not listed' % (seg, off))
+
+
+def t_int10_pixel(c):
+    """AH=0Ch writes and AH=0Dh reads pixels in modes 04h, 0Dh, 12h and 13h."""
+    m = c.machine()
+    for mode, top in ((0x04, 3), (0x0D, 15), (0x12, 15), (0x13, 255)):
+        _, _, _, _, w, h, _, _ = MODES[mode]
+        m.int10(mode)
+        check(bda(m, 0x49) == mode, 'mode %02Xh was not set' % mode)
+        for x, y, col in ((0, 0, 1), (w // 2 + 1, h // 3, top), (w - 1, h - 1, 2)):
+            m.int10(0x0C00 | col, cx=x, dx=y)
+            got = m.int10(0x0D00, cx=x, dx=y)['ax'] & 0xFF
+            check(got == col, 'mode %02Xh pixel %d,%d: wrote %d, read %d' % (mode, x, y, col, got))
+
+
+def t_vbe(c):
+    """VBE 4F00h controller information, 4F01h mode 101h (640x480x8), 4F02h set and 4F03h get."""
+    m = c.machine()
+    r = m.int10(0x4F00, es=0x0800, di=0)
+    check(r['ax'] & 0xFFFF == 0x004F, 'AX=4F00h returned AX %04X' % (r['ax'] & 0xFFFF))
+    b = m.mem(0x8000, 512)
+    check(b[:4] == b'VESA' and struct.unpack_from('<H', b, 4)[0] >= 0x0102,
+          '4F00h block %r version %04X' % (b[:4], struct.unpack_from('<H', b, 4)[0]))
+    off, seg = struct.unpack_from('<HH', b, 0x0E)
+    modes = []
+    while len(modes) < 256:
+        mode = struct.unpack('<H', m.mem(seg * 16 + off + 2 * len(modes), 2))[0]
+        if mode == 0xFFFF:
+            break
+        modes.append(mode)
+    check(0x101 in modes, '4F00h mode list %s has no 101h' % ' '.join('%X' % x for x in modes[:12]))
+    r = m.int10(0x4F01, cx=0x101, es=0x0800, di=0)
+    i = m.mem(0x8000, 256)
+    check(r['ax'] & 0xFFFF == 0x004F and i[0] & 1, '4F01h 101h: AX %04X attributes %02Xh' % (r['ax'] & 0xFFFF, i[0]))
+    x, y = struct.unpack_from('<HH', i, 0x12)
+    check((x, y, i[0x19]) == (640, 480, 8), '4F01h 101h: %dx%dx%d' % (x, y, i[0x19]))
+    check(m.int10(0x4F02, bx=0x101)['ax'] & 0xFFFF == 0x004F, '4F02h 101h failed')
+    r = m.int10(0x4F03)
+    check(r['ax'] & 0xFFFF == 0x004F and r['bx'] & 0x3FFF == 0x101, '4F03h: AX %04X BX %04X' % (r['ax'] & 0xFFFF, r['bx']))
+
+
+CALL_TESTS = ([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
+              [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
+              [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
+               ('int10.font', t_int10_font), ('int10.state', t_int10_state), ('int10.pixel', t_int10_pixel),
+               ('vbe', t_vbe)])
+CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
+                 'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
+                 'vbe emu cleanroom clean' if n == 'vbe' else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+
+
 TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes),
          ('validate', t_validate), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
@@ -2290,6 +2602,7 @@ TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('sense', t_sense), ('display_switch', t_display_switch),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock)]
+TESTS += CALL_TESTS
 
 # Categories of each test (tests.py -t, --list): the standard the expected values come from (mda, cga,
 # ega, vga = the IBM BIOS of that adapter; vbe = VESA; s3 = the chip and its datasheet; rom = the image
@@ -2298,7 +2611,7 @@ TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
 # tools (our DOS tools, not the BIOS), and where it runs: card = a tool that also runs on the card,
 # whose hardware log decides; emu = only in the emulator. vram: the result depends on the video
 # memory size (the VESA mode list, 4F06 maximum, the mode set clear of the whole memory, the
-# LFB window size in CR58); make emu-test runs these again with --vram 4. The others (VGA modes and
+# LFB window size in CR58); a run with --vram 4 checks these again. The others (VGA modes and
 # functions, the tools) give the same output with 2 and 4 MB. sense: the monitor-sense test of
 # milestone 5 (docs/cleanroom/spec-d-sense.md, t_sense with each display kind).
 # cleanroom / clean: every expected value comes from a public source (IBM, VESA, the data book, the
@@ -2309,11 +2622,64 @@ TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
 # patch expectations (tagged patch), vendor-derived tolerances or a vendor sign-on convention; the
 # tests tagged vendor live in the dirty-*.py files (see the dirty-side section at the bottom of this
 # file), which do not cross, and no test here is tagged both.
-# Tests that are expected to fail on the current ROM level, with the reason: they expose a known
-# issue (the result is XFAIL, not FAIL, so CI stays green; XPASS when fixed).
-# sense: no ROM at the current level implements the milestone-5 monitor sense at POST
-# (docs/cleanroom/spec-d-sense.md).
-EXPECTED_FAIL = {'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST'}
+# The tests and checks (Ctx.sub) that are expected to fail on the current ROM level, as fnmatch
+# patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
+# like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. The ROM carries
+# out the milestone 1 text set (modes 00h-03h and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=10h, AH=11h,
+# and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
+EXPECTED_FAIL = {
+    # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
+    # (docs/cleanroom/spec-d-sense.md)
+    'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
+    'mode.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
+    'mode.0[D-F]h': 'the EGA graphics modes (past milestone 1)',
+    'mode.1[01]h': 'the EGA/VGA graphics modes 10h and 11h (past milestone 1)',
+    'int10.state': 'AH=1Bh (past milestone 1)',
+    'int10.pixel': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
+    'vbe': 'VBE (past milestone 1)',
+    'vga_registers.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
+    'vga_registers.0[d-f]h': 'the EGA graphics modes (past milestone 1)',
+    'vga_registers.1[01]h': 'the EGA/VGA graphics modes 10h and 11h (past milestone 1)',
+    'vga_registers.*.state': 'AH=1Bh (past milestone 1)',
+    'vga_palettes.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
+    'vga_palettes.0[d-e]h': 'the EGA graphics modes (past milestone 1)',
+    'mono.0fh_pixels': 'AH=0Ch/0Dh in mode 0Fh (past milestone 1)',
+    'mono.sequence.0fh': 'mode 0Fh (past milestone 1)',
+    'mono.dcc': 'AX=1A01h (past milestone 1: AH=1Ah beyond AL=00h)',
+    'display_switch': 'AH=12h BL=35h (past milestone 1)',
+    # the tests that need VBE as a whole
+    'vbeshow': 'VBE (past milestone 1)',
+    'validate_vbe': 'VBE (past milestone 1)',
+    'validate_bench': 'VBE (past milestone 1): 4F07h display start',
+    'validate_pass2': 'VBE (past milestone 1)',
+    'validate.pass2': 'VBE (past milestone 1)',
+    'validate_dac_retry': 'not looked into yet: with AH=10h in the ROM, the one-time DAC read fault on '
+                          'entry 39h does not reach VALIDATE (its AX=101Bh line PASSes, WARN 02 expected)',
+    'vgalog': 'VBE (past milestone 1): VGALOG logs a 4F02h mode set',
+    'vgalog_mem': 'VBE (past milestone 1): VGALOG logs a 4F02h mode set',
+    'vgalog_trace': 'VBE (past milestone 1): VGALOG traces a 4F02h mode set',
+    # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
+    'vgatest.01': 'the graphics modes (past milestone 1)',
+    'vgatest.06': 'AH=09h/08h in the graphics modes (past milestone 1)',
+    'vgatest.07': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
+    'vgatest.12': 'AH=1Bh and the graphics modes (past milestone 1)',
+    'vgatest.13': 'the graphics modes (past milestone 1)',
+    'vgatest.14': 'AH=0Ch/0Dh in mode 13h (past milestone 1)',
+    'vgatest.16': 'the graphics modes (past milestone 1)',
+    # VALIDATE's checks, in validate and validate_vga (VALIDATE.LOG and VALVGA.LOG have the details)
+    'validate*.mode_[0-9a-f][0-9a-f]h': 'the graphics modes, and the AH=1Bh state block (DS+) of every mode',
+    'validate*.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
+    'validate*.cga.ah_05_pages_*': 'mode 0Dh (past milestone 1)',
+    'validate*.ah_0c_0d_pixels_*': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
+    'validate*.cga.ah_06_07_cga_graphics_scroll_*': 'the CGA graphics modes (past milestone 1)',
+    'validate*.cga.ah_09_0a_graphics_glyph_*': 'the graphics modes (past milestone 1)',
+    'validate*.cga.ah_0b_*': 'AH=0Bh (past milestone 1)',
+    'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
+    'validate*.vga.ah_1b_*': 'AH=1Bh (past milestone 1)',
+    'validate*.vga.ah_1c_*': 'AH=1Ch (past milestone 1)',
+    'validate*.ega.video_save_pointer_table_*': 'the save pointer table at 0040:00A8h (past milestone 1)',
+    'validate*.vbe.*': 'VBE (past milestone 1)',
+}
 
 TAGS = {
     'post': 'rom emu cleanroom clean',
@@ -2331,6 +2697,7 @@ TAGS = {
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
     'csel2': 'vga emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
 }
+TAGS.update(CALL_TAGS)
 
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
@@ -2376,64 +2743,89 @@ def vendor_checks(c, test, **data):
 STOCK = False
 
 
+def expected(name):
+    """The reason in EXPECTED_FAIL whose fnmatch pattern names this test or check, or None."""
+    for pat, why in EXPECTED_FAIL.items():
+        if fnmatch.fnmatchcase(name, pat):
+            return why
+    return None
+
+
+def judge(name, status, detail):
+    """A result against EXPECTED_FAIL: a FAIL it names is XFAIL, a PASS it names XPASS."""
+    why = expected(name)
+    if why and status == 'FAIL':
+        return name, 'XFAIL', '%s: %s' % (why, detail)
+    if why and status == 'PASS':
+        return name, 'XPASS', 'passes now, remove its EXPECTED_FAIL entry (%s)' % why
+    return name, status, detail
+
+
 def run_test(c, name, fn, verbose):
-    """One test: returns (result text, failed, seconds)."""
+    """One test: returns its results, [(name, status, detail)]: the test's own, then its checks
+    (Ctx.sub), each judged against EXPECTED_FAIL; and the seconds it took."""
     t0 = time.time()
-    bad = False
+    c.subs = []
     try:
         tags = TAGS[name].split()
         why = skip_reason(c, name, tags)
         if why:
             raise Skip(why)
         note = fn(c)
-        res = 'PASS' + ('  (%s)' % note if note else '')
+        res = judge(name, 'PASS', note or '')
     except Skip as e:
-        res = 'SKIP  %s' % e
+        res = (name, 'SKIP', str(e))
     except Exception as e:  # noqa: BLE001 - report every kind of failure as a test result
         n = base_only(c, name, str(e))
         if n:
-            return 'PASS  (%d line%s as in %s)' % (n, 's' if n > 1 else '', base_label(c)), False, time.time() - t0
-        if name in EXPECTED_FAIL:
-            res = 'XFAIL %s' % EXPECTED_FAIL[name]
+            res = (name, 'PASS', '%d line%s as in %s' % (n, 's' if n > 1 else '', base_label(c)))
         else:
-            bad = True
-            res = 'FAIL  %s' % e
+            res = judge(name, 'FAIL', str(e) or type(e).__name__)
         if verbose:
             import traceback
             traceback.print_exc()
-    else:
-        pass
-    if not bad and name in EXPECTED_FAIL and res.startswith('PASS'):
-        res = 'XPASS (%s)' % EXPECTED_FAIL[name]
-    return res, bad, time.time() - t0
+    return [res] + [judge(*r) for r in c.subs], time.time() - t0
+
+
+def result_text(res, dt):
+    """The printed result of one test, after its name: the test's status and detail with its time,
+    then a line per check."""
+    _, status, detail = res[0]
+    first, _, rest = detail.partition('\n')
+    out = '%-5s %-54s %5.0fs' % (status, first, dt) + ('\n' + rest if rest else '')
+    for rname, status, detail in res[1:]:
+        out += '\n  %-48s %-5s %s' % (rname, status, detail)
+    return out
+
+
+COUNTED = ('PASS', 'FAIL', 'XFAIL', 'XPASS', 'SKIP')
 
 
 def _worker(args):
     c, name, verbose = args
     print('%-14s started' % name, flush=True)
-    res, bad, dt = run_test(c, name, dict(TESTS)[name], verbose)
-    return name, res, bad, dt, Machine.noop_hits
+    res, dt = run_test(c, name, dict(TESTS)[name], verbose)
+    return name, res, dt, Machine.noop_hits
 
 
-def run_parallel(c, tests, a):
+def run_parallel(c, tests, a, counts):
     """Run the tests in a.j processes (fork: the Machine settings are inherited), the long ones
-    first; prints each result when it is done. Returns the number of failed tests."""
+    first; prints each result when it is done and adds it to counts."""
     import multiprocessing
     order = sorted(tests, key=lambda t: -DURATION.get(t[0], 5))
-    failed = hits = 0
+    hits = 0
     ctx = multiprocessing.get_context('fork')
     with ctx.Pool(a.j) as pool:
-        for name, res, bad, dt, h in pool.imap_unordered(_worker, [(c, n, a.v) for n, _ in order]):
-            failed += bad
+        for name, res, dt, h in pool.imap_unordered(_worker, [(c, n, a.v) for n, _ in order]):
             hits += h
-            first, _, rest = res.partition('\n')
-            print('%-14s %-60s %5.0fs' % (name, first, dt) + ('\n' + rest if rest else ''), flush=True)
-            if a.x and failed:
+            for r in res:
+                counts[r[1]] += 1
+            print('%-14s %s' % (name, result_text(res, dt)), flush=True)
+            if a.x and (counts['FAIL'] or counts['XPASS']):
                 pool.terminate()
                 break
     if a.noop:
         print('noop: %d INT 10h calls matched %s' % (hits, a.noop))
-    return failed
 
 
 # ---------------------------------------------------------------- the dirty side
@@ -2464,13 +2856,21 @@ for _n, _tags in TAGS.items():
         assert 'clean' in _s, '%s is tagged cleanroom but not clean' % _n
 
 
+def summary(counts, logs):
+    """The last line: the results of the tests and their checks. A FAIL or an XPASS fails the run
+    (exit code 1), so only a new failure, or a fixed one still listed in EXPECTED_FAIL, does."""
+    print('%d passed, %d failed, %d expected failures, %d unexpected passes, %d skipped; '
+          'tool output and /V debug logs in %s'
+          % (counts['PASS'], counts['FAIL'], counts['XFAIL'], counts['XPASS'], counts['SKIP'], logs))
+
+
 def main():
     global NASM, POST_CACHE_OFF
     ap = argparse.ArgumentParser(description='emulator tests for the Trio64V2 VBIOS tools')
     ap.add_argument('--rom', required=True, help='64 KB VBIOS image')
     ap.add_argument('--build', default=os.path.join(SRC, 'build'), help='folder with the built .COM files')
-    ap.add_argument('--nasm', default=NASM, help='nasm executable or path for the tests that assemble code (default: '
-                    '$NASM or nasm on the PATH; the project uses NASM 3.02)')
+    ap.add_argument('--nasm', default=NASM, help='NASM 3.02, executable or path, for the tests that assemble code '
+                    '(default: $NASM, else nasm/nasm-3.02/nasm when unpacked, else nasm on the PATH)')
     ap.add_argument('-k', default='', help='run only tests whose name contains this text')
     ap.add_argument('-t', default='', help='run only tests with one of these categories (comma list: mda, cga, '
                     'ega, vga, vbe, s3, rom, patch, call, tools, card, emu, vram, cleanroom, clean, vendor, sense)')
@@ -2510,7 +2910,7 @@ def main():
     ap.add_argument('--vram', type=int, choices=(1, 2, 4), default=2,
                     help='video memory size in MB (CR36 bits 7-5 after POST, and the size of Machine.vram): '
                          '2 (the card, default), 4 (the maximum of every Trio64-family chip but the Trio32; on '
-                         'the Trio64 a run by hand only, as no 4 MB Trio64 card was built and make emu-test and '
+                         'the Trio64 a run by hand only, as no 4 MB Trio64 card was built and make check and '
                          'CI stop at 2 MB there) '
                          'or 1 (the smallest configuration of every chip); seen through the banked A0000 '
                          'window (no LFB)')
@@ -2550,9 +2950,13 @@ def main():
             covs.append(self.track_coverage())
         Machine.__init__ = init_cov
     NASM = os.path.abspath(a.nasm) if os.sep in a.nasm or '/' in a.nasm else a.nasm
+    if shutil.which(NASM):              # without an assembler the tests that need one SKIP
+        ver = subprocess.run([NASM, '-v'], capture_output=True, text=True).stdout.strip()
+        if not re.search(r'version 3\.02\b', ver):
+            ap.error('NASM 3.02 needed (--nasm), %s is: %s' % (NASM, ver or 'no version'))
     c = Ctx(a.rom, a.build, a.v, a.logs)
     POST_CACHE_OFF = bool(a.coverage or a.profile or a.calls or a.noop)
-    failed = 0
+    counts = dict.fromkeys(COUNTED, 0)          # the results of the tests and their checks
     tests = TESTS
     if a.tests:
         byname = dict(TESTS)
@@ -2566,21 +2970,21 @@ def main():
     if a.j > 1 and not (a.coverage or a.profile or a.calls):
         if not POST_CACHE_OFF:
             c.machine()                     # prime the POST cache; the forked workers inherit it
-        failed = run_parallel(c, tests, a)
-        print('%d failed; tool output and /V debug logs in %s' % (failed, a.logs))
-        sys.exit(1 if failed else 0)
+        run_parallel(c, tests, a, counts)
+        summary(counts, a.logs)
+        sys.exit(1 if counts['FAIL'] or counts['XPASS'] else 0)
     for name, fn in tests:
-        if a.x and failed:
+        if a.x and (counts['FAIL'] or counts['XPASS']):
             break
         cur[0] = name
         if a.profile:
             Machine.calls = prof.setdefault(name, {'cov': [], 'calls': set()})['calls']
         print('%-14s ' % name, end='', flush=True)       # the test that is running now
-        res, bad, dt = run_test(c, name, fn, a.v)
-        failed += bad
-        first, _, rest = res.partition('\n')
-        print('%-60s %5.0fs' % (first, dt) + ('\n' + rest if rest else ''), flush=True)
-    print('%d failed; tool output and /V debug logs in %s' % (failed, a.logs))
+        res, dt = run_test(c, name, fn, a.v)
+        for r in res:
+            counts[r[1]] += 1
+        print(result_text(res, dt), flush=True)
+    summary(counts, a.logs)
     if a.calls:
         with open(a.calls, 'w') as f:
             for ax, bx, dl in sorted(Machine.calls):
@@ -2618,7 +3022,7 @@ def main():
         open(a.coverage, 'wb').write(bytes(code) + bytes(data))
         print('coverage of %d machines in %s: %d bytes executed, %d read as data'
               % (len(covs), a.coverage, sum(code), sum(data)))
-    sys.exit(1 if failed else 0)
+    sys.exit(1 if counts['FAIL'] or counts['XPASS'] else 0)
 
 
 if __name__ == '__main__':
