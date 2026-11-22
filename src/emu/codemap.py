@@ -137,7 +137,7 @@ def main() -> int:
     ap.add_argument('--cover', required=True, help='coverage file of src/emu/run_tests.py --coverage')
     ap.add_argument('--list', action='store_true', help='list the code ranges no test executed')
     ap.add_argument('--min', type=int, default=8, help='smallest unexecuted range to list (bytes)')
-    ap.add_argument('--fail-under', type=float, default=0, help='exit code 1 when coverage is below this %')
+    ap.add_argument('--fail-under', type=float, default=0, help='exit code 1 when coverage is below this %%')
     a = ap.parse_args()
     rom = open(a.rom, 'rb').read()[:ROMSZ]
     cov = open(a.cover, 'rb').read()
