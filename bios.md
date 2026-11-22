@@ -57,17 +57,19 @@ image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 
 ## CI
 
-GitHub Actions (`.github/workflows/build.yml`) builds and tests the ROM and builds the DOS tools on
-every push to `main` and on pull requests, and publishes two artifacts, each uploaded as the file
-itself: `86c764p.vbi` and `tools-<version>-<shortsha>.zip` (the tools, flat, as in `build/TOOLS.ZIP`).
-NASM 3.02, Gil's `FNTCOL16.ZIP` and `VGATEST2.ZIP` come from the `ci_tools` release.
+GitHub Actions (`.github/workflows/build.yml`) runs on every push to `main` and on pull requests, in
+three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
+flat, as in `build/TOOLS.ZIP`). `rom` builds and tests the ROM and publishes
+`rom-<version>-<shortsha>.zip`: `86c764p.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
+flat; the version and the 8-digit SHA are the ones the sign-on shows. Both zips are uploaded as the
+files themselves. NASM 3.02, Gil's `FNTCOL16.ZIP` and `VGATEST2.ZIP` come from the `ci_tools` release.
 
-The same job then runs the full emulator suite (`src/emu/run_tests.py`) on the ROM and the tools in
-`build/`, on a ROM built with
+The third job, `emu-suite`, runs the full emulator suite (`src/emu/run_tests.py`) on the two
+artifacts, unpacked, on a ROM built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
 milestone 1 text set only, so the tests that need more (graphics modes, AH=10h/11h/1Bh, VBE) fail: they are listed in `EXPECTED_FAIL` in `run_tests.py` and report XFAIL, so only a
 new failure fails the build (an XPASS means a test now passes: remove its entry). The counts and the result lines go to the job summary, the output and logs to the `emu-suite`
-artifact. The tests of the DOS tools use the tools in `build/` (`--tools build --no-fetch`), as
+artifact. The tests of the DOS tools use the tools from the tools zip (`--tools build/tools --no-fetch`), as
 [reinvga/tools](https://github.com/reinvga/tools) builds them. The vgatest tests take `VGATEST2.ZIP`, the
 same file as `standards/VGATEST2.ZIP` in [reinvga/docs](https://github.com/reinvga/docs) (`--vgatest PATH`).
 
