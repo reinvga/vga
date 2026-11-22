@@ -1,5 +1,3 @@
-<p align="center"><a href="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg"><img src="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg?raw=true" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></a></p>
-
 # bios
 
 The VBIOS, a PCI option ROM for S3 Trio64-family cards. [bios-cleanroom.md](bios-cleanroom.md) describes the

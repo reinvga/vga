@@ -1,5 +1,3 @@
-<p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
-
 # docs
 
 Documentation and public information sources for the project: vendor data books, standards,
@@ -14,7 +12,7 @@ of this repository.
 docs/
 ├── docs.md                      this file: contents and the catalogue of the reference texts
 ├── cleanroom.md                 the clean-room distribution's description of this repository
-├── reinvga-banner.svg           the banner at the top of this file
+├── reinvga-banner.svg           the banner at the top of README.md
 ├── cleanroom-facts/
 │   └── s3/                      the clean-room facts for the S3 Trio64 BIOS
 │       ├── 86c764-rom.md
