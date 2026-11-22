@@ -75,6 +75,7 @@
 ;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling
 ;   gfx.inc      the same in the planar graphics mode 12h: characters drawn as pixels
 ;   info.inc     AH=12h, 1Ah: alternate select and display combination
+;   prtsc.inc    the INT 05h print-screen routine that AH=12h BL=20h installs
 ;   tables.inc   the published tables (save pointer table, DCC table, vgaparm.inc)
 ;   diag.inc     the diagnostic build only (NASM -DDIAG)
 ;   the fonts    at the end of the image (incbin, from build/fonts)
@@ -251,6 +252,7 @@ hook_int10:
 %include "text.inc"
 %include "gfx.inc"
 %include "info.inc"
+%include "prtsc.inc"
 %include "tables.inc"
 %ifdef DIAG
 %include "diag.inc"
