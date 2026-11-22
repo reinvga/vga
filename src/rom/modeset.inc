@@ -31,11 +31,12 @@
 TM_MODE     equ 0               ; the mode number
 TM_ENTRY400 equ 1               ; its parameter table entry at 400 scan lines (TAB-15)
 TM_ENTRY350 equ 2               ; its entry at 350 scan lines
-TM_CGA_MODE equ 3               ; 0040:0065h, the CGA mode select copy (BDA-10; IBM's state
+TM_ENTRY200 equ 3               ; its entry at 200 scan lines
+TM_CGA_MODE equ 4               ; 0040:0065h, the CGA mode select copy (BDA-10; IBM's state
                                 ;   blocks via VGATEST, vgaref.inc)
-TM_CGA_PAL  equ 4               ; 0040:0066h, the CGA colour select copy (B0B-8)
-TM_FLAGS    equ 5
-TM_ROW      equ 6               ; bytes per row
+TM_CGA_PAL  equ 5               ; 0040:0066h, the CGA colour select copy (B0B-8)
+TM_FLAGS    equ 6
+TM_ROW      equ 7               ; bytes per row
 TM_MONO     equ 0x01            ; TM_FLAGS: monochrome (07h, 0Fh): CRTC at 3B4h, the mono palette
 TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes at A000h
 TM_256      equ 0x04            ; TM_FLAGS: mode 13h: a byte a pixel at A000h (chain 4), 256 colours
@@ -43,29 +44,32 @@ TM_CGA      equ 0x08            ; TM_FLAGS: a CGA graphics mode (04h-06h): B800h
 TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h, 0Dh, 0Eh; B00-10)
 TM_DRAW     equ 0x20            ; TM_FLAGS: the text calls draw in this graphics mode (gfx.inc)
 TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
-; Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it). The 200-line
-; entries 00h-03h have no values in vgaparm.inc yet, so the 200-line choice (AH=12h BL=30h)
-; sets the 400-line mode, as it does for 07h, which has no 200-line form (MODE-3). A graphics
-; mode has one entry whatever the scan line choice (MODE-13), so both columns name it: 0Fh and
+; Modes 00h-03h at 200 lines are entries 00h-03h (8x8 cells, Ferraro Table 9.6; vgaparm.py
+; entry_200). Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it);
+; 07h has no 200-line form (MODE-3, B12.30-4), so the 200-line choice sets it at 400 lines. A
+; graphics mode has one entry whatever the scan line choice (MODE-13), so all three columns
+; name it: 0Fh and
 ; 10h use entries 11h and 12h, those of a VGA with more than 64 KB, and 11h uses 1Ah (TAB-15).
 ; The CGA copies of the graphics modes are IBM's state block bytes 20h and 21h (vgaref.inc).
+section modedata                ; the mode data sits below the fonts (s3trio64.asm)
 std_modes:
-        db 0x00, 0x17, 0x13, 0x2C, 0x30, 0
-        db 0x01, 0x17, 0x14, 0x28, 0x30, 0
-        db 0x02, 0x18, 0x15, 0x2D, 0x30, 0
-        db 0x03, 0x18, 0x16, 0x29, 0x30, 0
-        db 0x04, 0x04, 0x04, 0x2A, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
-        db 0x05, 0x05, 0x05, 0x2E, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
-        db 0x06, 0x06, 0x06, 0x1E, 0x3F, TM_CGA | TM_CGA_DAC   ; 640x200, 2 colours
-        db 0x07, 0x19, 0x07, 0x29, 0x30, TM_MONO
-        db 0x0D, 0x0D, 0x0D, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 320x200, 16 colours
-        db 0x0E, 0x0E, 0x0E, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 640x200, 16 colours
-        db 0x0F, 0x11, 0x11, 0x29, 0x30, TM_PLANAR | TM_MONO   ; 640x350, monochrome
-        db 0x10, 0x12, 0x12, 0x1E, 0x3F, TM_PLANAR             ; 640x350, 16 colours
-        db 0x11, 0x1A, 0x1A, 0x1E, 0x3F, TM_PLANAR             ; 640x480, 2 colours
-        db 0x12, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR | TM_DRAW   ; 640x480, 16 colours
-        db 0x13, 0x1C, 0x1C, 0x1E, 0x3F, TM_256 | TM_DRAW      ; 320x200, 256 colours
+        db 0x00, 0x17, 0x13, 0x00, 0x2C, 0x30, 0
+        db 0x01, 0x17, 0x14, 0x01, 0x28, 0x30, 0
+        db 0x02, 0x18, 0x15, 0x02, 0x2D, 0x30, 0
+        db 0x03, 0x18, 0x16, 0x03, 0x29, 0x30, 0
+        db 0x04, 0x04, 0x04, 0x04, 0x2A, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
+        db 0x05, 0x05, 0x05, 0x05, 0x2E, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
+        db 0x06, 0x06, 0x06, 0x06, 0x1E, 0x3F, TM_CGA | TM_CGA_DAC   ; 640x200, 2 colours
+        db 0x07, 0x19, 0x07, 0x19, 0x29, 0x30, TM_MONO
+        db 0x0D, 0x0D, 0x0D, 0x0D, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 320x200, 16 colours
+        db 0x0E, 0x0E, 0x0E, 0x0E, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 640x200, 16 colours
+        db 0x0F, 0x11, 0x11, 0x11, 0x29, 0x30, TM_PLANAR | TM_MONO   ; 640x350, monochrome
+        db 0x10, 0x12, 0x12, 0x12, 0x1E, 0x3F, TM_PLANAR             ; 640x350, 16 colours
+        db 0x11, 0x1A, 0x1A, 0x1A, 0x1E, 0x3F, TM_PLANAR             ; 640x480, 2 colours
+        db 0x12, 0x1B, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR | TM_DRAW   ; 640x480, 16 colours
+        db 0x13, 0x1C, 0x1C, 0x1C, 0x1E, 0x3F, TM_256 | TM_DRAW      ; 320x200, 256 colours
         db 0xFF
+section .text
 
 ; mode_row: DI = the row of mode AL in std_modes; CF = 1 if there is none.
 ; current_mode_row: the same for the mode in 0040:0049h (DS = 0040h).
@@ -212,14 +216,19 @@ program_mode:
         ret
 
 ; mode_entry: ES:SI = the parameter table entry of the current mode, read through 0040:00A8h at
-; every call so a RAM copy of the tables takes effect (B00-21): the row's 400-line entry, or its
-; 350-line one when 0040:0089h bits 7 and 4 are 00b (BDA-16). Clobbers: AX, DI.
+; every call so a RAM copy of the tables takes effect (B00-21): the row's entry for the scan
+; line choice in 0040:0089h bits 7 and 4 (BDA-16): 01b 400 lines, 10b 200, 00b 350; with bit 4
+; set the 400-line entry whatever bit 7 says (project choice: 11b has no meaning in BDA-16, and
+; 400 lines is the VGA default). Clobbers: AX, DI.
 mode_entry:
         call current_mode_row
         les si, [BDA_SAVE_PTR]  ; ES:SI = the save pointer table (BDA-19)
         les si, [es:si]         ; ES:SI = the parameter table (its first pointer, TAB-16)
         movzx ax, byte [cs:di+TM_ENTRY400]
-        test byte [BDA_VGA_FLAGS], VGA_FLAGS_400 | VGA_FLAGS_200
+        test byte [BDA_VGA_FLAGS], VGA_FLAGS_400
+        jnz .entry
+        movzx ax, byte [cs:di+TM_ENTRY200]
+        test byte [BDA_VGA_FLAGS], VGA_FLAGS_200
         jnz .entry
         movzx ax, byte [cs:di+TM_ENTRY350]
 .entry: imul ax, ax, PT_ENTRY_SIZE
@@ -305,7 +314,9 @@ load_attr:
 ; load_palette: the DAC, unless default palette loading is off: entries 00h-3Fh get the CGA
 ; palette in 04h-06h, 0Dh and 0Eh, the EGA palette in the colour text modes and in 10h-12h
 ; (B00-10, B00-11), the mono palette in 07h and 0Fh; all 256 entries get the 256-colour defaults
-; in 13h (B00-10; palette.inc).
+; in 13h (B00-10; palette.inc). The colour text modes at 200 lines get the CGA palette: B00-10
+; names none for them, and their entries' AR00-0Fh are the CGA values 00h-07h, 10h-17h of
+; Ferraro Table 9.6, as in 0Dh and 0Eh, which B00-10 gives the CGA palette (project choice).
 ; Clobbers: AX, BX, CX, DX, DI.
 load_palette:
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
@@ -317,7 +328,13 @@ load_palette:
         jnz .c256
         test byte [cs:di+TM_FLAGS], TM_CGA_DAC
         jnz .cga
-        call dac_ega
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
+        jnz .ega
+        mov al, [BDA_VGA_FLAGS] ; a text mode: at 200 lines (bits 7 and 4 = 10b) ...
+        and al, VGA_FLAGS_200 | VGA_FLAGS_400
+        cmp al, VGA_FLAGS_200
+        je .cga                 ; ... the CGA palette
+.ega:   call dac_ega
         ret
 .cga:   call dac_cga
         ret
@@ -426,6 +443,7 @@ mode_bda:
 ; The S3 registers of a standard VGA mode (MODE-145 to MODE-148), rows of (index, bits to
 ; clear, bits to set): no colour mode, no clock doubling, the VGA memory mapping with the 256 KB
 ; wrap, no extended timing, the display FIFO. Register meanings: T32/64 sections 15-17.
+section modedata
 mode_vga_cr:
         db 0x67, 0xFF, 0x00     ; CR67 = 00h: colour mode 0 (MODE-145)
         db 0x33, 0x08, 0x00     ; CR33 bit 3 = 0: VCLK as the VGA modes need (MODE-145)
@@ -452,3 +470,4 @@ mode_vga_sr:
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-145)
         db 0x0B, 0xF8, 0x00     ; SRB bits 7-3 = 0 (MODE-145)
         db 0xFF
+section .text

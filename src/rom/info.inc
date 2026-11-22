@@ -60,8 +60,7 @@ alt_ega_info:
 
 ; BL=30h (B12.30-1, B12.30-3; Ferraro 11.13.3): AL = 00h 200, 01h 350, 02h 400 scan lines for
 ; the next text mode set: 0040:0089h bits 7 and 4 = 10b, 00b, 01b; for 200 and 350 lines the
-; switch nibble 0040:0088h bits 3-0 = 8h (CGA emulation) or 9h (EGA). (200 lines set the
-; 400-line mode until vgaparm.inc has the 200-line entries.) In: AH = the caller's AL.
+; switch nibble 0040:0088h bits 3-0 = 8h (CGA emulation) or 9h (EGA). In: AH = the caller's AL.
 alt_scan_lines:
         cmp ah, 0x02
         ja int10_return

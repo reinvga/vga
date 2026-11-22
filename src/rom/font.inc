@@ -20,13 +20,13 @@
 ; plane2_open, plane2_close, font_copy, set_vector.
 
 ; font_load: the ROM font of the entry's character height into block 0 of plane 2 (B00-14):
-; 8x16 or 8x14; in a 9-dot mode (the entry's SR01 bit 0 = 0, MODE-12) the 9x16 or 9x14
+; 8x16, 8x14 or 8x8; in a 9-dot mode (the entry's SR01 bit 0 = 0, MODE-12) the 9x16 or 9x14
 ; alternates over their glyphs. The caller writes SR02-04 and GR00-08 of the mode again after.
 ; In: ES:SI = the entry; DF = 0. Clobbers: AX, BX, CX, DX, DI, FS.
 font_load:
         call plane2_open
         push si
-        mov bh, [es:si+PT_CHAR_HEIGHT]  ; BH = 16 or 14, the bytes of a glyph
+        mov bh, [es:si+PT_CHAR_HEIGHT]  ; BH = 16, 14 or 8, the bytes of a glyph
         mov dl, [es:si+PT_SEQ]  ; DL bit 0 = SR01 bit 0: 1 = 8-dot characters
         push dx
         push cs
@@ -35,6 +35,9 @@ font_load:
         cmp bh, 16
         je .copy
         mov si, font8x14
+        cmp bh, 14
+        je .copy
+        mov si, font8x8         ; 200 lines: always 8-dot (SR01 bit 0 = 1), no alternates
 .copy:  xor bl, bl              ; block 0 ...
         xor dx, dx              ; ... from code 00h ...
         mov cx, 256             ; ... all 256 glyphs
@@ -244,10 +247,11 @@ font_text:
         jmp int10_return
 
 ; font_recalc: the text geometry for characters BH (1-32) lines high, at the scan lines the mode
-; was set with, the entry's rows x character height (400 or 350; this ROM has no 200-line text):
+; was set with, the entry's rows x character height (400, 350 or 200):
 ;   0040:0085h = H (B1110-3); rows = scan lines / H, 0040:0084h = rows - 1 (B1110-4);
 ;   0040:004Ch = rows x columns x 2 (B1110-8); CR09 bits 4-0 = H - 1 (B1110-5);
-;   vertical display end = rows x H - 1, in CR12 and CR07 bits 1 (bit 8) and 6 (bit 9) (B1110-6);
+;   vertical display end = rows x H - 1, or rows x H x 2 - 1 in a double-scanned 200-line mode
+;   (the entry's CR09 bit 7), in CR12 and CR07 bits 1 (bit 8) and 6 (bit 9) (B1110-6);
 ;   the cursor at the bottom of the cell, CR0A bits 4-0 = H - 2, CR0B bits 4-0 = H - 1 (B1110-7).
 ; CR07 is write-protected while CR11 bit 7 = 1 (Ferraro 10.4.18); CR11 comes back as found.
 ; In: BH = H, ES:SI = the entry, DS = 0040h. Clobbers: AX, BX, CX, DX, DI.
@@ -267,7 +271,11 @@ font_recalc:
         add ax, ax
         mov [BDA_PAGE_SIZE], ax
         mov ax, cx
-        mul di
+        mul di                  ; AX = rows x H
+        test byte [es:si+PT_CRTC+0x09], 0x80
+        jz .end_line
+        add ax, ax              ; double scan: each line shown twice
+.end_line:
         dec ax
         mov cx, ax              ; CX = the vertical display end
         mov al, 0x12
