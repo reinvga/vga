@@ -33,5 +33,5 @@ The tool version printed by every tool is set in `src/tools/common/version.inc`.
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) runs `make` on every push to `main` and on pull
-requests, and uploads `build/` as the `tools` artifact. NASM 3.02 comes from the `ci_files`
+requests, and uploads `build/` as the `tools` artifact. NASM 3.02 comes from the `ci_tools`
 release.
