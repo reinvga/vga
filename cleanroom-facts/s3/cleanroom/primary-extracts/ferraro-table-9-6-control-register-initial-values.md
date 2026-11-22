@@ -125,4 +125,4 @@ status 0, 3 input status 1 (the names are ours, from Ferraro 10.2).
   vgaparm.inc: 00h), GR07 of modes 0Dh, 10h and 11h (table: 00h, 00h, 05h;
   vgaparm.inc: 0Fh, 0Fh, 01h) and AR13 of mode 07h (table: 00h; vgaparm.inc:
   08h). The question which values are IBM's is open
-  ([dirty-side-questions.md](../../../../dirty-side-questions.md), question 1).
+  ([return/dirty-side-questions.md](../../../../return/dirty-side-questions.md), Q-2026-11-22-2).
