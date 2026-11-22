@@ -2,7 +2,7 @@
 
 # bios
 
-The VBIOS, a PCI option ROM for S3 Trio64-family cards. [cleanroom.md](cleanroom.md) describes the
+The VBIOS, a PCI option ROM for S3 Trio64-family cards. [bios-cleanroom.md](bios-cleanroom.md) describes the
 clean-room distribution: its contents, related repositories, and the emulator setup.
 
 ## make all
@@ -47,7 +47,7 @@ write another card's PCI IDs into the image, `PAD=32|64|128` sets the file size 
 image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 
 `make vbios-86c764-test` builds the ROM and runs it in the emulator (needs `pip install .`, see
-[cleanroom.md](cleanroom.md)). `make clean` empties `build/`.
+[bios-cleanroom.md](bios-cleanroom.md)). `make clean` empties `build/`.
 
 ## Requirements
 

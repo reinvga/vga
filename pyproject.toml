@@ -15,7 +15,7 @@ build-backend = "setuptools.build_meta"
 name = "cleanroom-emu"
 version = "1.0.0"
 description = "Emulator tests of the clean-room distribution"
-readme = "README.md"
+readme = "bios.md"
 requires-python = ">=3.12"
 dependencies = [
     "unicorn==2.1.4",    # x86 CPU emulator
