@@ -22,6 +22,9 @@
 ;                        Bench use: CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset
 ;                        and AR13 pixel panning, with the measured refresh and the picture as the
 ;                        readout (#200)
+;                        CR00-CR07: CR11 bit 7 (set by every mode) locks them and /O does not lift it,
+;                        so the chip drops the write without a sign; give /O CR11=0C first, e.g.
+;                        VBESHOW 101 /O CR11=0C /O CR03=82 (issue #52; overrides are applied in order)
 ;   /L                   alternating 1-pixel vertical lines over the whole screen instead of the bars
 ;   /V                   debug log in VBESHOW.DBG (see src/tools/common/vdebug.inc): the NASM version
 ;                        that assembled this tool (D:ENV NASM=), the ROM version (D:ENV ROM=), every INT 10h call, 4F00/4F01
@@ -1979,7 +1982,8 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '                      (up to 8, repeat /O); S3 extended registers are unlocked for the',13,10
         db '                      write and the locks put back. For bench observations (#200):',13,10
         db '                      CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset,',13,10
-        db '                      AR13 pixel panning, with the measured refresh and the picture',13,10
+        db '                      AR13 pixel panning, with the measured refresh and the picture.',13,10
+        db '                      CR00-CR07 are locked by CR11 bit 7: give /O CR11=0C first',13,10
         db '  /L                  1-pixel vertical line pattern (LCD clock/phase adjustment)',13,10
         db '                      instead of the colour bars',13,10
         db '  /V                  debug log: ROM version, BIOS calls, registers and timing in VBESHOW.DBG',13,10
