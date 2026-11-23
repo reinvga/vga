@@ -127,6 +127,38 @@ PT_GC           equ 0x37        ; GR00-GR08
 PT_ENTRY_SIZE   equ 64
 
 ; ---------------------------------------------------------------------------
+; The AH=1Ch state classes (B1C-1; RBIL INT 10/AH=1Ch, #00048-#00050) and the blocks state.inc
+; keeps them in. The hardware block is RBIL's #00049 (B1C-3); from 05h to 3Fh it has the layout
+; of a parameter table entry (PT_SEQ to PT_GC above), so the mode set's loaders restore it.
+; ---------------------------------------------------------------------------
+STATE_HW        equ 0x01        ; CX bit 0: the video hardware
+STATE_BDA       equ 0x02        ; CX bit 1: the BIOS data
+STATE_DAC       equ 0x04        ; CX bit 2: the DAC and the colour select
+STATE_ALL       equ 0x07
+HS_SEQ_INDEX    equ 0x00        ; hardware block: the sequencer index
+HS_CRTC_INDEX   equ 0x01        ;   the CRTC index
+HS_GC_INDEX     equ 0x02        ;   the graphics controller index
+HS_ATTR_INDEX   equ 0x03        ;   the attribute controller index, palette address source included
+HS_FEATURE      equ 0x04        ;   feature control
+HS_SEQ          equ PT_SEQ      ;   SR01-SR04
+HS_MISC         equ PT_MISC     ;   the miscellaneous output register (project choice, state.inc)
+HS_CRTC         equ PT_CRTC     ;   CR00-CR18
+HS_ATTR         equ PT_ATTR     ;   AR00-AR13
+HS_GC           equ PT_GC       ;   GR00-GR08
+HS_CRTC_PORT    equ 0x40        ;   word: the CRTC index port, 3D4h or 3B4h
+HS_LATCH        equ 0x42        ;   the latches of planes 0-3
+HS_BYTES        equ 0x46
+BS_BYTES        equ 0x32        ; BIOS data block (state.inc, bda_fields)
+DS_MODE         equ 0x00        ; DAC block (B1C-5): 00h DAC in write mode, 03h in read mode
+DS_INDEX        equ 0x01        ;   the pixel address
+DS_MASK         equ 0x02        ;   the pixel mask
+DS_COLOURS      equ 0x03        ;   256 colours, red, green, blue each
+DS_COLOUR_SEL   equ 0x303       ;   AR14, the colour select
+DS_BYTES        equ 0x304
+FEATURE_READ    equ 0x03CA      ; feature control, read; written at input status 1's port (Ferraro 10.2.2)
+CR_LATCH        equ 0x22        ; CR22: the CPU latch GR04 bits 1-0 select, read only (T32/64 14-32)
+
+; ---------------------------------------------------------------------------
 ; The save pointer table at 0040:00A8h and the tables it leads to (TAB-16 to TAB-24; RBIL
 ; #M0037, #M0038, #M0045-#M0049; Ferraro 9.2.2). tables.inc holds the ROM's own; a program may
 ; install a RAM copy with the optional ones (an override is used only in the modes it lists).

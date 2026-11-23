@@ -1,12 +1,13 @@
 ; info.inc - INT 10h AH=12h (alternate select), AH=1Ah (display combination code) and AH=1Bh
-; (functionality/state information).
+; (functionality/state information). AH=1Ch is in state.inc.
 ;
 ; Why these, though milestone 1 lists them as out of scope: a system BIOS asks them at POST to
 ; find out whether the card has a VGA BIOS of its own; with no answer it tries to set the card up
 ; itself (a mainboard's POST was seen turning the screen off and on with BL=36h). AX=1A00h is
 ; the usual VGA presence test (RBIL INT 10/AX=1A00h; Ferraro 9.5.1 "Testing for Adapters").
 ; Every subfunction not here returns as it came (B12-1, B1A-1).
-; BL=20h installs the print-screen routine of prtsc.inc.
+; BL=20h installs the print-screen routine of prtsc.inc; BL=35h keeps its state with the
+; routines of AH=1Ch (state.inc).
 ; AH=1Bh is how a program asks a VGA for its whole state at once: one 64-byte block with the mode's
 ; BIOS data, colours, pages and scan lines, and a pointer to what the BIOS supports (Ferraro
 ; 9.4.3, 9.4.4). It is not one of the milestone calls; it is a standard VGA call (B1B-1).
@@ -25,7 +26,7 @@ i10_alt_select:
         cmp al, 0x36
         je alt_screen
         sub al, 0x30
-        cmp al, 0x34 - 0x30
+        cmp al, 0x35 - 0x30
         ja int10_return
         movzx bx, al
         add bx, bx
@@ -36,6 +37,7 @@ i10_alt_select:
         dw alt_video_enable     ; 32h
         dw alt_grey_summing     ; 33h
         dw alt_cursor_emulation ; 34h
+        dw alt_display_switch   ; 35h
         dw 0                    ; the table's end, for src/emu/codemap.py (int10.inc)
 
 ; The BL=30h-36h calls return AL = 12h when they did what was asked (B12-1).
@@ -133,6 +135,39 @@ alt_cursor_emulation:
         and byte [BDA_VIDEO_CTL], ~VIDEO_CTL_NO_EMUL & 0xFF
         or [BDA_VIDEO_CTL], ah
         jmp alt_done
+
+; BL=35h (B12.35-1 to B12.35-3; Ferraro 11.13.8; RBIL INT 10/AH=12h BL=35h): the display switch,
+; for a system with two video systems at the same addresses (a planar video and an adapter), of
+; which one at a time may decode them. AL = 00h (initial adapter video off) and 02h (switch the
+; active video off): this card's state into the 128 bytes at ES:DX, then its address decoders
+; off through 46E8h, as BL=32h does; AL = 03h (switch the inactive video on): the decoders on and
+; the state back from ES:DX. The state is the hardware and BIOS data blocks of AH=1Ch
+; (state.inc), 78h bytes (B12.35-2: no more than 128). Project choices (open question 17): AL =
+; 01h (initial planar video on) returns as it came, as this card has no planar video to switch
+; on; any other AL too (B12-1). In: AH = the caller's AL.
+alt_display_switch:
+        cmp ah, 0x03
+        ja int10_return
+        cmp ah, 0x01
+        je int10_return
+        mov es, [bp+CALLER_ES]
+        mov di, [bp+CALLER_DX]
+        mov cl, STATE_HW | STATE_BDA
+        mov dx, S3_SUBSYS_ENABLE
+        cmp ah, 0x03
+        je .on
+        call state_save
+        mov dx, S3_SUBSYS_ENABLE
+        xor al, al              ; the decoders off (T32/64 14.6)
+        out dx, al
+        jmp alt_done
+.on:    mov al, 0x08            ; the decoders on
+        out dx, al
+        call state_restore
+        jmp alt_done
+%if HS_BYTES + BS_BYTES > 128
+%error "the display switch state is larger than its 128-byte buffer (B12.35-2)"
+%endif
 
 ; BL=36h (B12.36-1; Ferraro 11.13.9): AL = 00h screen on, 01h screen off: SR01 bit 5 and nothing
 ; else (the sequencer index comes back as found, CONV-9).

@@ -187,3 +187,20 @@ the check in [src/emu/rom_test.py](../src/emu/rom_test.py) (CX = 2000h sets CR0A
 have to change with it.
 
 **Plan while open:** the ROM keeps 20h/00h; `vgatest.16` stays in `EXPECTED_FAIL`.
+
+### 6. AH=1Ch save/restore and AH=12h BL=35h display switch (Q-2026-11-23-5, Q-2026-11-23-6, open, 23 November 2026)
+
+**Asked:** the open questions 17 and 24-29 of bios-rules.md for AH=1Ch and BL=35h, as behaviour a
+program sees.
+
+**Why:** both calls are in the ROM from 0.1.6 ([src/rom/state.inc](../src/rom/state.inc),
+[src/rom/info.inc](../src/rom/info.inc)), and the public sources leave the cases asked open. The
+ROM takes the project choices its header lists until the answers come back: offset 09h is MISC
+(it is offset 09h of a parameter table entry, which the rest of the block follows, and the
+restore needs the CRTC port and clock); the BIOS data class keeps the video fields only, as RBIL's
+96 bytes would put the timer and keyboard pointers back; BL=35h AL = 01h is refused, as a PCI card
+has no planar video to switch on.
+
+**Plan while open:** the emulator tests `video_state` and `display_switch` in
+[src/emu/tests.py](../src/emu/tests.py) check the choices; when an answer comes back as a rule,
+change the ROM and the tests to it and record the rule here.

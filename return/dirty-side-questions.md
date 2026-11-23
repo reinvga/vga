@@ -223,3 +223,70 @@ emulation on.
 **Wanted:** a rule for AH=01h with CH bit 5 set while emulation is on (the CR0Ah/CR0Bh values, and
 whether CH bits 6-5 = 11b gives the same), or the statement that B01-7 stands as it is and
 VGATEST's expectation there is not a requirement.
+
+## Q-2026-11-23-5
+
+**Milestone:** later
+
+**Rules:** B1C-1, B1C-3, B1C-4, B1C-5, B1C00-1, B1C00-2; open questions 24-29 of AH=1Ch
+
+**Question:** For INT 10h AH=1Ch, what must a program see in these cases?
+(a) The byte at offset 09h of the video hardware state that AX=1C01h CX=0001h writes: sequencer
+register 0, or the miscellaneous output register? After a save in mode 07h, a mode 03h set and
+AX=1C02h CX=0001h, must MISC bit 0 and the CRTC port be those of mode 07h again?
+(b) The BIOS data class: after AX=1C01h CX=0002h, a change of 0040:006Ch (the timer count) or of
+the keyboard buffer pointers 0040:001Ah-001Dh and 0040:0080h-0083h, and AX=1C02h CX=0002h, must
+those fields keep their new values? Must INT 1Fh and INT 43h, and the video bits 5-4 of 0040:0010h,
+come back with the class?
+(c) The BX that AX=1C00h returns for CX = 0001h, 0002h, 0004h and 0007h: is there a value
+programs rely on (a buffer they allocate by a fixed size), or is any BX large enough for the save
+correct?
+(d) CX = 0000h, CX with bits 3-15 set, and AL = 03h-FFh: is AL = 1Ch returned, and is anything
+saved, restored or written?
+(e) After AX=1C02h CX=0004h, is the DAC in the saved read or write mode with the saved pixel
+address?
+
+**Observed:** The clean ROM, with project choices for each case: (a) offset 09h holds the
+miscellaneous output register, and the restore gives MISC and the CRTC port of the saved mode;
+(b) the class holds 0040:0049h-0066h, 0040:0084h-008Ah, 0040:00A8h-00ABh, the bits 5-4 of
+0040:0010h and the INT 1Fh and INT 43h vectors; the timer and keyboard fields keep their new values;
+(c) BX = 2, 1, 13 and 14 (46h, 32h, 304h bytes per class); (d) CX bits 3-15 are ignored, CX = 0000h
+returns AL = 1Ch and BX = 0 and touches nothing, AL = 03h-FFh returns with every register as given;
+(e) the DAC is left in the saved mode at the saved pixel address. A save changes no register,
+index, latch or byte of video memory.
+
+**Tried:** RBIL INT 10/AH=1Ch (#00048-#00050: offset 09h "sequencer register 0"; "the BIOS data
+area consists of the 96 bytes from 0040h:0049h-00A8h", which would include the timer count at
+006Ch); VGADOC VGABIOS.TXT (the same layout); Ferraro 11.15.3 (the calls and CX only, no layout and
+no sizes); the IBM BIOS Interface Technical Reference (no layout found).
+
+**Wanted:** a rule for each of (a) to (e), or the statement that the clean ROM's choice meets the
+rules' intent.
+
+## Q-2026-11-23-6
+
+**Milestone:** later
+
+**Rules:** B12.35-1, B12.35-2, B12.35-3, B12-1; open question 17
+
+**Question:** For INT 10h AH=12h BL=35h on a PCI VGA card in a system with no planar (motherboard)
+video: what must a program see after AL = 01h (initial planar video on), and after AL = 80h? For
+AL = 00h and 02h, which port must switch the card's video off (46E8h bit 3, 3C3h bit 0, or another),
+and must AL = 03h switch it on through the same port and give back the state that AL = 00h or 02h
+saved, the BIOS data at 0040:0049h onward included?
+
+**Observed:** The clean ROM, with project choices: AL = 00h and 02h save the card's register state
+and video BIOS data into the 128-byte buffer at ES:DX (120 bytes written) and write 00h to 46E8h;
+AL = 03h writes 08h to 46E8h and gives the saved state back, the BIOS data included (a mode 13h set
+between AL = 02h and 03h is undone); all three return AL = 12h. AL = 01h, 80h and the other values
+return with every register as given. On the card the call is not run, as AL = 02h turns the video
+off.
+
+**Tried:** RBIL INT 10/AH=12h BL=35h (AL = 00h-03h with the 128-byte buffer at ES:DX; AL = 80h
+"undocumented: set system board video active flag"); VGADOC VGABIOS.TXT (buffer for AL = 00h, 02h,
+03h only); Ferraro 11.13.8 (AL = 00h and 01h save the state, AL = 03h initialises no buffer; no
+buffer layout, no ports); T32/64 14.6 (46E8h bit 3, the video subsystem enable).
+
+**Wanted:** a rule for AL = 01h and 80h on a card without planar video, the port that switches the
+video off and on, and what AL = 03h must give back; or the statement that the clean ROM's choices
+meet B12.35-1's intent.

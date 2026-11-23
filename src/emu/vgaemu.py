@@ -418,7 +418,9 @@ class Machine:
             if Machine.chip in ('trio64', 'trio32'):
                 fpm = Machine.vram == 4 if Machine.fast_page is None else Machine.fast_page
                 cr36 |= 0x0C if fpm else 0x08
-            fixed = {0x2D: c[0], 0x2E: c[1], 0x2F: c[2], 0x30: c[3], 0x36: cr36}
+            # CR22: the CPU latch GR04 bits 1-0 select, read only (T32/64 14-32)
+            fixed = {0x2D: c[0], 0x2E: c[1], 0x2F: c[2], 0x30: c[3], 0x36: cr36,
+                     0x22: self.latch[r['gc'].get(4, 0) & 3]}
             return fixed.get(i, r['crtc'].get(i, 0))
         if port == 0x3CF: return r['gc'].get(r['gi'], 0)
         if port == 0x3C1: return r['atc'].get(r['ai'] & 0x1F, 0)
@@ -445,6 +447,7 @@ class Machine:
             return v
         if port == 0x3C6: return r.get('pel', 0xFF)        # DAC pixel mask (AX=1018h/1019h)
         if port == 0x3C7: return r.get('dac_st', 0)     # DAC state: 3 after a read index, 0 after a write index
+        if port == 0x3C8: return r['dac_w']             # DAC write index, readable (T32/64 DAC_WR_AD)
         if port == 0x3C4: return r['si']
         if port in (0x3D4, 0x3B4): return r['ci']
         if port == 0x3CE: return r['gi']
