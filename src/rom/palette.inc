@@ -18,7 +18,8 @@
 ; 10/AX=1000h-101Bh. The rules are B10-n and B10xx-n of bios-rules.md.
 ;
 ; Routines: dac_ega, dac_cga, dac_mono, dac_256, dac_rgb (one entry, with grey summing), dac_grey;
-; i10_palette (AH=10h) and its helpers attr_get, attr_set, attr_done, pal_write.
+; i10_palette (AH=10h) and its helpers attr_get, attr_set, attr_done, pal_write; the mode set's
+; save_area_fill (the dynamic save area) and pal_profile (the user palette profile).
 
 ; dac_start: PEL mask FFh (every DAC address bit used), write index 0, DX = the data port, ready
 ; for red, green, blue of entry 0, 1, ... (Ferraro 10.7.1, 10.7.3, 10.7.5). Clobbers: AL, DX.
@@ -305,7 +306,7 @@ pal_write:
         jne .done               ; AR10, AR12-14: no place in the area (project choice, above)
         dec bx                  ; the overscan at offset 10h
 .area:  les di, [BDA_SAVE_PTR]
-        les di, [es:di+4]       ; ES:DI = the dynamic save area
+        les di, [es:di+SPT_DYN_SAVE]    ; ES:DI = the dynamic save area
         mov dx, es
         or dx, di
         jz .done                ; none
@@ -315,6 +316,108 @@ pal_write:
         pop bx
         pop es
         ret
+
+; save_area_fill: the mode's AR00-0Fh and overscan AR11 (the entry at ES:SI) into the dynamic
+; save area, when there is one and default palette loading is on (B00-12, B10-7, TAB-17): what
+; load_attr just wrote. In: ES:SI = the entry, DS = 0040h. Clobbers: AX, BX, CX, DI.
+save_area_fill:
+        test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
+        jnz .done
+        push fs
+        lfs di, [BDA_SAVE_PTR]
+        lfs di, [fs:di+SPT_DYN_SAVE]    ; FS:DI = the dynamic save area
+        mov ax, fs
+        or ax, di
+        jz .none
+        xor cx, cx
+.copy:  mov bx, cx
+        mov al, [es:si+PT_ATTR+bx]
+        mov [fs:di+bx], al
+        inc cx
+        cmp cx, 0x10
+        jb .copy
+        mov al, [es:si+PT_ATTR+0x11]
+        mov [fs:di+0x10], al    ; the overscan at offset 10h
+.none:  pop fs
+.done:  ret
+
+; pal_profile: the user palette profile of the secondary save pointer table (B00-13, TAB-24),
+; when it lists the mode, over the defaults the mode set loaded: the attribute registers it
+; names (index 0-15 AR00-0Fh, 16 the overscan AR11), the DAC entries it names (grey with grey
+; summing on, dac_rgb), and in a text mode the underline (CR14 bits 4-0): 01h on, at the bottom
+; line of the cell (0040:0085h - 1), FFh off (1Fh), 00h as the mode set it (the parameter table
+; has it on in the monochrome text mode only). The dynamic save area keeps the defaults (B10-7).
+; Project choices for the open question 16 of the AH=00h rules: with default palette loading
+; off the whole profile is left out, as the palette is (B12.31-2); "on" is the cell's last line,
+; as in the parameter table's monochrome text entries (CR14 = 0Dh with 14-line cells), "off" the
+; colour text entries' 1Fh; the attribute registers stop at index 16 and the DAC entries at FFh;
+; a graphics mode takes the palette but has no underline.
+; In: DS = 0040h. Kept: ES, SI. Clobbers: AX, BX, CX, DX, DI, FS.
+pal_profile:
+        test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
+        jnz .ret
+        push es
+        push si
+        mov bx, SP2_PROFILE
+        mov cx, UP_MODES
+        call override2_get      ; ES:DI = the profile (modeset.inc)
+        jc .done
+        mov bl, [es:di+UP_UNDERLINE]
+        push di
+        call current_mode_row
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
+        pop di
+        jnz .attr
+        cmp bl, 0x01
+        je .on
+        cmp bl, 0xFF
+        jne .attr
+        mov bl, 0x1F            ; off: below every cell line
+        jmp .ul
+.on:    mov bl, [BDA_CHAR_HEIGHT]
+        dec bl
+.ul:    MOD_CR 0x14, 0x1F, bl
+.attr:  mov cx, [es:di+UP_AR_COUNT]
+        jcxz .dac
+        mov bl, [es:di+UP_AR_FIRST]
+        lfs si, [es:di+UP_AR_VALUES]
+.areg:  cmp bl, 0x10
+        ja .adone               ; past the overscan
+        mov al, bl
+        jb .aset
+        mov al, 0x11            ; index 16: the overscan
+.aset:  mov ah, [fs:si]
+        call attr_set
+        inc si
+        inc bl
+        loop .areg
+.adone: call attr_done
+.dac:   mov bx, [es:di+UP_DAC_COUNT]
+        or bx, bx
+        jz .done
+        mov ax, [es:di+UP_DAC_FIRST]
+        cmp ax, 0xFF
+        ja .done
+        add ax, bx
+        cmp ax, 0x100
+        jbe .count
+        mov bx, 0x100           ; the entries up to FFh
+        sub bx, [es:di+UP_DAC_FIRST]
+.count: mov dx, DAC_WRITE_INDEX
+        mov al, [es:di+UP_DAC_FIRST]
+        out dx, al
+        mov dx, DAC_DATA
+        lfs si, [es:di+UP_DAC_VALUES]
+.rgb:   mov al, [fs:si]
+        mov ah, [fs:si+1]
+        mov ch, [fs:si+2]
+        call dac_rgb
+        add si, 3
+        dec bx
+        jnz .rgb
+.done:  pop si
+        pop es
+.ret:   ret
 
 ; AL=00h (B1000-1, B1000-2; Ferraro 11.10.1): the attribute register BL = BH.
 pal_set_reg:
