@@ -3542,7 +3542,8 @@ EXPECTED_FAIL = {
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
     'vgatest.06': 'AH=09h in the 2-colour modes 06h and 11h with colour 0: VGATEST reads the character back, '
                   'B09-6 draws it in colour 0 (question Q-2026-11-23-1 to the dirty side)',
-    'vgatest.16': 'the graphics modes (past milestone 1)',
+    'vgatest.16': 'AH=01h CX=2000h with cursor emulation on in mode 03h: VGATEST wants CR0Ah/CR0Bh = 1Eh/00h, '
+                  'B01-5 and B01-7 give 20h/00h (question Q-2026-11-23-4 to the dirty side)',
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
     'validate*.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
     'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',

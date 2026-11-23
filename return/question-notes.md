@@ -150,3 +150,40 @@ VBESHOW's /O cannot write CR00-CR07 while CR11 bit 7 is set (issue #52).
 **Plan while open:** HT - 2 for 101h and for every later VESA mode (src/rom/CLAUDE.md, "Rules from
 card runs"). When the answer comes, record the rule here and replace the project choice in
 vbe.inc with it.
+
+### 4. AH=09h with colour 0 in modes 06h and 11h (Q-2026-11-23-1, open, 23 November 2026)
+
+**Asked:** which pixels of the cell get which colour when AH=09h/0Ah write with BL bits 3-0 = 0 in
+the 2-colour modes; B09-6 gives the colour bits per mode but says nothing of colour 0 there.
+
+**Why:** VGATEST test 6 (`vgatest.06` in `EXPECTED_FAIL` of [src/emu/tests.py](../src/emu/tests.py))
+expects every character written in 06h and 11h to read back, those written with BL = 00h
+included; the ROM draws them in colour 0, so they read back as 00h.
+
+**What the clean side has found:** an emulator run with the INT 10h entry hooked (23 November
+2026) shows VGATEST's calls in these modes: AH=09h with BL = 00h and 01h, AH=0Ah with BL = 07h.
+With BL = 00h turned into 01h on the way in, test 6 has no error line, so test 6 judges the
+character only. Two rules would pass it: draw the glyph whatever BL holds in a 2-colour mode, or
+draw BL = 00h in colour 1. VGATEST cannot tell them apart and no public source in hand does.
+
+**Plan while open:** keep B09-6 as written; `vgatest.06` stays in `EXPECTED_FAIL`.
+
+### 5. The cursor off with emulation on (Q-2026-11-23-4, open, 23 November 2026)
+
+**Asked:** what CR0Ah/CR0Bh hold after AH=01h CX = 2000h with cursor emulation on.
+
+**Why:** VGATEST test 16 (`vgatest.16` in `EXPECTED_FAIL`) wants 1Eh/00h; the ROM writes 20h/00h,
+as B01-5 and B01-7 say. The entry in `EXPECTED_FAIL` had read "the graphics modes (past
+milestone 1)" since before the graphics modes were done; the run of 23 November 2026 showed the
+one line of test 16 is the cursor.
+
+**What the clean side has found:** the INT 10h calls of test 16, from the hooked emulator run:
+AX=1200h BL=34h, then AH=01h with 2000h, 0001h, 0C0Ch, 000Ch, 0408h, then AX=1201h BL=34h and
+0001h, 0F0Fh, 000Fh, 080Fh, an AH=03h after each. Only the first gives an error line, so the
+ROM's scaling of the other shapes (B01-4, B01-5) matches what VGATEST expects. 1Eh/00h and
+20h/00h both hide the cursor on a VGA (B01-6, B01-7); they differ only in what a program reads
+from the CRTC. The owner chose to ask before changing the ROM (23 November 2026), as B01-7 and
+the check in [src/emu/rom_test.py](../src/emu/rom_test.py) (CX = 2000h sets CR0Ah bit 5) would
+have to change with it.
+
+**Plan while open:** the ROM keeps 20h/00h; `vgatest.16` stays in `EXPECTED_FAIL`.
