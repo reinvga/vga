@@ -109,10 +109,10 @@
 ; card's IDs. The image itself is never written at run time, so its sum stays 0 (ROM-6).
 ;
 ; Build: make vbios-86c764 (src/rom/build.py, NASM 3.02, -f bin). Real-mode code for a 486 or
-; later (ROM-7; AGENTS.md "Assembly conventions"): 32-bit registers where they help, no
+; later (ROM-7; src/assembly.md "Assembly conventions"): 32-bit registers where they help, no
 ; instruction newer than the 486, no self-modifying code (the shadowed image may be read-only).
 ;
-; Speed (AGENTS.md "CPU targets and fast code"): fast on the 486 first, then on the Pentium,
+; Speed (src/assembly.md "CPU targets and fast code"): fast on the 486 first, then on the Pentium,
 ; correct up to the Pentium 4. Readability comes first everywhere but on the hot paths: the
 ; text output and scrolling (text.inc, gfx.inc), the clears, fills and block moves, the DAC and
 ; font loads and the register writes of a mode set (modeset.inc, modepal.inc, font.inc,

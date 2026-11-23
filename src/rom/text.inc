@@ -39,8 +39,8 @@ text_wr:
 
 ; move_words: CX words from DS:SI to ES:DI, forward (DF = 0); SI and DI end after them.
 ; fill_words: CX words = AX at ES:DI (DF = 0); DI ends after them.
-; Both write the destination 4 bytes at a time once it is aligned to 4 (AGENTS.md "CPU targets":
-; REP MOVSD and REP STOSD beat a word loop above about 16 bytes, i486 PRM). Aligning first also
+; Both write the destination 4 bytes at a time once it is aligned to 4 (src/assembly.md "CPU
+; targets": REP MOVSD and REP STOSD beat a word loop above about 16 bytes, i486 PRM). Aligning first also
 ; keeps a dword from crossing offset FFFFh, which would fault in real mode on a 386 or later
 ; (i486 PRM, real-address mode exceptions: interrupt 13), so a destination that wraps at the end
 ; of the segment wraps as REP STOSW would. Clobbers: CX (and the high word of EAX in fill_words).

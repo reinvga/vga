@@ -1230,9 +1230,8 @@ def t_validate_vga(c):
     check(len(vga) >= 15 + 6, 'only %d VGA/Mode X lines' % len(vga))
     check(len(func) >= 35, 'only %d VGA BIOS function lines' % len(func))
     # lines that may give WARN/INFO instead of PASS, each with its public or project source:
-    # the 8x14 font is missing in the current ROMs and that is accepted (AGENTS.md: a WARN, never
-    # a FAIL); in the mono modes the
-    # palette may differ from VGATEST's DAC.MON, which VALIDATE warns, not fails; the Chip ID
+    # the 8x14 font is missing in the current ROMs and that is accepted (src/tools/CLAUDE.md: a
+    # WARN, never a FAIL); in the mono modes the palette may differ from VGATEST's DAC.MON, which VALIDATE warns, not fails; the Chip ID
     # line is INFO by design (no tolerance here rests on a vendor BIOS's values)
     # (INFO lines are no checks); one check each, validate_vga.<category>.<check>
     known = (('Mode 10h', 'WARN 01'), ('AX=1130 BH=2', 'WARN 01'), ('AX=1120-1124', 'WARN 01'),

@@ -15,7 +15,7 @@
 ; The DAC is loaded through three ports: the write index (3C8h), then red, green, blue of each
 ; entry in turn at the data port (3C9h), the index stepping by itself (Ferraro 10.7.1, 10.7.3).
 ; A table goes out with one REP OUTSB where nothing has to be computed per entry (dac_table;
-; AGENTS.md "Port I/O": no call per entry for a block).
+; src/assembly.md "Port I/O": no call per entry for a block).
 ;
 ; AH=10h (palette.inc), the program's interface to the same registers, uses dac_rgb and
 ; dac_grey from here.
@@ -199,8 +199,8 @@ dac_mono:
 
 ; dac_table: CX DAC entries (1-256) of red, green, blue at CS:SI to the DAC data port DX, which
 ; dac_start or a write index has readied. With grey summing off the table goes out as it is, one
-; REP OUTSB of 3 x CX bytes (AGENTS.md "Port I/O": a block, not a call per entry); with it on,
-; entry by entry through dac_rgb. In: DS = 0040h. Out: SI after the table. Clobbers: AX, CX.
+; REP OUTSB of 3 x CX bytes (src/assembly.md "Port I/O": a block, not a call per entry); with
+; it on, entry by entry through dac_rgb. In: DS = 0040h. Out: SI after the table. Clobbers: AX, CX.
 dac_table:
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_GREY
         jnz .grey
