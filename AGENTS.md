@@ -123,3 +123,7 @@ agent delivers a CI-green PR and the owner merges it.
 What the agent must do:
 - Before making file changes in the repository, create a new git worktree and branch, and start out with a branch that's rebased against the remote main.
 
+
+Github integration:
+
+gh pr edit fails on GitHub's deprecated classic-projects field, so use the REST API.
