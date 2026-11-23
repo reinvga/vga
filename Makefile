@@ -3,6 +3,7 @@
 #   make tools NASM=/path/to/nasm-3.02
 #   make vbios-86c764   (build/video/rein/86c764p.vbi with the Trio64's PCI IDs, 5333:8811)
 #   make vbios-86c764 VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
+#   make vbios-86c764 MCLK=60   (the memory clock in MHz, 50 to 70, default 50; nearest PLL setting)
 #   make vbios   (the same as make vbios-86c764)
 #   make vbios-86c764-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
 #   make check   (build the tools and the ROM, then run the emulator suite, src/emu/tests.py -t clean,
@@ -39,6 +40,9 @@ ROM_INCS = $(wildcard src/rom/*.inc)
 # PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
 PAD ?= 64
 OFFSET ?= 0
+# the memory clock POST loads, in MHz, 50 to 70 (build.py --mclk; the nearest PLL setting is taken,
+# POST-23: MCLK=60 gives 59.96 MHz); build/mclk.txt builds the ROM again when it changes
+MCLK ?= 50
 # make check: the tests at a time, and the chip the emulator models (tests.py --chip)
 JOBS ?= $(shell nproc 2>/dev/null || echo 1)
 CHIP ?= 764p
@@ -115,6 +119,9 @@ build/TOOLS.ZIP: $(TOOLS)
 build/sha.txt: FORCE | build
 	@echo '$(SHA)' | cmp -s - $@ || echo '$(SHA)' > $@
 
+build/mclk.txt: FORCE | build
+	@echo '$(MCLK)' | cmp -s - $@ || echo '$(MCLK)' > $@
+
 build/toolsha.txt: FORCE | build
 	@echo '$(TOOLSHA)' | cmp -s - $@ || echo '$(TOOLSHA)' > $@
 
@@ -140,16 +147,16 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
-$(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt | build/video/rein
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+$(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt build/mclk.txt | build/video/rein
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --mclk $(MCLK) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764: $(VBIOS) $(NOTICE)
 
 build/diag/video/rein:
 	mkdir -p $@
 
-$(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt | build/diag/video/rein
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+$(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt build/mclk.txt | build/diag/video/rein
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --mclk $(MCLK) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764-diag: $(DIAGBIOS) $(NOTICE)
 
@@ -165,14 +172,15 @@ vbios-86c764-test: $(VBIOS)
 
 # the return export (cleanroom-facts/s3/cleanroom/return-export.md): the ROM, its build record,
 # the emulator test output, the card logs and the questions, checked and packed into $(DIR).zip;
-# VENDOR/DEVICE/PAD/OFFSET as the image was built with them, so that the export can build it again
+# VENDOR/DEVICE/PAD/OFFSET/MCLK as the image was built with them, so that the export can build it again
 QUESTIONS ?= return/dirty-side-questions.md
 return-export: $(FONTS) | nasm-check
 	@test -n "$(DIR)" -a -n "$(ROM)" || { echo "return-export: set DIR=<folder> and ROM=<image>"; exit 2; }
 	python3 return/return_export.py --dir "$(DIR)" --rom "$(ROM)" --questions "$(QUESTIONS)" \
 	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) --offset $(OFFSET) \
 	  $(if $(CARDLOGS),--cardlogs "$(CARDLOGS)") $(if $(ALLOW_MODIFIED),--allow-modified) \
-	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
+	  $(if $(filter-out 50,$(MCLK)),--mclk $(MCLK))
 
 return-export-test:
 	python3 -m unittest return/test_return_export.py

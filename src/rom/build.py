@@ -16,6 +16,10 @@ FFh before it, for a board that maps the upper block of its decode window
 the part: a file larger than the part wraps around when flashed and its
 last blocks overwrite the image).
 
+--mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 50): the
+PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
+NASM as MCLK_SR10/MCLK_SR11 (post.inc post_mclk).
+
 A PCI 2.1 POST skips an image whose vendor/device IDs do not match the
 card (PCI 2.3 section 6.3.2), so pass the card's real IDs when it is not
 a Trio64 (5333h:8811h).
@@ -26,7 +30,7 @@ tables it builds)
 are read from the --fonts folder, build/fonts by default.
 
 Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
-                [--pad 64] [--offset 0] [--fonts build/fonts]
+                [--pad 64] [--offset 0] [--fonts build/fonts] [--mclk 50]
        build.py --bump      (the ROM version a.b.c becomes a.b.c+1, see VERSION)
 Out: a --pad KB file: the image, then FFh padding, one valid checksum.
 """
@@ -52,6 +56,11 @@ VERSION = "0.1.5"
 # (project choice: a NUL would end the string early and change the count again)
 VERSION_FIELD = 24
 PAD_KB = 64
+# the MCLK a build may ask for, in MHz: 50 is the default (POST-23), 70 the project's limit for an
+# optional build without an overclock flag (POST-22; the data book limit is 60 MHz, MEM-1)
+MCLK_DEFAULT = 50.0
+MCLK_MIN, MCLK_MAX = 50.0, 70.0
+FREF = 14.31818                                 # MHz, the PLL reference (PLL-1)
 
 
 def die(msg: str) -> NoReturn:
@@ -86,6 +95,31 @@ def field(text: str) -> str:
     return text.ljust(VERSION_FIELD)
 
 
+def pll_mhz(m: int, n: int, r: int) -> float:
+    """The PLL output, 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1)."""
+    return FREF * (m + 2) / ((n + 2) << r)
+
+
+def mclk_pll(mhz: float) -> tuple[int, int]:
+    """(SR10, SR11) for the MCLK nearest to mhz (POST-23): M 1-127, N 1-31, R 0-3 (PLL-2), the
+    VCO 14.31818 x (M + 2) / (N + 2) in 135-270 MHz (PLL-1, POST-21), the output not above
+    MCLK_MAX (POST-22); on equal frequencies the smallest N, then the smallest R. SR10 = R x 20h
+    + N, SR11 = M, bits 7 = 0 (POST-21)."""
+    best = None
+    for n in range(1, 32):
+        for r in range(4):
+            for m in range(1, 128):
+                vco = FREF * (m + 2) / (n + 2)
+                f = pll_mhz(m, n, r)
+                if not 135.0 <= vco <= 270.0 or f > MCLK_MAX:
+                    continue
+                key = (round(abs(f - mhz), 9), n, r)
+                if best is None or key < best[0]:
+                    best = (key, m, n, r)
+    _, m, n, r = best
+    return r << 5 | n, m
+
+
 def bump() -> None:
     """VERSION a.b.c becomes a.b.(c+1), in this file; a and b stay as they are."""
     path = os.path.abspath(__file__)
@@ -117,6 +151,10 @@ def main() -> None:
                     " changed src/rom, 8 digits, with + when src/rom has changes not committed)")
     ap.add_argument("--diag", action="store_true",
                     help="the diagnostic build: NASM -DDIAG (s3trio64.asm diag)")
+    ap.add_argument("--mclk", type=float, default=MCLK_DEFAULT,
+                    help="the memory clock POST loads, in MHz, %g to %g (default %g); the"
+                         " nearest PLL setting is taken (POST-23), e.g. 60 gives 59.96"
+                         % (MCLK_MIN, MCLK_MAX, MCLK_DEFAULT))
     ap.add_argument("--pad", type=int, default=PAD_KB,
                     help="pad the image with FFh to this file size in KB: 64 for a"
                          " 64 KB EEPROM (the default), 128 for a 128 KB EEPROM,"
@@ -139,6 +177,10 @@ def main() -> None:
         die("--offset must be a multiple of %d KB between 0 and --pad minus %d KB"
             % (IMAGE_SIZE // 1024, IMAGE_SIZE // 1024))
 
+    if not MCLK_MIN <= args.mclk <= MCLK_MAX:
+        die("--mclk must be %g to %g MHz (POST-22)" % (MCLK_MIN, MCLK_MAX))
+    sr10, sr11 = mclk_pll(args.mclk)
+
     for name in FONT_FILES:
         if not os.path.isfile(os.path.join(args.fonts, name)):
             die("%s not found in %s: run src/rom/gilfonts.py -o %s first"
@@ -150,6 +192,7 @@ def main() -> None:
         font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
         r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
                            + ['-DREIN_VERSION="%s"' % field(version(args.sha))]
+                           + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
                            + (["-DDIAG"] if args.diag else []) + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # vgaparm.inc
@@ -192,6 +235,8 @@ def main() -> None:
     print("build.py: %s, %d KB, one %d KB image at %02Xh0000h plus FFh padding,"
           " checksum %02Xh" % (args.out, len(out) // 1024, IMAGE_SIZE // 1024,
                               args.offset, rom[6]))
+    print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh"
+          % (pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5), args.mclk, sr10, sr11))
 
 
 def pcir(rom: bytearray) -> int:

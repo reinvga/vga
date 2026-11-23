@@ -129,7 +129,11 @@ alternating 00h, 01h) it expects every character back, those written with BL = 0
 and reports "Mode 6h Read/Write ChAttr: expected char=65, got char=0" (and so on for 67, 69, ...,
 and for mode 11h) when the cell is blank. The clean ROM draws the cell as B09-6 says, font bit 1
 in the colour BL bit 0 (06h) or BL bits 3-0 (11h), font bit 0 in colour 0, so a character written
-with BL = 00h leaves the cell blank and reads back as 00h.
+with BL = 00h leaves the cell blank and reads back as 00h. VGATEST calls AH=09h with BL = 00h and
+01h and AH=0Ah with BL = 07h in both modes. In a second emulator run, where each AH=09h call in
+06h and 11h with BL = 00h was given BL = 01h, test 6 reported no error line: VGATEST checks the
+character AH=08h returns, not the colour of the cell, so it does not tell whether a BIOS draws
+the character whatever BL holds or draws BL = 00h in another colour.
 
 **Tried:** B09-6 (Ferraro 11.7.2 and VGATEST as cited there) names the colour bits per mode but
 not the 2-colour modes' handling of colour 0; Ferraro 11.7.2 and 11.7.1, RBIL INT 10/AH=08h,
@@ -191,6 +195,34 @@ DCLKs"); VGATEST's register values of the standard modes (the blank end at HT - 
 **Wanted:** a rule for the blank end of 101h, and of the later VESA modes, that shows the whole
 line on the Trio64 family (for example HT - 2), or the statement that the clean ROM's HT - 2 meets
 MODE-112's intent.
+
+## Q-2026-11-23-4
+
+**Milestone:** later
+
+**Rules:** B01-4, B01-5, B01-7
+
+**Question:** With cursor emulation on (0040:0087h bit 0 = 0) in mode 03h at 400 lines, what must
+a program read in CR0Ah and CR0Bh after INT 10h AH=01h with CX = 2000h (CH bits 6-5 = 01b, cursor
+off)? B01-7 asks for CR0Ah bit 5 = 1 and B01-5 (Ferraro table 11.23) for no adjustment of a
+cursor that is off, which gives 20h/00h.
+
+**Observed:** The allowlisted VGATEST.EXE (VGATEST2.ZIP), run in the emulator with its IBM tables
+(test 16, "Hardware: CRTC Registers"), switches emulation on with AX=1200h BL=34h, sets mode 03h
+and calls AH=01h with CX = 2000h, then 0001h, 0C0Ch, 000Ch and 0408h, then with emulation off
+0001h, 0F0Fh, 000Fh and 080Fh, and reads CR0Ah/CR0Bh after each call. It reports "Cursor
+Emulation error: should be (30, 0) -- got (32, 0)", the values in decimal: it expects CR0Ah = 1Eh
+and CR0Bh = 00h, a start line above the end line, which hides the cursor on a VGA (B01-6),
+where the clean ROM writes 20h/00h as B01-5 and B01-7 say. VGATEST reports no other line for
+test 16.
+
+**Tried:** B01-4 to B01-7; Ferraro 11.3.1, 11.13.7 and tables 11.23 and 11.24; RBIL INT 10/AH=01h
+(#00013) and AH=12h BL=34h: none gives a value other than CH for a cursor that is off with
+emulation on.
+
+**Wanted:** a rule for AH=01h with CH bit 5 set while emulation is on (the CR0Ah/CR0Bh values, and
+whether CH bits 6-5 = 11b gives the same), or the statement that B01-7 stands as it is and
+VGATEST's expectation there is not a requirement.
 
 ## Q-2026-11-23-5
 
