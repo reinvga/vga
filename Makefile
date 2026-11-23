@@ -155,6 +155,11 @@ vbios-86c764-diag: $(DIAGBIOS) $(NOTICE)
 
 vbios: vbios-86c764
 
+# the ROM version a.b.c (src/rom/build.py VERSION): c up by one, once in each pull request that
+# changes src/rom; a and b are set by hand
+rom-bump:
+	python3 src/rom/build.py --bump
+
 vbios-86c764-test: $(VBIOS)
 	python3 src/emu/rom_test.py $(VBIOS)
 
@@ -188,4 +193,4 @@ clean:
 
 FORCE:
 
-.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag check
+.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test rom-bump vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag check
