@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""suite.py - the emulator suite as CI runs it: each VALIDATE test group in an emulator process of its
-own, the rest of the suite in one more, then one result from all of them.
+"""suite.py - the emulator suite as CI runs it: the tests split over several emulator processes, run
+side by side, then one result from all of them.
 
-    python3 src/emu/suite.py --out emu-logs [--at-once N] [-j N] -- <tests.py arguments>
+    python3 src/emu/suite.py --out emu-logs [--at-once N] -- <tests.py arguments>
 
-The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. Each VALIDATE group
-(tests.py validate.<tag>, VALIDATE /G <tag>) runs as "tests.py --tests validate.<tag>", at most
---at-once of them at a time (default: the number of cores + 1, 5 on a four-core machine), the
-slowest first (GROUP_SECONDS), so that a long group does not start last and hold up the end; the
-other tests run in one "tests.py --skip <the groups> -j N" process (default -j: the number of
-cores) that starts first and runs alongside them. Each process writes its own output,
-<out>/<name>.txt (stdout and stderr), and its tool logs to <out>/<name>/ (tests.py --logs).
+The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
+each VALIDATE group (tests.py validate.<tag>, VALIDATE /G <tag>) as "tests.py --tests validate.<tag>";
+each part of REST_PARTS (the slow tests outside the groups, by kind) as "tests.py --tests <its
+tests>"; and "rest", every other test, as "tests.py --skip <all of those>", so a test that is new or
+renamed still runs there. At most --at-once processes run at a time (default: the number of cores +
+1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
+at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
+the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
+logs to <out>/<name>/ (tests.py --logs).
 
 When all have ended, the outputs are printed one after the other, then the combined summary line,
 in tests.py's form (the counts added up), so the result lines and the last line read as one
@@ -24,11 +26,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS_PY = os.path.join(HERE, 'tests.py')
 SUMMARY = re.compile(r'^(\d+) passed, (\d+) failed, (\d+) expected failures, (\d+) unexpected passes, '
                      r'(\d+) skipped;', re.M)
-# Seconds each VALIDATE group took in CI (PR #55, run 45268132139: a 2-core runner, 5 groups at a time
-# next to the other tests), only to start the slowest first; a group not listed counts as the slowest
-# (a new group is not measured yet). Refresh from the "ended" lines of a CI run when they shift.
-GROUP_SECONDS = {'vgamodes': 99, 'pass2': 92, 'core': 65, 'biosfn': 20, 'vesafn': 16, 'bench': 12,
-                 'vesamodes': 11, 'post': 8}
+# The slow tests outside the VALIDATE groups, in processes of their own by kind; each name is used only
+# when tests.py --list has it (a chip can leave a test out).
+REST_PARTS = {
+    'validate_pass2': ('validate_pass2',),                         # one whole VALIDATE run, the slowest test
+    'validate_runs': ('validate_dac_retry', 'validate_vga', 'validate_groups', 'validate_vbe',
+                      'validate_bench', 'validate_nochip'),        # the other whole VALIDATE runs
+    'vgatest': ('vgatest',),                                       # IBM's VGATEST, one slow test
+}
+# Seconds each process took in CI (PR #55, run 45268132139: a 2-core runner, 5 VALIDATE groups at a
+# time beside the other tests at -j 2; a part is the sum of its tests), only to start the slowest
+# first; a process not listed counts as the slowest (not measured yet). Refresh from the "ended" lines
+# of a CI run when they shift.
+SECONDS = {'rest': 321, 'validate_runs': 282, 'validate_pass2': 213, 'vgatest': 161,
+           'validate.vgamodes': 99, 'validate.pass2': 92, 'validate.core': 65, 'validate.biosfn': 20,
+           'validate.vesafn': 16, 'validate.bench': 12, 'validate.vesamodes': 11, 'validate.post': 8}
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
@@ -40,10 +52,10 @@ def cores():
         return os.cpu_count() or 1
 
 
-def validate_groups(targs):
-    """The validate.<tag> tests that tests.py --list names (VALIDATE_GROUPS in tests.py)."""
+def test_names(targs):
+    """The tests that tests.py --list names, in its order."""
     out = subprocess.run([sys.executable, TESTS_PY, '--list'] + targs, capture_output=True, text=True, check=True).stdout
-    return [l.split()[0] for l in out.splitlines() if l.startswith('validate.')]
+    return [l.split()[0] for l in out.splitlines() if l and not l.startswith(' ')]
 
 
 def run(name, extra, targs, out):
@@ -57,22 +69,27 @@ def run(name, extra, targs, out):
 
 
 def main():
-    ap = argparse.ArgumentParser(description='the emulator suite with each VALIDATE group in a process of its own')
+    ap = argparse.ArgumentParser(description='the emulator suite split over several processes')
     ap.add_argument('--out', default=os.path.join(HERE, 'logs'), help='folder for the outputs and logs of each process')
     ap.add_argument('--at-once', type=int, default=cores() + 1, metavar='N',
-                    help='VALIDATE groups run at a time (default: cores + 1, here %d)' % (cores() + 1))
-    ap.add_argument('-j', type=int, default=cores(), metavar='N',
-                    help='tests.py -j of the process with the other tests (default: cores, here %d)' % cores())
+                    help='processes run at a time (default: cores + 1, here %d)' % (cores() + 1))
     ap.add_argument('targs', nargs=argparse.REMAINDER, help='-- then the arguments for tests.py')
     a = ap.parse_args()
     targs = a.targs[1:] if a.targs[:1] == ['--'] else a.targs
     os.makedirs(a.out, exist_ok=True)
-    groups = sorted(validate_groups(targs), key=lambda g: -GROUP_SECONDS.get(g.split('.', 1)[1], 1e9))
-    jobs = [('rest', ['--skip', ','.join(groups), '-j', str(a.j)])] + [(g, ['--tests', g]) for g in groups]
-    print('suite: %d VALIDATE groups (%s), %d at a time, the other tests with -j %d; outputs in %s'
-          % (len(groups), ' '.join(g.split('.', 1)[1] for g in groups), a.at_once, a.j, a.out), flush=True)
-    with ThreadPoolExecutor(1) as rest, ThreadPoolExecutor(max(1, a.at_once)) as pool:
-        futs = [rest.submit(run, *jobs[0], targs, a.out)] + [pool.submit(run, n, e, targs, a.out) for n, e in jobs[1:]]
+    names = test_names(targs)
+    jobs = [(g, ['--tests', g]) for g in names if g.startswith('validate.')]
+    for part, tests in REST_PARTS.items():
+        have = [t for t in tests if t in names]
+        if have:
+            jobs.append((part, ['--tests', ','.join(have)]))
+    named = [t for _, e in jobs for t in e[1].split(',')]
+    jobs.append(('rest', ['--skip', ','.join(named)]))
+    jobs.sort(key=lambda j: -SECONDS.get(j[0], 1e9))
+    print('suite: %d processes, %d at a time, slowest first: %s; outputs in %s'
+          % (len(jobs), a.at_once, ' '.join(n for n, _ in jobs), a.out), flush=True)
+    with ThreadPoolExecutor(max(1, a.at_once)) as pool:
+        futs = [pool.submit(run, n, e + ['-j', '1'], targs, a.out) for n, e in jobs]
         ended = {f.result()[0]: f.result()[1] for f in futs}
     totals, bad = [0] * len(KEYS), []
     for name, _ in jobs:
