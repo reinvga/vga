@@ -149,7 +149,7 @@ def build_rom(a, tree: str, export: str, commit: str, rom_name: str) -> None:
     out_rel = os.path.join('build', 'video', 'rein', rom_name) if a.build_cmd is None \
         else os.path.join('build', 'return-export-rebuild', rom_name)
     ids = ''.join(' --%s %s' % (k, shlex.quote(v)) for k, v in
-                  (('vendor', a.vendor), ('device', a.device)) if v)
+                  (('vendor', a.vendor), ('device', a.device), ('mclk', a.mclk)) if v)
     values = dict(nasm=a.nasm, fonts=os.path.abspath(a.fonts), out=out_rel, sha8=source[:8],
                   pad=str(a.pad), offset=str(a.offset), ids=ids)
     template = a.build_cmd if a.build_cmd is not None else DEFAULT_BUILD
@@ -432,6 +432,8 @@ def parse() -> argparse.Namespace:
     ap.add_argument('--fonts', default=os.path.join('build', 'fonts'), help='the ROM fonts (gilfonts.py -o)')
     ap.add_argument('--vendor', help='the PCI vendor ID the image was built with (build.py --vendor)')
     ap.add_argument('--device', help='the PCI device ID the image was built with (build.py --device)')
+    ap.add_argument('--mclk', help='the MCLK in MHz the image was built with (build.py --mclk;'
+                    ' not given: the default)')
     ap.add_argument('--pad', type=int, default=64, help='build.py --pad (default 64)')
     ap.add_argument('--offset', type=int, default=0, help='build.py --offset (default 0)')
     ap.add_argument('--rom-name', default=DEFAULT_ROM_NAME, help='the name the build gives the image')

@@ -46,7 +46,12 @@ governs the use of the fonts and is kept whole with them.
 `make all` and `make vbios` are the same as `make vbios-86c764`. The image carries the S3 Trio64's PCI IDs,
 5333:8811 (`86c764/765 [Trio32/64/64V+]` in the PCI ID database). Options: `VENDOR=0x.... DEVICE=0x....`
 write another card's PCI IDs into the image, `PAD=32|64|128` sets the file size in KB, and `OFFSET=` moves the
-image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
+image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`). `MCLK=` sets the memory
+clock POST loads, in MHz, 50 to 70 (default 50): [src/rom/build.py](src/rom/build.py) takes the PLL setting
+nearest to it (spec A POST-23), so `MCLK=60` gives 59.96 MHz (SR10/SR11 = 42h/41h) and the default
+50.11 MHz (41h/28h); the build prints the clock and the sign-on shows it. The data book limit is 60 MHz:
+above it is an overclock of the board (POST-22), and VALIDATE reports it as WARN 02 on its MCLK line.
+A change of `MCLK` builds the ROM again (`build/mclk.txt`); `make return-export` needs the same `MCLK`.
 
 `make vbios-86c764-test` builds the ROM and runs it in the emulator (needs `pip install .`, see
 [bios-cleanroom.md](bios-cleanroom.md)). `make clean` empties `build/`.

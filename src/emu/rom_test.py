@@ -293,11 +293,21 @@ def t_signon(c: Ctx) -> None:
           'title line %r is %d characters, expected %d (padded with spaces)'
           % (title, len(title), len('reinVGA-') + 24))
     # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
-    # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 1, 2 or 4 MB (--vram), with the 50.11 MHz MCLK of POST
+    # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 1, 2 or 4 MB (--vram), with the MCLK POST
+    # loaded into SR10/SR11: a build input of 50 to 70 MHz (build.py --mclk, POST-22, POST-23; the
+    # default 50.11 MHz), shown to 0.1 MHz (PLL-1)
     want = re.compile(r'S3 Trio64 86C764 rev ([0-9A-F]{2}), [124]MB( EDO| FPM)? (\d+\.\d)MHz$')
     mm = want.match(chip)
     check(mm is not None, 'chip line %r, expected S3 Trio64 86C764 rev nn, <size> <type> <MHz>' % chip)
-    check(mm.group(3) == '50.1', 'MCLK %s MHz, expected 50.1 (SR10/SR11 = 41h/28h)' % mm.group(3))
+    sr10, sr11 = m.r['seq'][0x10], m.r['seq'][0x11]
+    n, r, mv = sr10 & 0x1F, (sr10 >> 5) & 3, sr11 & 0x7F
+    mhz = 14.31818 * (mv + 2) / ((n + 2) << r)
+    tenths = (14318180 * (mv + 2) // ((n + 2) << r) + 50000) // 100000    # as the ROM rounds
+    check(n >= 1 and 135 <= 14.31818 * (mv + 2) / (n + 2) <= 270 and 49.95 <= mhz <= 70.0,
+          'SR10/SR11 = %02Xh/%02Xh: %.2f MHz, expected a PLL setting of 50 to 70 MHz, VCO 135-270 MHz'
+          % (sr10, sr11, mhz))
+    check(mm.group(3) == '%d.%d' % divmod(tenths, 10), 'MCLK %s MHz, expected %d.%d (SR10/SR11 ='
+          ' %02Xh/%02Xh)' % ((mm.group(3),) + divmod(tenths, 10) + (sr10, sr11)))
     check(mm.group(1) == '%02X' % CHIPS[Machine.chip]['ids'][2], 'revision %s, but CR2F is %02Xh'
           % (mm.group(1), CHIPS[Machine.chip]['ids'][2]))
     c.note('%r / %r' % (title, chip))

@@ -21,6 +21,9 @@ so the LFB lines and the banked write throughput stay with the hardware runs.
 
 Tests
   post             the ROM initialises and hooks INT 10h into C000
+  mclk_build       build.py --mclk (make MCLK=): the POST-23 examples 50, 55, 60, 69.8 and 70 MHz each
+                   build an image whose POST loads the SR10/SR11 of that table and signs on with the
+                   clock; 49.9 and 70.1 MHz are refused (POST-22). SKIP without NASM or build/fonts
   rom.*            every test of rom_test.py (make vbios-86c764-test), on a machine of its own
   mode.00h-13h     INT 10h AH=00h for each standard mode: AH=0Fh, the BIOS data area (0040:0049h, 4Ah,
                    84h, 85h), text or graphics and the buffer address (GR06, AR10), the resolution the
@@ -452,6 +455,39 @@ def t_post(c):
         check('did not return' in str(e) and 'C000:0031' in str(e), 'hanging ROM: unexpected error %s' % e)
     else:
         raise AssertionError('a ROM that hooks INT 10h and then loops passed POST')
+
+
+def t_mclk_build(c):
+    """build.py --mclk: the PLL setting of each POST-23 example (spec A) is what POST loads into
+    SR10/SR11, and the sign-on shows its clock; requests outside 50-70 MHz are refused (POST-22)."""
+    nasm = shutil.which(NASM)
+    if not nasm:
+        raise Skip('%s not found (--nasm)' % NASM)
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = os.path.join(REPO, 'src', 'rom', 'build.py')
+    # POST-23: the asked MHz, SR10, SR11 and the sign-on's MHz
+    table = ((50, 0x41, 0x28, '50.1'), (55, 0x46, 0x79, '55.0'), (60, 0x42, 0x41, '60.0'),
+             (69.8, 0x22, 0x25, '69.8'), (70, 0x27, 0x56, '70.0'))
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, 'mclk.vbi')
+        for mhz, sr10, sr11, shown in table:
+            subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out,
+                            '--sha', '00000000', '--mclk', str(mhz)], check=True, capture_output=True)
+            m = rom_test.Recorder(open(out, 'rb').read())     # records the sign-on's teletype text
+            m.post()
+            got = (m.r['seq'][0x10], m.r['seq'][0x11])
+            check(got == (sr10, sr11), '--mclk %s: SR10/SR11 = %02Xh/%02Xh after POST, expected'
+                  ' %02Xh/%02Xh (POST-23)' % ((mhz,) + got + (sr10, sr11)))
+            text = m.tty.decode('ascii', 'replace')
+            check(' %sMHz\r\n' % shown in text, '--mclk %s: sign-on %r, expected %s MHz' % (mhz, text, shown))
+        for mhz in (49.9, 70.1):
+            r = subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out,
+                                '--mclk', str(mhz)], capture_output=True, text=True)
+            check(r.returncode != 0 and 'POST-22' in r.stderr,
+                  '--mclk %s: not refused (exit %d, %r)' % (mhz, r.returncode, r.stderr))
+    return '%d clocks as POST-23, out of range refused' % len(table)
 
 
 def read_vgamask():
@@ -3495,7 +3531,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'vbe emu vram cleanroom clean' if n in ('vbe', 'int10.m4_calls') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
-TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
+TESTS = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('open_cells', t_open_cells),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
@@ -3559,7 +3595,7 @@ EXPECTED_FAIL = {
 }
 
 TAGS = {
-    'post': 'rom emu cleanroom clean',
+    'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'open_cells': 'vga s3 emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
