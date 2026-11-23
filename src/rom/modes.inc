@@ -15,9 +15,9 @@
 ; Routines:
 ;   mode_row, current_mode_row   the std_modes row of a mode, or of the current mode
 ;   text_seg                     the text buffer of the current mode, or CF = 1 in graphics
-;   gfx_mode                     CF = 0 if the text calls draw in the current graphics mode
+;   gfx_mode, gfx_model          CF = 0 in a graphics mode; the memory model of the current mode
 ;   caller_page, page_start, cell_offset    text modes: pages and cells in the text buffer
-;   gfx_cw, gfx_cell             graphics modes: a character cell in video memory
+;   gfx_es, gfx_page, gfx_page_mask, gfx_cw, gfx_cell    graphics modes: memory, pages, cells
 
 ; ---------------------------------------------------------------------------
 ; The standard modes (MODE-1 to MODE-5, TAB-15, BDA-10, BDA-11). One 8-byte row per mode number
@@ -41,8 +41,9 @@ TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes 
 TM_256      equ 0x04            ; TM_FLAGS: mode 13h: a byte a pixel at A000h (chain 4), 256 colours
 TM_CGA      equ 0x08            ; TM_FLAGS: a CGA graphics mode (04h-06h): B800h (MODE-2)
 TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h, 0Dh, 0Eh; B00-10)
-TM_DRAW     equ 0x20            ; TM_FLAGS: the text calls draw in this graphics mode (gfx.inc)
 TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
+CGA_LINE    equ 80              ; the CGA modes: the bytes of a scan line (Ferraro 7.4.3, 7.4.6)
+CGA_ODD     equ 0x2000          ; the CGA modes: the odd scan lines from B800:2000h (Ferraro 7.4.3)
 ; TM_STATE: the AH=1Bh state block bytes 27h-2Ah of the mode (B1B-7 to B1B-9). Bits 7-4: the
 ; colours as a power of two (0: monochrome, 0000h); bits 3-2: the scan line code of a graphics
 ; mode (a text mode's comes from the CRTC, as it has three); bits 1-0: the pages as a power of two.
@@ -81,8 +82,8 @@ std_modes:
         db 0x0F, 0x11, 0x11, 0x11, 0x29, 0x30, TM_PLANAR | TM_MONO, ST_MONO | ST_350 | ST_PAGES2     ; 640x350
         db 0x10, 0x12, 0x12, 0x12, 0x1E, 0x3F, TM_PLANAR, ST_COL16 | ST_350 | ST_PAGES2              ; 640x350
         db 0x11, 0x1A, 0x1A, 0x1A, 0x1E, 0x3F, TM_PLANAR, ST_COL2 | ST_480 | ST_PAGES1               ; 640x480
-        db 0x12, 0x1B, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR | TM_DRAW, ST_COL16 | ST_480 | ST_PAGES1    ; 640x480
-        db 0x13, 0x1C, 0x1C, 0x1C, 0x1E, 0x3F, TM_256 | TM_DRAW, ST_COL256 | ST_200 | ST_PAGES1      ; 320x200
+        db 0x12, 0x1B, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR, ST_COL16 | ST_480 | ST_PAGES1    ; 640x480
+        db 0x13, 0x1C, 0x1C, 0x1C, 0x1E, 0x3F, TM_256, ST_COL256 | ST_200 | ST_PAGES1      ; 320x200
 %if $ - std_modes != (TM_LAST + 1) * TM_ROW
 %error "std_modes: one row per mode number 00h-13h"
 %endif
@@ -128,17 +129,27 @@ text_seg:
         ret
 
 ; ---------------------------------------------------------------------------
-; gfx_mode: CF = 0 if the current mode is a graphics mode the text calls draw in (TM_DRAW: 12h,
-; 13h), else CF = 1; the other graphics modes are mode sets only (modeset.inc). In: DS = 0040h.
-; Kept: everything but AL, DI.
+; gfx_mode:  CF = 0 if the current mode is a graphics mode (the text calls draw in every one:
+;            gfx.inc), else CF = 1. In: DS = 0040h. Kept: everything but AL, DI.
+; gfx_model: AL = the TM_FLAGS of the current mode, the memory model; CF = 1 if this ROM does
+;            not set the mode (AL = 0 then). In: DS = 0040h. Kept: everything but AL.
 ; ---------------------------------------------------------------------------
 gfx_mode:
         call current_mode_row
         jc .done
-        test byte [cs:di+TM_FLAGS], TM_DRAW     ; CF = 0
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS ; CF = 0
         jnz .done
         stc
 .done:  ret
+
+gfx_model:
+        push di
+        call current_mode_row
+        mov al, 0
+        jc .done
+        mov al, [cs:di+TM_FLAGS]
+.done:  pop di
+        ret
 
 ; ---------------------------------------------------------------------------
 ; Text modes: a page is a slice of the text buffer 0040:004Ch bytes long, and a cell two bytes,
@@ -173,38 +184,94 @@ cell_offset:
         ret
 
 ; ---------------------------------------------------------------------------
-; Graphics modes (the TM_DRAW ones): a character cell is 8 pixels wide and 0040:0085h scan lines
-; high (Ferraro 7.1.5-7.1.7, 11.7.2). Mode 12h is 80 columns of cells, 8 pixels a byte, so a
-; cell is 1 byte of each scan line; mode 13h is 40 columns, a byte a pixel, so a cell is 8 bytes.
-; gfx_cw:   AX = the bytes a cell is wide in the current mode: 8 in the 256-colour mode, else
-;           1. In: DS = 0040h. Kept: everything but AX.
-; gfx_cell: DI = the offset in A000h of the top scan line of the cell at row DH, column DL:
-;           (DH x columns x character height + DL) x the bytes a cell is wide (the bytes per
-;           scan line are the columns, 0040:004Ah, times that). In: DS = 0040h.
+; Graphics modes: a character cell is 8 pixels wide and 0040:0085h scan lines high (Ferraro
+; 7.1.5-7.1.7, 11.7.2; the terms of bios-rules.md "Cursor, pages and character output"):
+;   planar (0Dh-12h)  8 pixels a byte, so a cell is 1 byte of each scan line, and a scan line is
+;                     the columns (0040:004Ah) in bytes: 40 in 0Dh, 80 in the others
+;   256-colour (13h)  a byte a pixel, so a cell is 8 bytes, a scan line 320
+;   CGA (04h-06h)     2 bits a pixel in 04h/05h, so a cell is 2 bytes, 1 bit in 06h, 1 byte;
+;                     a scan line is 80 bytes; the even lines are at B800:0000h, the odd ones at
+;                     B800:2000h (Ferraro 7.4.3, 7.4.4, 7.4.6), so the 8 lines of a text row are 4
+;                     lines in each half, and a row is 4 x 80 bytes into each half
+; gfx_es:   ES = the video memory of the current graphics mode, B800h (CGA) or A000h.
+;           In: DS = 0040h. Kept: everything but ES.
+; gfx_page: AX = the offset of page BX (0-7) in video memory: BX x 0040:004Ch, the page length,
+;           in the modes with more than one page (0Dh, 0Eh, 0Fh, 10h; B09-10, B0C-6, B05-5),
+;           the page masked to the pages the mode has; 0 in the modes with one page, where the
+;           page selects nothing. In: DS = 0040h. Kept: everything but AX.
+; gfx_page_mask: AX = the pages of the current mode less 1 (00h, 01h, 03h or 07h), the mask of a
+;           page number (TM_STATE). In: DS = 0040h. Kept: everything but AX.
+; gfx_cw:   AX = the bytes a cell is wide in the current mode: 8 in the 256-colour mode, 2 in the
+;           4-colour CGA modes, else 1. In: DS = 0040h. Kept: everything but AX.
+; gfx_cell: DI = AX + the offset of the top scan line of the cell at row DH, column DL, AX being
+;           the start of its page: DH x the bytes of a text row + DL x the bytes a cell is wide.
+;           A text row is the columns x the bytes a cell is wide x 0040:0085h scan lines, half of
+;           that in a CGA mode, whose cell is in the even half (B800:0000h). In: DS = 0040h.
 ;           Kept: everything but DI.
 ; ---------------------------------------------------------------------------
+gfx_es: push ax
+        call gfx_model
+        test al, TM_CGA
+        mov ax, 0xA000
+        jz .set
+        mov ax, 0xB800
+.set:   mov es, ax
+        pop ax
+        ret
+
+gfx_page:
+        call gfx_page_mask
+        and ax, bx              ; the page, 0 in a mode with one page
+        imul ax, [BDA_PAGE_SIZE]
+        ret
+
+gfx_page_mask:
+        push cx
+        push di
+        call current_mode_row
+        mov cl, [cs:di+TM_STATE]
+        and cl, 0x03            ; the pages as a power of two (TM_STATE)
+        mov ax, 1
+        shl ax, cl
+        dec ax
+        pop di
+        pop cx
+        ret
+
 gfx_cw: push di
         call current_mode_row
-        mov ax, 1
+        mov ax, 8
         test byte [cs:di+TM_FLAGS], TM_256
-        jz .done
-        mov al, 8
+        jnz .done
+        mov al, 2
+        test byte [cs:di+TM_FLAGS], TM_CGA
+        jz .one
+        test byte [cs:di+TM_STATE], ST_COL4
+        jnz .done               ; 04h, 05h
+.one:   mov al, 1
 .done:  pop di
         ret
 
 gfx_cell:
-        push ax
+        push ax                 ; the start of the page
         push cx
         call gfx_cw
         mov cx, ax              ; CX = the bytes a cell is wide
         mov al, [BDA_COLUMNS]
         mul byte [BDA_CHAR_HEIGHT]
         imul ax, cx             ; AX = the bytes of one text row
-        movzx di, dh
+        push ax
+        call gfx_model
+        test al, TM_CGA
+        pop ax
+        jz .row
+        shr ax, 1               ; CGA: half the lines in each half of B800h
+.row:   movzx di, dh
         imul di, ax
         movzx ax, dl
         imul ax, cx
         add di, ax
         pop cx
         pop ax
+        add di, ax
         ret

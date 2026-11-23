@@ -78,9 +78,9 @@ up their counts, and the job fails when any process has a FAIL or an XPASS or en
 summary line. The ROM is built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
 milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts), AH=1Bh (the state block),
-the mode set of every standard VGA mode (00h-07h, 0Dh-13h) and, in modes 12h and 13h, the text calls
-AH=06h-0Ah, 0Eh and 13h drawing characters as pixels; so the tests and checks that need more (the text
-calls in the other graphics modes, AH=0Ch/0Dh, AH=1Ch, VBE) fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report
+the mode set of every standard VGA mode (00h-07h, 0Dh-13h) and, in every graphics mode, the text calls
+AH=06h-0Ah, 0Eh and 13h drawing characters as pixels, AH=0Bh (the CGA palette) and AH=0Ch/0Dh (pixels);
+so the tests and checks that need more (AH=1Ch, VBE) fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report
 XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes: remove its
 entry). A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
 per check, so one entry names one check. The counts and the result lines go to the job summary, the

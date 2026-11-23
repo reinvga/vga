@@ -8,8 +8,8 @@
 ; Ferraro 11.6, 11.7, 11.9.3, 11.14). The teletype (AH=0Eh) is the path DOS and the system BIOS
 ; print through, so it interprets CR, LF, BS and BEL and scrolls at the bottom of the screen.
 ;
-; In the graphics modes 12h and 13h these calls go on in gfx.inc, which draws the characters as
-; pixels; in another graphics mode they return as they came.
+; In the graphics modes (04h-06h, 0Dh-13h) these calls go on in gfx.inc, which draws the
+; characters as pixels.
 ;
 ; Where a page and a cell are in the buffer: modes.inc (text_seg, page_start, cell_offset).
 ;
@@ -80,7 +80,7 @@ fill_words:
 ; to DH, DL (lower right) of the active page up (06h) or down (07h) by AL lines; the lines that
 ; come in are blanks (20h) in attribute BH. AL = 0, or AL at least the window's height, blanks
 ; the whole window. A corner beyond the screen is taken at the screen's edge; cells outside the
-; window keep their values. In modes 12h and 13h gfx_scroll moves the pixels of the window's cells.
+; window keep their values. In a graphics mode gfx_scroll moves the pixels of the window's cells.
 ; ---------------------------------------------------------------------------
 i10_scroll:
         mov cx, [bp+CALLER_CX]  ; CH, CL = top, left
@@ -204,7 +204,8 @@ scroll_window:
 
 ; scroll_page_up: the page at DI up one line, as the teletype scrolls (B0E-10, B0E-11): the
 ; bottom line becomes blanks in the attribute its first cell had. In: ES = the text buffer, or
-; A000h in modes 12h and 13h, where the new line is colour 0 (gfx_scroll_window). Kept: everything.
+; the video memory in a graphics mode (gfx_es), where the new line is colour 0
+; (gfx_scroll_window). Kept: everything.
 ; In a text mode the lines of a whole page follow each other in the buffer, so lines 1 to the
 ; last move up as one block and the bottom line is one fill: the teletype scrolls at every line
 ; feed on the last row, the most frequent scroll there is (speed: the header of this file).
@@ -250,7 +251,7 @@ scroll_page_up:
 
 ; ---------------------------------------------------------------------------
 ; AH=08h (B08-1, B08-7; Ferraro 11.7.1), text modes: AL = the character, AH = the attribute of
-; the cell at the cursor of page BH. Modes 12h, 13h: gfx_read_char.
+; the cell at the cursor of page BH. Graphics modes: gfx_read_char.
 ; ---------------------------------------------------------------------------
 i10_read_char:
         call text_seg
@@ -268,7 +269,7 @@ i10_read_char:
 ; AH=09h, 0Ah (B09-1 to B09-4, B0A-1; Ferraro 11.7.2, 11.7.3), text modes: the character AL, CX
 ; times, from the cursor of page BH on, the cells following each other in memory (past the end
 ; of a row into the next); 09h with the attribute BL, 0Ah keeps each cell's attribute. Control
-; codes are written as characters, and the cursor stays. Modes 12h, 13h: gfx_write_char.
+; codes are written as characters, and the cursor stays. Graphics modes: gfx_write_char.
 ; ---------------------------------------------------------------------------
 i10_write_char:
         call text_wr
@@ -297,7 +298,7 @@ i10_write_char:
 ; AH=0Eh (B0E-1 to B0E-13; Ferraro 11.9.3), text modes: AL at the cursor of the active page
 ; (B0E-2), the character byte only (B0E-3); CR, LF, BS, BEL as a terminal does (tty_control);
 ; after the last column the next row; below the last row the page scrolls up one line; then the
-; cursor as AH=02h sets it (B0E-12). Modes 12h, 13h: gfx_teletype.
+; cursor as AH=02h sets it (B0E-12). Graphics modes: gfx_teletype.
 ; ---------------------------------------------------------------------------
 i10_teletype:
         call text_wr
@@ -327,7 +328,7 @@ i10_teletype:
 ; followed in the string by its attribute. CR, LF, BS and BEL act as in AH=0Eh and are not
 ; written (and have no attribute byte after them). Wrap as in AH=0Eh; below the last row page BH
 ; scrolls up (a project choice: IBM scrolls the active page, B13-8). AL bit 0 = 1: the cursor of
-; page BH is left after the last character, else it is unchanged. Modes 12h, 13h:
+; page BH is left after the last character, else it is unchanged. Graphics modes:
 ; gfx_write_string.
 ; ---------------------------------------------------------------------------
 STRING_PAGE_START equ -2        ; [bp+STRING_PAGE_START]: the start of page BH

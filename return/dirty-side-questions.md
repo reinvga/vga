@@ -109,3 +109,33 @@ VGATEST2.ZIP (the allowlisted SimTel distribution): no 200-line or 64 KB tables.
 **Wanted:** a rule: the 64 bytes of each of entries 00h-03h, 08h-0Ch, 0Fh and 10h as a program reads
 them, or the name of a cleared source that gives them; and whether Table 9.6's 200-line columns are
 what a program reads after a 200-line mode set of 00h-03h.
+
+## Q-2026-11-23-1
+
+**Milestone:** later
+
+**Rules:** B09-6, B0A-2, B08-2, B08-5
+
+**Question:** In the 2-colour graphics modes 06h and 11h, what must a program see after INT 10h
+AH=09h writes a character with BL = 00h (colour 0, bit 7 clear) on a blank screen: is the cell
+blank, so that AH=08h at the same cursor returns AL = 00h, or does the character's pattern appear,
+so that AH=08h returns the character? And with BL = 02h in mode 06h (bit 0 clear, bit 1 set)?
+
+**Observed:** The allowlisted VGATEST.EXE (VGATEST2.ZIP), run in the emulator with its IBM tables,
+writes 'A' to 'Z' with AH=09h and BL counting 00h, 01h, 02h, ... modulo the mode's colours, then
+reads each back with AH=08h (test 6, "Read/Write ChAttr"). In modes 04h, 05h, 0Dh, 0Eh, 10h, 12h
+and 13h it accepts a blank cell for the characters written in colour 0. In modes 06h and 11h (BL
+alternating 00h, 01h) it expects every character back, those written with BL = 00h included,
+and reports "Mode 6h Read/Write ChAttr: expected char=65, got char=0" (and so on for 67, 69, ...,
+and for mode 11h) when the cell is blank. The clean ROM draws the cell as B09-6 says, font bit 1
+in the colour BL bit 0 (06h) or BL bits 3-0 (11h), font bit 0 in colour 0, so a character written
+with BL = 00h leaves the cell blank and reads back as 00h.
+
+**Tried:** B09-6 (Ferraro 11.7.2 and VGATEST as cited there) names the colour bits per mode but
+not the 2-colour modes' handling of colour 0; Ferraro 11.7.2 and 11.7.1, RBIL INT 10/AH=08h,
+09h: no statement for colour 0 in modes 06h and 11h; VGATEST's printed article (PC Tech Journal,
+November 1988): no table for these modes.
+
+**Wanted:** a rule for AH=09h/0Ah in modes 06h and 11h: which pixels of the cell get which
+colour for each value of BL bits 3-0 (BL bit 7 clear), or the statement that B09-6 stands as it is
+and VGATEST's expectation there is not a requirement.
