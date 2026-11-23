@@ -99,6 +99,19 @@ bits 16
 cpu 486
 org 0
 
+; The 32 KB image is three NASM sections (bin format, NASM manual 8.1.3 "Multisection Support"):
+; the code from offset 0, the mode data (modedata: the mode table of modeset.inc and the tables of
+; tables.inc) ending where the fonts start, and the fonts (fonts.inc below) in the last bytes, up
+; to 7FFFh. So the free space of the image is one block of 00h between the code and the mode data
+; (project choice: room to grow in one place). If the code grows into the mode data, NASM stops
+; with "sections overlap"; MODEDATA_BYTES and FONT_BYTES (from build.py) place the two.
+IMAGE_BYTES equ 0x8000
+section .text start=0
+section modedata start=(IMAGE_BYTES-FONT_BYTES-MODEDATA_BYTES)
+modedata_start:
+section fonts start=(IMAGE_BYTES-FONT_BYTES)
+section .text
+
 %include "defs.inc"
 
 ; ---------------------------------------------------------------------------
@@ -253,7 +266,9 @@ hook_int10:
 %include "gfx.inc"
 %include "info.inc"
 %include "prtsc.inc"
+section modedata
 %include "tables.inc"
+section .text
 %ifdef DIAG
 %include "diag.inc"
 %endif
@@ -270,12 +285,13 @@ hook_int10:
 ; 9x16 table holds Gil's unmodified wide forms of them. The IBM layout: 8-dot fonts, wide
 ; alternates for the 9-dot modes (FONTS.TXT says which tables are whose, next to the ROM).
 ;
-; They are the last bytes of the 32 KB image: they end at 7FFFh, so the free space of the image
-; is one block between the code and the fonts. build.py passes their total size in FONT_BYTES;
-; if the code grows into them, TIMES gets a negative count and the build fails.
+; They are the last bytes of the 32 KB image, their own section ending at 7FFFh, with the mode
+; data right below them (see the sections at the top). build.py passes their total size in
+; FONT_BYTES.
 ; ---------------------------------------------------------------------------
-IMAGE_BYTES equ 0x8000
-        times IMAGE_BYTES - FONT_BYTES - ($ - $$) db 0
+section modedata
+MODEDATA_BYTES equ $ - modedata_start
+section fonts
 font8x8:  incbin "VGA-ROM.F08"   ; 2048 bytes
 font8x14: incbin "VGA-ROM.F14"   ; 3584 bytes
 font8x16: incbin "ROM8X16.BIN"   ; 4096 bytes: VGA-ROM.F16, 18 glyphs narrowed (ours)
