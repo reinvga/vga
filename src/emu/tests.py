@@ -39,7 +39,20 @@ Tests
                    AX=0013h erases the screen, five AX=1012h BX=0 CX=0100h load all 256 DAC entries
                    (table and registers kept), AX=0003h gives the registers and EGA colours of a fresh
                    mode 03h
-  vbe              VBE 4F00h-4F03h: controller information, mode 101h information, set and get
+  int10.m4_calls   the milestone 4 calls in order (Chris's 3D Benchmark, milestone-calls.md OBS-M4-320 and
+                   OBS-M4-640): AX=1A00h, AH=12h BL=34h, mode 13h; 3 x 4F00h, 4F01h 100h (D0 = 0) and 101h,
+                   4F02h 101h with CR6A, CR35, CR51 bits 3-2 at bank 0 and CR31 bits 0, 3 set, AH=0Fh = 40h,
+                   the program's own CR35 banking reaching bank 4; each run back to a fresh mode 03h, the
+                   S3 registers and SR included (MODE-144)
+  vbe              VBE 1.2 as milestone 4 needs it, one check per rule of spec C: 4F00h (VBE-20 to VBE-27,
+                   the list 101h only, a buffer that wraps at FFFFh, no 512-byte VBE2 block), 4F01h 101h,
+                   100h (D0 = 0) and the refused numbers (VBE-30 to VBE-37), the functions outside
+                   00h-02h, 05h (VBE-3), refused 4F02h numbers (VBE-2, VBE-41), the clear of all memory
+                   and the bit 15 keep (VBE-43), the registers, timing and DAC after 4F02h 101h (VBE-44,
+                   MODE-104 to MODE-136), the BIOS data, AH=0Fh = 40h and AH=00h AL=40h/C0h (VBE-45),
+                   the same state after any mode (VBE-47), 4F05h and the far window function on every
+                   bank, their refusals, the old CR35/CR51 bank fields, locks and indexes (VBE-5,
+                   VBE-50 to VBE-57)
   vga_registers    every VGA mode in validate/vgaref.inc: the registers VGATEST establishes (MISC, FEAT,
                    CR00-18, vgamask) and the AH=1Bh state block equal the IBM reference; one check per
                    mode for the registers (vga_registers.03h) and one for the state block (...state)
@@ -2865,31 +2878,285 @@ def t_int10_pixel(c):
             check(got == col, 'mode %02Xh pixel %d,%d: wrote %d, read %d' % (mode, x, y, col, got))
 
 
-def t_vbe(c):
-    """VBE 4F00h controller information, 4F01h mode 101h (640x480x8), 4F02h set and 4F03h get."""
-    m = c.machine()
-    r = m.int10(0x4F00, es=0x0800, di=0)
-    check(r['ax'] & 0xFFFF == 0x004F, 'AX=4F00h returned AX %04X' % (r['ax'] & 0xFFFF))
-    b = m.mem(0x8000, 512)
-    check(b[:4] == b'VESA' and struct.unpack_from('<H', b, 4)[0] >= 0x0102,
-          '4F00h block %r version %04X' % (b[:4], struct.unpack_from('<H', b, 4)[0]))
-    off, seg = struct.unpack_from('<HH', b, 0x0E)
-    modes = []
-    while len(modes) < 256:
-        mode = struct.unpack('<H', m.mem(seg * 16 + off + 2 * len(modes), 2))[0]
-        if mode == 0xFFFF:
-            break
-        modes.append(mode)
-    check(0x101 in modes, '4F00h mode list %s has no 101h' % ' '.join('%X' % x for x in modes[:12]))
-    r = m.int10(0x4F01, cx=0x101, es=0x0800, di=0)
-    i = m.mem(0x8000, 256)
-    check(r['ax'] & 0xFFFF == 0x004F and i[0] & 1, '4F01h 101h: AX %04X attributes %02Xh' % (r['ax'] & 0xFFFF, i[0]))
-    x, y = struct.unpack_from('<HH', i, 0x12)
-    check((x, y, i[0x19]) == (640, 480, 8), '4F01h 101h: %dx%dx%d' % (x, y, i[0x19]))
-    check(m.int10(0x4F02, bx=0x101)['ax'] & 0xFFFF == 0x004F, '4F02h 101h failed')
-    r = m.int10(0x4F03)
-    check(r['ax'] & 0xFFFF == 0x004F and r['bx'] & 0x3FFF == 0x101, '4F03h: AX %04X BX %04X' % (r['ax'] & 0xFFFF, r['bx']))
+def vbe_far(m, ptr, bx, dx, ds=0x1234, es=0x5678):
+    """A far CALL to the VBE window function at ptr (segment, offset) from a stub at 0000:7D60, with
+    BX, DX and odd DS and ES; returns the registers after it (VBE-56)."""
+    mu = m.mu
+    seg, off = ptr
+    mu.mem_write(0x7D60, bytes([0x9A]) + struct.pack('<HH', off, seg) + b'\xF4')
+    for reg, v in ((UC_X86_REG_EAX, 0xA5A50000), (UC_X86_REG_EBX, 0x11110000 | bx), (UC_X86_REG_ECX, 0x22223333),
+                   (UC_X86_REG_EDX, 0x44440000 | dx), (UC_X86_REG_ESI, 0x55556666), (UC_X86_REG_EDI, 0x77778888),
+                   (UC_X86_REG_EBP, 0x9999AAAA), (UC_X86_REG_CS, 0), (UC_X86_REG_SS, 0), (UC_X86_REG_SP, 0x7000),
+                   (UC_X86_REG_DS, ds), (UC_X86_REG_ES, es), (UC_X86_REG_EFLAGS, 0x002)):
+        mu.reg_write(reg, v)
+    mu.emu_start(0x7D60, 0x7D65, count=Machine.call_limit)
+    check(mu.reg_read(UC_X86_REG_IP) == 0x7D65, 'window function: did not return to the caller')
+    return {k: mu.reg_read(v) for k, v in (('eax', UC_X86_REG_EAX), ('ebx', UC_X86_REG_EBX), ('ecx', UC_X86_REG_ECX),
+                                            ('edx', UC_X86_REG_EDX), ('esi', UC_X86_REG_ESI), ('edi', UC_X86_REG_EDI),
+                                            ('ebp', UC_X86_REG_EBP), ('ds', UC_X86_REG_DS), ('es', UC_X86_REG_ES),
+                                            ('flags', UC_X86_REG_EFLAGS))}
 
+
+def outw(m, port, val):
+    """A program's own 16-bit OUT, from a stub at 0000:7D70 (the model sees it as the card would)."""
+    mu = m.mu
+    mu.mem_write(0x7D70, bytes([0xEF, 0xF4]))
+    mu.reg_write(UC_X86_REG_DX, port)
+    mu.reg_write(UC_X86_REG_AX, val)
+    for reg, v in ((UC_X86_REG_CS, 0), (UC_X86_REG_SS, 0), (UC_X86_REG_SP, 0x7000), (UC_X86_REG_EFLAGS, 0x202)):
+        mu.reg_write(reg, v)
+    mu.emu_start(0x7D70, 0x7D71, count=10)
+
+
+def vbe_bank(m):
+    """The effective 64 KB bank in the window: CR6A bits 5-0, else CR35 bits 3-0 and CR51 bits 3-2
+    (T32/64 CR31/35/51/6A; spec C VBE-55)."""
+    cr = m.r['crtc']
+    return cr.get(0x6A, 0) & 0x3F or (cr.get(0x35, 0) & 0x0F) | ((cr.get(0x51, 0) >> 2) & 3) << 4
+
+
+def s3_keys(m):
+    """SR08, CR38, CR39, the sequencer and CRTC indexes (CONV-8, CONV-9, VBE-5)."""
+    return (m.r['seq'].get(8, 0), m.r['crtc'].get(0x38, 0), m.r['crtc'].get(0x39, 0), m.r['si'], m.r['ci'])
+
+
+def vbe_state(m):
+    """vga_state without the ROM's INT 10h call count at 0040:00F8h (int10.inc), which every call
+    changes: the video state a refused VBE call must leave as it was (VBE-2)."""
+    st = list(vga_state(m))
+    st[5] = st[5][:0xF8] + bytes(4) + st[5][0xFC:]
+    return tuple(st)
+
+
+def t_vbe(c):
+    """VBE 1.2 as milestone 4 needs it (spec C; cleanroom/milestone-calls.md, Chris's 3D Benchmark at
+    640x480), one check per rule: VBE-1/3 status and the unsupported functions (4F03h, 4F04h, 4F06h,
+    4F4Fh: AL not 4Fh, nothing changed); VBE-10 the list 101h only; VBE-20 to VBE-27 the 4F00h
+    block; VBE-30 to VBE-37 the 4F01h blocks of 101h and 100h (D0 = 0, Q100), the refused numbers;
+    VBE-41 refused 4F02h numbers change nothing; VBE-43 the clear of all memory and the bit 15 keep;
+    VBE-44 and MODE-124 to MODE-136 the registers after 4F02h 101h; VBE-45 the BIOS data, AH=0Fh =
+    40h and AH=00h AL=40h; VBE-47 the same result after another mode; VBE-50 to VBE-57 4F05h and
+    the window function. The timing (MODE-104, MODE-119) is the model's frame(): 59.66 Hz."""
+    mb = Machine.vram
+    blocks = mb * 16
+    m = c.machine()
+    m.int10(0x0003)
+    # VBE-20 to VBE-27: 4F00h, a buffer that crosses FFFFh and holds 'VBE2' (no 512-byte block)
+    m.mu.mem_write(0x8000 + 0xFF80, b'VBE2' + b'\xEE' * 0x17C)      # the block, and past FFFFh unwrapped
+    m.mu.mem_write(0x8000, b'\xEE' * 0x200)                          # the wrapped part and past it
+    before = vbe_state(m)
+    r = m.int10(0x4F00, es=0x0800, di=0xFF80)
+    check(r['ax'] == 0x004F and r['es'] == 0x0800, 'VBE-20: 4F00h AX %04X ES %04X' % (r['ax'], r['es']))
+    b = m.mem(0x8000 + 0xFF80, 0x80) + m.mem(0x8000, 0x80)
+    check(m.mem(0x8000 + 0x80, 0x180) == b'\xEE' * 0x180 and m.mem(0x18000, 0x100) == b'\xEE' * 0x100,
+          'VBE-21: 4F00h wrote past 256 bytes, or did not wrap at FFFFh')
+    check(b[:4] == b'VESA' and struct.unpack_from('<H', b, 4)[0] == 0x0102, 'VBE-22: %r version %04X' % (b[:4], struct.unpack_from('<H', b, 4)[0]))
+    off, seg = struct.unpack_from('<HH', b, 6)
+    oem = m.mem(seg * 16 + off, 64).split(b'\0')[0]
+    check(seg == 0xC000 and b'Trio64' in oem and b'S3' in oem, 'VBE-23: OEM string %04X:%04X %r' % (seg, off, oem))
+    check(struct.unpack_from('<I', b, 0x0A)[0] == 0, 'VBE-24: capabilities %08X' % struct.unpack_from('<I', b, 0x0A)[0])
+    off, seg = struct.unpack_from('<HH', b, 0x0E)
+    lst = struct.unpack('<HH', m.mem(seg * 16 + off, 4))
+    check(seg == 0xC000 and lst == (0x0101, 0xFFFF), 'VBE-10, VBE-25: mode list at %04X:%04X %s' % (seg, off, lst))
+    check(struct.unpack_from('<H', b, 0x12)[0] == blocks, 'VBE-26: TotalMemory %d, expected %d' % (struct.unpack_from('<H', b, 0x12)[0], blocks))
+    check(b[0x14:] == bytes(0xEC), 'VBE-21: reserved bytes 14h-FFh not 00h')
+    check(vbe_state(m) == before, 'VBE-27: 4F00h changed the video state')
+    # VBE-30 to VBE-37: 4F01h
+    pages = {0x100: (mb << 20) // 256000 - 1, 0x101: (mb << 20) // 307200 - 1}
+    for cx, attr, y in ((0x101, 0x1B, 480), (0x100, 0x1A, 400), (0x8101, 0x1B, 480)):
+        m.mu.mem_write(0x9000, b'\xEE' * 0x200)
+        r = m.int10(0x4F01, cx=cx, es=0x0900, di=0)
+        i = m.mem(0x9000, 0x200)
+        check(r['ax'] == 0x004F and (r['cx'], r['es']) == (cx, 0x0900), 'VBE-30: 4F01h CX=%04X AX %04X' % (cx, r['ax']))
+        check(i[0x100:] == b'\xEE' * 0x100, 'VBE-30: 4F01h CX=%04X wrote past 256 bytes' % cx)
+        check(struct.unpack_from('<H', i, 0)[0] == attr, 'VBE-31: %04Xh ModeAttributes %04X, expected %04X' % (cx, struct.unpack_from('<H', i, 0)[0], attr))
+        wa, wb, gran, size, sa, sb = struct.unpack_from('<BBHHHH', i, 2)
+        check((wa, wb, gran, size, sa, sb) == (7, 0, 64, 64, 0xA000, 0), 'VBE-32: %04Xh window fields %s' % (cx, (wa, wb, gran, size, hex(sa), sb)))
+        check(struct.unpack_from('<HHH', i, 0x10) == (640, 640, y) and tuple(i[0x16:0x1D]) == (8, 16, 1, 8, 1, 4, 0),
+              '%04Xh: geometry %s %s' % (cx, struct.unpack_from('<HHH', i, 0x10), tuple(i[0x16:0x1D])))
+        check(i[0x17] == 16, 'VBE-33: %04Xh YCharSize %d' % (cx, i[0x17]))
+        check(i[0x1D] == min(255, pages[cx & 0x1FF]), 'VBE-34: %04Xh pages %d, expected %d' % (cx, i[0x1D], pages[cx & 0x1FF]))
+        check(i[0x1E] == 1 and i[0x1F:0x27] == bytes(8), 'VBE-35: %04Xh colour fields %s' % (cx, i[0x1E:0x27].hex()))
+        check(i[0x27] == 0 and i[0x28:0x100] == bytes(0xD8), 'VBE-36: %04Xh DirectColorModeInfo / reserved not 0' % cx)
+        off, seg = struct.unpack_from('<HH', i, 0x0C)
+        check(seg == 0xC000 and off, 'VBE-37: %04Xh WinFuncPtr %04X:%04X' % (cx, seg, off))
+        winfunc = (seg, off)
+    for cx in (0x0102, 0x0000, 0x0013, 0x017F, 0x0301, 0x4101):
+        m.mu.mem_write(0x9000, b'\xEE' * 0x100)
+        r = m.int10(0x4F01, cx=cx, es=0x0900, di=0)
+        check(r['ax'] == 0x014F and m.mem(0x9000, 0x100) == b'\xEE' * 0x100, 'VBE-30: 4F01h CX=%04X AX %04X or the buffer changed' % (cx, r['ax']))
+    # VBE-1, VBE-3: functions outside 00h, 01h, 02h, 05h
+    before = vbe_state(m)
+    for ax in (0x4F03, 0x4F04, 0x4F06, 0x4F07, 0x4F08, 0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F15, 0x4F4F, 0x4FFF):
+        r = m.int10(ax, bx=0x0101, cx=0, dx=0)
+        check(r['ax'] & 0xFF != 0x4F, 'VBE-3: AX=%04Xh returned AX %04X (AL 4Fh: supported)' % (ax, r['ax']))
+    check(vbe_state(m) == before, 'VBE-3: an unsupported function changed the video state')
+    # VBE-41, VBE-2: refused numbers change nothing
+    for bx in (0x0100, 0x8100, 0x0102, 0x017F, 0x01FF, 0x0200, 0x4101, 0x0013, 0x0003, 0x0000):
+        r = m.int10(0x4F02, bx=bx, cx=0x1234, dx=0x5678)
+        check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x014F, bx, 0x1234, 0x5678), 'VBE-41: 4F02h BX=%04X: AX %04X' % (bx, r['ax']))
+        check(vbe_state(m) == before, 'VBE-2: refused 4F02h BX=%04X changed the video state' % bx)
+    # VBE-6/57: 4F05h and the window function refuse in a standard mode
+    cr6a = m.r['crtc'].get(0x6A, 0)
+    for bx in (0x0000, 0x0100):
+        check(m.int10(0x4F05, bx=bx, dx=1)['ax'] == 0x014F, 'VBE-6: 4F05h BX=%04X in mode 03h not refused' % bx)
+    vbe_far(m, winfunc, 0, 1)
+    check(m.r['crtc'].get(0x6A, 0) == cr6a and vbe_state(m) == before, 'VBE-57: the window function changed mode 03h')
+    # VBE-43: the clear of all M bytes; VBE-44: the registers; VBE-45: BIOS data
+    m.r['crtc'][0x35] = (m.r['crtc'].get(0x35, 0) & 0xF0) | 5      # a program's own bank (VBE-53)
+    m.vram[:] = b'\x5A' * len(m.vram)
+    keys = s3_keys(m)
+    r = m.int10(0x4F02, bx=0x0101, cx=0x1234, dx=0x5678)
+    check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x004F, 0x0101, 0x1234, 0x5678), 'VBE-40: 4F02h 0101h AX %04X' % r['ax'])
+    check(s3_keys(m) == keys, 'VBE-5: locks and indexes %s, expected as found %s' % (s3_keys(m), keys))
+    m.sync()
+    left = sum(1 for x in m.vram if x)
+    check(not left, 'VBE-43: %d of %d bytes of video memory not cleared' % (left, len(m.vram)))
+    cr, sr = m.r['crtc'], m.r['seq']
+    want = {0x31: 0x09, 0x32: 0x00, 0x13: 0x50, 0x0C: 0, 0x0D: 0, 0x69: 0, 0x6A: 0, 0x50: 0x40, 0x43: 0, 0x67: 0, 0x54: 0xF8,
+            0x60: 0xFF, 0x42: 0, 0x5D: 0, 0x5E: 0x40, 0x3B: 0x5A, 0x18: 0xFF}
+    bad = ['CR%02X %02X (%02X)' % (k, cr.get(k, 0), v) for k, v in want.items() if cr.get(k, 0) != v]
+    bad += ['CR35 bits 3-0 %X' % (cr.get(0x35, 0) & 15)] if cr.get(0x35, 0) & 15 else []
+    bad += ['CR51 %02X' % cr.get(0x51, 0)] if cr.get(0x51, 0) else []
+    bad += ['CR3A %02X' % cr.get(0x3A, 0)] if cr.get(0x3A, 0) & 0xBF != 0x17 else []
+    bad += ['CR34 bit 4'] if not cr.get(0x34, 0) & 0x10 else []
+    bad += ['CR58 bit 4'] if cr.get(0x58, 0) & 0x10 else []
+    bad += ['SR12/13 %02X %02X' % (sr.get(0x12, 0), sr.get(0x13, 0))] if (sr.get(0x12, 0), sr.get(0x13, 0)) != (0x61, 0x28) else []
+    bad += ['SR15 %02X' % sr.get(0x15, 0)] if sr.get(0x15, 0) & 0x71 or not sr.get(0x15, 0) & 2 else []
+    bad += ['SR18 bit 7'] if sr.get(0x18, 0) & 0x80 else []
+    bad += ['MISC %02X' % m.r['misc']] if m.r['misc'] != 0xEF else []
+    check(not bad, 'VBE-44 / MODE-124 to MODE-136: %s' % ', '.join(bad))
+    check(vbe_bank(m) == 0, 'VBE-53: bank %d after 4F02h, expected 0 (CR35 was 5)' % vbe_bank(m))
+    hz, _, _, vtot = m.frame()
+    check(abs(hz - 59.66) < 0.05 and vtot == 525, 'MODE-104/119: %.2f Hz %d lines, expected 59.66 Hz 525' % (hz, vtot))
+    ref = c.machine()
+    ref.int10(0x0013)
+    check(m.dac_bytes() == ref.dac_bytes(), 'VBE-44: the DAC is not the palette of a mode 13h set')
+    bdaw = (bda(m, 0x49), bda(m, 0x4A, 2), bda(m, 0x84), bda(m, 0x85, 2), bda(m, 0x4E, 2), m.mem(0x450, 16), bda(m, 0x62),
+            bda(m, 0x63, 2), bda(m, 0x87) & 0x80)
+    check(bdaw == (0x40, 80, 29, 16, 0, bytes(16), 0, 0x3D4, 0), 'VBE-45: BIOS data %s' % (bdaw,))
+    off, seg = struct.unpack('<HH', m.mem(0x43 * 4, 4))
+    fi = m.int10(0x1130, bx=0x0600)
+    check((seg, off) == (fi['es'], fi['bp']), 'VBE-45: INT 43h %04X:%04X is not the 8x16 font' % (seg, off))
+    r = m.int10(0x0F00)
+    check(r['ax'] == 0x5040 and r['bx'] >> 8 == 0, 'VBE-45: AH=0Fh AX %04X, expected 5040h' % r['ax'])
+    # VBE-50 to VBE-56: 4F05h and the window function, every bank, wrong windows, out of range
+    for bank in (1, blocks - 1, 0):
+        m.mu.mem_write(0xA0000, bytes([bank]) * 16)
+    m.sync()
+    for bank in range(blocks):
+        r = m.int10(0x4F05, bx=0, dx=bank)
+        check(r['ax'] == 0x004F and r['dx'] == bank and vbe_bank(m) == bank, 'VBE-51: 4F05h set %d: AX %04X bank %d' % (bank, r['ax'], vbe_bank(m)))
+        r = m.int10(0x4F05, bx=0x0100, dx=0xFFFF)
+        check(r['ax'] == 0x004F and r['dx'] == bank, 'VBE-55: 4F05h get %d: AX %04X DX %04X' % (bank, r['ax'], r['dx']))
+    for bx, dx in ((0x0001, 0), (0x0101, 0), (0x0200, 0), (0x0000, blocks), (0x0000, 0xFFFF)):
+        r = m.int10(0x4F05, bx=bx, dx=dx)
+        check(r['ax'] == 0x014F and vbe_bank(m) == blocks - 1, 'VBE-50/54: 4F05h BX=%04X DX=%04X: AX %04X bank %d' % (bx, dx, r['ax'], vbe_bank(m)))
+    m.r['crtc'][0x6A] = 0
+    m.r['crtc'][0x35] = (m.r['crtc'].get(0x35, 0) & 0xF0) | 3
+    m.r['crtc'][0x51] = 0x04
+    r = m.int10(0x4F05, bx=0x0100)
+    check(r['dx'] == 0x13, 'VBE-55: get with CR35 = 3, CR51 bits 3-2 = 1: %X, expected 13h' % r['dx'])
+    m.int10(0x4F05, bx=0, dx=0)
+    check(vbe_bank(m) == 0 and not m.r['crtc'].get(0x35, 0) & 15 and not m.r['crtc'].get(0x51, 0) & 0x0C, 'VBE-53: 4F05h bank 0 left the old fields')
+    keys = s3_keys(m)
+    for bank in (2 % blocks, 0):
+        r = vbe_far(m, winfunc, 0, bank)
+        check(vbe_bank(m) == bank and r['eax'] >> 16 == 0xA5A5, 'VBE-56: far set %d: bank %d' % (bank, vbe_bank(m)))
+        check((r['ebx'], r['ecx'], r['esi'], r['edi'], r['ebp'], r['ds'], r['es']) == (0x11110000, 0x22223333, 0x55556666, 0x77778888, 0x9999AAAA, 0x1234, 0x5678)
+              and r['edx'] >> 16 == 0x4444 and not r['flags'] & 0x200,
+              'VBE-56: far set changed registers: %s' % {k: hex(v) for k, v in r.items()})
+        r = vbe_far(m, winfunc, 0x0100, 0xFFFF)
+        check(r['edx'] & 0xFFFF == bank and r['ebx'] == 0x11110100, 'VBE-56: far get %X, expected %X' % (r['edx'] & 0xFFFF, bank))
+    vbe_far(m, winfunc, 0, blocks)
+    check(vbe_bank(m) == 0, 'VBE-54 (open question 9): far set out of range changed the bank')
+    check(s3_keys(m) == keys, 'VBE-5: locks and indexes after the window calls %s, expected %s' % (s3_keys(m), keys))
+    m.sync()
+    # VBE-43: bit 15 keeps memory, AH=0Fh bit 7; VBE-45: AH=00h AL=40h / C0h the same mode
+    m.int10(0x4F05, bx=0, dx=blocks - 1)                # marks in the last bank and in bank 0
+    m.mu.mem_write(0xAFFF0, b'\x66' * 16)
+    m.int10(0x4F05, bx=0, dx=0)
+    m.mu.mem_write(0xA0000, b'\x77' * 16)
+    m.sync()
+    snap = m.snapshot()
+    r = m.int10(0x4F02, bx=0x8101)
+    m.sync()
+    check(r['ax'] == 0x004F and m.vram[:16] == b'\x77' * 16 and m.vram[-16:] == b'\x66' * 16, 'VBE-43: 4F02h 8101h did not keep memory')
+    check(bda(m, 0x87) & 0x80 and m.int10(0x0F00)['ax'] == 0x50C0, 'VBE-43/45: 0087h bit 7 / AH=0Fh AL=C0h after 8101h')
+    m.int10(0x00C0)
+    m.sync()
+    check(m.vram[-16:] == b'\x66' * 16 and bda(m, 0x49) == 0x40 and m.snapshot() == snap, 'VBE-45: AH=00h AL=C0h is not 101h keeping memory')
+    m.int10(0x0040)
+    m.sync()
+    check(not any(m.vram[-16:]) and m.snapshot() == snap and bda(m, 0x87) & 0x80 == 0, 'VBE-45: AH=00h AL=40h is not 101h with the clear')
+    # VBE-47: the same state from mode 13h, from 03h, from 101h
+    states = []
+    for prev in (0x0013, 0x0003, None):
+        if prev:
+            m.int10(prev)
+        m.int10(0x4F02, bx=0x0101)
+        states.append((m.snapshot(), {k: v for k, v in m.r['crtc'].items() if k >= 0x30 and k not in (0x38, 0x39)},
+                       dict(m.r['seq']), m.mem(0x449, 0x40)))
+    check(states[0] == states[1] == states[2], 'VBE-47: 4F02h 101h depends on the mode before')
+    return '4F00h, 4F01h 100h/101h, 4F02h 101h, 4F05h and the window function, %d banks' % blocks
+
+
+def t_int10_m4_calls(c):
+    """The calls of milestone 4 (milestone-calls.md, Chris's 3D Benchmark, OBS-M4-320 and OBS-M4-640)
+    in their order, with the outputs the contract names: AX=1A00h BL=08h; AH=12h BL=34h AL=12h;
+    3 x 4F00h, 2 x 4F01h 100h and 101h, 4F02h 101h, AH=0Fh AL=40h; after the drawing through CR35
+    (the program banks by hand: CR6A = 0, CR35 bits 3-0, CR51 bits 3-2 = 0 and CR31 bits 0 and 3 =
+    1 after 4F02h), AH=00h AL=03h gives a fresh mode 03h (MODE-144)."""
+    ref = c.machine()
+    ref.int10(0x0003)
+    want03 = ref.snapshot()
+    want_s3 = {k: v for k, v in ref.r['crtc'].items() if k >= 0x30}
+    want_sr = dict(ref.r['seq'])
+    m = c.machine()
+    for run in ('320', '640'):
+        r = m.int10(0x1A00)
+        check(r['ax'] & 0xFF == 0x1A and r['bx'] & 0xFF == 0x08, '%s: AX=1A00h AX %04X BX %04X' % (run, r['ax'], r['bx']))
+        m.int10(0x0003)
+        r = m.int10(0x1200, bx=0x34)
+        check(r['ax'] & 0xFF == 0x12, '%s: AH=12h BL=34h AL %02X' % (run, r['ax'] & 0xFF))
+        if run == '320':
+            m.int10(0x0013)
+            check(bda(m, 0x49) == 0x13, '320: mode 13h not set')
+        else:
+            check(m.int10(0x0F00)['ax'] & 0x7F == 3, '640: AH=0Fh not mode 03h')
+            for _ in range(3):
+                check(m.int10(0x4F00, es=0x0800, di=0)['ax'] == 0x004F, '640: 4F00h failed')
+            for cx in (0x100, 0x100, 0x101, 0x101):
+                r = m.int10(0x4F01, cx=cx, es=0x0900, di=0)
+                check(r['ax'] == 0x004F, '640: 4F01h %04X failed' % cx)
+                check(m.mem(0x9000, 1)[0] & 1 == (cx == 0x101), '640: 4F01h %04X D0 %d' % (cx, m.mem(0x9000, 1)[0] & 1))
+            check(m.int10(0x4F02, bx=0x0101)['ax'] == 0x004F, '640: 4F02h 101h failed')
+            cr = m.r['crtc']
+            check(cr.get(0x6A, 0) == 0 and not cr.get(0x51, 0) & 0x0C and not cr.get(0x35, 0) & 0x0F and cr.get(0x31, 0) & 0x09 == 0x09,
+                  '640: after 4F02h CR6A %02X CR51 %02X CR35 %02X CR31 %02X' % (cr.get(0x6A, 0), cr.get(0x51, 0), cr.get(0x35, 0), cr.get(0x31, 0)))
+            check(m.int10(0x0F00)['ax'] & 0xFF == 0x40, '640: AH=0Fh after 101h not 40h')
+            # the program draws: CR35 banking by hand (the keys open, as the program leaves them)
+            outw(m, 0x3D4, 0x4838)
+            for bank in range(5):
+                outw(m, 0x3D4, ((m.r['crtc'].get(0x35, 0) & 0xF0) | bank) << 8 | 0x35)
+                m.mu.mem_write(0xA0000, bytes([bank + 1]) * 0x10000)
+            m.sync()
+            check(m.vram[4 * 0x10000] == 5 and m.vram[0] == 1, '640: CR35 banking did not reach bank 4')
+            outw(m, 0x3D4, 0x0038)
+        for _ in range(2):
+            m.int10(0x0003)
+        m.int10(0x1200, bx=0x34)
+        r = m.int10(0x0F00)
+        check(r['ax'] == 0x5003, '%s: back to text: AH=0Fh AX %04X' % (run, r['ax']))
+        got = m.snapshot()
+        bad = ['%s %02X (%02X)' % (REGNAMES[i], g, w) for i, (g, w) in enumerate(zip(got, want03)) if g != w]
+        check(not bad, '%s: AX=0003h: registers differ from a fresh mode 03h: %s' % (run, ', '.join(bad[:6])))
+        s3 = {k: v for k, v in m.r['crtc'].items() if k >= 0x30}
+        bad = ['CR%02X %02X (%02X)' % (k, s3.get(k, 0), want_s3.get(k, 0)) for k in sorted(set(s3) | set(want_s3))
+               if s3.get(k, 0) != want_s3.get(k, 0) and k != 0x3B]
+        bad += ['SR%02X %02X (%02X)' % (k, m.r['seq'].get(k, 0), v) for k, v in want_sr.items() if m.r['seq'].get(k, 0) != v]
+        check(not bad, '%s: MODE-144: S3 registers differ from a fresh mode 03h: %s' % (run, ', '.join(bad[:8])))
+    return 'both runs: 320x200 (13h) and 640x480 (4F02h 101h, CR35 banking), back to 03h as fresh'
 
 
 # a stand-in for the system BIOS's INT 17h at 0000:7E00: each character goes to 0000:8000 on, the
@@ -3024,10 +3291,10 @@ CALL_TESTS =([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
                ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel),
-               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('vbe', t_vbe)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('vbe', t_vbe)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
-                 'vbe emu cleanroom clean' if n == 'vbe' else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+                 'vbe emu vram cleanroom clean' if n in ('vbe', 'int10.m4_calls') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
 TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
@@ -3069,22 +3336,16 @@ EXPECTED_FAIL = {
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
     'int10.pixel': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
-    'vbe': 'VBE (past milestone 1)',
     'mono.0fh_pixels': 'AH=0Ch/0Dh in mode 0Fh (past milestone 1)',
     'mono.0fh_chars': 'AH=09h/08h/06h in mode 0Fh: the text calls draw in 12h and 13h only (gfx.inc)',
     'mono.dcc': 'AX=1A01h (past milestone 1: AH=1Ah beyond AL=00h)',
     'display_switch': 'AH=12h BL=35h (past milestone 1)',
     # the tests that need VBE as a whole
-    'vbeshow': 'VBE (past milestone 1)',
-    'validate_vbe': 'VBE (past milestone 1)',
-    'validate_bench': 'VBE (past milestone 1): 4F07h display start',
-    'validate_pass2': 'VBE (past milestone 1)',
-    'validate.pass2.after_vesa': 'VBE (past milestone 1)',
+    # VBE: milestone 4 has 4F00h-4F02h and 4F05h (spec C VBE-3); the rest is refused by design
+    'validate_vbe': '4F04h and 4F08h (spec C VBE-3: not in milestones 1-4)',
+    'validate_bench': '4F07h display start (spec C VBE-3: not in milestones 1-4)',
     'validate_dac_retry': 'not looked into yet: with AH=10h in the ROM, the one-time DAC read fault on '
                           'entry 39h does not reach VALIDATE (its AX=101Bh line PASSes, WARN 02 expected)',
-    'vgalog': 'VBE (past milestone 1): VGALOG logs a 4F02h mode set',
-    'vgalog_mem': 'VBE (past milestone 1): VGALOG logs a 4F02h mode set',
-    'vgalog_trace': 'VBE (past milestone 1): VGALOG traces a 4F02h mode set',
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
     'vgatest.04': 'AH=05h display pages in the graphics modes 0Dh, 0Eh and 10h',
     'vgatest.05': 'AH=06h/08h in the graphics modes 04h-11h: the text calls draw in 12h and 13h only',
@@ -3102,7 +3363,15 @@ EXPECTED_FAIL = {
     'validate*.cga.ah_0b_*': 'AH=0Bh (past milestone 1)',
     'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
     'validate*.vga.ah_1c_*': 'AH=1Ch (past milestone 1)',
-    'validate*.vbe.*': 'VBE (past milestone 1)',
+    'validate*.vbe.vesa_0101_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in milestones 1-4)',
+    'validate*.vbe.4f01_4f02_reject_invalid_mode_17fh*': 'fail bit 4: VALIDATE reads the mode back with 4F03h '
+                                                         '(spec C VBE-3: not in milestones 1-4)',
+    'validate*.vbe.vbe_undefined_functions_4f0b_4f1f*': 'fail bit 2: VALIDATE reads the mode back with 4F03h '
+                                                        '(spec C VBE-3: not in milestones 1-4)',
+    'validate*.vbe.4f04_*': '4F04h (spec C VBE-3: not in milestones 1-4)',
+    'validate*.vbe.4f06_*': '4F06h (spec C VBE-3: not in milestones 1-4)',
+    'validate*.vbe.4f07_*': '4F07h (spec C VBE-3: not in milestones 1-4)',
+    'validate*.vbe.4f08_*': '4F08h (spec C VBE-3: not in milestones 1-4)',
 }
 
 TAGS = {

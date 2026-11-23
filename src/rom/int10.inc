@@ -15,6 +15,7 @@
 ;   11h fonts                      font.inc
 ;   12h BL=20h print screen (INT 05h)  prtsc.inc
 ;   1Bh functionality/state        info.inc
+;   4Fh VBE 1.2: 4F00h-4F02h, 4F05h  vbe.inc (milestone 4)
 ; Most functions first ask what the current mode is (modes.inc): text or graphics, its memory
 ; model, where its pages and cells are.
 ; An AH it does not handle, or a subfunction it does not handle, returns with every register
@@ -83,6 +84,8 @@ int10_table:
         dw int10_return
         dw i10_dcc              ; 1Ah
         dw i10_state            ; 1Bh
+        times 0x4F - 0x1C dw int10_return       ; 1Ch-4Eh: none
+        dw i10_vbe              ; 4Fh, VBE
 INT10_LAST equ ($ - int10_table) / 2 - 1
         dw 0                    ; not an entry: marks the table's end for src/emu/codemap.py,
                                 ; which reads a jump table until a word is no code address

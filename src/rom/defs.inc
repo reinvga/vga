@@ -103,6 +103,9 @@ VEC_INT42       equ 0x42 * 4    ; the system BIOS's video handler that we replac
 VEC_INT43       equ 0x43 * 4    ; the 8x8 font
 VEC_INT6D       equ 0x6D * 4    ; our INT 10h entry again (many VGA BIOSes provide it)
 
+; This ROM's AH=00h/AH=0Fh number of VESA mode 101h (spec C VBE-45, decision Q0F; modes.inc).
+VESA_101        equ 0x40
+
 ; The ROM is copied to and run at C000h (PCI 2.3 6.3.3.1); the far pointers it publishes use it.
 ROMSEG          equ 0xC000
 

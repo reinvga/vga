@@ -17,8 +17,13 @@
 ; The S3 chip adds its own registers, which must be put back to VGA values (T32/64 12.1 "VGA
 ; Compatibility"; spec B, "Return to a standard VGA mode").
 ;
-; The rules: bios-rules B00-n (AH=00h), MODE-1 to MODE-16, TAB-13 to TAB-15; spec B MODE-139 to
-; MODE-149 for the S3 registers and the order of the programming.
+; The same mode set also sets VESA mode 101h, this ROM's mode 40h (4F02h and AH=00h AL=40h; spec
+; B, spec C VBE-44/VBE-45): its standard registers are one entry in the parameter table's layout
+; (vesa_101_parms, vbe.inc), its S3 registers a table of their own (mode_101_cr, mode_101_sr
+; below), and its clear covers all of video memory through the banked window.
+;
+; The rules: bios-rules B00-n (AH=00h), MODE-1 to MODE-16, TAB-13 to TAB-15; spec B MODE-104 to
+; MODE-149 for the S3 registers, the mode 101h timing and the order of the programming.
 ;
 ; The planar graphics mode 12h, the VGA's own 640x480 16-colour mode, is the first graphics mode
 ; here (project choice: system BIOS setup and logo screens use it), and the text calls draw in it
@@ -131,14 +136,7 @@ program_mode:
         call mode_entry         ; ES:SI = the parameter table entry
         call load_seq_misc      ; MISC and the sequencer (MODE-141, B00-8)
         call load_crtc          ; CR00-CR18
-        push si                 ; the S3 registers of a VGA mode (MODE-145 to MODE-148)
-        call crtc_port
-        mov si, mode_vga_cr
-        call reg_table
-        mov dx, SEQ_INDEX
-        mov si, mode_vga_sr
-        call reg_table
-        pop si
+        call load_s3            ; the S3 registers, the clock of 101h, 4AE8h
         call load_attr          ; AR00-AR14 (B00-7, B00-9, B00-10)
         call save_area_fill     ; their copy in the dynamic save area (B00-12; modepal.inc)
         call load_palette       ; the DAC (B00-10, B00-11; modepal.inc)
@@ -172,10 +170,19 @@ program_mode:
 ; every call so a RAM copy of the tables takes effect (B00-21): the row's entry for the scan
 ; line choice in 0040:0089h bits 7 and 4 (BDA-16): 01b 400 lines, 10b 200, 00b 350; with bit 4
 ; set the 400-line entry whatever bit 7 says (project choice: 11b has no meaning in BDA-16, and
-; 400 lines is the VGA default). Clobbers: AX, DI.
+; 400 lines is the VGA default). The VESA mode has one entry, in the ROM (vesa_101_parms): the
+; parameter table holds the standard modes only (TAB-15), so a RAM copy does not change it, and
+; the scan line choice does not apply to it (as to every graphics mode, MODE-13).
+; Clobbers: AX, DI.
 mode_entry:
         call current_mode_row
-        les si, [BDA_SAVE_PTR]  ; ES:SI = the save pointer table (BDA-19)
+        test byte [cs:di+TM_FLAGS], TM_VESA
+        jz .table
+        push cs
+        pop es
+        mov si, vesa_101_parms
+        ret
+.table: les si, [BDA_SAVE_PTR]  ; ES:SI = the save pointer table (BDA-19)
         les si, [es:si+SPT_PARMS]       ; ES:SI = the parameter table (TAB-16)
         movzx ax, byte [cs:di+TM_ENTRY400]
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_400
@@ -315,9 +322,16 @@ load_attr:
 ; goes into the four planes as it is (Ferraro 10.5). Mode 13h: A000:0000-FFFF
 ; to 00h the same way; with chain 4 (the entry's SR04 = 0Eh) each byte goes to the plane of its
 ; address bits 1-0, so the 64 KB written are every pixel of the screen and more.
+; The VESA mode: all of video memory to 00h, every 64 KB bank of it in turn through the window
+; at A0000h (CR6A, CR31 bit 0 = 1 by now), and bank 0 in the window again at the end (VBE-43:
+; project choice, all M bytes, so the pages off the screen are clean too; MODE-128). A CPU loop
+; over the window, not the graphics engine: both conform (MODE-151), and this one needs no
+; engine state; REP STOSD as for every clear (i486 PRM: about a dword per clock plus the bus).
 ; Clobbers: EAX, CX, DI.
 clear_buffer:
         call current_mode_row
+        test byte [cs:di+TM_FLAGS], TM_VESA
+        jnz .vesa
         test byte [cs:di+TM_FLAGS], TM_CGA
         jnz .cga
         test byte [cs:di+TM_FLAGS], TM_GRAPHICS
@@ -347,6 +361,28 @@ clear_buffer:
         mov eax, 0x07200720
         mov cx, 0x8000 / 4
         rep stosd
+        pop es
+        ret
+.vesa:  push es
+        push dx
+        call vram_blocks        ; AX = the 64 KB banks (vbe.inc)
+        mov dx, ax
+        push word 0xA000
+        pop es
+        xor ah, ah              ; AH = the bank
+.bank:  mov al, 0x6A
+        call cr_set
+        push ax
+        xor eax, eax
+        xor di, di
+        mov cx, 0x10000 / 4
+        rep stosd
+        pop ax
+        inc ah
+        cmp ah, dl
+        jb .bank
+        SET_CR 0x6A, 0x00
+        pop dx
         pop es
         ret
 
@@ -404,6 +440,45 @@ mode_bda:
         pop ds
 .done:  ret
 
+; load_s3: the S3 registers of the mode, after CR00-CR18 (the registers to set: the tables
+; below), and the graphics engine's mode register 4AE8h, which is written only while CR40 bit 0
+; opens the engine registers (T32/64 11.2.2, 4AE8h; MODE-132, MODE-146):
+;   VESA mode: 4AE8h = 0001h (enhanced, 8 or more bits a pixel, no linear addressing, no MMIO),
+;              and CR40 bit 0 stays 1, so a program may use the engine at once (MODE-132; MQ-7,
+;              answered: left 1)
+;   VGA mode:  4AE8h = 0000h, then CR40 bit 0 = 0 again once the engine is idle (MODE-146,
+;              MODE-149; MQ-7: a text mode set closes it), as POST leaves it (engine_close)
+; In: DS = 0040h, the S3 registers unlocked. Kept: ES, SI. Clobbers: AX, BX, CX, DX, DI.
+load_s3:
+        push si
+        call current_mode_row
+        mov cl, [cs:di+TM_FLAGS]
+        call crtc_port
+        mov si, mode_vga_cr
+        test cl, TM_VESA
+        jz .cr
+        mov si, mode_101_cr
+.cr:    call reg_table
+        mov dx, SEQ_INDEX
+        mov si, mode_vga_sr
+        test cl, TM_VESA
+        jz .sr
+        mov si, mode_101_sr
+.sr:    call reg_table
+        MOD_CR 0x40, 0x00, 0x01 ; the engine registers open
+        mov dx, S3_ADV_FUNC
+        xor ax, ax
+        test cl, TM_VESA
+        jz .vga
+        inc ax                  ; 0001h: enhanced mode (MODE-132)
+        out dx, ax
+        pop si
+        ret
+.vga:   out dx, ax              ; 0000h: VGA (MODE-146)
+        call engine_close       ; MODE-149 (post.inc)
+        pop si
+        ret
+
 ; The S3 registers of a standard VGA mode (MODE-145 to MODE-148), rows of (index, bits to
 ; clear, bits to set): no colour mode, no clock doubling, the VGA memory mapping with the 256 KB
 ; wrap, no extended timing, the display FIFO. Register meanings: T32/64 sections 15-17.
@@ -425,7 +500,9 @@ mode_vga_cr:
         db 0x42, 0xFF, 0x00     ; CR42 = 00h (MODE-147)
         db 0x3C, 0xFF, 0x00     ; CR3C = 00h (MODE-147)
         db 0x34, 0x10, 0x00     ; CR34 bit 4 = 0: the VGA's own fetch start (MODE-147)
-        db 0x3A, 0x3C, 0x00     ; CR3A bits 5-2 = 0: 4-bit path, 3 refreshes (MODE-147)
+        db 0x3A, 0x3F, 0x00     ; CR3A bits 5-2 = 0: 4-bit path, 3 refreshes (MODE-147); bits
+                                ;   1-0 = 0, as POST leaves them (they count only with bit 2 = 1,
+                                ;   which 101h sets): the same state as from power-on (MODE-144)
         db 0x54, 0xFF, 0xF8     ; CR54 = F8h: M = 31 (MODE-148, screen off)
         db 0x60, 0xFF, 0xFF     ; CR60 = FFh (MODE-148)
         db 0xFF
@@ -433,5 +510,45 @@ mode_vga_sr:
         db 0x15, 0x71, 0x02     ; SR15 bits 6, 5, 4, 0 = 0, bit 1 = 1 (MODE-145)
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-145)
         db 0x0B, 0xF8, 0x00     ; SRB bits 7-3 = 0 (MODE-145)
+        db 0xFF
+
+; The S3 registers of VESA mode 101h, 640x480 at 60 Hz (DMT), 8 bits a pixel, banked (spec B
+; MODE-104 to MODE-136; part C VBE-44). Every register of the VGA table above is here too, so the
+; result does not depend on the mode before (VBE-47, MODE-144 the other way round).
+mode_101_cr:
+        db 0x67, 0xFF, 0x00     ; CR67 = 00h: colour mode 0, one 8-bit pixel a VCLK (MODE-124,
+                                ;   MODE-123)
+        db 0x33, 0x08, 0x00     ; CR33 bit 3 = 0, as in the VGA modes (CR3A bit 4 = 1 keeps the
+                                ;   VCLK undivided, MODE-133)
+        db 0x31, 0xFF, 0x09     ; CR31 = 09h: enhanced mapping, the fixed 64 KB window at A0000h,
+                                ;   the bank from CR6A (MODE-127)
+        db 0x32, 0xFF, 0x00     ; CR32 = 00h: no wrap at 256 KB (MODE-129)
+        db 0x35, 0x0F, 0x00     ; CR35 bits 3-0 = 0: bank 0 (MODE-128, VBE-53)
+        db 0x51, 0xFF, 0x00     ; CR51 = 00h: display start, bank and pitch high bits 0 (MODE-125,
+                                ;   MODE-128)
+        db 0x69, 0xFF, 0x00     ; CR69 = 00h: display start 0 (MODE-128)
+        db 0x6A, 0xFF, 0x00     ; CR6A = 00h: bank 0 in the window (MODE-128, VBE-44)
+        db 0x58, 0x10, 0x00     ; CR58 bit 4 = 0: banked, no linear addressing (MODE-131)
+        db 0x50, 0xFF, 0x40     ; CR50 = 40h: engine screen width 640, 1-byte pixels (MODE-126)
+        db 0x43, 0xFF, 0x00     ; CR43 = 00h: no horizontal counter doubling (MODE-110)
+        db 0x5D, 0xFF, 0x00     ; CR5D = 00h: no horizontal value above 255 (MODE-111, -113, -118)
+        db 0x5E, 0xFF, 0x40     ; CR5E = 40h: line compare bit 10 (MODE-116, MODE-118)
+        db 0x42, 0xFF, 0x00     ; CR42 = 00h: not interlaced (MODE-105)
+        db 0x3C, 0xFF, 0x00     ; CR3C = 00h (MODE-105)
+        db 0x3B, 0xFF, 0x5A     ; CR3B = CR00 - 5 = 5Ah: the FIFO fetch start (MODE-134) ...
+        db 0x34, 0x10, 0x10     ; ... on: CR34 bit 4 = 1 (MODE-134)
+        db 0x3A, 0xBF, 0x17     ; CR3A = 17h: 8-bit attribute path (bit 4), 3 refreshes a line
+                                ;   (bits 2-0 = 111b; MODE-130); bit 6 kept, as POST leaves it
+        db 0x54, 0xFF, 0xF8     ; CR54 = F8h: M = 31 (MODE-136; the screen is off, MODE-138)
+        db 0x60, 0xFF, 0xFF     ; CR60 = FFh: N (MODE-135)
+        db 0xFF
+mode_101_sr:
+        db 0x15, 0x51, 0x02     ; SR15 bits 6, 4, 0 = 0, bit 1 = 1 (MODE-121, MODE-122)
+        db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-122)
+        db 0x0B, 0xFF, 0x00     ; SRB = 00h (MODE-123)
+        db 0x12, 0xFF, 0x61     ; DCLK 25.057 MHz: N = 1, R = 3 (MODE-119) ...
+        db 0x13, 0xFF, 0x28     ; ... M = 40; MISC bits 3-2 = 11b select it (vesa_101_parms)
+        db 0x15, 0x00, 0x20     ; load it at once: SR15 bit 5 = 1 ...
+        db 0x15, 0x20, 0x00     ; ... and 0 again, never left 1 (MODE-121, MODE-142)
         db 0xFF
 section .text
