@@ -411,7 +411,8 @@ class Machine:
             c = chip_ids()
             cr36 = {1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram]
             if Machine.chip in ('trio64', 'trio32'):
-                cr36 |= 0x0C if Machine.vram == 4 else 0x08
+                fpm = Machine.vram == 4 if Machine.fast_page is None else Machine.fast_page
+                cr36 |= 0x0C if fpm else 0x08
             fixed = {0x2D: c[0], 0x2E: c[1], 0x2F: c[2], 0x30: c[3], 0x36: cr36}
             return fixed.get(i, r['crtc'].get(i, 0))
         if port == 0x3CF: return r['gc'].get(r['gi'], 0)
@@ -1339,6 +1340,9 @@ class Machine:
     calls: set[tuple[int, int, int]] | None = None                                        # a set: (AX, BX, DL) of every INT 10h call after POST
     call_limit = 50_000_000                             # instructions an INT 10h call of a test may take
     vram: Any = 2                                            # MB the CR36 bits 7-5 report: 1, 2 (the card) or 4
+    fast_page: Any = None                                    # Trio32/Trio64 memory type: None as the size
+                                                             # gives it (fast page with 4 MB, else EDO),
+                                                             # True fast page, False EDO (CR36 bits 3-2)
     chip = 'v2'                                         # CHIPS key: v2 (the card), vplus, uvplus, trio64, trio32
     cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
     monitor: str | None = None                                      # None: 3C2h reads the constant 0x10; else a monitor kind

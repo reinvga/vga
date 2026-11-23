@@ -107,10 +107,11 @@ post_mclk:
 ; 1 or by 2. The eight cycles are eight reads 8 KB apart, so each falls in a different DRAM row
 ; and needs a new RAS cycle (a read inside an open row would not; decision A-1).
 ;
-; Size: 2 MB is tried, then 1 MB (mem_try). If neither holds, the 1 MB code stays (decision
-; A-5b). There is no 4 MB candidate: no 4 MB Trio64 card was ever built and sold, so 1 and 2 MB
-; are the configurations supported (owner decision, 21 November 2026; POST-15, POST-17), and SRA
-; bit 6 (the 4 MB RAS1 select) stays 0.
+; Size: 4 MB is tried, then 2 MB, then 1 MB (mem_try; POST-15). If none holds, the 1 MB code
+; stays (decision A-5b). 4 MB is fast page memory only (T64-MEM-3): with EDO (CR36 bit 2 = 0) it
+; is not tried. For it pin 50 must be RAS1, the upper 2 MB, so SRA bit 6 = 1 while it is tried,
+; and 0 again if it does not hold; on a 2 MB board pin 50 is an output enable (POST-17; T32/64
+; 7.1, SRA). The 4 MB candidate was left out until 23 November 2026 (issue #44).
 ;
 ; How the memory is reached: memory on (MISC bit 1), chain 4 with all planes written, a 64 KB
 ; window at A0000h, and the S3 "enhanced" mapping (CR31 bit 3) with the 64 KB page in CR6A
@@ -138,7 +139,16 @@ mem_size:
 .ras:   mov al, [es:si]
         add si, 0x2000
         jnz .ras
-        mov ax, 0x1F80          ; 2 MB: CR36 code 100b, last page 31
+        mov al, 0x36            ; fast page (CR36 bit 2 = 1, POST-14)?
+        call cr_get
+        test ah, 0x04
+        jz .two
+        MOD_SR 0x0A, 0x00, 0x40 ; SRA bit 6 = 1: pin 50 is RAS1 (POST-17)
+        mov ax, 0x3F00          ; 4 MB: CR36 code 000b, last page 63
+        call mem_try
+        jnc .found
+        MOD_SR 0x0A, 0x40, 0x00 ; not 4 MB: SRA bit 6 = 0 again (POST-17)
+.two:   mov ax, 0x1F80          ; 2 MB: CR36 code 100b, last page 31
         call mem_try
         jnc .found
         mov ax, 0x0FC0          ; 1 MB: code 110b, last page 15; kept even if it fails (A-5b)
@@ -284,7 +294,7 @@ post_cr:
         db 0xFF
 post_sr:
         db 0x09, 0xFF, 0x00     ; SR09 = 00h (36b)
-        db 0x0A, 0x7F, 0x00     ; SRA bits 6-0 = 0: no 4 MB, so pin 50 is never RAS1 (36c)
+        db 0x0A, 0x3F, 0x00     ; SRA bits 5-0 = 0; bit 6 as mem_size left it, 1 for 4 MB (36c)
         db 0x0B, 0xFF, 0x00     ; SRB = 00h (36d)
         db 0x0D, 0xFF, 0x00     ; SRD = 00h: syncs normal, feature connector off (36e)
         db 0x14, 0xFF, 0x00     ; SR14 = 00h: both PLLs on (36g)
