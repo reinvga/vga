@@ -69,7 +69,7 @@ before opening a file in it (an agent that reads a file there loads it automatic
   should be explained.
 - The ROM version is a.b.c, `VERSION` in [src/rom/build.py](src/rom/build.py); its sign-on shows
   it with the short SHA of the last src/rom commit (`reinVGA-0.1.0-a76af67e`). The owner sets a and
-  b; c goes up by one in each pull request that changes src/rom (`make rom-bump`,
+  b; c goes up by one in each pull request that changes src/rom, its Markdown files apart (`make rom-bump`,
   [src/rom/CLAUDE.md](src/rom/CLAUDE.md)).
 - Test coverage goal: at least 90 % of the ROM's code is executed by the tests 
 - A new behaviour in the rom should come with a test that validates it

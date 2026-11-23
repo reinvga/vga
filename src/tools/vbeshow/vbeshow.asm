@@ -22,9 +22,9 @@
 ;                        Bench use: CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset
 ;                        and AR13 pixel panning, with the measured refresh and the picture as the
 ;                        readout (#200)
-;                        CR00-CR07: CR11 bit 7 (set by every mode) locks them and /O does not lift it,
-;                        so the chip drops the write without a sign; give /O CR11=0C first, e.g.
-;                        VBESHOW 101 /O CR11=0C /O CR03=82 (issue #52; overrides are applied in order)
+;                        CR00-CR07: CR11 bit 7 (set by every mode) locks them; /O clears it for the
+;                        write and puts CR11 back as found, e.g. VBESHOW 101 /O CR03=82 (issue #52;
+;                        overrides are applied in order, so an /O CR11 stays as given)
 ;   /L                   alternating 1-pixel vertical lines over the whole screen instead of the bars
 ;   /V                   debug log in VBESHOW.DBG (see src/tools/common/vdebug.inc): the NASM version
 ;                        that assembled this tool (D:ENV NASM=), the ROM version (D:ENV ROM=), every INT 10h call, 4F00/4F01
@@ -484,7 +484,9 @@ ovprint:
 .x:     ret
 
 ; The overrides of [otab], after a mode set: SR08=06h and CR38=48h/CR39=A5h unlock the extended
-; registers for the writes, then the locks and the index registers are put back as found. ARxx is
+; registers for the writes, then the locks and the index registers are put back as found. A CR00-CR07
+; write clears CR11 bit 7 (protect CR0-CR7, set by every mode) around it and puts CR11 back as found,
+; so an override of CR11 itself stays as given (issue #52). ARxx is
 ; written through the 3C0h flip-flop (reset by a 3DAh read, index bit 5 set so the screen stays on).
 ovapply:
         cmp byte [ocnt],0
@@ -531,7 +533,25 @@ ovapply:
 .c:     cmp al,'C'
         jne .g
         mov dx,0x3D4
-        jmp .w
+        cmp byte [otab+bx+1],7          ; CR00-CR07: CR11 bit 7 lifted for the write (issue #52)
+        ja .w
+        mov al,0x11
+        out dx,al
+        inc dx
+        in al,dx
+        mov ah,al                       ; CR11 as found (an earlier /O CR11 included)
+        and al,0x7F
+        out dx,al
+        dec dx
+        mov al,[otab+bx+1]
+        out dx,al
+        inc dx
+        mov al,[otab+bx+2]
+        out dx,al
+        dec dx
+        mov al,0x11                     ; CR11 back as found
+        out dx,ax
+        jmp .n
 .g:     cmp al,'G'
         jne .a
         mov dx,0x3CE
@@ -1983,7 +2003,7 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '                      write and the locks put back. For bench observations (#200):',13,10
         db '                      CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset,',13,10
         db '                      AR13 pixel panning, with the measured refresh and the picture.',13,10
-        db '                      CR00-CR07 are locked by CR11 bit 7: give /O CR11=0C first',13,10
+        db '                      CR00-CR07: CR11 bit 7 is lifted for the write and put back',13,10
         db '  /L                  1-pixel vertical line pattern (LCD clock/phase adjustment)',13,10
         db '                      instead of the colour bars',13,10
         db '  /V                  debug log: ROM version, BIOS calls, registers and timing in VBESHOW.DBG',13,10
