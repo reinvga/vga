@@ -10,7 +10,7 @@
 
 ; The save pointer table (TAB-16). No dynamic save area and no character set overrides are
 ; installed, so those pointers are 0 (TAB-26). A program that installs them in a RAM copy gets
-; them used at the next mode set (save_area_fill, pal_profile in palette.inc, font_overrides in
+; them used at the next mode set (save_area_fill, pal_profile in modepal.inc, font_overrides in
 ; font.inc).
 save_ptr_table:
         dw vgaparm, ROMSEG      ; 00h: the video parameter table
