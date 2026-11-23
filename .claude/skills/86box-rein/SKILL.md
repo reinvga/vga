@@ -1,6 +1,6 @@
 ---
 name: 86box-rein
-description: Use when running the clean ROM (build/video/rein/86c764p.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's "reinVGA Trio64" BIOS in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying reinvga/tools to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
+description: Use when running the clean ROM (build/video/rein/86c764p.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's "reinVGA Trio64" BIOS in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying the tools (src/tools) to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
 ---
 
 # Running the clean ROM in 86Box
@@ -114,9 +114,9 @@ C0000h.
 
    If a check fails, stop and tell the user (`docs/86box-runs.md` "ROM paths"); never work around
    it.
-4. `python3 $S tools`: runs `make tools` in reinvga/tools (`../tools`, or `REIN_TOOLS`) and copies
-   the programs (`build/*.COM`, `*.EXE`, `*.BAT`) to `C:\TOOLS` on the scratch disk, replacing
-   older copies. 86Box must be stopped: the disk is converted to raw, written with mtools, and
+4. `python3 $S tools`: runs `make tools` in this repository (the tools are in
+   [src/tools](../../../src/tools/), built in `build/`) and copies the programs (`build/*.COM`,
+   `*.EXE`, `*.BAT`) to `C:\TOOLS` on the scratch disk, replacing older copies. 86Box must be stopped: the disk is converted to raw, written with mtools, and
    converted back to a dynamic VHD, with the original footer geometry (1024/255/63) put back,
    since qemu-img writes its own. `prepare` starts from the VM's disk again, so run `tools` after
    each `prepare`.
