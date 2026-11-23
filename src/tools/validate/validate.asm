@@ -2319,11 +2319,13 @@ pvchk:  cmp word [pvax],0x004F
 ;   10 memory test of the mode's video memory failed
 ;   20 default DAC not loaded as IBM does: 256-colour table (13h), CGA palette (04h-06h, 0Dh, 0Eh),
 ;      EGA palette (all others, also in 350-line text); the same entry wrong on a second read and
-;      again after the mode set is made a second time (dac_mode)
+;      again after the mode set is made a second time (dac_mode). In 07h and 0Fh a palette other
+;      than the mono formula (dac_mono) is warn bit 1 instead
 ;   40 measured refresh does not match the rate predicted from the CRTC and clock registers
 ;   80 pass 2: 4F02h refused the VESA mode set before, which 4F01h reported as supported (pvchk)
 ; Warn bit 1: mode 10h and 0Fh report 21 rows / 16 lines in AH=1Bh because the 8x14 font is missing
-;   (known; IBM's MODE-5 text grid of the 350-line graphics modes is 25 rows / 14 lines).
+;   (known; IBM's MODE-5 text grid of the 350-line graphics modes is 25 rows / 14 lines); in 07h and
+;   0Fh also a default DAC that is not the mono palette (dac_mono: IBM's is not published).
 ; Warn bit 2: a default DAC entry read wrong once, right on the second read (a port read glitch).
 ; Warn bit 4: a default DAC entry wrong on two reads, right after the mode set again (a DAC write
 ;   that did not land once). Neither is the BIOS's table: it loaded the right value the second time.
@@ -2465,9 +2467,8 @@ vga_one:
         xor ax,ax
         call lineinfo
         ; default DAC loaded by the mode set, as the IBM VGA BIOS does it:
-        ; 13h the 256-colour table, 04h-06h/0Dh/0Eh (200 lines) the CGA palette, 07h/0Fh the mono grayscale
-        ; palette (dac_mon; a mono display takes the green output; another palette is warned, not failed),
-        ; all others the EGA palette
+        ; 13h the 256-colour table, 04h-06h/0Dh/0Eh (200 lines) the CGA palette, 07h/0Fh the mono
+        ; palette (dac_mono; another palette is warned, not failed), all others the EGA palette
         mov si,[ent]
         mov al,[si]
         cmp al,0x13
@@ -2494,7 +2495,7 @@ vga_one:
         test word [fails],0x20
         jz .mem
         and word [fails],0xFFDF        ; another mono palette: WARN, not FAIL
-        WARNB 1                         ; modes, not VGATEST's DAC.MON ramp (dac_mon): known, warn not fail
+        WARNB 1                         ; IBM's mode 07h/0Fh DAC is not published (dac_mono): warn not fail
 .mem:   mov si,[ent]
         mov al,[si+1]
         and al,0x7F
@@ -2565,11 +2566,27 @@ dac_ega:
         mov cx,64
         jmp dac_mode
 
-; Modes 07h/0Fh: the mono default palette (VGATEST DAC.MON, dac_mon in vgaref.inc), a grayscale ramp
-; R=G=B; a mono display takes the green output (the data book mono signal). Entries 0-63, as dac_ega does.
+; Modes 07h/0Fh: the mono palette, a formula: entry i grey (R=G=B) = 2Ah if bit 3 + 15h if bit 4. In
+; these modes the palette registers put out bit 3 video and bit 4 intensify (Ferraro Tables 6.4, 8.3,
+; 11.8: AR 08h normal, 18h intense), at the two levels of the EGA palette (Ferraro 8.2.11). VGATEST's
+; DAC.MON (dac_mon) is a ramp for the 16-colour values 00h-0Fh, whose entries 08h/18h (0Eh/1Ch) make
+; MDA text dark, so it is not the reference. IBM's mode 07h DAC is not published: another palette is
+; WARN 1, not FAIL (vga_one). Entries 0-63, as dac_ega does.
 
 dac_mono:
-        mov si,dac_mon
+        xor bx,bx
+        mov di,dacexp
+        mov byte [cgapal],0
+.l:     mov ax,0x1008                   ; 2Ah if bit 3, 15h if bit 4
+        call dexp
+        mov [di],dl
+        mov [di+1],dl
+        mov [di+2],dl
+        add di,3
+        inc bx
+        cmp bx,64
+        jb .l
+        mov si,dacexp
         mov cx,64
         jmp dac_mode
 

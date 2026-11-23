@@ -109,15 +109,6 @@ def parse(path: str) -> dict[int, tuple[list[int], list[int]]]:
     return out
 
 
-def dac_mono(path: str) -> list[int]:
-    """The first 64 entries (192 bytes) of vgaref.inc's dac_mon table."""
-    t = open(path).read()
-    i = t.index('dac_mon:')
-    vals = [int(x, 16) for x in re.findall(r'0x([0-9a-f]+)', t[i:])][:64 * 3]
-    assert len(vals) == 192 and all(v < 64 for v in vals)
-    return vals
-
-
 def dac_col(path: str) -> list[int]:
     """The 256 entries (768 bytes) of vgaref.inc's dac_col table, IBM's 256-colour default palette
     of mode 13h, checked entry for entry against Ferraro Table 8.14 as the cleared extract carries
@@ -316,12 +307,6 @@ def generate(vgaref: str) -> str:
         e = entries[n]
         for k in range(0, 64, 16):
             out.append('        db ' + ','.join('0x%02X' % b for b in e[k:k + 16]))
-    mono = dac_mono(vgaref)
-    out += ['', '; The monochrome default DAC palette, entries 00h-3Fh (RGB, 6 bits): VGATEST DAC.MON',
-            '; (allowlisted VGATEST2.ZIP), as vgaref.inc carries it (dac_mon), a grey ramp.',
-            'dac_mono_tab:']
-    for k in range(0, 64 * 3, 12):
-        out.append('        db ' + ','.join('0x%02X' % b for b in mono[k:k + 12]))
     return '\n'.join(out) + '\n'
 
 
