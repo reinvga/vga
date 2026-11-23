@@ -2328,7 +2328,7 @@ pvchk:  cmp word [pvax],0x004F
 ; Warn bit 4: a default DAC entry wrong on two reads, right after the mode set again (a DAC write
 ;   that did not land once). Neither is the BIOS's table: it loaded the right value the second time.
 ; An entry with memtype bit 7 would select 350 scan lines with AH=12h BL=30h AL=01h first (none now).
-; Expect PASS for every entry (WARN 01 for mode 10h and 0Fh).
+; Expect PASS for every entry: the ROM has the 8x14 font and AH=1Bh, so no WARN 01 either.
 
 vga_one:
         mov si,[ent]

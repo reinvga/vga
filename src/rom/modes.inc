@@ -32,7 +32,7 @@ TM_CGA_MODE equ 4               ; 0040:0065h, the CGA mode select copy (BDA-10; 
                                 ;   blocks via VGATEST, vgaref.inc)
 TM_CGA_PAL  equ 5               ; 0040:0066h, the CGA colour select copy (B0B-8)
 TM_FLAGS    equ 6               ; the memory model and the palette, below
-                                ; byte 7: 0, pads the row to 8 bytes
+TM_STATE    equ 7               ; colours, pages and scan lines for AH=1Bh (info.inc), below
 TM_ROW      equ 8               ; bytes per row
 TM_ROW_SHIFT equ 3              ; log2 TM_ROW
 TM_LAST     equ 0x13            ; the highest mode number with a row
@@ -43,6 +43,21 @@ TM_CGA      equ 0x08            ; TM_FLAGS: a CGA graphics mode (04h-06h): B800h
 TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h, 0Dh, 0Eh; B00-10)
 TM_DRAW     equ 0x20            ; TM_FLAGS: the text calls draw in this graphics mode (gfx.inc)
 TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
+; TM_STATE: the AH=1Bh state block bytes 27h-2Ah of the mode (B1B-7 to B1B-9). Bits 7-4: the
+; colours as a power of two (0: monochrome, 0000h); bits 3-2: the scan line code of a graphics
+; mode (a text mode's comes from the CRTC, as it has three); bits 1-0: the pages as a power of two.
+ST_MONO     equ 0x00            ; 0000h colours: monochrome (B1B-7)
+ST_COL2     equ 0x10
+ST_COL4     equ 0x20
+ST_COL16    equ 0x40
+ST_COL256   equ 0x80
+ST_200      equ 0x00            ; scan line code 00h: 200 lines (B1B-9)
+ST_350      equ 0x04            ; 01h: 350
+ST_480      equ 0x0C            ; 03h: 480
+ST_PAGES1   equ 0x00            ; pages (B1B-8)
+ST_PAGES2   equ 0x01
+ST_PAGES4   equ 0x02
+ST_PAGES8   equ 0x03
 ; Modes 00h-03h at 200 lines are entries 00h-03h (8x8 cells, Ferraro Table 9.6; vgaparm.py
 ; text200). Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it);
 ; 07h has no 200-line form (MODE-3, B12.30-4), so the 200-line choice sets it at 400 lines. A
@@ -52,22 +67,22 @@ TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
 ; 21h (vgaref.inc).
 section modedata                ; the mode data sits below the fonts (s3trio64.asm)
 std_modes:
-        db 0x00, 0x17, 0x13, 0x00, 0x2C, 0x30, 0, 0
-        db 0x01, 0x17, 0x14, 0x01, 0x28, 0x30, 0, 0
-        db 0x02, 0x18, 0x15, 0x02, 0x2D, 0x30, 0, 0
-        db 0x03, 0x18, 0x16, 0x03, 0x29, 0x30, 0, 0
-        db 0x04, 0x04, 0x04, 0x04, 0x2A, 0x30, TM_CGA | TM_CGA_DAC, 0    ; 320x200, 4 colours
-        db 0x05, 0x05, 0x05, 0x05, 0x2E, 0x30, TM_CGA | TM_CGA_DAC, 0    ; 320x200, 4 colours
-        db 0x06, 0x06, 0x06, 0x06, 0x1E, 0x3F, TM_CGA | TM_CGA_DAC, 0    ; 640x200, 2 colours
-        db 0x07, 0x19, 0x07, 0x19, 0x29, 0x30, TM_MONO, 0
-        times 5 db 0xFF, 0, 0, 0, 0, 0, 0, 0                            ; 08h-0Ch: none
-        db 0x0D, 0x0D, 0x0D, 0x0D, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC, 0 ; 320x200, 16 colours
-        db 0x0E, 0x0E, 0x0E, 0x0E, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC, 0 ; 640x200, 16 colours
-        db 0x0F, 0x11, 0x11, 0x11, 0x29, 0x30, TM_PLANAR | TM_MONO, 0    ; 640x350, monochrome
-        db 0x10, 0x12, 0x12, 0x12, 0x1E, 0x3F, TM_PLANAR, 0              ; 640x350, 16 colours
-        db 0x11, 0x1A, 0x1A, 0x1A, 0x1E, 0x3F, TM_PLANAR, 0              ; 640x480, 2 colours
-        db 0x12, 0x1B, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR | TM_DRAW, 0    ; 640x480, 16 colours
-        db 0x13, 0x1C, 0x1C, 0x1C, 0x1E, 0x3F, TM_256 | TM_DRAW, 0       ; 320x200, 256 colours
+        db 0x00, 0x17, 0x13, 0x00, 0x2C, 0x30, 0, ST_COL16 | ST_PAGES8
+        db 0x01, 0x17, 0x14, 0x01, 0x28, 0x30, 0, ST_COL16 | ST_PAGES8
+        db 0x02, 0x18, 0x15, 0x02, 0x2D, 0x30, 0, ST_COL16 | ST_PAGES8
+        db 0x03, 0x18, 0x16, 0x03, 0x29, 0x30, 0, ST_COL16 | ST_PAGES8
+        db 0x04, 0x04, 0x04, 0x04, 0x2A, 0x30, TM_CGA | TM_CGA_DAC, ST_COL4 | ST_200 | ST_PAGES1     ; 320x200
+        db 0x05, 0x05, 0x05, 0x05, 0x2E, 0x30, TM_CGA | TM_CGA_DAC, ST_COL4 | ST_200 | ST_PAGES1     ; 320x200
+        db 0x06, 0x06, 0x06, 0x06, 0x1E, 0x3F, TM_CGA | TM_CGA_DAC, ST_COL2 | ST_200 | ST_PAGES1     ; 640x200
+        db 0x07, 0x19, 0x07, 0x19, 0x29, 0x30, TM_MONO, ST_MONO | ST_PAGES8
+        times 5 db 0xFF, 0, 0, 0, 0, 0, 0, 0                                            ; 08h-0Ch: none
+        db 0x0D, 0x0D, 0x0D, 0x0D, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC, ST_COL16 | ST_200 | ST_PAGES8 ; 320x200
+        db 0x0E, 0x0E, 0x0E, 0x0E, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC, ST_COL16 | ST_200 | ST_PAGES4 ; 640x200
+        db 0x0F, 0x11, 0x11, 0x11, 0x29, 0x30, TM_PLANAR | TM_MONO, ST_MONO | ST_350 | ST_PAGES2     ; 640x350
+        db 0x10, 0x12, 0x12, 0x12, 0x1E, 0x3F, TM_PLANAR, ST_COL16 | ST_350 | ST_PAGES2              ; 640x350
+        db 0x11, 0x1A, 0x1A, 0x1A, 0x1E, 0x3F, TM_PLANAR, ST_COL2 | ST_480 | ST_PAGES1               ; 640x480
+        db 0x12, 0x1B, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR | TM_DRAW, ST_COL16 | ST_480 | ST_PAGES1    ; 640x480
+        db 0x13, 0x1C, 0x1C, 0x1C, 0x1E, 0x3F, TM_256 | TM_DRAW, ST_COL256 | ST_200 | ST_PAGES1      ; 320x200
 %if $ - std_modes != (TM_LAST + 1) * TM_ROW
 %error "std_modes: one row per mode number 00h-13h"
 %endif
