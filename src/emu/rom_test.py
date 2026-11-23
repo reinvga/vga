@@ -18,7 +18,9 @@ Tests
                030000h VGA, image length = size byte, code type 0, last
                image), FFh padding with
                no second image after the 32 KB
-  post         the init runs code and returns to the caller's far call
+  post         the init runs code and returns to the caller's far call; before
+               its first register write it wakes the chip with the 46E8h
+               sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h write
   signon       mode 03h set first (AH=00h, POST-34), then the sign-on message
                on the INT 10h teletype (AH=0Eh): a title, then the chip, its
                memory size and type and the MCLK read from the chip
@@ -26,6 +28,10 @@ Tests
   memsize      1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the
                size (110b, 100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA
                bit 6 is set only on fast page while 4 MB is tried, and stays 1 only with 4 MB
+  wake3c3      a board whose setup register is 3C3h (CR65 = 04h, the chip
+               asleep until 3C3h bit 0 = 1; DSP-3364P, issue #58): POST adds
+               3C3h = 01h after the 46E8h sequence and reaches the sign-on, and
+               AH=12h BL=32h AL=01h, 00h turn the chip off and on again
   quiet        POST makes no sound: no 61h write with the speaker data bit set
   hold         POST holds the sign-on about 2 s (36 x 65536 PIT clocks on
                channel 2) before it returns
@@ -73,7 +79,7 @@ Tests
   int10_alt    AH=12h BL=30h-34h: AL = 12h; 30h the scan line bits of 0040:0089h
                (and 350 lines at the next mode set: 0040:0085h = 14), 31h
                palette loading (bit 3: the DAC kept by a mode set), 32h 46E8h
-               = 00h, 08h, 33h grey summing (bit 1: DAC entry 1 is 05,05,05
+               = 00h, 08h (and 3C3h = 00h at off), 33h grey summing (bit 1: DAC entry 1 is 05,05,05
                after a mode set), 34h 0040:0087h bit 0; an undefined AL
                comes back as given
   int10_fonts  in mode 03h, AH=11h: AX=1130h returns the INT 1Fh/43h vectors
@@ -154,6 +160,9 @@ class Recorder(Machine):
     def __init__(self, rom: bytes) -> None:
         self.p43, self.p42, self.p61, self.raw = [], [], [], []
         self.p46e8: list[int] = []               # Video Subsystem Enable writes (AH=12h BL=32h)
+        self.p3c3: list[int] = []                # 3C3h writes (vga_enable, AH=12h BL=32h; issue #58)
+        self.wake: list[tuple[int, int]] = []    # 46E8h, 102h, 3C3h writes before the chip is used
+        self.used = False                        # a sequencer or CRTC data write was seen
         self.i10: list[int] = []                 # AH of every INT 10h call
         self.tty = bytearray()                   # AL of every AH=0Eh call
         super().__init__(rom)
@@ -167,6 +176,12 @@ class Recorder(Machine):
             self.p61.append(val)
         elif port == 0x46E8:
             self.p46e8.append(val)
+        elif port == 0x3C3:
+            self.p3c3.append(val)
+        if port in (0x3C5, 0x3D5, 0x3B5):
+            self.used = True
+        elif port in (0x46E8, 0x102, 0x3C3) and not self.used:
+            self.wake.append((port, val))
         if port in (0x42, 0x43):
             self.raw.append((port, val))
         return Machine._out(self, uc, port, size, val, ud)
@@ -251,6 +266,11 @@ def t_header(c: Ctx) -> None:
 def t_post(c: Ctx) -> None:
     m, vec = c.posted()                          # raises when the far call is not returned to
     check(m.t > 0, 'the virtual clock did not move: no code ran')
+    # the wake-up before any register write (POST-2): the data book's 46E8h sequence; this
+    # board wakes through 46E8h, so no 3C3h write (vga_enable, issue #58)
+    want = [(0x46E8, 0x10), (0x102, 0x01), (0x46E8, 0x08)]
+    check(m.wake == want, 'wake-up writes %s, expected %s'
+          % (' '.join('%Xh=%02Xh' % w for w in m.wake), ' '.join('%Xh=%02Xh' % w for w in want)))
     c.note('returned after %.1f s of machine time, INT 10h vector %04X:%04X'
            % (m.t / 1193182, *vec))
 
@@ -315,6 +335,35 @@ def t_memsize(c: Ctx) -> None:
         check(bool(bit6) == (mb == 4), '%s: SRA bit 6 = %d after POST' % (card, bool(bit6)))
         set6 = any(w[0] == 'SR' and w[1] == 0x0A and w[2] & 0x40 for w in sra)
         check(set6 == fpm, '%s: SRA bit 6 %s during POST' % (card, 'set' if set6 else 'never set'))
+
+
+def t_wake3c3(c: Ctx) -> None:
+    # a board whose setup register is 3C3h (CR65 bit 2 = 1 at reset, the DSP-3364P): the chip
+    # ignores 46E8h and answers nothing until 3C3h bit 0 = 1 (issue #58). POST must wake it,
+    # and AH=12h BL=32h must turn it off and on again.
+    saved = Machine.setup_3c3
+    Machine.setup_3c3 = True
+    try:
+        m = Recorder(c.rom)
+        vec = m.post()
+    finally:
+        Machine.setup_3c3 = saved
+    want = [(0x46E8, 0x10), (0x102, 0x01), (0x46E8, 0x08), (0x3C3, 0x01)]
+    check(m.wake == want, 'wake-up writes %s, expected %s'
+          % (' '.join('%Xh=%02Xh' % w for w in m.wake), ' '.join('%Xh=%02Xh' % w for w in want)))
+    check(not m.r['asleep'], 'the chip is still asleep after POST')
+    check(b'reinVGA-' in m.tty and m.r['crtc'].get(0x36, 0) >> 5 in (0, 4, 6),
+          'POST did not reach the sign-on: %r' % bytes(m.tty))
+    if vec[0] != 0xC000:
+        raise Skip('the ROM has no INT 10h handler yet')
+
+    def alt(al: int) -> int:
+        m.far_call(bytes([0xB3, 0x32, 0xB8, al, 0x12, 0xCD, 0x10, 0xF4]))
+        return m.mu.reg_read(UC_X86_REG_AX) & 0xFF
+
+    check(alt(1) == 0x12 and m.r['asleep'], 'BL=32h AL=01h: the chip is still on')
+    check(alt(0) == 0x12 and not m.r['asleep'], 'BL=32h AL=00h: the chip did not wake')
+    c.note('3C3h board: POST and BL=32h wake the chip')
 
 
 def t_quiet(c: Ctx) -> None:
@@ -775,9 +824,11 @@ def t_int10_alt(c: Ctx) -> None:
         check(alt(0x33, 1) == 0x12 and not bda(0x89) & 0x02, 'BL=33h AL=01h: 0089h %02Xh' % bda(0x89))
         mode3()
         check(m.dac[1] == [0, 0, 0x2A], 'grey summing off again: DAC entry 1 %s' % m.dac[1])
-        n = len(m.p46e8)
+        n, n3 = len(m.p46e8), len(m.p3c3)
         check(alt(0x32, 1) == 0x12 and alt(0x32, 0) == 0x12 and m.p46e8[n:] == [0x00, 0x08],
               'BL=32h AL=01h, 00h: 46E8h writes %s, expected 00h, 08h' % m.p46e8[n:])
+        check(m.p3c3[n3:] == [0x00],
+              'BL=32h AL=01h, 00h: 3C3h writes %s, expected 00h (off) only (issue #58)' % m.p3c3[n3:])
         check(alt(0x34, 1) == 0x12 and bda(0x87) & 0x01, 'BL=34h AL=01h: 0087h %02Xh' % bda(0x87))
         check(alt(0x34, 0) == 0x12 and not bda(0x87) & 0x01, 'BL=34h AL=00h: 0087h %02Xh' % bda(0x87))
         check(alt(0x34, 2) == 0x02, 'BL=34h AL=02h was not returned as given')
@@ -1289,7 +1340,7 @@ def palette(m: Recorder) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),

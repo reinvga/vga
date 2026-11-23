@@ -10,6 +10,7 @@
 ;   attr_get, attr_set, attr_done   attribute controller registers (the index/data flip-flop)
 ;   s3_unlock, s3_lock the S3 register keys (POST-3, POST-8)
 ;   s3_vga_writable    clear the S3 write protections of the standard registers (POST-35)
+;   vga_enable         the chip's address decoders on, through 46E8h or 3C3h (POST-2, issue #58)
 ;   pci_read           read a PCI configuration dword (PCI 2.3 3.2.2.3.2, mechanism 1)
 ;
 ; Background: the S3 registers are locked at power-up and need "keys" written to CR38, CR39
@@ -208,6 +209,38 @@ s3_lock:
 s3_vga_writable:
         MOD_CR 0x33, 0x52, 0x00
         MOD_CR 0x35, 0x30, 0x00
+        ret
+
+; vga_enable: the chip's I/O and memory decoders on. 46E8h = 08h first (T32/64 11.1, 14.6). With
+; CR65 bit 2 = 1 the setup register is 3C3h instead and the 46E8h write reaches nothing (T32/64
+; 14.6, CR65), but CR65 cannot be read while the chip is off, so the sequencer index is the test:
+; written 01h, it reads back 01h in bits 4-0 from an awake chip and FFh from no chip at all. Only
+; when the test fails is 3C3h = 01h written (video subsystem enabled, Ferraro 3.x), so a board
+; that wakes through 46E8h never sees a 3C3h write (project choice: 3C3h may reach a second VGA
+; card, spec A open question 3). The data book gives CR65 = 00h at power-on; the DSP-3364P
+; (86C764X PnP) comes up with 04h and woke on 3C3h = 01h alone (card run, issue #58).
+; The sequencer index is kept. Clobbers: AL, DX.
+vga_enable:
+        mov dx, S3_SUBSYS_ENABLE
+        mov al, 0x08            ; address decoders on, operational mode
+        out dx, al
+        push ax
+        mov dx, SEQ_INDEX
+        in al, dx
+        mov ah, al              ; AH = the sequencer index, kept
+        mov al, 0x01
+        out dx, al
+        in al, dx
+        and al, 0x1F
+        cmp al, 0x01
+        je .awake
+        mov dx, VGA_ENABLE
+        mov al, 0x01            ; video subsystem enabled
+        out dx, al
+        mov dx, SEQ_INDEX
+.awake: mov al, ah
+        out dx, al
+        pop ax
         ret
 
 ; pci_read: EAX = the configuration dword at register CL (a multiple of 4) of the device BX (bus
