@@ -210,7 +210,7 @@ dac_set_one:
 ; triples at ES:DX; grey with grey summing on (dac_rgb). The DAC's write index steps by itself
 ; after each triple (Ferraro 10.7.1). With grey summing off and at most 256 entries (the DAC's
 ; size: the usual call, a whole palette or part of one) the triples go out as one REP OUTSB
-; (AGENTS.md "Port I/O"); a longer count, or grey summing, goes entry by entry.
+; (src/assembly.md "Port I/O"); a longer count, or grey summing, goes entry by entry.
 dac_set_block:
         mov di, [bp+CALLER_CX]  ; DI = the count
         test di, di
