@@ -7,6 +7,9 @@
 ; plus the text geometry for the BIOS data area. Setting a mode is writing those registers in a
 ; safe order (screen off, sequencer held in reset around MISC), loading the colour palette (DAC)
 ; and, in a text mode, the font into plane 2, clearing the screen, and filling the BIOS data area.
+; Last come the optional tables a program may have installed through 0040:00A8h: the dynamic
+; save area gets a copy of the palette registers, and font and palette overrides that list the
+; mode replace the defaults (Ferraro 9.2.2; RBIL MEM 0040:00A8h).
 ; Reading: Ferraro 11.2.1 (AH=00h) and chapter 10 (the registers, one section each); chapter 6
 ; (text modes: 6.4 display memory and planes, 6.5 the text modes, 6.7 fonts); chapter 7 (graphics
 ; modes: 7.4.10-7.4.14 the planar modes, four planes behind A0000h, 8 pixels a byte); RBIL INT
@@ -190,6 +193,7 @@ program_mode:
         call reg_table
         pop si
         call load_attr          ; AR00-AR14 (B00-7, B00-9, B00-10)
+        call save_area_fill     ; their copy in the dynamic save area (B00-12; palette.inc)
         call load_palette       ; the DAC (B00-10, B00-11)
         call current_mode_row
         test byte [cs:di+TM_FLAGS], TM_GRAPHICS
@@ -210,6 +214,8 @@ program_mode:
         jnz .keep
         call clear_buffer       ; B00-5
 .keep:  call mode_bda           ; B00-17 to B00-19
+        call font_overrides     ; the character set overrides (B00-15, B00-16; font.inc)
+        call pal_profile        ; the user palette profile (B00-13; palette.inc)
         mov al, 0x01            ; screen on: SR01 from the entry (B00-8)
         mov ah, [es:si+PT_SEQ]
         call sr_set
@@ -223,7 +229,7 @@ program_mode:
 mode_entry:
         call current_mode_row
         les si, [BDA_SAVE_PTR]  ; ES:SI = the save pointer table (BDA-19)
-        les si, [es:si]         ; ES:SI = the parameter table (its first pointer, TAB-16)
+        les si, [es:si+SPT_PARMS]       ; ES:SI = the parameter table (TAB-16)
         movzx ax, byte [cs:di+TM_ENTRY400]
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_400
         jnz .entry
@@ -233,6 +239,44 @@ mode_entry:
         movzx ax, byte [cs:di+TM_ENTRY350]
 .entry: imul ax, ax, PT_ENTRY_SIZE
         add si, ax
+        ret
+
+; override_get, override2_get: ES:DI = an optional table of the save pointer table (TAB-16) or of
+; the secondary save pointer table (TAB-21), found through 0040:00A8h at every call (B00-21),
+; when its pointer is not 0 and its mode list holds the current mode (TAB-25); CF = 1 when not.
+; A secondary table whose length word (TAB-21) does not reach the pointer has none (project
+; choice: a program's shorter copy). In: BX = the offset of the pointer in its table, CX = the
+; offset of the mode list in the table it points to, DS = 0040h. Clobbers: AX.
+override2_get:
+        les di, [BDA_SAVE_PTR]
+        les di, [es:di+SPT_SECONDARY]
+        lea ax, [bx+4]
+        cmp ax, [es:di+SP2_LENGTH]
+        ja override_none
+        jmp override_ptr
+override_get:
+        les di, [BDA_SAVE_PTR]
+override_ptr:
+        les di, [es:di+bx]
+        mov ax, es
+        or ax, di
+        jz override_none
+        push di
+        add di, cx
+        mov al, [BDA_MODE]
+.next:  mov ah, [es:di]
+        cmp ah, 0xFF
+        je .unlisted
+        inc di
+        cmp ah, al
+        jne .next
+        pop di
+        clc
+        ret
+.unlisted:
+        pop di
+override_none:
+        stc
         ret
 
 ; load_regs: the registers CL to CH-1 behind the index port DX = the bytes at ES:DI on.

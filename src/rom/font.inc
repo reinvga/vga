@@ -16,8 +16,8 @@
 ; modes at another font (INT 43h, INT 1Fh), and find the ROM fonts (AX=1130h). Reading: Ferraro
 ; 11.12 (one section per AL); RBIL INT 10/AH=11h; the rules B1100-n to B1130-n, B11-1.
 ;
-; Routines: font_load; i10_font, font_text, font_recalc, font_block, font_graphics, font_info;
-; plane2_open, plane2_close, font_copy, set_vector.
+; Routines: font_load, font_overrides; i10_font, font_text, font_recalc, font_block, font_graphics,
+; font_info; plane2_open, plane2_close, font_copy, set_vector.
 
 ; font_load: the ROM font of the entry's character height into block 0 of plane 2 (B00-14):
 ; 8x16, 8x14 or 8x8; in a 9-dot mode (the entry's SR01 bit 0 = 0, MODE-12) the 9x16 or 9x14
@@ -57,6 +57,93 @@ font_load:
         call font_copy          ; the wide glyph over the narrow one; SI to the next code byte
         jmp .alt
 .done:  pop si
+        ret
+
+; font_overrides: the character set overrides a program may install in the save pointer table,
+; after the mode's own font and BIOS data, each only in the modes its list holds (B00-15, B00-16,
+; TAB-25). A text mode: the alphanumeric override (TAB-18, TAB-19) is loaded as AX=1110h loads a
+; font, its glyphs into its block and the rows, BIOS data and CRTC recalculated for its height
+; (font_recalc); a row count other than FFh then gives 0040:0084h = rows - 1. Then the second
+; alphanumeric override (TAB-23): its 256 glyphs into its block, which SR03 selects for the
+; characters with attribute bit 3 set, block 0 staying for the others (B1103-1), so 512
+; characters show. A graphics mode: the graphics override (TAB-20) sets INT 43h, 0040:0085h and
+; 0040:0084h = rows - 1.
+; Project choices for the open questions 13-15 of the AH=00h rules, each the reading that adds
+; no condition the tables do not state: an override is loaded whatever its height and the scan
+; line choice; the graphics override applies in 04h-06h too; a height of 0 loads nothing, as
+; AX=1110h with BH = 0 (font_text).
+; In: ES:SI = the entry, DS = 0040h; DF = 0. Kept: ES, SI. Clobbers: AX, BX, CX, DX, DI, FS.
+font_overrides:
+        push es
+        push si
+        call current_mode_row
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
+        jnz .graphics
+        mov bx, SPT_ALPHA
+        mov cx, AO_MODES
+        call override_get       ; ES:DI = the override (modeset.inc)
+        jc .second
+        cmp byte [es:di+AO_HEIGHT], 0
+        je .second
+        call plane2_open
+        mov bh, [es:di+AO_HEIGHT]
+        mov bl, [es:di+AO_BLOCK]
+        mov cx, [es:di+AO_COUNT]
+        mov dx, [es:di+AO_FIRST]
+        mov al, [es:di+AO_ROWS]
+        push ax
+        lfs si, [es:di+AO_FONT]
+        call font_copy
+        call mode_entry         ; ES:SI = the parameter table entry again
+        call plane2_close
+        call font_recalc        ; with BH = the height
+        pop ax
+        cmp al, 0xFF
+        je .second
+        dec al
+        mov [BDA_LAST_ROW], al
+.second:
+        mov bx, SP2_ALPHA2
+        mov cx, A2_MODES
+        call override2_get
+        jc .done
+        cmp byte [es:di+A2_HEIGHT], 0
+        je .done
+        call plane2_open
+        mov bh, [es:di+A2_HEIGHT]
+        mov bl, [es:di+A2_BLOCK]
+        and bl, 0x07
+        mov cx, 256
+        xor dx, dx
+        lfs si, [es:di+A2_FONT]
+        call font_copy
+        mov ah, bl              ; SR03 bits 3-2 = the block's bits 1-0, bit 5 = its bit 2
+        and ah, 0x03
+        shl ah, 2
+        test bl, 0x04
+        jz .sr03
+        or ah, 0x20
+.sr03:  mov al, 0x03
+        call sr_set
+        call mode_entry
+        call plane2_close
+        jmp .done
+.graphics:
+        mov bx, SPT_GRAPHICS
+        mov cx, GO_MODES
+        call override_get
+        jc .done
+        mov ax, [es:di+GO_HEIGHT]
+        mov [BDA_CHAR_HEIGHT], ax
+        mov al, [es:di+GO_ROWS]
+        dec al
+        mov [BDA_LAST_ROW], al
+        mov ax, [es:di+GO_FONT]
+        mov dx, [es:di+GO_FONT+2]
+        mov di, VEC_INT43
+        call set_vector
+.done:  pop si
+        pop es
         ret
 
 ; plane2_open: plane 2 for the CPU at A000h, byte for byte: SR02 = 04h write plane 2 only, SR04 =

@@ -2680,6 +2680,70 @@ def t_int10_font(c):
               % (ax, bda(m, 0x84) + 1, bda(m, 0x85, 2), rows, h))
 
 
+def t_int10_save_tables(c):
+    """The optional tables of the save pointer table at 0040:00A8h, through a RAM copy (B00-12,
+    B00-13, B00-15, B00-16; TAB-17 to TAB-25): the dynamic save area gets the mode's AR00-0Fh and
+    AR11, the alphanumeric override and the second one (512 characters, SR03) load in mode 03h,
+    the graphics override sets INT 43h in mode 12h, the user palette profile overrides AR0Fh, the
+    overscan, a DAC entry and the underline; an unlisted mode and default palette loading off
+    leave them out."""
+    m = c.machine()
+    seg, lin = 0x0900, 0x9000
+    spt_old = m.mem(0x4A8, 4)
+    off, sg = struct.unpack('<HH', spt_old)
+    spt = bytearray(m.mem(sg * 16 + off, 0x1C))
+    off2, sg2 = struct.unpack_from('<HH', spt, 0x10)
+    sec = bytearray(m.mem(sg2 * 16 + off2, 0x1A))
+    struct.pack_into('<HHHHHH', spt, 4, 0x100, seg, 0x200, seg, 0x260, seg)
+    struct.pack_into('<HH', spt, 0x10, 0x20, seg)
+    struct.pack_into('<HHHH', sec, 6, 0x220, seg, 0x240, seg)
+    glyph = bytes([0x81, 0x42, 0x24, 0x18] * 4)
+    font2 = bytes((k ^ (i * 0x11)) & 0xFF for k in range(256) for i in range(16))
+    alpha = struct.pack('<BBHHHHB', 16, 0, 1, 0x41, 0x400, seg, 20) + b'\x03\xFF'
+    alpha2 = struct.pack('<BBBHH', 16, 1, 0, 0x1000, seg) + b'\x03\xFF'
+    gfx = struct.pack('<BHHH', 30, 16, 0x400, seg) + b'\x12\xFF'
+    profile = struct.pack('<B3xHHHHHHHH', 1, 2, 15, 0x300, seg, 1, 5, 0x310, seg) + b'\x03\xFF'
+    for a, b in ((0, spt), (0x20, sec), (0x100, b'\xEE' * 256), (0x200, alpha), (0x220, alpha2),
+                 (0x240, profile), (0x260, gfx), (0x300, b'\x3A\x05'), (0x310, b'\x11\x22\x33'),
+                 (0x400, glyph), (0x1000, font2)):
+        m.mu.mem_write(lin + a, bytes(b))
+    m.mu.mem_write(0x4A8, struct.pack('<HH', 0, seg))
+    m.int10(0x0003)
+    cr, sr, ar = m.r['crtc'], m.r['seq'], m.r['atc']
+    ibm03 = bytes([0, 1, 2, 3, 4, 5, 0x14, 7, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0])
+    area = m.mem(lin + 0x100, 17)
+    check(area == ibm03, 'mode 03h: dynamic save area %s, expected the defaults %s' % (area.hex(), ibm03.hex()))
+    p2 = bytes(m.planes[2])
+    check(p2[0x41 * 32:0x41 * 32 + 16] == glyph, 'mode 03h: the alphanumeric override glyph is not in block 0')
+    check(p2[0x40 * 32:0x40 * 32 + 16] != glyph, 'mode 03h: the override glyph went to code 40h')
+    check((bda(m, 0x84), bda(m, 0x85, 2)) == (19, 16), 'mode 03h: 0040:0084h %d, 0085h %d, expected 19, 16'
+          % (bda(m, 0x84), bda(m, 0x85, 2)))
+    bad = [k for k in range(256) if p2[0x4000 + k * 32:0x4000 + k * 32 + 16] != font2[k * 16:k * 16 + 16]]
+    check(not bad, 'mode 03h: %d glyphs of the second override are not in block 1 (first %s)' % (len(bad), bad[:1]))
+    check(sr.get(3) == 0x04, 'mode 03h: SR03 %s, expected 04h (block 1 for attribute bit 3)' % sr.get(3))
+    check((ar.get(0x0F), ar.get(0x11)) == (0x3A, 0x05), 'mode 03h: profile AR0F %s, AR11 %s, expected 3Ah, 05h'
+          % (ar.get(0x0F), ar.get(0x11)))
+    check(list(m.dac[5]) == [0x11, 0x22, 0x33], 'mode 03h: profile DAC 05h %s' % list(m.dac[5]))
+    check(cr.get(0x14, 0) & 0x1F == 15, 'mode 03h: profile underline CR14 %02Xh, expected line 15' % cr.get(0x14, 0))
+    m.int10(0x0012)
+    vec = struct.unpack('<HH', m.mem(0x10C, 4))
+    check(vec == (0x400, seg), 'mode 12h: INT 43h %04X:%04X, expected the override %04X:0400' % (vec[1], vec[0], seg))
+    check((bda(m, 0x84), bda(m, 0x85, 2)) == (29, 16), 'mode 12h: 0040:0084h %d, 0085h %d, expected 29, 16'
+          % (bda(m, 0x84), bda(m, 0x85, 2)))
+    check(list(m.dac[5]) == ega64(5) and ar.get(0x0F) == 0x3F, 'mode 12h (not listed): the profile was applied')
+    m.int10(0x1201, bx=0x31)                    # default palette loading off
+    m.mu.mem_write(lin + 0x100, b'\xEE' * 17)
+    m.int10(0x0003)
+    check(m.mem(lin + 0x100, 17) == b'\xEE' * 17, 'palette loading off: the dynamic save area was written')
+    check(list(m.dac[5]) == ega64(5) and ar.get(0x0F) == 0x3F, 'palette loading off: the profile was applied')
+    m.int10(0x1200, bx=0x31)
+    m.int10(0x0001)
+    check(sr.get(3) == 0 and bda(m, 0x84) == 24, 'mode 01h (not listed): SR03 %s, 0040:0084h %d'
+          % (sr.get(3), bda(m, 0x84)))
+    m.mu.mem_write(0x4A8, spt_old)
+    return 'dynamic save area, both text overrides, the graphics override and the profile'
+
+
 def t_int10_state(c):
     """AH=1Bh in mode 03h: AL = 1Bh and the state block (Ralf Brown's list, table 00040)."""
     m = c.machine()
@@ -2869,7 +2933,7 @@ def t_window_map(c):
 CALL_TESTS =([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
-               ('int10.font', t_int10_font), ('int10.state', t_int10_state), ('int10.pixel', t_int10_pixel),
+               ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.pixel', t_int10_pixel),
                ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('vbe', t_vbe)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
@@ -2953,7 +3017,6 @@ EXPECTED_FAIL = {
     'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
     'validate*.vga.ah_1b_*': 'AH=1Bh (past milestone 1)',
     'validate*.vga.ah_1c_*': 'AH=1Ch (past milestone 1)',
-    'validate*.ega.video_save_pointer_table_*': 'the save pointer table at 0040:00A8h (past milestone 1)',
     'validate*.vbe.*': 'VBE (past milestone 1)',
 }
 

@@ -157,8 +157,8 @@ i10_dcc:
         cmp byte [bp+CALLER_AL], 0x00
         jne int10_return
         les si, [BDA_SAVE_PTR]  ; the save pointer table
-        les si, [es:si+0x10]    ; the secondary save pointer table
-        les si, [es:si+0x02]    ; the DCC table
+        les si, [es:si+SPT_SECONDARY]   ; the secondary save pointer table
+        les si, [es:si+SP2_DCC] ; the DCC table
         mov ax, 0xFFFF
         movzx bx, byte [BDA_DCC_INDEX]
         cmp bl, [es:si]
