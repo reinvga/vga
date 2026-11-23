@@ -31,6 +31,9 @@ Tests
   int10.palette    AH=10h: palette registers, overscan, DAC entries and blocks, blink/intensity
   int10.font       AH=11h: AX=1130h font pointers, and the 8x8, 8x14 and 8x16 text fonts
   int10.state      AH=1Bh: the state block in mode 03h (Ralf Brown's list, table 00040)
+  int10.state_cases AH=1Bh: the static functionality table, BX other than 0, exactly 64 bytes, a buffer
+                   that wraps at FFFFh, the scan line code at 200/350/400 lines, the character blocks
+                   and the save pointer state, the sequencer and CRTC indexes as found
   int10.pixel      AH=0Ch/0Dh: write and read pixels in modes 04h, 0Dh, 12h and 13h
   int10.m3_calls   the milestone 3 calls in order (Superscape 3D Bench, milestone-calls.md OBS-M3):
                    AX=0013h erases the screen, five AX=1012h BX=0 CX=0100h load all 256 DAC entries
@@ -2773,21 +2776,80 @@ def t_int10_save_tables(c):
 
 
 def t_int10_state(c):
-    """AH=1Bh in mode 03h: AL = 1Bh and the state block (Ralf Brown's list, table 00040)."""
+    """AH=1Bh in mode 03h: AL = 1Bh and the state block (Ralf Brown's list, table 00040; offset 22h
+    holds the rows, 25, as IBM's state blocks do: bios-rules B1B-4)."""
     m = c.machine()
     m.int10(0x0003)
     r = m.int10(0x1B00, bx=0, es=0x0800, di=0)
     check(r['ax'] & 0xFF == 0x1B, 'AH=1Bh: AL %02Xh, not supported' % (r['ax'] & 0xFF))
     b = m.mem(0x8000, 64)
-    got = {'mode': b[4], 'columns': struct.unpack_from('<H', b, 5)[0], 'rows-1': b[0x22],
+    got = {'mode': b[4], 'columns': struct.unpack_from('<H', b, 5)[0], 'rows': b[0x22],
            'char height': struct.unpack_from('<H', b, 0x23)[0], 'DCC': b[0x25],
            'colours': struct.unpack_from('<H', b, 0x27)[0], 'pages': b[0x29], 'scan lines code': b[0x2A]}
-    want = {'mode': 3, 'columns': 80, 'rows-1': 24, 'char height': 16, 'DCC': 8, 'colours': 16,
+    want = {'mode': 3, 'columns': 80, 'rows': 25, 'char height': 16, 'DCC': 8, 'colours': 16,
             'pages': 8, 'scan lines code': 2}
     bad = ['%s %d (expected %d)' % (k, got[k], v) for k, v in want.items() if got[k] != v]
     check(not bad, 'state block: ' + ', '.join(bad))
     off, seg = struct.unpack_from('<HH', b, 0)
     check(m.mem(seg * 16 + off, 1)[0] & 0x08, 'static functionality table %04X:%04X: mode 03h not listed' % (seg, off))
+
+
+def t_int10_state_cases(c):
+    """AH=1Bh beyond mode 03h (bios-rules B1B-1 to B1B-14, TAB-1 to TAB-7, CONV-9): the static
+    functionality table; BX other than 0000h returns as it came; exactly 64 bytes are written; a buffer
+    at offset FFF0h wraps in its segment; the scan line code of mode 03h at 200, 350 and 400 lines
+    (2Ah); the character blocks after AX=1103h (2Bh, 2Ch, 32h bit 0); the save pointer state with a
+    RAM save pointer table (32h); the sequencer and CRTC indexes as found."""
+    m = c.machine()
+
+    def state(es=0x0800, di=0, bx=0):
+        for k in range(80):
+            m.mu.mem_write(es * 16 + ((di + k) & 0xFFFF), b'\xEE')
+        r = m.int10(0x1B00, bx=bx, es=es, di=di)
+        return r['ax'] & 0xFF, bytes(m.mem(es * 16 + ((di + k) & 0xFFFF), 1)[0] for k in range(80))
+
+    def chk(name, ok, detail=''):
+        c.sub('int10.state_cases.' + name, 'PASS' if ok else 'FAIL', '' if ok else detail)
+
+    m.int10(0x0003)
+    m.r['si'], m.r['ci'] = 0x02, 0x0E
+    al, b = state()
+    chk('indexes', (m.r['si'], m.r['ci']) == (0x02, 0x0E),
+        'SR index %02Xh, CR index %02Xh (02h, 0Eh before)' % (m.r['si'], m.r['ci']))
+    chk('64_bytes', al == 0x1B and b[64:] == b'\xEE' * 16, 'AL %02Xh, bytes 40h-4Fh %s' % (al, b[64:].hex(' ')))
+    off, seg = struct.unpack_from('<HH', b, 0)
+    sft = m.mem(seg * 16 + off, 16)
+    want = bytes([0xFF, 0xE0, 0x0F, 0, 0, 0, 0, 0x07, 8, 2, 0xFF, 0x0C, 0, 0, 0x3F, 0])
+    chk('static_table', seg == 0xC000 and sft == want, '%04X:%04X %s (%s)' % (seg, off, sft.hex(' '), want.hex(' ')))
+    chk('rest', b[0x2B:0x40] == bytes([0, 0, 0x21 | (0x10 if not m.mem(0x487, 1)[0] & 1 else 0)]) + bytes(3) +
+        bytes([(m.mem(0x487, 1)[0] >> 5) & 3]) + bytes(14), '2Bh-3Fh %s' % b[0x2B:0x40].hex(' '))
+    al1, b1 = state(bx=0x0001)
+    chk('bx_not_0', al1 == 0x00 and b1 == b'\xEE' * 80, 'AL %02Xh, %s' % (al1, b1[:8].hex(' ')))
+    _, bw = state(di=0xFFF0)
+    chk('wrap', bw[:64] == b[:64], 'at FFF0h: %s' % bw[:64].hex(' '))
+    codes = {}
+    for al_lines, name in ((0x00, 200), (0x01, 350), (0x02, 400)):
+        m.int10(0x1200 | al_lines, bx=0x30)
+        m.int10(0x0003)
+        codes[name] = state()[1][0x2A]
+    chk('scan_lines', codes == {200: 0, 350: 1, 400: 2}, 'mode 03h lines: code %s' % codes)
+    m.int10(0x1103, bx=0x0004)
+    _, bb = state()
+    chk('blocks', m.r['seq'].get(3) != 0x04 or (bb[0x2B], bb[0x2C], bb[0x32]) == (0, 1, 1),
+        'SR03 %02Xh: 2Bh %02Xh 2Ch %02Xh 32h %02Xh (00h 01h 01h)' % (m.r['seq'].get(3, 0), bb[0x2B], bb[0x2C], bb[0x32]))
+    m.int10(0x0003)
+    spt_old = m.mem(0x4A8, 4)
+    off, seg = struct.unpack_from('<HH', spt_old)
+    spt = bytearray(m.mem(seg * 16 + off, 28))
+    struct.pack_into('<HH', spt, 0x04, 0x0000, 0x0A00)   # a dynamic save area
+    struct.pack_into('<HH', spt, 0x0C, 0x0000, 0x0A10)   # a graphics font override
+    m.mu.mem_write(0x9000, bytes(spt))
+    m.mu.mem_write(0x4A8, struct.pack('<HH', 0x0000, 0x0900))
+    _, bs = state()
+    m.mu.mem_write(0x4A8, spt_old)
+    chk('save_ptr_state', bs[0x32] == 0x0A and b[0x32] == 0x00, '32h %02Xh with the RAM table (0Ah), %02Xh with the ROM\'s (00h)'
+        % (bs[0x32], b[0x32]))
+    return '64 bytes, static table, scan lines, blocks, save pointer state'
 
 
 def t_int10_pixel(c):
@@ -2961,7 +3023,7 @@ def t_window_map(c):
 CALL_TESTS =([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
-               ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.pixel', t_int10_pixel),
+               ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel),
                ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('vbe', t_vbe)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
@@ -3001,15 +3063,13 @@ TESTS[4:4] = VALIDATE_TESTS             # after open_cells, where the one valida
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
 # like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. The ROM carries
 # out the milestone 1 text set (modes 00h-03h and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=10h, AH=11h,
-# and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
+# AH=1Bh, and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
 EXPECTED_FAIL = {
     # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
-    'int10.state': 'AH=1Bh (past milestone 1)',
     'int10.pixel': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
     'vbe': 'VBE (past milestone 1)',
-    'vga_registers.*.state': 'AH=1Bh (past milestone 1)',
     'mono.0fh_pixels': 'AH=0Ch/0Dh in mode 0Fh (past milestone 1)',
     'mono.0fh_chars': 'AH=09h/08h/06h in mode 0Fh: the text calls draw in 12h and 13h only (gfx.inc)',
     'mono.dcc': 'AX=1A01h (past milestone 1: AH=1Ah beyond AL=00h)',
@@ -3030,11 +3090,9 @@ EXPECTED_FAIL = {
     'vgatest.05': 'AH=06h/08h in the graphics modes 04h-11h: the text calls draw in 12h and 13h only',
     'vgatest.06': 'AH=09h/08h in the graphics modes (past milestone 1)',
     'vgatest.07': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
-    'vgatest.12': 'AH=1Bh and the graphics modes (past milestone 1)',
     'vgatest.14': 'AH=0Ch/0Dh in mode 13h (past milestone 1)',
     'vgatest.16': 'the graphics modes (past milestone 1)',
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
-    'validate*.mode_[0-9a-f][0-9a-f]h': 'the graphics modes, and the AH=1Bh state block (DS+) of every mode',
     'validate*.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
     'validate*.ega.planar_scroll_12h_0dh_*': 'AH=06h/07h in mode 0Dh: the text calls draw in 12h and 13h only',
     'validate*.cga.ah_05_pages_*': 'mode 0Dh (past milestone 1)',
@@ -3043,7 +3101,6 @@ EXPECTED_FAIL = {
     'validate*.cga.ah_09_0a_graphics_glyph_*': 'the graphics modes (past milestone 1)',
     'validate*.cga.ah_0b_*': 'AH=0Bh (past milestone 1)',
     'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
-    'validate*.vga.ah_1b_*': 'AH=1Bh (past milestone 1)',
     'validate*.vga.ah_1c_*': 'AH=1Ch (past milestone 1)',
     'validate*.vbe.*': 'VBE (past milestone 1)',
 }
