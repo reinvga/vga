@@ -157,6 +157,7 @@ class ComResult:
         self.stdout = bytearray()      # handle 1 and console output (AH=02h/09h)
         self.stderr = bytearray()      # handle 2
         self.files: dict[str, bytearray] = {}   # created files: name -> bytes written
+        self.given: dict[str, bytes] = {}   # files on the disk before the run (files=): name -> bytes
         self.exit: tuple[Any, ...] | None = None   # ('exit', code), ('tsr', code, paragraphs), ('error', text), ('budget', text)
         self.dos_calls: set[int] = set()   # (AH) values seen
         self.synced: set[str] = set()   # files DOS was asked to put on disk after their last write: a
@@ -1481,6 +1482,7 @@ class Machine:
         if files:
             for k, v in files.items():
                 self.com.files[k.upper()] = bytearray(v)
+                self.com.given[k.upper()] = bytes(v)
         self.stdout_is_file = stdout_is_file
         self._psp(seg, tail, name)
         base = seg * 16
@@ -1513,6 +1515,7 @@ class Machine:
         if files:
             for k, v in files.items():
                 self.com.files[k.upper()] = bytearray(v)
+                self.com.given[k.upper()] = bytes(v)
         self.stdout_is_file = stdout_is_file
         self._psp(seg, tail, name)
         if load + (size + 15) // 16 + minalloc > MEM_TOP:
