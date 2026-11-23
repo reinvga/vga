@@ -67,9 +67,9 @@ int10_table:
         dw i10_read_char        ; 08h
         dw i10_write_char       ; 09h, character and attribute
         dw i10_write_char       ; 0Ah, character only
-        dw int10_return         ; 0Bh, CGA palette: not yet
-        dw int10_return         ; 0Ch, write pixel: not yet
-        dw int10_return         ; 0Dh, read pixel: not yet
+        dw i10_cga_palette      ; 0Bh, CGA palette
+        dw i10_write_pixel      ; 0Ch, write pixel
+        dw i10_read_pixel       ; 0Dh, read pixel
         dw i10_teletype         ; 0Eh
         dw i10_get_mode         ; 0Fh
         dw i10_palette          ; 10h

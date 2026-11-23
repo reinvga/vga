@@ -34,7 +34,11 @@ Tests
   int10.state_cases AH=1Bh: the static functionality table, BX other than 0, exactly 64 bytes, a buffer
                    that wraps at FFFFh, the scan line code at 200/350/400 lines, the character blocks
                    and the save pointer state, the sequencer and CRTC indexes as found
-  int10.pixel      AH=0Ch/0Dh: write and read pixels in modes 04h, 0Dh, 12h and 13h
+  int10.pixel      AH=0Ch/0Dh: write and read pixels in every graphics mode, XOR, page 1 in mode 0Dh
+  int10.gfx_text   AH=06h-0Ah, 0Eh, 13h and AH=05h pages in every graphics mode; CGA: both halves of
+                   B800h, codes 80h-FFh from INT 1Fh
+  int10.cga_palette AH=0Bh: 0040:0066h, the border in mode 03h, background, border and palettes in
+                   mode 04h, the foreground in 06h, mode 0Dh, BH=02h
   int10.m3_calls   the milestone 3 calls in order (Superscape 3D Bench, milestone-calls.md OBS-M3):
                    AX=0013h erases the screen, five AX=1012h BX=0 CX=0100h load all 256 DAC entries
                    (table and registers kept), AX=0003h gives the registers and EGA colours of a fresh
@@ -2865,17 +2869,174 @@ def t_int10_state_cases(c):
     return '64 bytes, static table, scan lines, blocks, save pointer state'
 
 
+# the graphics modes: their colours (the highest colour value), pages, and the colour bits AH=0Dh
+# returns of a value written (2 bits in 04h/05h, 1 in 06h, 4 planes in 0Dh-12h, 8 bits in 13h)
+GFX_MODES = {0x04: (3, 1, 0x03), 0x05: (3, 1, 0x03), 0x06: (1, 1, 0x01), 0x0D: (15, 8, 0x0F),
+             0x0E: (15, 4, 0x0F), 0x0F: (5, 2, 0x0F), 0x10: (15, 2, 0x0F), 0x11: (1, 1, 0x0F),
+             0x12: (15, 1, 0x0F), 0x13: (255, 1, 0xFF)}
+
+
 def t_int10_pixel(c):
-    """AH=0Ch writes and AH=0Dh reads pixels in modes 04h, 0Dh, 12h and 13h."""
+    """AH=0Ch writes and AH=0Dh reads pixels in every graphics mode (B0C-1 to B0C-6, B0D-1, B0D-2):
+    at three places, the colour bits the mode keeps (0Dh-12h: 4 planes, B0C-4; 04h/05h: 2 bits,
+    06h: 1 bit, B0C-3; 13h: 8 bits, B0C-2), AL bit 7 XORing the colour in (B0C-5, not in 13h), the
+    neighbours of a pixel unchanged, and page BH in mode 0Dh (B0C-6, B0D-2). In mode 03h both do
+    nothing (B0C-7: not defined there; the project's choice is no change)."""
     m = c.machine()
-    for mode, top in ((0x04, 3), (0x0D, 15), (0x12, 15), (0x13, 255)):
+    for mode, (top, pages, bits) in GFX_MODES.items():
         _, _, _, _, w, h, _, _ = MODES[mode]
         m.int10(mode)
         check(bda(m, 0x49) == mode, 'mode %02Xh was not set' % mode)
-        for x, y, col in ((0, 0, 1), (w // 2 + 1, h // 3, top), (w - 1, h - 1, 2)):
-            m.int10(0x0C00 | col, cx=x, dx=y)
+        for x, y, col in ((0, 0, 1), (w // 2 + 1, h // 3, top), (w - 1, h - 1, 2), (5, 7, 0xFE)):
+            m.int10(0x0C00 | (col & 0x7F if mode != 0x13 else col), cx=x, dx=y)
             got = m.int10(0x0D00, cx=x, dx=y)['ax'] & 0xFF
-            check(got == col, 'mode %02Xh pixel %d,%d: wrote %d, read %d' % (mode, x, y, col, got))
+            want = (col & 0x7F if mode != 0x13 else col) & bits
+            check(got == want, 'mode %02Xh pixel %d,%d: wrote %02Xh, read %02Xh, not %02Xh' % (mode, x, y, col, got, want))
+        for x in (4, 6):
+            check(m.int10(0x0D00, cx=x, dx=7)['ax'] & 0xFF == 0, 'mode %02Xh: AH=0Ch at 5,7 changed %d,7' % (mode, x))
+        if mode != 0x13:
+            m.int10(0x0C00 | 0x80 | (3 & bits), cx=5, dx=7)
+            got = m.int10(0x0D00, cx=5, dx=7)['ax'] & 0xFF
+            want = (0x7E & bits) ^ (3 & bits)
+            check(got == want, 'mode %02Xh XOR: read %02Xh, not %02Xh' % (mode, got, want))
+    m.int10(0x0D)
+    m.int10(0x0C05, bx=0x0100, cx=3, dx=4)
+    check(m.int10(0x0D00, bx=0x0100, cx=3, dx=4)['ax'] & 0xFF == 5, 'mode 0Dh: the pixel of page 1 does not read back')
+    check(m.int10(0x0D00, bx=0, cx=3, dx=4)['ax'] & 0xFF == 0, 'mode 0Dh: AH=0Ch on page 1 wrote page 0')
+    m.int10(0x03)
+    before = m.mem(0xB8000, 4000)
+    r = m.int10(0x0D00, cx=3, dx=4)
+    m.int10(0x0C0F, cx=3, dx=4)
+    check(m.mem(0xB8000, 4000) == before and r['ax'] & 0xFFFF == 0x0D00, 'mode 03h: AH=0Ch/0Dh changed something')
+
+
+def t_int10_gfx_text(c):
+    """The text calls in every graphics mode (gfx.inc, gfx_cga.inc, gfx_planar.inc, gfx_256.inc): AH=0Eh
+    draws at the cursor and moves it (B0E-1, B0E-4), and AH=08h reads the characters back (B08-2);
+    AH=09h with a count draws to the right and leaves the cursor (B09-1, B09-9); written twice with
+    BL bit 7 the cell is blank again (B09-7, not in 13h); AH=06h/07h move a character up and down a
+    row (B06-6) and blank what comes in (AH=08h reads 00h, B08-4); AH=0Eh at the end of the last row
+    wraps and scrolls (B0E-5, B0E-10); AH=13h writes a string and leaves the cursor after it (B13-6,
+    B13-7). CGA: a glyph's 8 lines go to both halves of B800h (Ferraro 7.4.3), and codes 80h-FFh come
+    from INT 1Fh (B09-5, B08-3: a pattern of our own installed there). Pages: in 0Dh, 0Eh and 10h
+    AH=09h and 08h use page BH (B09-10), and AH=05h sets the active page, 0040:004Eh and the start
+    address in bytes (B05-1), where AH=0Eh then writes (B0E-2)."""
+    m = c.machine()
+    for mode, (top, pages, bits) in GFX_MODES.items():
+        m.int10(mode)
+        cols, last = bda(m, 0x4A, 2), bda(m, 0x84)
+        col = 0x0F if mode == 0x13 else top
+        def at(row, column, page=0):
+            m.int10(0x0200, bx=page << 8, dx=(row << 8) | column)
+            return m.int10(0x0800, bx=page << 8)['ax'] & 0xFF
+        for ch in b'Hi':
+            m.int10(0x0E00 | ch, bx=col)
+        check(bda(m, 0x50, 2) == 0x0002, 'mode %02Xh AH=0Eh: cursor %04X, not 0002' % (mode, bda(m, 0x50, 2)))
+        check((at(0, 0), at(0, 1)) == (0x48, 0x69), 'mode %02Xh AH=0Eh, 08h: read %02Xh %02Xh, not H i' % (mode, at(0, 0), at(0, 1)))
+        m.int10(0x0200, dx=0x0203)
+        m.int10(0x0941, bx=col, cx=3)
+        check(bda(m, 0x50, 2) == 0x0203, 'mode %02Xh AH=09h moved the cursor' % mode)
+        check([at(2, k) for k in (2, 3, 4, 5, 6)] == [0, 0x41, 0x41, 0x41, 0], 'mode %02Xh AH=09h CX=3: row 2 reads %s'
+              % (mode, [hex(at(2, k)) for k in range(2, 7)]))
+        if mode != 0x13:
+            m.int10(0x0200, dx=0x0300)
+            for _ in range(2):
+                m.int10(0x0A5A, bx=0x80 | col, cx=1)
+            check(at(3, 0) == 0, 'mode %02Xh AH=0Ah XOR twice: the cell reads %02Xh, not 00h' % (mode, at(3, 0)))
+        m.int10(0x0200, dx=0x0405)
+        m.int10(0x0958, bx=col, cx=1)
+        m.int10(0x0601, cx=0, dx=(last << 8) | (cols - 1))
+        check((at(3, 5), at(4, 5)) == (0x58, 0), 'mode %02Xh AH=06h: X read %02Xh %02Xh' % (mode, at(3, 5), at(4, 5)))
+        m.int10(0x0702, cx=0, dx=(last << 8) | (cols - 1))
+        got = (at(1, 5), at(3, 5), at(5, 5), at(0, 0))      # rows 0-1 come in blank; A (row 1) and X down 2
+        check(got == (0, 0x41, 0x58, 0), 'mode %02Xh AH=07h: read %s' % (mode, ' '.join('%02Xh' % x for x in got)))
+        m.int10(0x0200, dx=(last << 8) | (cols - 1))
+        m.int10(0x0E51, bx=col)
+        m.int10(0x0E52, bx=col)
+        check(bda(m, 0x50, 2) == (last << 8) | 1 and at(last, 0) == 0x52 and at(last - 1, cols - 1) == 0x51,
+              'mode %02Xh AH=0Eh at the end of the last row: no wrap and scroll' % mode)
+        m.mu.mem_write(0x7000, b'AB\r\nC')
+        m.int10(0x1301, bx=col, cx=5, dx=0x0700, es=0x0700, bp=0)
+        cursor = bda(m, 0x50, 2)                            # before at() moves it
+        got = (at(7, 0), at(7, 1), at(8, 0))
+        check(got == (0x41, 0x42, 0x43) and cursor == 0x0801,
+              'mode %02Xh AH=13h: read %02Xh %02Xh %02Xh, cursor %04X' % ((mode,) + got + (cursor,)))
+        if mode in (0x04, 0x05, 0x06):
+            glyph = bytes([0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81])
+            m.mu.mem_write(0x7800, glyph)
+            old1f = m.mem(0x7C, 4)
+            m.mu.mem_write(0x7C, struct.pack('<HH', 0x7800, 0))     # INT 1Fh: code 80h is the glyph
+            m.int10(mode)
+            m.int10(0x0980, bx=1, cx=1)
+            lines = [m.mem(0xB8000 + (k & 1) * 0x2000 + (k >> 1) * 80, 1 if mode == 6 else 2) for k in range(8)]
+            if mode == 6:
+                want = [bytes([g]) for g in glyph]
+            else:
+                def spread(n):
+                    return sum(((n >> b) & 1) << (2 * b) for b in range(4))
+                want = [bytes([spread(g >> 4), spread(g & 15)]) for g in glyph]
+            check(lines == want, 'mode %02Xh code 80h from INT 1Fh in colour 1: lines %s, not %s'
+                  % (mode, ' '.join(x.hex() for x in lines), ' '.join(x.hex() for x in want)))
+            check(at(0, 0) == 0x80, 'mode %02Xh AH=08h: the INT 1Fh glyph reads %02Xh, not 80h' % (mode, at(0, 0)))
+            m.mu.mem_write(0x7C, old1f)
+        if pages > 1:
+            m.int10(mode)
+            m.int10(0x0200, bx=0x0100, dx=0x0102)
+            m.int10(0x0950, bx=0x0100 | col, cx=1)
+            check((at(1, 2, 1), at(1, 2, 0)) == (0x50, 0), 'mode %02Xh AH=09h BH=1: pages read %02Xh %02Xh'
+                  % (mode, at(1, 2, 1), at(1, 2, 0)))
+            m.int10(0x0501)
+            size = bda(m, 0x4C, 2)
+            cr = m.r['crtc']
+            check((bda(m, 0x62), bda(m, 0x4E, 2), cr.get(0x0C, 0) << 8 | cr.get(0x0D, 0)) == (1, size, size),
+                  'mode %02Xh AH=05h 1: page %d start %04X CR0C/0D %04X, page length %04X'
+                  % (mode, bda(m, 0x62), bda(m, 0x4E, 2), cr.get(0x0C, 0) << 8 | cr.get(0x0D, 0), size))
+            m.int10(0x0200, bx=0x0100, dx=0x0300)
+            m.int10(0x0E54, bx=col)
+            check((at(3, 0, 1), at(3, 0, 0)) == (0x54, 0), 'mode %02Xh AH=0Eh on active page 1: pages read %02Xh %02Xh'
+                  % (mode, at(3, 0, 1), at(3, 0, 0)))
+
+
+def t_int10_cga_palette(c):
+    """AH=0Bh (B0B-1 to B0B-7): 0040:0066h takes BL bits 4-0 (BH=00h) or bit 0 as bit 5 (BH=01h);
+    mode 03h: the border AR11 only, in RGBI coding (B0B-2, B0B-3); mode 04h: after the mode set
+    palette 1 with intensity, BH=01h BL=00h gives AR01-03 = 12h/14h/16h (B0B-6), BH=00h BL=01h the
+    background AR00 and the border AR11 = 01h and AR01-03 without intensity, 02h/04h/06h (B0B-4,
+    B0B-5), BH=01h BL=01h palette 1, 03h/05h/07h; mode 06h: BH=00h sets the foreground AR01 only;
+    mode 0Dh: BH=00h sets AR00 and AR11 and BH=01h no attribute register (project choices,
+    palette.inc); BH=02h changes nothing."""
+    m = c.machine()
+    def regs(*ns):
+        return tuple(m.r['atc'].get(n, 0) for n in ns)
+    m.int10(0x03)
+    a00 = regs(0)
+    m.int10(0x0B00, bx=0x000C)
+    check(regs(0x11) == (0x14,) and regs(0) == a00 and bda(m, 0x66) & 0x1F == 0x0C,
+          'mode 03h BH=00h BL=0Ch: AR11 %02Xh AR00 %02Xh 0066h %02Xh' % (regs(0x11)[0], regs(0)[0], bda(m, 0x66)))
+    m.int10(0x04)
+    m.int10(0x0B00, bx=0x0100)
+    check(regs(1, 2, 3) == (0x12, 0x14, 0x16) and bda(m, 0x66) == 0x10, 'mode 04h BH=01h BL=00h: AR01-03 %s 0066h %02Xh'
+          % (regs(1, 2, 3), bda(m, 0x66)))
+    m.int10(0x0B00, bx=0x0001)
+    check(regs(0, 0x11, 1, 2, 3) == (0x01, 0x01, 0x02, 0x04, 0x06) and bda(m, 0x66) == 0x01,
+          'mode 04h BH=00h BL=01h: AR00 AR11 AR01-03 %s 0066h %02Xh' % (regs(0, 0x11, 1, 2, 3), bda(m, 0x66)))
+    m.int10(0x0B00, bx=0x0101)
+    check(regs(0, 0x11, 1, 2, 3) == (0x01, 0x01, 0x03, 0x05, 0x07) and bda(m, 0x66) == 0x21,
+          'mode 04h BH=01h BL=01h: AR00 AR11 AR01-03 %s 0066h %02Xh' % (regs(0, 0x11, 1, 2, 3), bda(m, 0x66)))
+    before = (regs(*range(0x15)), bda(m, 0x66))
+    m.int10(0x0B00, bx=0x0207)
+    check((regs(*range(0x15)), bda(m, 0x66)) == before, 'mode 04h BH=02h changed something')
+    m.int10(0x06)
+    a00, a11 = regs(0, 0x11)
+    m.int10(0x0B00, bx=0x000A)
+    check(regs(1) == (0x12,) and regs(0, 0x11) == (a00, a11),
+          'mode 06h BH=00h BL=0Ah: AR01 %02Xh (not 12h), AR00 AR11 %s (were %s)' % (regs(1)[0], regs(0, 0x11), (a00, a11)))
+    m.int10(0x0D)
+    a01 = regs(1)
+    m.int10(0x0B00, bx=0x0009)
+    m.int10(0x0B00, bx=0x0101)
+    check(regs(0, 0x11) == (0x11, 0x11) and regs(1) == a01 and bda(m, 0x66) & 0x3F == 0x29,
+          'mode 0Dh: AR00 AR11 %s AR01 %02Xh 0066h %02Xh' % (regs(0, 0x11), regs(1)[0], bda(m, 0x66)))
 
 
 def vbe_far(m, ptr, bx, dx, ds=0x1234, es=0x5678):
@@ -3040,6 +3201,14 @@ def t_vbe(c):
     check((seg, off) == (fi['es'], fi['bp']), 'VBE-45: INT 43h %04X:%04X is not the 8x16 font' % (seg, off))
     r = m.int10(0x0F00)
     check(r['ax'] == 0x5040 and r['bx'] >> 8 == 0, 'VBE-45: AH=0Fh AX %04X, expected 5040h' % r['ax'])
+    # VBE-31 D2 = 0: the BIOS output functions draw nothing in 101h (gfx_mode)
+    m.sync()
+    vbefore = bytes(m.vram)
+    for ax, kw in ((0x0C0F, dict(cx=10, dx=10)), (0x0E41, dict(bx=0x000F)), (0x0941, dict(bx=0x000F, cx=5)),
+                   (0x0601, dict(bx=0x0F00, cx=0, dx=0x1D4F)), (0x1300, dict(bx=0x000F, cx=2, es=0x0800, bp=0))):
+        m.int10(ax, **kw)
+    m.sync()
+    check(bytes(m.vram) == vbefore, 'VBE-31: a text or pixel call drew in 101h, where D2 = 0 says it does not')
     # VBE-50 to VBE-56: 4F05h and the window function, every bank, wrong windows, out of range
     for bank in (1, blocks - 1, 0):
         m.mu.mem_write(0xA0000, bytes([bank]) * 16)
@@ -3290,7 +3459,7 @@ def t_window_map(c):
 CALL_TESTS =([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
-               ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel),
+               ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.cga_palette', t_int10_cga_palette),
                ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('vbe', t_vbe)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
@@ -3335,9 +3504,6 @@ EXPECTED_FAIL = {
     # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
-    'int10.pixel': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
-    'mono.0fh_pixels': 'AH=0Ch/0Dh in mode 0Fh (past milestone 1)',
-    'mono.0fh_chars': 'AH=09h/08h/06h in mode 0Fh: the text calls draw in 12h and 13h only (gfx.inc)',
     'mono.dcc': 'AX=1A01h (past milestone 1: AH=1Ah beyond AL=00h)',
     'display_switch': 'AH=12h BL=35h (past milestone 1)',
     # the tests that need VBE as a whole
@@ -3347,20 +3513,11 @@ EXPECTED_FAIL = {
     'validate_dac_retry': 'not looked into yet: with AH=10h in the ROM, the one-time DAC read fault on '
                           'entry 39h does not reach VALIDATE (its AX=101Bh line PASSes, WARN 02 expected)',
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
-    'vgatest.04': 'AH=05h display pages in the graphics modes 0Dh, 0Eh and 10h',
-    'vgatest.05': 'AH=06h/08h in the graphics modes 04h-11h: the text calls draw in 12h and 13h only',
-    'vgatest.06': 'AH=09h/08h in the graphics modes (past milestone 1)',
-    'vgatest.07': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
-    'vgatest.14': 'AH=0Ch/0Dh in mode 13h (past milestone 1)',
+    'vgatest.06': 'AH=09h in the 2-colour modes 06h and 11h with colour 0: VGATEST reads the character back, '
+                  'B09-6 draws it in colour 0 (question Q-2026-11-23-1 to the dirty side)',
     'vgatest.16': 'the graphics modes (past milestone 1)',
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
     'validate*.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
-    'validate*.ega.planar_scroll_12h_0dh_*': 'AH=06h/07h in mode 0Dh: the text calls draw in 12h and 13h only',
-    'validate*.cga.ah_05_pages_*': 'mode 0Dh (past milestone 1)',
-    'validate*.ah_0c_0d_pixels_*': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
-    'validate*.cga.ah_06_07_cga_graphics_scroll_*': 'the CGA graphics modes (past milestone 1)',
-    'validate*.cga.ah_09_0a_graphics_glyph_*': 'the graphics modes (past milestone 1)',
-    'validate*.cga.ah_0b_*': 'AH=0Bh (past milestone 1)',
     'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
     'validate*.vga.ah_1c_*': 'AH=1Ch (past milestone 1)',
     'validate*.vbe.vesa_0101_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in milestones 1-4)',

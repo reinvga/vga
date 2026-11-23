@@ -79,11 +79,14 @@
 ;                or a character cell is in video memory; the questions every function asks
 ;   modeset.inc  AH=00h, 0Fh: the mode set (registers, video memory, BIOS data)
 ;   modepal.inc  the palette steps of a mode set: default DAC palettes, save area, profile
-;   palette.inc  AH=10h: palette registers and DAC
+;   palette.inc  AH=0Bh: the CGA palette; AH=10h: palette registers and DAC
 ;   font.inc     the font load of a mode set; AH=11h: fonts
 ;   cursor.inc   AH=01h-05h: cursor and page
 ;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling in the text modes
-;   gfx.inc      the same in the graphics modes 12h and 13h: characters drawn as pixels
+;   gfx.inc      the same in the graphics modes 04h-06h, 0Dh-13h: characters drawn as pixels,
+;                with a file per memory model: gfx_planar.inc (0Dh-12h), gfx_256.inc (13h),
+;                gfx_cga.inc (04h-06h)
+;   pixel.inc    AH=0Ch, 0Dh: write and read a pixel in every graphics mode
 ;   info.inc     AH=12h, 1Ah: alternate select and display combination
 ;   vbe.inc      AH=4Fh: the VESA BIOS Extension 1.2, and the data of VESA mode 101h
 ;   prtsc.inc    the INT 05h print-screen routine that AH=12h BL=20h installs
@@ -297,6 +300,10 @@ hook_int10:
 %include "cursor.inc"
 %include "text.inc"
 %include "gfx.inc"
+%include "gfx_planar.inc"
+%include "gfx_256.inc"
+%include "gfx_cga.inc"
+%include "pixel.inc"
 %include "info.inc"
 %include "vbe.inc"
 %include "prtsc.inc"
