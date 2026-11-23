@@ -41,7 +41,7 @@ import tempfile
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "s3trio64.asm")
 FONT_FILES = ("VGA-ROM.F08", "VGA-ROM.F14", "ROM8X16.BIN", "ALT9X14.BIN", "ALT9X16.BIN")
 IMAGE_SIZE = 32 * 1024
-VERSION = "0.1"  # the sign-on shows reinVGA-<VERSION>-<git short SHA>
+VERSION = "0.1"  # the sign-on shows reinVGA-<VERSION>-<short SHA of the last src/rom commit>
 PAD_KB = 64
 
 
@@ -50,13 +50,17 @@ def die(msg: str) -> NoReturn:
 
 
 def version(sha: str | None) -> str:
-    """VERSION-<sha>: the given SHA, else git's short SHA of HEAD (8 digits), + when src/rom
-    differs from HEAD; VERSION alone outside a git checkout."""
+    """VERSION-<sha>: the given SHA, else the first 8 digits of the last commit that changed
+    src/rom, + when src/rom differs from HEAD; VERSION alone outside a git checkout. Not HEAD:
+    a commit outside src/rom then leaves the image as it was, so a ROM built, flashed and tested
+    stays the image the newer commit builds (return export RX-15; project choice, issue #34)."""
     if sha is None:
         here = os.path.dirname(SRC)
         try:
-            sha = subprocess.run(["git", "rev-parse", "--short=8", "HEAD"], cwd=here,
-                                 capture_output=True, text=True, check=True).stdout.strip()
+            sha = subprocess.run(["git", "log", "-1", "--format=%H", "--", "."], cwd=here,
+                                 capture_output=True, text=True, check=True).stdout.strip()[:8]
+            if not sha:
+                return VERSION
             dirty = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "."], cwd=here)
             if dirty.returncode:
                 sha += "+"
@@ -73,8 +77,8 @@ def main() -> None:
                     help="folder of the fonts and alternate tables (gilfonts.py -o)")
     ap.add_argument("--vendor", help="vendor ID to write (hex, e.g. 0x8086)")
     ap.add_argument("--device", help="device ID to write (hex, e.g. 0x1229)")
-    ap.add_argument("--sha", help="the commit for the sign-on (default: git's short SHA of"
-                    " HEAD, with + when src/rom has changes not committed)")
+    ap.add_argument("--sha", help="the commit for the sign-on (default: the last commit that"
+                    " changed src/rom, 8 digits, with + when src/rom has changes not committed)")
     ap.add_argument("--diag", action="store_true",
                     help="the diagnostic build: NASM -DDIAG (s3trio64.asm diag)")
     ap.add_argument("--pad", type=int, default=PAD_KB,

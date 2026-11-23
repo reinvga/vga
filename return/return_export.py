@@ -47,7 +47,8 @@ import tarfile
 import tempfile
 import zipfile
 
-# the build: placeholders {nasm} {fonts} {out} {sha8} {pad} {offset} {ids}, run in the committed tree
+# the build: placeholders {nasm} {fonts} {out} {sha8} {pad} {offset} {ids}, run in the committed tree;
+# {sha8} is the last commit that changed src/rom (the sign-on's commit, build.py), not the export's
 DEFAULT_BUILD = ('python3 src/rom/build.py --nasm {nasm} --fonts {fonts} -o {out} --sha {sha8}'
                  ' --pad {pad} --offset {offset}{ids}')
 DEFAULT_ROM_NAME = '86c764p.vbi'
@@ -136,13 +137,20 @@ def unpack_commit(repo: str, commit: str, dest: str) -> None:
 
 # --- the parts of the export -------------------------------------------------------------------
 
+def rom_commit(repo: str, commit: str) -> str:
+    """The last commit at or before commit that changed src/rom: the one the sign-on names
+    (build.py), so a commit outside src/rom leaves the image as it was (issue #34)."""
+    return git(repo, 'log', '-1', '--format=%H', commit, '--', 'src/rom') or commit
+
+
 def build_rom(a, tree: str, export: str, commit: str, rom_name: str) -> None:
     """RX-5, RX-6, RX-7, RX-15: the image as given, BUILD.txt, and the fresh build compared."""
+    source = rom_commit(a.repo, commit)
     out_rel = os.path.join('build', 'video', 'rein', rom_name) if a.build_cmd is None \
         else os.path.join('build', 'return-export-rebuild', rom_name)
     ids = ''.join(' --%s %s' % (k, shlex.quote(v)) for k, v in
                   (('vendor', a.vendor), ('device', a.device)) if v)
-    values = dict(nasm=a.nasm, fonts=os.path.abspath(a.fonts), out=out_rel, sha8=commit[:8],
+    values = dict(nasm=a.nasm, fonts=os.path.abspath(a.fonts), out=out_rel, sha8=source[:8],
                   pad=str(a.pad), offset=str(a.offset), ids=ids)
     template = a.build_cmd if a.build_cmd is not None else DEFAULT_BUILD
     cmd = fill(template, **values)
@@ -167,6 +175,7 @@ def build_rom(a, tree: str, export: str, commit: str, rom_name: str) -> None:
     _, nasm_version = run('%s -v' % shlex.quote(a.nasm), tree)
     lines = [
         'Clean commit: %s' % commit,
+        'ROM source commit: %s (the last commit that changed src/rom, named in the sign-on)' % source,
         'Build command: %s' % cmd,
         'Assembler: %s' % (nasm_version.strip() or 'unknown'),
         'Image: %s, %d bytes, SHA-256 %s' % (rom_name, len(given), hashlib.sha256(given).hexdigest()),

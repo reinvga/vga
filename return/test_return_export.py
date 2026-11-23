@@ -162,6 +162,31 @@ class ReturnExport(unittest.TestCase):
             f.write(QUESTIONS.replace('**Rules:** POST-1, B00-7\n', ''))
         self.assertExit(self.export(questions=bad), 1)
 
+    def test_9_commit_outside_rom_source(self):
+        """Issue #34: the image names the last src/rom commit, like the sign-on (build.py), so a
+        commit elsewhere leaves it the image the export builds; a src/rom commit does not."""
+        def commit(path, text):
+            with open(os.path.join(self.repo, path), 'a') as f:
+                f.write(text)
+            git(self.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-am', path)
+
+        def head():
+            return subprocess.run(['git', '-C', self.repo, 'rev-parse', 'HEAD'],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        build = '(cat src/rom/rom.asm; echo {sha8}) > {out}'
+        source = head()
+        with open(self.rom, 'a') as f:
+            f.write(source[:8] + '\n')
+        commit('questions.md', '\n')
+        r = self.export('--build-cmd', build)
+        self.assertExit(r, 0)
+        self.assertIn('ROM source commit: %s' % source, read(os.path.join(self.out, 'rom', 'BUILD.txt')))
+        self.assertIn('Clean commit: %s' % head(), read(os.path.join(self.out, 'rom', 'BUILD.txt')))
+        shutil.rmtree(self.out)
+        os.remove(self.out + '.zip')
+        commit(os.path.join('src', 'rom', 'rom.asm'), '; a change of the ROM source\n')
+        self.assertExit(self.export('--build-cmd', build), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -45,9 +45,10 @@ CHIP ?= 764p
 FONTS = build/fonts/VGA-ROM.F08 build/fonts/VGA-ROM.F14 build/fonts/VGA-ROM.F16 \
         build/fonts/ROM8X16.BIN build/fonts/ALT9X14.BIN build/fonts/ALT9X16.BIN
 NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
-# the commit the sign-on names (build.py): build/sha.txt changes when it does, so a new commit
-# or a change in src/rom builds the ROM again
-SHA := $(shell git rev-parse --short=8 HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- src/rom 2>/dev/null || echo +)
+# the commit the sign-on names (build.py): the last commit that changed src/rom, not HEAD, so a
+# commit elsewhere leaves the image as it was (issue #34); build/sha.txt changes when it does, so a
+# new src/rom commit or a change in src/rom builds the ROM again
+SHA := $(shell git log -1 --format=%H -- src/rom 2>/dev/null | cut -c1-8)$(shell git diff --quiet HEAD -- src/rom 2>/dev/null || echo +)
 # the same for the tools (version.inc: VERSION-GITSHA on their first line), "+" when src/tools has
 # changes not committed; build/toolsha.txt builds them again when it changes. VERSION=x overrides
 # the base version of version.inc
