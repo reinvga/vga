@@ -70,6 +70,8 @@ jobs:
       zip: ${{ steps.pack.outputs.zip }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # the sign-on names the last commit that changed src/rom (build.py)
 
       - uses: actions/setup-python@v7
         with:
@@ -100,7 +102,7 @@ jobs:
         run: |
           version=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' src/rom/build.py)
           test -n "$version"
-          zip="rom-$version-$(git rev-parse --short=8 HEAD).zip"
+          zip="rom-$version-$(git log -1 --format=%H -- src/rom | cut -c1-8).zip"
           zip -j -q "$zip" build/video/rein/86c764p.vbi build/COPYLEFT.TXT build/FONTS.TXT
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
 
