@@ -28,69 +28,16 @@
 ; video memory and BIOS data area as the B00 rules say, and a program that draws on its own can
 ; use them; the text calls draw nothing in them yet and return as they came.
 
-; ---------------------------------------------------------------------------
-; The standard modes this ROM sets (MODE-1 to MODE-5, TAB-15, BDA-10, BDA-11). Columns of a row:
-; ---------------------------------------------------------------------------
-TM_MODE     equ 0               ; the mode number
-TM_ENTRY400 equ 1               ; its parameter table entry at 400 scan lines (TAB-15)
-TM_ENTRY350 equ 2               ; its entry at 350 scan lines
-TM_ENTRY200 equ 3               ; its entry at 200 scan lines
-TM_CGA_MODE equ 4               ; 0040:0065h, the CGA mode select copy (BDA-10; IBM's state
-                                ;   blocks via VGATEST, vgaref.inc)
-TM_CGA_PAL  equ 5               ; 0040:0066h, the CGA colour select copy (B0B-8)
-TM_FLAGS    equ 6
-TM_ROW      equ 7               ; bytes per row
-TM_MONO     equ 0x01            ; TM_FLAGS: monochrome (07h, 0Fh): CRTC at 3B4h, the mono palette
-TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes at A000h
-TM_256      equ 0x04            ; TM_FLAGS: mode 13h: a byte a pixel at A000h (chain 4), 256 colours
-TM_CGA      equ 0x08            ; TM_FLAGS: a CGA graphics mode (04h-06h): B800h (MODE-2)
-TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h, 0Dh, 0Eh; B00-10)
-TM_DRAW     equ 0x20            ; TM_FLAGS: the text calls draw in this graphics mode (gfx.inc)
-TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
-; Modes 00h-03h at 200 lines are entries 00h-03h (8x8 cells, Ferraro Table 9.6; vgaparm.py
-; entry_200). Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it);
-; 07h has no 200-line form (MODE-3, B12.30-4), so the 200-line choice sets it at 400 lines. A
-; graphics mode has one entry whatever the scan line choice (MODE-13), so all three columns
-; name it: 0Fh and
-; 10h use entries 11h and 12h, those of a VGA with more than 64 KB, and 11h uses 1Ah (TAB-15).
-; The CGA copies of the graphics modes are IBM's state block bytes 20h and 21h (vgaref.inc).
-section modedata                ; the mode data sits below the fonts (s3trio64.asm)
-std_modes:
-        db 0x00, 0x17, 0x13, 0x00, 0x2C, 0x30, 0
-        db 0x01, 0x17, 0x14, 0x01, 0x28, 0x30, 0
-        db 0x02, 0x18, 0x15, 0x02, 0x2D, 0x30, 0
-        db 0x03, 0x18, 0x16, 0x03, 0x29, 0x30, 0
-        db 0x04, 0x04, 0x04, 0x04, 0x2A, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
-        db 0x05, 0x05, 0x05, 0x05, 0x2E, 0x30, TM_CGA | TM_CGA_DAC   ; 320x200, 4 colours
-        db 0x06, 0x06, 0x06, 0x06, 0x1E, 0x3F, TM_CGA | TM_CGA_DAC   ; 640x200, 2 colours
-        db 0x07, 0x19, 0x07, 0x19, 0x29, 0x30, TM_MONO
-        db 0x0D, 0x0D, 0x0D, 0x0D, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 320x200, 16 colours
-        db 0x0E, 0x0E, 0x0E, 0x0E, 0x1E, 0x3F, TM_PLANAR | TM_CGA_DAC        ; 640x200, 16 colours
-        db 0x0F, 0x11, 0x11, 0x11, 0x29, 0x30, TM_PLANAR | TM_MONO   ; 640x350, monochrome
-        db 0x10, 0x12, 0x12, 0x12, 0x1E, 0x3F, TM_PLANAR             ; 640x350, 16 colours
-        db 0x11, 0x1A, 0x1A, 0x1A, 0x1E, 0x3F, TM_PLANAR             ; 640x480, 2 colours
-        db 0x12, 0x1B, 0x1B, 0x1B, 0x1E, 0x3F, TM_PLANAR | TM_DRAW   ; 640x480, 16 colours
-        db 0x13, 0x1C, 0x1C, 0x1C, 0x1E, 0x3F, TM_256 | TM_DRAW      ; 320x200, 256 colours
-        db 0xFF
-section .text
-
-; mode_row: DI = the row of mode AL in std_modes; CF = 1 if there is none.
-; current_mode_row: the same for the mode in 0040:0049h (DS = 0040h).
-; Kept: everything but DI (and AL for current_mode_row).
-current_mode_row:
-        mov al, [BDA_MODE]
-mode_row:
-        mov di, std_modes
-.next:  cmp byte [cs:di+TM_MODE], 0xFF
-        je .none
-        cmp al, [cs:di+TM_MODE]
-        je .found
-        add di, TM_ROW
-        jmp .next
-.found: clc
-        ret
-.none:  stc
-        ret
+; The modes and their memory models: modes.inc (std_modes). The routines here, in the order of
+; a mode set: i10_set_mode, set_mode, program_mode; mode_entry, load_regs, load_seq_misc,
+; load_crtc, load_attr, clear_buffer, mode_bda; the optional tables of 0040:00A8h,
+; override_get and override2_get. The palette steps are in modepal.inc, the font steps in
+; font.inc.
+;
+; Speed: a mode set is mostly port writes, the slowest thing the BIOS does (regs.inc), so the
+; register blocks go out as one 16-bit OUT per register (index and data together) and the S3
+; tables select the CRTC port once (reg_table). Everything else here runs once per mode set and
+; is written plainly.
 
 ; ---------------------------------------------------------------------------
 ; AH=00h: set mode AL (bits 6-0); AL bit 7 = 1 keeps video memory (B00-1, B00-4).
@@ -185,16 +132,16 @@ program_mode:
         call load_seq_misc      ; MISC and the sequencer (MODE-141, B00-8)
         call load_crtc          ; CR00-CR18
         push si                 ; the S3 registers of a VGA mode (MODE-145 to MODE-148)
+        call crtc_port
         mov si, mode_vga_cr
-        mov di, cr_mod
         call reg_table
+        mov dx, SEQ_INDEX
         mov si, mode_vga_sr
-        mov di, sr_mod
         call reg_table
         pop si
         call load_attr          ; AR00-AR14 (B00-7, B00-9, B00-10)
-        call save_area_fill     ; their copy in the dynamic save area (B00-12; palette.inc)
-        call load_palette       ; the DAC (B00-10, B00-11)
+        call save_area_fill     ; their copy in the dynamic save area (B00-12; modepal.inc)
+        call load_palette       ; the DAC (B00-10, B00-11; modepal.inc)
         call current_mode_row
         test byte [cs:di+TM_FLAGS], TM_GRAPHICS
         jnz .regs               ; text modes only (B00-14); graphics modes use INT 43h (B00-16)
@@ -215,7 +162,7 @@ program_mode:
         call clear_buffer       ; B00-5
 .keep:  call mode_bda           ; B00-17 to B00-19
         call font_overrides     ; the character set overrides (B00-15, B00-16; font.inc)
-        call pal_profile        ; the user palette profile (B00-13; palette.inc)
+        call pal_profile        ; the user palette profile (B00-13; modepal.inc)
         mov al, 0x01            ; screen on: SR01 from the entry (B00-8)
         mov ah, [es:si+PT_SEQ]
         call sr_set
@@ -323,69 +270,42 @@ load_crtc:
         ret
 
 ; load_attr: the attribute controller. Its index and data share port 3C0h and a flip-flop says
-; which comes next; reading input status 1 sets it to "index" (B00-9; Ferraro 10.6.1). The index
-; is written without bit 5 (palette address source), which blanks the screen until the mode set
-; ends. With default palette loading off (0040:0089h bit 3) the palette AR00-0Fh and the
-; overscan AR11 are left as they are (B00-12, B12.31-2). AR14 = 00h (B00-7).
-; In: ES:SI = the entry. Clobbers: AX, BX, CL, DX.
+; which comes next; reading input status 1 sets it to "index" (B00-9; Ferraro 10.6.1; regs.inc).
+; The index is written without bit 5 (palette address source), which blanks the screen until
+; the mode set ends. With default palette loading off (0040:0089h bit 3) the palette AR00-0Fh
+; and the overscan AR11 are left as they are (B00-12, B12.31-2). AR14 = 00h (B00-7).
+; In: ES:SI = the entry. Clobbers: AX, BX, CX, DX.
 load_attr:
         call crtc_port
         add dx, CRTC_TO_STATUS1
-        in al, dx
+        in al, dx               ; the flip-flop to "index"
         mov dx, ATTR_PORT
-        xor cl, cl              ; from AR00 ...
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
-        jz .next
-        mov cl, 0x10            ; ... or from AR10 when the palette is left alone
-.next:  cmp cl, 0x11
-        jne .write
+        jnz .mode
+        mov cx, 0x1000          ; AR00-0Fh: the palette
+        call .range
+.mode:  mov cx, 0x1110          ; AR10: mode control
+        call .range
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
-        jnz .skip               ; AR11 belongs to the palette
-.write: mov al, cl
-        out dx, al
-        movzx bx, cl
-        mov al, [es:si+PT_ATTR+bx]
-        out dx, al
-.skip:  inc cl
-        cmp cl, 0x14
-        jb .next
-        mov al, 0x14
+        jnz .rest
+        mov cx, 0x1211          ; AR11: the overscan colour
+        call .range
+.rest:  mov cx, 0x1412          ; AR12-13: colour plane enable, horizontal pixel panning
+        call .range
+        mov al, 0x14            ; AR14 = 00h: colour select
         out dx, al
         xor al, al
         out dx, al
         ret
-
-; load_palette: the DAC, unless default palette loading is off: entries 00h-3Fh get the CGA
-; palette in 04h-06h, 0Dh and 0Eh, the EGA palette in the colour text modes and in 10h-12h
-; (B00-10, B00-11), the mono palette in 07h and 0Fh; all 256 entries get the 256-colour defaults
-; in 13h (B00-10; palette.inc). The colour text modes at 200 lines get the CGA palette: B00-10
-; names none for them, and their entries' AR00-0Fh are the CGA values 00h-07h, 10h-17h of
-; Ferraro Table 9.6, as in 0Dh and 0Eh, which B00-10 gives the CGA palette (project choice).
-; Clobbers: AX, BX, CX, DX, DI.
-load_palette:
-        test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
-        jnz .done
-        call current_mode_row
-        test byte [cs:di+TM_FLAGS], TM_MONO
-        jnz .mono
-        test byte [cs:di+TM_FLAGS], TM_256
-        jnz .c256
-        test byte [cs:di+TM_FLAGS], TM_CGA_DAC
-        jnz .cga
-        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
-        jnz .ega
-        mov al, [BDA_VGA_FLAGS] ; a text mode: at 200 lines (bits 7 and 4 = 10b) ...
-        and al, VGA_FLAGS_200 | VGA_FLAGS_400
-        cmp al, VGA_FLAGS_200
-        je .cga                 ; ... the CGA palette
-.ega:   call dac_ega
+.range: movzx bx, cl            ; AR(CL) to AR(CH - 1) from the entry: index, then data
+.next:  mov al, bl
+        out dx, al
+        mov al, [es:si+PT_ATTR+bx]
+        out dx, al
+        inc bx
+        cmp bl, ch
+        jb .next
         ret
-.cga:   call dac_cga
-        ret
-.c256:  call dac_256
-        ret
-.mono:  call dac_mono
-.done:  ret
 
 ; clear_buffer: erase video memory as the mode needs (B00-5). A text mode: the buffer's 32 KB to
 ; blanks 0720h (space, light grey on black), B800:0000-7FFF, or B000:0000-7FFF in mode 07h. A

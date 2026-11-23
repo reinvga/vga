@@ -11,29 +11,17 @@
 ; In the graphics modes 12h and 13h these calls go on in gfx.inc, which draws the characters as
 ; pixels; in another graphics mode they return as they came.
 ;
+; Where a page and a cell are in the buffer: modes.inc (text_seg, page_start, cell_offset).
+;
+; Speed: these are the calls DOS prints through, so they are the ROM's hot path, together with
+; the scroll at the bottom of the screen. Blocks of cells move and fill 4 bytes at a time
+; (move_words, fill_words: REP MOVSD and REP STOSD, 12 + 3n and 7 + 4n clocks on a 486, i486 PRM),
+; and the teletype's scroll of a whole page is one block (scroll_page_up). Video memory is slow
+; to reach over the bus, so a dword write is also one bus transfer where a word write is two.
+;
 ; Routines: i10_scroll, i10_read_char, i10_write_char, i10_teletype, i10_write_string;
-; text_seg, text_wr, caller_page, page_start, cell_offset, scroll_window, scroll_page_up,
-; tty_control, tty_advance, tty_line_feed.
-
-; ---------------------------------------------------------------------------
-; text_seg: AX = the text buffer of the current mode, B800h (modes 00h-03h) or B000h (07h);
-; CF = 1 in a graphics mode. In: DS = 0040h. Clobbers: AX.
-; ---------------------------------------------------------------------------
-text_seg:
-        mov al, [BDA_MODE]
-        cmp al, 0x07
-        je .mono
-        cmp al, 0x04
-        jae .graphics
-        mov ax, 0xB800
-        clc
-        ret
-.mono:  mov ax, 0xB000
-        clc
-        ret
-.graphics:
-        stc
-        ret
+; text_wr, move_words, fill_words, scroll_window, scroll_page_up, tty_control, tty_advance,
+; tty_line_feed.
 
 ; text_wr: text_seg for the functions that write the text buffer; in a text mode it also sets
 ; SR02 (map mask) to 03h, the value of every text mode, so the writes land in planes 0 and 1 only
@@ -49,30 +37,43 @@ text_wr:
         pop ax                  ; AX = the text buffer, CF = 0
 .done:  ret
 
-; caller_page: BX = the caller's BH, the page, 0-7 (eight pages, B02-4). Kept: everything else.
-caller_page:
-        movzx bx, byte [bp+CALLER_BH]
-        and bx, 7
-        ret
+; move_words: CX words from DS:SI to ES:DI, forward (DF = 0); SI and DI end after them.
+; fill_words: CX words = AX at ES:DI (DF = 0); DI ends after them.
+; Both write the destination 4 bytes at a time once it is aligned to 4 (AGENTS.md "CPU targets":
+; REP MOVSD and REP STOSD beat a word loop above about 16 bytes, i486 PRM). Aligning first also
+; keeps a dword from crossing offset FFFFh, which would fault in real mode on a 386 or later
+; (i486 PRM, real-address mode exceptions: interrupt 13), so a destination that wraps at the end
+; of the segment wraps as REP STOSW would. Clobbers: CX (and the high word of EAX in fill_words).
+move_words:
+        test cx, cx
+        jz .done
+        test di, 2
+        jz .dwords
+        movsw                   ; one word to align the destination
+        dec cx
+.dwords:
+        shr cx, 1               ; CF = an odd word left over
+        rep movsd
+        adc cx, cx
+        rep movsw
+.done:  ret
 
-; page_start: AX = the offset of page BX in the buffer, BX x 0040:004Ch. Kept: everything else.
-page_start:
-        mov ax, bx
-        imul ax, [BDA_PAGE_SIZE]
-        ret
-
-; cell_offset: DI = AX + 2 x (row DH x columns + column DL): the cell's byte offset in the buffer,
-; AX = the start of its page. Kept: everything but DI.
-cell_offset:
+fill_words:
         push ax
-        mov al, dh
-        mul byte [BDA_COLUMNS]  ; AX = row x columns
-        movzx di, dl
-        add di, ax
-        add di, di              ; two bytes per cell
-        pop ax
-        add di, ax
-        ret
+        shl eax, 16
+        pop ax                  ; EAX = AX in both halves
+        test cx, cx
+        jz .done
+        test di, 2
+        jz .dwords
+        stosw                   ; one word to align the destination
+        dec cx
+.dwords:
+        shr cx, 1               ; CF = an odd word left over
+        rep stosd
+        adc cx, cx
+        rep stosw
+.done:  ret
 
 ; ---------------------------------------------------------------------------
 ; AH=06h/07h (B06-1 to B06-5; Ferraro 11.6), text modes: scroll the window CH, CL (upper left)
@@ -122,19 +123,25 @@ i10_scroll:
 ; DI = the start of the page; ES = the text buffer; DS = 0040h; DF = 0.
 ; Up: line n + BH goes to line n, from the top down; down: line n - BH goes to line n, from the
 ; bottom up. Either way, once the lines have moved DI is at the first line to blank, and the
-; blank lines follow it in the same direction. Clobbers: AX, BX, CX, DX, SI, DI.
+; blank lines follow it in the same direction. Each line is a block of the window's width
+; (move_words, fill_words); the lines of a window narrower than the screen are not next to each
+; other in the buffer. Clobbers: AX, BX, CX, DX, SI, DI.
+SW_ATTR  equ -2                 ; [bp+SW_ATTR]: AH = the blanks' attribute
+SW_WIDTH equ -4                 ; [bp+SW_WIDTH]: the window's width in cells
+SW_ROW   equ -6                 ; [bp+SW_ROW]: the bytes in a screen row
+
 scroll_window:
         push bp
         mov bp, sp
-        push ax                 ; [bp-2]: AH = the blanks' attribute
+        push ax                 ; SW_ATTR
         mov al, dl
         sub al, cl
         inc al
         movzx ax, al
-        push ax                 ; [bp-4]: the window's width in cells
+        push ax                 ; SW_WIDTH
         movzx ax, byte [BDA_COLUMNS]
         add ax, ax
-        push ax                 ; [bp-6]: the bytes in a screen row
+        push ax                 ; SW_ROW
         mov ax, di
         push dx
         mov dx, cx
@@ -147,9 +154,9 @@ scroll_window:
         movzx cx, al            ; CX = the lines that move
         movzx dx, bh            ; DX = the lines that come in blank
         mov ax, dx
-        imul ax, [bp-6]         ; AX = the distance from a line to its source, in bytes
+        imul ax, [bp+SW_ROW]    ; AX = the distance from a line to its source, in bytes
         cmp bl, 0x07
-        mov bx, [bp-6]          ; BX = the step from line to line, one row down
+        mov bx, [bp+SW_ROW]     ; BX = the step from line to line, one row down
         je .down
         mov si, di              ; up: the source is BH lines below
         add si, ax
@@ -164,17 +171,29 @@ scroll_window:
         mov si, di              ; the source is BH lines above
         sub si, ax
         neg bx
-.move:  jcxz .blank
-.line:  call .copy
+.move:  test cx, cx
+        jz .blank
+        push ds
+        push es
+        pop ds                  ; DS:SI = the source, in the buffer too
+.line:  push cx
+        push si
+        push di
+        mov cx, [bp+SW_WIDTH]
+        call move_words
+        pop di
+        pop si
+        pop cx
         add si, bx
         add di, bx
         dec cx
         jnz .line
-.blank: mov ax, [bp-2]
+        pop ds
+.blank: mov ax, [bp+SW_ATTR]
         mov al, ' '
 .bline: push di
-        mov cx, [bp-4]
-        rep stosw
+        mov cx, [bp+SW_WIDTH]
+        call fill_words
         pop di
         add di, bx
         dec dx
@@ -182,23 +201,13 @@ scroll_window:
         mov sp, bp
         pop bp
         ret
-.copy:  push cx                 ; one line of the window, SI to DI, both in the buffer
-        push si
-        push di
-        push ds
-        mov cx, [bp-4]
-        push es
-        pop ds
-        rep movsw
-        pop ds
-        pop di
-        pop si
-        pop cx
-        ret
 
 ; scroll_page_up: the page at DI up one line, as the teletype scrolls (B0E-10, B0E-11): the
 ; bottom line becomes blanks in the attribute its first cell had. In: ES = the text buffer, or
 ; A000h in modes 12h and 13h, where the new line is colour 0 (gfx_scroll_window). Kept: everything.
+; In a text mode the lines of a whole page follow each other in the buffer, so lines 1 to the
+; last move up as one block and the bottom line is one fill: the teletype scrolls at every line
+; feed on the last row, the most frequent scroll there is (speed: the header of this file).
 scroll_page_up:
         pusha
         call text_seg
@@ -208,13 +217,24 @@ scroll_page_up:
         xor dl, dl
         push di
         call cell_offset        ; DI = the bottom line's first cell
-        mov ah, [es:di+1]       ; AH = its attribute
+        mov bx, di              ; BX = the bottom line
         pop di
-        xor cx, cx              ; the whole page ...
-        mov dl, [BDA_COLUMNS]
-        dec dl
-        mov bx, 0x0106          ; ... one line up
-        call scroll_window
+        mov ah, [es:bx+1]       ; AH = its attribute
+        movzx dx, byte [BDA_COLUMNS]    ; DX = the cells of a line
+        mov si, di
+        add si, dx
+        add si, dx              ; SI = line 1, the first that moves
+        mov cx, bx
+        sub cx, di
+        shr cx, 1               ; CX = the cells of lines 1 to the last
+        push ds
+        push es
+        pop ds
+        call move_words         ; DI = the bottom line
+        pop ds
+        mov al, ' '
+        mov cx, dx
+        call fill_words
         popa
         ret
 .graphics:
@@ -259,12 +279,13 @@ i10_write_char:
         call cursor_of_page
         call cell_offset
         mov cx, [bp+CALLER_CX]
-        jcxz .done
+        test cx, cx
+        jz .done
         mov al, [bp+CALLER_AL]  ; AL = the character
         mov ah, [bp+CALLER_BL]  ; AH = the attribute (09h)
         cmp byte [bp+CALLER_AH], 0x0A
         je .char
-        rep stosw
+        call fill_words
         jmp int10_return
 .char:  mov [es:di], al         ; 0Ah: the character byte only
         add di, 2
@@ -322,7 +343,8 @@ i10_write_string:
         push ax                 ; [bp+STRING_PAGE_START]
         mov dx, [bp+CALLER_DX]  ; DH, DL = row, column
         mov cx, [bp+CALLER_CX]
-        jcxz .end
+        test cx, cx
+        jz .end
 .next:  mov al, [fs:si]
         inc si
         mov di, [bp+STRING_PAGE_START]
@@ -359,6 +381,10 @@ i10_write_string:
 ; ---------------------------------------------------------------------------
 tty_control:
         cmp al, 0x0D
+        jbe .control            ; every code above CR is a character: the common case falls
+        stc                     ; through (a taken jump costs 3 clocks, i486 PRM)
+        ret
+.control:
         je .cr
         cmp al, 0x0A
         je .lf
@@ -366,7 +392,7 @@ tty_control:
         je .bs
         cmp al, 0x07
         je .bel
-        stc
+        stc                     ; 00h-06h, 09h, 0Bh, 0Ch: characters too
         ret
 .cr:    xor dl, dl
         jmp .done
