@@ -124,9 +124,20 @@ with an index register), `push reg`, `mov reg,mem`, `mov mem,reg`. `alu reg,mem`
   filling 4 bytes at once), not out of habit, and set up `DS`/`ES` so loops need no overrides.
 - Block moves and fills: `rep movsd`/`rep stosd` (12+3n and 7+4n clocks) beat a byte loop above
   about 16 bytes. Align the destination to 4 bytes. For a few bytes use plain `mov`.
+- A word or dword access that crosses offset FFFFh faults in real mode (interrupt 13) on a 386
+  and later, where byte string instructions just wrap to 0000h. Before turning a byte or word
+  loop into `movsd`/`stosd`, make sure no dword can cross FFFFh: align the pointer to 4 first
+  (an aligned dword ends at FFFFh at the latest), or know that the range cannot reach the end of
+  the segment. A buffer a caller passes (ES:BP, ES:DX) may sit anywhere, so the check matters
+  most there.
+- Planar VGA copies through the latches stay byte by byte: in write mode 1 each byte read loads
+  the four latches that its write stores, and the XOR or other logical functions combine a write
+  with the latches the last read loaded (Ferraro 10.5). A wider read loads the latches for its
+  last byte only, so the block move rule above does not apply there.
 - `xor reg,reg` to zero and `test reg,reg` instead of `cmp reg,0`: as fast and shorter, and
   instruction fetch (16-byte lines) is often the limit. `align 16` before a hot loop is fine in
-  the tools; the ROM image has almost no free space, so no alignment padding there.
+  the tools; in the ROM image the free space is one block shared by all future code, so no
+  alignment padding there.
 - The cache is write-through with a 4-entry write buffer, so a run of video memory writes waits
   on the bus. Put computation between writes, and never read video memory back when the value
   can be kept in a register or a variable.
@@ -231,6 +242,12 @@ before speed and size there.
   models registers, the card's video memory behind the banked A0000 window and a virtual clock
   (refresh rates there follow the programmed timing), but has no linear frame buffer (INT 15h AH=87h)
   and no real bus speed, so keep those results apart from real findings; the hardware logs decide.
+- A change meant to keep the behaviour (a refactor, a speed change) is compared with the image
+  before it in the emulator: the same INT 10h calls on both, then video memory, the DAC, the
+  registers, the returned registers and the BIOS data must be equal, apart from addresses inside
+  the ROM (vectors and pointers into C000h, the sign-on length). Include the edge cases the
+  change touches (a buffer that wraps the segment, the largest counts, unaligned sources, every
+  mode and scan line count); `make check` alone does not reach all of them.
 - Add a test to `src/emu/tests.py` for new behaviour the model can judge. A test or check that needs
   more than the ROM has yet goes in its `EXPECTED_FAIL`, with what it needs; remove the entry when it
   passes (an XPASS fails the run).
