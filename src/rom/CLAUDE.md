@@ -53,8 +53,9 @@ The ROM version is a.b.c, `VERSION` in [build.py](build.py); the sign-on shows i
 SHA of the last commit that changed src/rom, padded with spaces to a fixed width.
 
 - a and b are the owner's: never change them. An agent never sets them, not even to reset c.
-- c goes up by one in every pull request that changes anything in src/rom: run `make rom-bump`
-  once in the branch and commit the change with the rest. CI fails a pull request that changes
-  src/rom with the version of its base.
+- c goes up by one in every pull request that changes anything in src/rom but its Markdown files:
+  run `make rom-bump` once in the branch and commit the change with the rest. CI fails a pull
+  request that changes src/rom, the .md files apart, with the version of its base. A change to
+  the notes alone (this file, say) keeps the version (owner's decision, PR #53).
 - Two open pull requests may bump to the same c; the one merged second then conflicts on the
   `VERSION` line. Rebase it on main and run `make rom-bump` again.

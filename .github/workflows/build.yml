@@ -89,13 +89,14 @@ jobs:
       - name: Install the emulator dependencies
         run: pip install .
 
-      # a pull request that changes src/rom raises the ROM version (make rom-bump, src/rom/CLAUDE.md)
+      # a pull request that changes src/rom raises the ROM version (make rom-bump, src/rom/CLAUDE.md);
+      # its Markdown files are notes, not ROM code, and do not count
       - name: Check the ROM version
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if ! git diff --quiet "$BASE"...HEAD -- src/rom; then
+          if ! git diff --quiet "$BASE"...HEAD -- src/rom ':(exclude)src/rom/*.md'; then
             old=$(git show "$BASE":src/rom/build.py | sed -n 's/^VERSION = "\(.*\)".*/\1/p')
             new=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' src/rom/build.py)
             echo "ROM version: $old on the base, $new here"
