@@ -66,7 +66,7 @@ signon_chip:
         call puthex2
         ret
 
-; signon_memory: the size POST found, CR36 bits 7-5 (110b 1 MB, 100b 2 MB; POST-15) and the
+; signon_memory: the size POST found, CR36 bits 7-5 (110b 1 MB, 100b 2 MB, 000b 4 MB; POST-15) and the
 ; strapped type, CR36 bits 3-2 (10b EDO, 11b fast page; POST-14, T64-MEM-5). The reserved
 ; type codes 00b and 01b show no type.
 signon_memory:
@@ -80,6 +80,9 @@ signon_memory:
         mov si, s_2mb
         cmp ah, 0x80
         je .size
+        mov si, s_4mb
+        test ah, ah
+        jz .size
         mov si, s_unknown_mb
 .size:  call puts
         pop ax
@@ -202,6 +205,7 @@ s_chip_id:    db "chip ID ", 0
 s_rev:        db " rev ", 0
 s_1mb:        db ", 1MB", 0
 s_2mb:        db ", 2MB", 0
+s_4mb:        db ", 4MB", 0
 s_unknown_mb: db ", ?MB", 0
 s_edo:        db " EDO", 0
 s_fpm:        db " FPM", 0

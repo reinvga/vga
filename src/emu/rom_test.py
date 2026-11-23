@@ -23,8 +23,9 @@ Tests
                on the INT 10h teletype (AH=0Eh): a title, then the chip, its
                memory size and type and the MCLK read from the chip
                line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
-  memsize      a 1 MB card and a 2 MB card: POST sets CR36 bits 7-5 to the size
-               (110b, 100b) and the sign-on shows it; on 1 MB the 2 MB pages wrap
+  memsize      1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the
+               size (110b, 100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA
+               bit 6 is set only on fast page while 4 MB is tried, and stays 1 only with 4 MB
   quiet        POST makes no sound: no 61h write with the speaker data bit set
   hold         POST holds the sign-on about 2 s (36 x 65536 PIT clocks on
                channel 2) before it returns
@@ -262,8 +263,8 @@ def t_signon(c: Ctx) -> None:
     check(re.match(r'reinVGA-0\.1(-[0-9a-f]{8}\+?)?$', title) is not None,
           'title line %r, expected reinVGA-0.1-<8-digit git SHA>[+]' % title)
     # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
-    # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 2 MB, with the 50.11 MHz MCLK of POST
-    want = re.compile(r'S3 Trio64 86C764 rev ([0-9A-F]{2}), [12]MB( EDO| FPM)? (\d+\.\d)MHz$')
+    # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 1, 2 or 4 MB (--vram), with the 50.11 MHz MCLK of POST
+    want = re.compile(r'S3 Trio64 86C764 rev ([0-9A-F]{2}), [124]MB( EDO| FPM)? (\d+\.\d)MHz$')
     mm = want.match(chip)
     check(mm is not None, 'chip line %r, expected S3 Trio64 86C764 rev nn, <size> <type> <MHz>' % chip)
     check(mm.group(3) == '50.1', 'MCLK %s MHz, expected 50.1 (SR10/SR11 = 41h/28h)' % mm.group(3))
@@ -273,17 +274,27 @@ def t_signon(c: Ctx) -> None:
 
 
 def t_memsize(c: Ctx) -> None:
-    for mb, code in ((1, 0x6), (2, 0x4)):
-        saved = Machine.vram
-        Machine.vram = mb                        # the card's memory, on a machine of its own
+    # (MB, fast page, CR36 bits 7-5): the 4 MB candidate is tried on fast page memory only, with SRA
+    # bit 6 = 1, which stays 1 exactly when 4 MB holds (POST-15, POST-17); a 2 MB fast page board
+    # tries it, fails and goes on to 2 MB with SRA bit 6 = 0 again; EDO never sets it
+    for mb, fpm, code in ((1, False, 0x6), (2, False, 0x4), (2, True, 0x4), (4, True, 0x0)):
+        saved = Machine.vram, Machine.fast_page
+        Machine.vram, Machine.fast_page = mb, fpm  # the card's memory, on a machine of its own
         try:
             m = Recorder(c.rom)
+            sra = []
+            m.wlog = sra                         # every SR/CR write with its old value
             m.post()
         finally:
-            Machine.vram = saved
+            Machine.vram, Machine.fast_page = saved
+        card = '%d MB %s card' % (mb, 'fast page' if fpm else 'EDO')
         got = m.r['crtc'].get(0x36, 0) >> 5
-        check(got == code, '%d MB card: CR36 bits 7-5 = %d, expected %d' % (mb, got, code))
-        check(b', %dMB ' % mb in m.tty, '%d MB card: sign-on %r' % (mb, bytes(m.tty)))
+        check(got == code, '%s: CR36 bits 7-5 = %d, expected %d' % (card, got, code))
+        check(b', %dMB ' % mb in m.tty, '%s: sign-on %r' % (card, bytes(m.tty)))
+        bit6 = m.r['seq'].get(0x0A, 0) & 0x40
+        check(bool(bit6) == (mb == 4), '%s: SRA bit 6 = %d after POST' % (card, bool(bit6)))
+        set6 = any(w[0] == 'SR' and w[1] == 0x0A and w[2] & 0x40 for w in sra)
+        check(set6 == fpm, '%s: SRA bit 6 %s during POST' % (card, 'set' if set6 else 'never set'))
 
 
 def t_quiet(c: Ctx) -> None:
