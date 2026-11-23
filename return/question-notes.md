@@ -89,6 +89,15 @@ written project choice, with the six cells as listed overrides until question 2 
 output is to match the current `vgaparm.inc` byte for byte; where it does not, the difference is
 explained or the table changes.
 
+**Done 23 November 2026:** `vgaparm.py` builds every entry from `vgaref.inc` (VGATEST), the Table
+9.6 extract and the rules in its header, and the output matches the earlier `vgaparm.inc` byte for
+byte; `make check` runs `vgaparm.py --check`. Two rules differ from the list above: the 350-line
+CRTC is the mode's 400-line VGATEST CRTC with mode 10h's vertical timing (Table 9.6's 200-line
+columns give a cursor location CR0F of 31h/59h, the table has 00h), and AR13 = 08h in the 9-dot
+text modes (07h, 17h-19h) is a project choice cited to T32/64 AR13 (08h shifts a 9-dot character
+by no dot). The five GR cells stay listed overrides (`OVERRIDES`) until Q-2026-11-22-2 is
+answered.
+
 **The six cells can also be decided by test, on the clean side:** build ROMs with each candidate
 value and compare on the card and in the emulator, with the clean tools only:
 
