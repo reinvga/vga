@@ -157,7 +157,11 @@ Tests
                    palette and the 8x8 font in plane 2, one check per mode; AX=1112h/1111h there
                    (display end rows x H x 2 - 1); AL=02h gives 400 lines again, and 07h has no
                    200-line form
-  display_switch   (emulator only) AH=12h BL=35h AL=02h: AL=12h and the state saved at ES:DX (IBM)
+  display_switch   (emulator only) AH=12h BL=35h: AL=02h saves at most 128 bytes at ES:DX and AL=03h
+                   restores mode 03h after a mode 13h set; AL=12h; AL=01h and 04h change nothing
+  video_state      AH=1Ch: the sizes per class, a save and a restore for every CX 1-7 (only the classes
+                   chosen come back; nothing written past BX x 64 bytes; the save changes nothing; video
+                   memory and the timer kept), latches and indexes, a buffer that wraps at FFFFh, AX=1C03h
   775_writes        (emulator only, Trio64V2 model) the datasheet rules about writes (docs/chip-rules.md):
                    CR26 = 00h after CR39 = A5h on every mode set, with CR23 = 00h at that moment although
                    CR23 was 5Ah before the mode set (V2-REG-5, p19), CR40 bit 0 and CR66 bit 0 changed
@@ -2400,18 +2404,139 @@ def t_sense(c):
 
 
 def t_display_switch(c):
-    """AH=12h BL=35h display switch (emulator only: on the card AL=02h turns the video off). IBM: AL=02h
-    switches the active video off and saves its state in the 128-byte buffer at ES:DX, AL = 12h when
-    supported."""
+    """AH=12h BL=35h display switch (emulator only: on the card AL=02h turns the video off). B12.35-1:
+    AL=02h switches the active video off and saves its state in the 128-byte buffer at ES:DX, AL=03h
+    switches it on again from there, AL = 12h when supported; B12.35-2: no more than 128 bytes written.
+    Project choices (info.inc): 46E8h = 00h and 08h around them, the state is the AH=1Ch hardware and
+    BIOS data blocks (so mode 13h set while switched off is undone by AL=03h), AL=01h (planar video on)
+    and AL=04h return as they came (B12-1)."""
     m = c.machine()
     m.int10(0x03)
-    m.mu.mem_write(0x30000, b'\x55' * 128)
+    m.int10(0x0200, bx=0, dx=0x0A05)
+    before, bda = m.snapshot(), m.mem(0x449, 0x1E)
+    m.mu.mem_write(0x30000, b'\x55' * 256)
     r = m.int10(0x1202, bx=0x35, es=0x3000, dx=0)
     check(r['ax'] & 0xFF == 0x12, 'AX=1202h BL=35h: AL=%02X, expected 12h (supported)' % (r['ax'] & 0xFF))
     check(m.mem(0x30000, 128) != b'\x55' * 128, 'AX=1202h BL=35h: nothing saved in the switch state buffer')
-    m.int10(0x1203, bx=0x35, es=0x3000, dx=0)
+    check(m.mem(0x30080, 128) == b'\x55' * 128, 'AX=1202h BL=35h: wrote past the 128-byte buffer (B12.35-2)')
+    m.int10(0x13)                                       # what the other video's program may leave
+    r = m.int10(0x1203, bx=0x35, es=0x3000, dx=0)
+    check(r['ax'] & 0xFF == 0x12, 'AX=1203h BL=35h: AL=%02X, expected 12h' % (r['ax'] & 0xFF))
+    after = m.snapshot()
+    diff = [k for k in range(len(before)) if before[k] != after[k] and k != 7 + 25 + 20]    # AR14: the DAC class
+    check(not diff and m.mem(0x449, 0x1E) == bda, 'AX=1203h BL=35h: mode 03h state not back: registers %s, BDA %s'
+          % (diff, m.mem(0x449, 0x1E).hex()))
+    for al in (0x01, 0x04):
+        snap, buf = m.snapshot(), m.mem(0x30000, 256)
+        r = m.int10(0x1200 | al, bx=0x35, es=0x3000, dx=0)
+        check(r['ax'] & 0xFF == al and m.snapshot() == snap and m.mem(0x30000, 256) == buf,
+              'AX=12%02Xh BL=35h: not a no-op (AL=%02X)' % (al, r['ax'] & 0xFF))
     m.int10(0x03)
-    return 'AL=02h: AL=12h, state saved'
+    return 'AL=02h saves 128 bytes at most, AL=03h restores, AL=01h/04h no-ops'
+
+
+def t_video_state(c):
+    """AH=1Ch save/restore video state (B1C-1 to B1C-8; state.inc), the cases VALIDATE's 'AH=1C' line
+    does not reach: AX=1C00h sizes per class (46h, 32h, 304h bytes: 2, 1, 13 and 14 blocks for all),
+    reserved CX bits ignored; for every CX 1-7 a save in mode 03h (cursor, DAC entry 1, palette, feature,
+    indexes, latches changed) never writes past BX x 64 bytes (B1C00-2), changes nothing (no register,
+    index, latch, DAC state or video memory byte: project choice), and after mode 13h the restore
+    gives back what its classes hold and leaves the others as mode 13h set them; the restore keeps
+    video memory and the BIOS data outside the video fields (0040:006Ch the timer); a buffer that
+    wraps at FFFFh; AX=1C03h a no-op (B1C-8)."""
+    m = c.machine()
+    checks = {}                         # check name -> its failures, in the order they ran
+
+    def chk(name, cond, what):
+        checks.setdefault('video_state.' + name, [])
+        if not cond:
+            checks['video_state.' + name].append(what)
+
+    sizes = {}
+    for cx in range(8):
+        r = m.int10(0x1C00, cx=cx)
+        sizes[cx] = r['bx']
+        chk('size', r['ax'] & 0xFF == 0x1C, 'AX=1C00h CX=%d: AL=%02X' % (cx, r['ax'] & 0xFF))
+    want = {cx: (((0x46 if cx & 1 else 0) + (0x32 if cx & 2 else 0) + (0x304 if cx & 4 else 0)) + 63) // 64
+            for cx in range(8)}
+    chk('size', sizes == want, 'BX per CX %s, expected %s' % (sizes, want))
+    chk('size', m.int10(0x1C00, cx=0xFFFF)['bx'] == want[7], 'AX=1C00h CX=FFFFh: reserved bits counted')
+
+    def setup():
+        m.int10(0x03)
+        m.int10(0x0200, bx=0, dx=0x0505)
+        m.int10(0x1010, bx=1, dx=0x0100, cx=0x0203)
+        m.int10(0x1000, bx=0x2A03)                      # palette register 3
+        m.int10(0x1018, bx=0x7F)                        # pixel mask
+        m.r['feat'] = 0x08
+        m.latch = [0x11, 0x22, 0x33, 0x44]
+        m.r['si'], m.r['ci'], m.r['gi'], m.r['ai'] = 0x02, 0x0E, 0x05, 0x23
+        m.r['dac_w'], m.r['dac_st'] = 0x40, 0
+
+    def state():
+        m.sync()
+        return dict(regs=m.snapshot(), idx=(m.r['si'], m.r['ci'], m.r['gi'], m.r['ai']), latch=list(m.latch),
+                    dac=m.dac_bytes(), dacst=(m.r['dac_w'], m.r.get('dac_st'), m.r.get('pel', 0xFF)),
+                    bda=m.mem(0x449, 0x1E) + m.mem(0x484, 7) + m.mem(0x4A8, 4) + m.mem(0x7C, 4) + m.mem(0x10C, 4),
+                    equip=(m.mem(0x410, 1)[0] & 0x30,), vram=bytes(m.vram))
+
+    for cx in range(1, 8):
+        setup()
+        st = state()
+        m.mu.mem_write(0x30000, b'\xEE' * 0x500)
+        r = m.int10(0x1C01, cx=cx, es=0x3000, bx=0)
+        chk('save.al', r['ax'] & 0xFF == 0x1C, 'AX=1C01h CX=%d: AL=%02X' % (cx, r['ax'] & 0xFF))
+        used = want[cx] * 64
+        chk('save.size', m.mem(0x30000 + used, 0x500 - used) == b'\xEE' * (0x500 - used),
+            'AX=1C01h CX=%d wrote past BX x 64 = %d bytes' % (cx, used))
+        now = state()
+        chk('save.no_change', now == st, 'AX=1C01h CX=%d changed %s' % (cx, [k for k in st if st[k] != now[k]]))
+        m.int10(0x13)
+        m.latch = [0, 0, 0, 0]
+        m.r['dac_w'] = 0
+        m13 = state()
+        m.mu.mem_write(0x46C, b'\x34\x12')            # the timer count goes on after the save
+        r = m.int10(0x1C02, cx=cx, es=0x3000, bx=0)
+        chk('restore.al', r['ax'] & 0xFF == 0x1C, 'AX=1C02h CX=%d: AL=%02X' % (cx, r['ax'] & 0xFF))
+        got = state()
+        chk('restore.timer', m.mem(0x46C, 2) == b'\x34\x12', 'AX=1C02h CX=%d: 0040:006Ch changed' % cx)
+        chk('restore.vram', got['vram'] == m13['vram'], 'AX=1C02h CX=%d: video memory changed' % cx)
+        for key, cls in (('regs', 1), ('idx', 1), ('latch', 1), ('bda', 2), ('equip', 2), ('dac', 4), ('dacst', 4)):
+            exp, other = (st, m13) if cx & cls else (m13, st)
+            g = list(got[key]) if key != 'regs' else got['regs'][:]
+            e = list(exp[key]) if key != 'regs' else exp['regs'][:]
+            if key == 'regs':                           # AR14 belongs to the DAC class
+                ar14 = 7 + 25 + 20
+                chk('restore.ar14', g[ar14] == (st if cx & 4 else m13)['regs'][ar14], 'CX=%d: AR14 %02X' % (cx, g[ar14]))
+                g[ar14] = e[ar14] = 0
+            if key == 'idx' and not cx & 1:
+                continue                                # the indexes are where the other classes left them
+            chk('restore.' + key, g == e, 'AX=1C02h CX=%d: %s %s, expected %s' % (cx, key, g if key != 'dac' else
+                '%d entries differ' % sum(1 for k in range(768) if g[k] != e[k]), e if key != 'dac' else ''))
+    # a buffer that wraps at FFFFh: ES:BX = 2000:FE00h, 896 bytes
+    setup()
+    st = state()
+    m.mu.mem_write(0x20000, b'\xEE' * 0x10000)
+    m.int10(0x1C01, cx=7, es=0x2000, bx=0xFE00)
+    inside = m.mem(0x2FE00, 0x200) + m.mem(0x20000, 0x380 - 0x200)
+    chk('wrap', b'\xEE' * 16 not in inside[:0x78] and m.mem(0x20000 + 0x180, 0xFC80) == b'\xEE' * 0xFC80,
+        'AX=1C01h at 2000:FE00h: the block did not wrap within the segment')
+    m.int10(0x13)
+    m.int10(0x1C02, cx=7, es=0x2000, bx=0xFE00)
+    got = state()
+    chk('wrap', all(got[k] == st[k] for k in ('regs', 'bda', 'dac')), 'AX=1C02h at 2000:FE00h: %s differ'
+        % [k for k in ('regs', 'bda', 'dac') if got[k] != st[k]])
+    # AX=1C03h: no change at all (B1C-8)
+    setup()
+    st = state()
+    m.mu.mem_write(0x30000, b'\xEE' * 0x400)
+    r = m.int10(0x1C03, cx=7, es=0x3000, bx=0)
+    chk('1c03', r['ax'] == 0x1C03 and state() == st and m.mem(0x30000, 0x400) == b'\xEE' * 0x400,
+        'AX=1C03h: AX=%04X, state or buffer changed' % r['ax'])
+    m.int10(0x03)
+    for name, fails in checks.items():
+        c.sub(name, 'FAIL' if fails else 'PASS', '; '.join(fails))
+    return 'sizes, CX 1-7 save/restore, wrap, 1C03h'
 
 
 def t_v2_writes(c):
@@ -2860,7 +2985,7 @@ def t_int10_state_cases(c):
     chk('64_bytes', al == 0x1B and b[64:] == b'\xEE' * 16, 'AL %02Xh, bytes 40h-4Fh %s' % (al, b[64:].hex(' ')))
     off, seg = struct.unpack_from('<HH', b, 0)
     sft = m.mem(seg * 16 + off, 16)
-    want = bytes([0xFF, 0xE0, 0x0F, 0, 0, 0, 0, 0x07, 8, 2, 0xFF, 0x0C, 0, 0, 0x3F, 0])
+    want = bytes([0xFF, 0xE0, 0x0F, 0, 0, 0, 0, 0x07, 8, 2, 0xFF, 0x0E, 0, 0, 0x3F, 0])
     chk('static_table', seg == 0xC000 and sft == want, '%04X:%04X %s (%s)' % (seg, off, sft.hex(' '), want.hex(' ')))
     chk('rest', b[0x2B:0x40] == bytes([0, 0, 0x21 | (0x10 if not m.mem(0x487, 1)[0] & 1 else 0)]) + bytes(3) +
         bytes([(m.mem(0x487, 1)[0] >> 5) & 3]) + bytes(14), '2Bh-3Fh %s' % b[0x2B:0x40].hex(' '))
@@ -3499,7 +3624,7 @@ TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('open_cells', t_open_cells),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch),
+         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -3534,7 +3659,6 @@ EXPECTED_FAIL = {
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
     'mono.dcc': 'AX=1A01h (past milestone 1: AH=1Ah beyond AL=00h)',
-    'display_switch': 'AH=12h BL=35h (past milestone 1)',
     # the tests that need VBE as a whole
     # VBE: milestone 4 has 4F00h-4F02h and 4F05h (spec C VBE-3); the rest is refused by design
     'validate_vbe': '4F04h and 4F08h (spec C VBE-3: not in milestones 1-4)',
@@ -3546,7 +3670,6 @@ EXPECTED_FAIL = {
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
     'validate*.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
     'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
-    'validate*.vga.ah_1c_*': 'AH=1Ch (past milestone 1)',
     'validate*.vbe.vesa_0101_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in milestones 1-4)',
     'validate*.vbe.4f01_4f02_reject_invalid_mode_17fh*': 'fail bit 4: VALIDATE reads the mode back with 4F03h '
                                                          '(spec C VBE-3: not in milestones 1-4)',
@@ -3573,6 +3696,7 @@ TAGS = {
     'lines200': 'cga vga emu cleanroom clean',
     'sense': 'vga emu cleanroom sense clean',
     'display_switch': 'vga emu cleanroom clean',
+    'video_state': 'vga emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
     'csel2': 'vga emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
     'window_map': 'vga emu cleanroom clean',

@@ -87,7 +87,8 @@
 ;                with a file per memory model: gfx_planar.inc (0Dh-12h), gfx_256.inc (13h),
 ;                gfx_cga.inc (04h-06h)
 ;   pixel.inc    AH=0Ch, 0Dh: write and read a pixel in every graphics mode
-;   info.inc     AH=12h, 1Ah: alternate select and display combination
+;   info.inc     AH=12h, 1Ah, 1Bh: alternate select, display combination, state information
+;   state.inc    AH=1Ch: save/restore video state (and the state of AH=12h BL=35h)
 ;   vbe.inc      AH=4Fh: the VESA BIOS Extension 1.2, and the data of VESA mode 101h
 ;   prtsc.inc    the INT 05h print-screen routine that AH=12h BL=20h installs
 ;   diag.inc     the diagnostic build only (NASM -DDIAG)
@@ -305,6 +306,7 @@ hook_int10:
 %include "gfx_cga.inc"
 %include "pixel.inc"
 %include "info.inc"
+%include "state.inc"
 %include "vbe.inc"
 %include "prtsc.inc"
 section modedata

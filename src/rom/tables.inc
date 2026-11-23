@@ -50,8 +50,8 @@ static_func_table:
         db 0xFF                 ; 0Ah: all modes on all displays, grey summing, font loading,
                                 ;   default palette on/off, cursor emulation, AX=1000h-1003h, the
                                 ;   DAC, colour paging (TAB-4)
-        db 0x0C                 ; 0Bh: AX=1003h blink/intensity, AH=1Ah; no light pen (AH=04h)
-                                ;   and no AH=1Ch save/restore yet, so 0Ch, not IBM's 0Eh (TAB-4)
+        db 0x0E                 ; 0Bh: AH=1Ch save/restore, AX=1003h blink/intensity, AH=1Ah;
+                                ;   no light pen (AH=04h): IBM's 0Eh (TAB-4)
         dw 0                    ; 0Ch-0Dh: reserved (TAB-3)
         db 0x3F                 ; 0Eh: the save pointer functions this ROM uses (TAB-6, RBIL
                                 ;   #00047): the 512-character set and second font override,
