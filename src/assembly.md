@@ -78,8 +78,8 @@ with an index register), `push reg`, `mov reg,mem`, `mov mem,reg`. `alu reg,mem`
   last byte only, so the block move rule above does not apply there.
 - `xor reg,reg` to zero and `test reg,reg` instead of `cmp reg,0`: as fast and shorter, and
   instruction fetch (16-byte lines) is often the limit. `align 16` before a hot loop is fine in
-  the tools; in the ROM image the free space is one block shared by all future code, so no
-  alignment padding there.
+  the tools; in the ROM, where the free space is shared by all future code, align only a loop
+  measured to be hot.
 - The cache is write-through with a 4-entry write buffer, so a run of video memory writes waits
   on the bus. Put computation between writes, and never read video memory back when the value
   can be kept in a register or a variable.
