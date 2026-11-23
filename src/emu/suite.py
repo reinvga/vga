@@ -6,7 +6,8 @@ own, the rest of the suite in one more, then one result from all of them.
 
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. Each VALIDATE group
 (tests.py validate.<tag>, VALIDATE /G <tag>) runs as "tests.py --tests validate.<tag>", at most
---at-once of them at a time (default: the number of cores + 1, 5 on a four-core machine); the
+--at-once of them at a time (default: the number of cores + 1, 5 on a four-core machine), the
+slowest first (GROUP_SECONDS), so that a long group does not start last and hold up the end; the
 other tests run in one "tests.py --skip <the groups> -j N" process (default -j: the number of
 cores) that starts first and runs alongside them. Each process writes its own output,
 <out>/<name>.txt (stdout and stderr), and its tool logs to <out>/<name>/ (tests.py --logs).
@@ -23,6 +24,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS_PY = os.path.join(HERE, 'tests.py')
 SUMMARY = re.compile(r'^(\d+) passed, (\d+) failed, (\d+) expected failures, (\d+) unexpected passes, '
                      r'(\d+) skipped;', re.M)
+# Seconds each VALIDATE group took in CI (PR #55, run 45268132139: a 2-core runner, 5 groups at a time
+# next to the other tests), only to start the slowest first; a group not listed counts as the slowest
+# (a new group is not measured yet). Refresh from the "ended" lines of a CI run when they shift.
+GROUP_SECONDS = {'vgamodes': 99, 'pass2': 92, 'core': 65, 'biosfn': 20, 'vesafn': 16, 'bench': 12,
+                 'vesamodes': 11, 'post': 8}
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
@@ -61,10 +67,10 @@ def main():
     a = ap.parse_args()
     targs = a.targs[1:] if a.targs[:1] == ['--'] else a.targs
     os.makedirs(a.out, exist_ok=True)
-    groups = validate_groups(targs)
+    groups = sorted(validate_groups(targs), key=lambda g: -GROUP_SECONDS.get(g.split('.', 1)[1], 1e9))
     jobs = [('rest', ['--skip', ','.join(groups), '-j', str(a.j)])] + [(g, ['--tests', g]) for g in groups]
-    print('suite: %d VALIDATE groups, %d at a time, the other tests with -j %d; outputs in %s'
-          % (len(groups), a.at_once, a.j, a.out), flush=True)
+    print('suite: %d VALIDATE groups (%s), %d at a time, the other tests with -j %d; outputs in %s'
+          % (len(groups), ' '.join(g.split('.', 1)[1] for g in groups), a.at_once, a.j, a.out), flush=True)
     with ThreadPoolExecutor(1) as rest, ThreadPoolExecutor(max(1, a.at_once)) as pool:
         futs = [rest.submit(run, *jobs[0], targs, a.out)] + [pool.submit(run, n, e, targs, a.out) for n, e in jobs[1:]]
         ended = {f.result()[0]: f.result()[1] for f in futs}
