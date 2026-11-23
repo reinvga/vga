@@ -82,7 +82,8 @@ Tests
                    every mode of the 4F00h list (up to its 200 entries, also those 4F01h refuses or marks
                    unsupported), its results list has one line per listing of a mode, with a
                    parsed timing or the reason the mode was skipped, and every measured line (Hz, kHz,
-                   lines total) must match the model's frame() for that mode
+                   lines total) must match the model's frame() for that mode; /O CR54 and SR18 show
+                   in the register dump, and /O CR03=83 too, with CR11 bit 7 back (issue #52)
   vgashow           VGASHOW lists the standard modes 00h-13h and runs them (/A, /R) with measured
                    refresh and line frequency; "VGASHOW 13" prints the result line (mode, resolution,
                    Hz, kHz, lines) and draws the same info centred on the screen (text modes on the
@@ -823,6 +824,14 @@ def t_vbeshow(c):
     check(l54 and l54[-1].split()[6] == '1F', 'VBESHOW /O: CR54 not overridden in the register dump')
     l18 = [l for l in lo if l.startswith('D:REG SR00:')]
     check(l18 and l18[-1].split()[26] == '40', 'VBESHOW /O: SR18 not overridden in the register dump')
+    # /O on CR00-CR07: CR11 bit 7 (set by 101h) is lifted for the write and CR11 put back (issue #52);
+    # 83h, as 101h sets 82h
+    rp = c.machine().run_com(com, '101 /O CR03=83 /S /V')
+    lp = check_dbg(rp.files.get('VBESHOW.DBG'), 'VBESHOW.DBG /O CR03')
+    l00 = [l.split() for l in lp if l.startswith('D:REG CR00:')]
+    check(rp.exit == ('exit', 0) and l00 and l00[-1][5] == '83',
+          'VBESHOW /O CR03=83: CR03 not overridden in the register dump (CR11 bit 7 not lifted)')
+    check(l00 and int(l00[-1][2 + 0x11], 16) & 0x80, 'VBESHOW /O CR03=83: CR11 bit 7 not put back')
     if v:
         r0 = c.machine().run_com(com, '101 /S')
         check(no_time(r1.stdout) == no_time(r0.stdout), 'output differs without /V')

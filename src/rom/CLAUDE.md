@@ -43,8 +43,8 @@ What the cards showed that the data book and the emulators do not; each comes wi
   blacked or darkened the screen. Issue #50; the dirty side is asked about MODE-112
   (Q-2026-11-23-3 in [return/dirty-side-questions.md](../../return/dirty-side-questions.md)).
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
-  CR00-CR07 put `/O CR11=0C` first: CR11 bit 7, which every mode sets, locks them and the chip
-  drops the write without a sign (issue #52). Confirm an override took effect with `/V`
+  CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
+  dropped the write without a sign). Confirm an override took effect with `/V`
   (`VBESHOW.DBG` dumps the registers) before reading the picture as a result.
 
 ## ROM version
