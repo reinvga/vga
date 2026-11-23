@@ -73,7 +73,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.15"
 
       - name: Fetch NASM 3.02 and Gil's FNTCOL16
         env:
@@ -118,7 +118,8 @@ jobs:
   # (the other graphics modes, AH=1Bh, VBE) fail; they are listed in tests.py EXPECTED_FAIL and
   # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. src/emu/suite.py runs each
   # VALIDATE test group (tests.py validate.<tag>, VALIDATE /G) in an emulator process of its own,
-  # cores + 1 of them at a time, and the other tests in one more process with -j cores, each with its
+  # 2 x cores + 1 of them at a time (--at-once; project choice, more than suite.py's default of
+  # cores + 1), and the other tests in one more process with -j cores, each with its
   # own output and logs (emu-logs/<name>.txt, emu-logs/<name>/); it then prints the outputs and one
   # summary line that adds them up, and fails when any process found a FAIL or an XPASS or ended
   # without its summary. The results go to the job summary and the emu-suite artifact. The ROM has the IDs in its source, S3's Trio64 (5333:8811),
@@ -140,7 +141,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.15"
 
       - name: Install the emulator dependencies
         run: pip install .
@@ -161,7 +162,7 @@ jobs:
       - name: Run the emulator suite
         run: |
           set -o pipefail
-          python3 src/emu/suite.py --out emu-logs -- --nasm nasm/nasm-3.02/nasm --rom build/rom/86c764p.vbi \
+          python3 src/emu/suite.py --out emu-logs --at-once $((2 * $(nproc) + 1)) -- --nasm nasm/nasm-3.02/nasm --rom build/rom/86c764p.vbi \
             --chip 764p --build build/tools 2>&1 | tee emu-suite.txt
 
       # the result lines of every process (suite.py prints their outputs one after the other): a
