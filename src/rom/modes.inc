@@ -44,7 +44,7 @@ TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h,
 TM_DRAW     equ 0x20            ; TM_FLAGS: the text calls draw in this graphics mode (gfx.inc)
 TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
 ; Modes 00h-03h at 200 lines are entries 00h-03h (8x8 cells, Ferraro Table 9.6; vgaparm.py
-; entry_200). Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it);
+; text200). Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it);
 ; 07h has no 200-line form (MODE-3, B12.30-4), so the 200-line choice sets it at 400 lines. A
 ; graphics mode has one entry whatever the scan line choice (MODE-13), so all three columns
 ; name it: 0Fh and 10h use entries 11h and 12h, those of a VGA with more than 64 KB, and 11h

@@ -173,8 +173,11 @@ return-export-test:
 	python3 -m unittest return/test_return_export.py
 
 # the emulator suite: every test of src/emu/tests.py tagged clean, on the ROM built here or ROM=<image>;
-# a test or check listed in its EXPECTED_FAIL reports XFAIL, so only a new failure fails (exit code 1)
+# a test or check listed in its EXPECTED_FAIL reports XFAIL, so only a new failure fails (exit code 1);
+# first, the generated tables must be what their generators write from the public sources
 check: tools $(if $(ROM),,$(VBIOS)) | nasm-check
+	python3 src/tools/validate/vgaref.py --check
+	python3 src/rom/vgaparm.py --check
 	python3 src/emu/tests.py --nasm "$(NASMBIN)" --rom "$(or $(ROM),$(VBIOS))" --build build -t clean \
 	  -j $(JOBS) --logs src/emu/logs --chip $(CHIP)
 
