@@ -372,7 +372,7 @@ def check_questions(path: str, export: str) -> None:
             errors.append('%s: Milestone is %r, not 1-4 or later' % (head, ms))
         rules = values.get('Rules', '')
         if rules and rules.lower() != 'none' and not re.fullmatch(
-                r'[A-Z][A-Z0-9]*-\d+(?:\s*,\s*[A-Z][A-Z0-9]*-\d+)*', rules):
+                r'[A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*-\d+(?:\s*,\s*[A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*-\d+)*', rules):
             errors.append('%s: Rules is %r, not rule IDs or none' % (head, rules))
         cites = re.findall(r'((?:logs|rom)/[\w./-]+):\d+', values.get('Observed', ''))
         if values.get('Observed') and not any(c in exported for c in cites):

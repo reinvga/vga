@@ -228,7 +228,7 @@ VGATEST's expectation there is not a requirement.
 
 **Milestone:** later
 
-**Rules:** B1C-1, B1C-3, B1C-4, B1C-5, B1C00-1, B1C00-2; open questions 24-29 of AH=1Ch
+**Rules:** B1C-1, B1C-3, B1C-4, B1C-5, B1C00-1, B1C00-2
 
 **Question:** For INT 10h AH=1Ch, what must a program see in these cases?
 (a) The byte at offset 09h of the video hardware state that AX=1C01h CX=0001h writes: sequencer
@@ -261,13 +261,13 @@ area consists of the 96 bytes from 0040h:0049h-00A8h", which would include the t
 no sizes); the IBM BIOS Interface Technical Reference (no layout found).
 
 **Wanted:** a rule for each of (a) to (e), or the statement that the clean ROM's choice meets the
-rules' intent.
+rules' intent. The rules leave these cases open (open questions 24-29 of AH=1Ch).
 
 ## Q-2026-11-23-6
 
 **Milestone:** later
 
-**Rules:** B12.35-1, B12.35-2, B12.35-3, B12-1; open question 17
+**Rules:** B12.35-1, B12.35-2, B12.35-3, B12-1
 
 **Question:** For INT 10h AH=12h BL=35h on a PCI VGA card in a system with no planar (motherboard)
 video: what must a program see after AL = 01h (initial planar video on), and after AL = 80h? For
@@ -289,4 +289,4 @@ buffer layout, no ports); T32/64 14.6 (46E8h bit 3, the video subsystem enable).
 
 **Wanted:** a rule for AL = 01h and 80h on a card without planar video, the port that switches the
 video off and on, and what AL = 03h must give back; or the statement that the clean ROM's choices
-meet B12.35-1's intent.
+meet B12.35-1's intent. The rules leave this open (open question 17).
