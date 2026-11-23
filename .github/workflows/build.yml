@@ -89,14 +89,30 @@ jobs:
       - name: Install the emulator dependencies
         run: pip install .
 
+      # a pull request that changes src/rom raises the ROM version (make rom-bump, src/rom/CLAUDE.md)
+      - name: Check the ROM version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git diff --quiet "$BASE"...HEAD -- src/rom; then
+            old=$(git show "$BASE":src/rom/build.py | sed -n 's/^VERSION = "\(.*\)".*/\1/p')
+            new=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' src/rom/build.py)
+            echo "ROM version: $old on the base, $new here"
+            if [ "$old" = "$new" ]; then
+              echo "::error::src/rom changed but the ROM version is still $new: run make rom-bump"
+              exit 1
+            fi
+          fi
+
       - name: Build the VBIOS
         run: make vbios-86c764 FONTZIP="$FONT_ZIP"
 
       - name: Run the emulator tests
         run: make vbios-86c764-test
 
-      # the ROM and its notices in one flat zip; the version and the 8-digit short SHA are the ones
-      # the sign-on shows (reinVGA-<version>-<sha>, src/rom/build.py)
+      # the ROM and its notices in one flat zip; the version a.b.c and the 8-digit short SHA are the
+      # ones the sign-on shows (reinVGA-<version>-<sha>, src/rom/build.py)
       - name: Pack the ROM
         id: pack
         run: |

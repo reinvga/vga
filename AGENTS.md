@@ -67,10 +67,10 @@ before opening a file in it (an agent that reads a file there loads it automatic
 - A functional change is verified on the real card: VALIDATE logs from the test machine are
   the final word. Compare with the previous log: the pass, fail and warn counts and every changed line
   should be explained.
-- The tests are for the newest ROM: a ROM level is kept only in src/tools/common/version.inc (`VER775` for the
-  Trio64V2 ROM, `VER765` for the Trio64V+ ROM, `VER764` for the Trio64 ROM). The patchers read their
-  `LEVEL` from it for the sign-on, and VALIDATE is built with it, so a new level changes that one line;
-  the emulator test `version` fails when the ROM under test is older.
+- The ROM version is a.b.c, `VERSION` in [src/rom/build.py](src/rom/build.py); its sign-on shows
+  it with the short SHA of the last src/rom commit (`reinVGA-0.1.0-a76af67e`). The owner sets a and
+  b; c goes up by one in each pull request that changes src/rom (`make rom-bump`,
+  [src/rom/CLAUDE.md](src/rom/CLAUDE.md)).
 - Test coverage goal: at least 90 % of the ROM's code is executed by the tests 
 - A new behaviour in the rom should come with a test that validates it
 - Emulation is a useful extra check before hardware runs: `src/emu/` runs the ROM's POST and INT 10h, and

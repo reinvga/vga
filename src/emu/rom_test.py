@@ -259,8 +259,13 @@ def t_signon(c: Ctx) -> None:
     lines = text.split('\r\n')
     check(len(lines) == 3 and lines[2] == '', 'expected two CR LF lines, got %r' % text)
     title, chip = lines[0], lines[1]
-    check(re.match(r'reinVGA-0\.1(-[0-9a-f]{8}\+?)?$', title) is not None,
-          'title line %r, expected reinVGA-0.1-<8-digit git SHA>[+]' % title)
+    # build.py VERSION_FIELD: the version is padded with spaces to 24 characters, so the banner's
+    # length (and POST's count of INT 10h calls) does not depend on the version or the SHA
+    check(re.match(r'reinVGA-\d+\.\d+\.\d+(-[0-9a-f]{8}\+?)? *$', title) is not None,
+          'title line %r, expected reinVGA-<a.b.c>-<8-digit git SHA>[+]' % title)
+    check(len(title) == len('reinVGA-') + 24,
+          'title line %r is %d characters, expected %d (padded with spaces)'
+          % (title, len(title), len('reinVGA-') + 24))
     # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
     # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 2 MB, with the 50.11 MHz MCLK of POST
     want = re.compile(r'S3 Trio64 86C764 rev ([0-9A-F]{2}), [12]MB( EDO| FPM)? (\d+\.\d)MHz$')

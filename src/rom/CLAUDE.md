@@ -30,3 +30,15 @@ before speed and size there.
   each `.inc` file starts with what it holds and the sources it rests on. A new INT 10h function
   goes into the file of its group and into `int10_table` (int10.inc).
 - A jump table ends with `dw 0`, so `src/emu/codemap.py` (the coverage map) sees where it ends.
+
+## ROM version
+
+The ROM version is a.b.c, `VERSION` in [build.py](build.py); the sign-on shows it with the short
+SHA of the last commit that changed src/rom, padded with spaces to a fixed width.
+
+- a and b are the owner's: never change them. An agent never sets them, not even to reset c.
+- c goes up by one in every pull request that changes anything in src/rom: run `make rom-bump`
+  once in the branch and commit the change with the rest. CI fails a pull request that changes
+  src/rom with the version of its base.
+- Two open pull requests may bump to the same c; the one merged second then conflicts on the
+  `VERSION` line. Rebase it on main and run `make rom-bump` again.
