@@ -247,14 +247,14 @@ post_engine:
 ; ---------------------------------------------------------------------------
 ; post_s3_state: the S3 registers after POST that no step above set (POST-36, rows b to z: the
 ; data book's power-on values, T32/64 sections 15-17). The mode set (modeset.inc) writes the
-; rest. Clobbers: AX, BL, SI, DI.
+; rest. Clobbers: AX, BX, DX, SI.
 ; ---------------------------------------------------------------------------
 post_s3_state:
+        call crtc_port
         mov si, post_cr
-        mov di, cr_mod
         call reg_table
+        mov dx, SEQ_INDEX
         mov si, post_sr
-        mov di, sr_mod
         call reg_table
         ret
 

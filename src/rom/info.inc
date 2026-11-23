@@ -106,7 +106,7 @@ alt_video_enable:
         jmp alt_done
 
 ; BL=33h (B12.33-1; Ferraro 11.13.6): AL = 00h, 01h: grey summing on, off for the next mode set;
-; 0040:0089h bit 1 = 1, 0 (dac_rgb, palette.inc).
+; 0040:0089h bit 1 = 1, 0 (dac_rgb, modepal.inc).
 alt_grey_summing:
         cmp ah, 0x01
         ja int10_return

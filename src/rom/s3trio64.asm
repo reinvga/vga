@@ -39,6 +39,12 @@
 ;   IBM                           IBM PS/2 and PC BIOS Interface Technical Reference, April 1987
 ;   VGATEST                       PC Tech Journal's VGA Compatibility Test, November 1988
 ;   V53C16256H                    the card's DRAM data sheet (datasheets/dram/)
+;   i486 PRM                      Intel486 Microprocessor Family Programmer's Reference Manual,
+;                                 the instruction timing appendix and the real-address mode
+;                                 chapter (why a faster instruction form is chosen)
+;   P5 opt                        Intel's Pentium processor optimization manual (pairing, branch
+;                                 prediction)
+;   Agner                         Agner Fog, "Instruction tables" (clock counts across CPUs)
 ;   project choice                no public source settles it; the rule says why it was chosen
 ;
 ; ===========================================================================================
@@ -63,22 +69,33 @@
 ; ===========================================================================================
 ;   defs.inc     names: ports, BIOS data area fields, vectors, the INT 10h caller frame; macros
 ;   (here)       the option ROM header, the PCI data structure, init (the POST outline)
-;   regs.inc     register access: CRTC, sequencer, graphics controller, S3 keys, PCI
+;   regs.inc     register access: CRTC, sequencer, graphics and attribute controllers, S3 keys, PCI
 ;   timer.inc    PIT waits and the speaker
 ;   post.inc     the POST steps: wake-up, PCI, memory clock, memory size, engine, BIOS data
 ;   signon.inc   the sign-on and the teletype print routines
 ;   int10.inc    the INT 10h entry and the dispatch table by AH
-;   modeset.inc  AH=00h, 0Fh: the text mode set
-;   palette.inc  the DAC palettes of a mode set; AH=10h: palette registers and DAC
+;   modes.inc    the standard modes and their memory models (std_modes); where a page, a cell
+;                or a character cell is in video memory; the questions every function asks
+;   modeset.inc  AH=00h, 0Fh: the mode set (registers, video memory, BIOS data)
+;   modepal.inc  the palette steps of a mode set: default DAC palettes, save area, profile
+;   palette.inc  AH=10h: palette registers and DAC
 ;   font.inc     the font load of a mode set; AH=11h: fonts
 ;   cursor.inc   AH=01h-05h: cursor and page
-;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling
-;   gfx.inc      the same in the planar graphics mode 12h: characters drawn as pixels
+;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling in the text modes
+;   gfx.inc      the same in the graphics modes 12h and 13h: characters drawn as pixels
 ;   info.inc     AH=12h, 1Ah: alternate select and display combination
 ;   prtsc.inc    the INT 05h print-screen routine that AH=12h BL=20h installs
-;   tables.inc   the published tables (save pointer table, DCC table, vgaparm.inc)
 ;   diag.inc     the diagnostic build only (NASM -DDIAG)
-;   the fonts    at the end of the image (incbin, from build/fonts)
+; and at the end of the image, below 8000h:
+;   the mode data  std_modes (modes.inc), the S3 registers of a VGA mode (modeset.inc), and
+;                  tables.inc: the published tables (save pointer table, DCC table, the video
+;                  parameter table vgaparm.inc, the mode 13h palette dac256.inc)
+;   the fonts      incbin, from build/fonts (the last lines of this file)
+;
+; How a call travels, for a first reading: int10 (int10.inc) saves the caller's registers and
+; jumps by AH to a function; the function asks modes.inc what the current mode is, works on the
+; registers through regs.inc or on video memory directly, writes its results into the saved
+; registers, and returns through int10_return.
 ;
 ; ===========================================================================================
 ; The image and the build
@@ -93,15 +110,26 @@
 ;
 ; Build: make vbios-86c764 (src/rom/build.py, NASM 3.02, -f bin). Real-mode code for a 486 or
 ; later (ROM-7; AGENTS.md "Assembly conventions"): 32-bit registers where they help, no
-; instruction newer than the 486, nothing slow on a Pentium (no LOOP, ENTER or LEAVE).
+; instruction newer than the 486, no self-modifying code (the shadowed image may be read-only).
+;
+; Speed (AGENTS.md "CPU targets and fast code"): fast on the 486 first, then on the Pentium,
+; correct up to the Pentium 4. Readability comes first everywhere but on the hot paths: the
+; text output and scrolling (text.inc, gfx.inc), the clears, fills and block moves, the DAC and
+; font loads and the register writes of a mode set (modeset.inc, modepal.inc, font.inc,
+; regs.inc). There the faster form is used and its comment says why, citing i486 PRM, P5 opt or
+; Agner: REP MOVSD/STOSD for blocks, one 16-bit OUT for index and data, REP OUTSB for a DAC
+; table, DEC/JNZ for loops (LOOP is 6-7 clocks on a 486), TEST with a mask rather than BT, no
+; branch per pixel. No wait is timed by counting instructions: the waits read the PIT
+; (timer.inc), and a loop that polls the hardware has a bound on its reads only so it cannot
+; hang.
 
 bits 16
 cpu 486
 org 0
 
 ; The 32 KB image is three NASM sections (bin format, NASM manual 8.1.3 "Multisection Support"):
-; the code from offset 0, the mode data (modedata: the mode table of modeset.inc and the tables of
-; tables.inc) ending where the fonts start, and the fonts (fonts.inc below) in the last bytes, up
+; the code from offset 0, the mode data (modedata: the mode table of modes.inc and the tables of
+; tables.inc) ending where the fonts start, and the fonts (at the end of this file) in the last bytes, up
 ; to 7FFFh. So the free space of the image is one block of 00h between the code and the mode data
 ; (project choice: room to grow in one place). If the code grows into the mode data, NASM stops
 ; with "sections overlap"; MODEDATA_BYTES and FONT_BYTES (from build.py) place the two.
@@ -258,7 +286,9 @@ hook_int10:
 %include "post.inc"
 %include "signon.inc"
 %include "int10.inc"
+%include "modes.inc"
 %include "modeset.inc"
+%include "modepal.inc"
 %include "palette.inc"
 %include "font.inc"
 %include "cursor.inc"
@@ -291,9 +321,12 @@ section .text
 ; ---------------------------------------------------------------------------
 section modedata
 MODEDATA_BYTES equ $ - modedata_start
+;
+; The alternate tables come first, so the three full fonts, 9728 bytes together, end at 7FFFh and
+; each starts on a multiple of 4: font_copy loads them into plane 2 as dwords (font.inc).
 section fonts
+alt9x14:  incbin "ALT9X14.BIN"   ; 9x14 alternates (AX=1130h BH=05h)
+alt9x16:  incbin "ALT9X16.BIN"   ; 9x16 alternates (AX=1130h BH=07h): Gil's wide glyphs
 font8x8:  incbin "VGA-ROM.F08"   ; 2048 bytes
 font8x14: incbin "VGA-ROM.F14"   ; 3584 bytes
 font8x16: incbin "ROM8X16.BIN"   ; 4096 bytes: VGA-ROM.F16, 18 glyphs narrowed (ours)
-alt9x14:  incbin "ALT9X14.BIN"   ; 9x14 alternates (AX=1130h BH=05h)
-alt9x16:  incbin "ALT9X16.BIN"   ; 9x16 alternates (AX=1130h BH=07h): Gil's wide glyphs

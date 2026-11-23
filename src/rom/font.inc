@@ -191,6 +191,12 @@ plane2_close:
 ; font_copy: CX glyphs of BH bytes each, from FS:SI on, into block BL (0-7) of plane 2, the first
 ; at code DX: glyph k into the 32-byte slot of code DX + k (B1100-2). Blocks 0-3 start at 0, 16,
 ; 32 and 48 KB, blocks 4-7 8 KB above them, where SR03 finds character map n (B1100-3).
+; Glyphs whose height is a multiple of 4 (8 and 16, the usual ones) from a source aligned to 4
+; (the ROM fonts are, s3trio64.asm) are copied as dwords, a quarter of the moves and of the bus
+; transfers into video memory (REP MOVSD, i486 PRM); with SR04 = 07h (plane2_open) a dword goes
+; to four consecutive bytes of plane 2 as bytes would. Any other source goes byte by byte: an
+; unaligned dword could cross offset FFFFh, which faults in real mode on a 386 or later (i486
+; PRM, interrupt 13), where bytes wrap.
 ; In: plane 2 open (plane2_open); DF = 0. Out: SI after the last glyph.
 ; Kept: BX, DX. Clobbers: AX, CX, DI.
 font_copy:
@@ -209,8 +215,13 @@ font_copy:
 .slot:  mov ax, dx
         shl ax, 5
         add di, ax              ; DI = the slot of code DX
-        jcxz .done
-.glyph: push cx
+        test cx, cx
+        jz .done
+        test bh, 3
+        jnz .glyph
+        test si, 3
+        jz .dwords
+.glyph: push cx                 ; any height: byte by byte
         push di
         movzx cx, bh
         rep movsb
@@ -219,6 +230,20 @@ font_copy:
         add di, 32
         dec cx
         jnz .glyph
+        jmp .done
+.dwords:
+        movzx ax, bh
+        shr ax, 2               ; AX = the dwords of a glyph
+.dglyph:
+        push cx
+        push di
+        mov cx, ax
+        rep movsd
+        pop di
+        pop cx
+        add di, 32
+        dec cx
+        jnz .dglyph
 .done:  pop ds
         pop es
         ret
