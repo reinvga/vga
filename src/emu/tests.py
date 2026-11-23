@@ -61,7 +61,7 @@ Tests
                    CR00-18, vgamask) and the AH=1Bh state block equal the IBM reference; one check per
                    mode for the registers (vga_registers.03h) and one for the state block (...state)
   vga_palettes     default DAC after each mode set: 256-colour table (13h), CGA (04h-06h, 0Dh, 0Eh),
-                   EGA (all others)
+                   mono (07h, 0Fh: grey 2Ah for bit 3, 15h for bit 4), EGA (all others)
   validate.<tag>   VALIDATE on every ROM and chip (a stock BIOS, a clean ROM, ours), one test per test
                    group of VALIDATE (/G <tag>, validate.asm header: post core vgamodes biosfn
                    vesamodes vesafn bench pass2), each on a machine of its own and with its own log
@@ -147,7 +147,8 @@ Tests
                    model, vgaemu.run_pe32) write the same snapshot, keep indexes and locks, and
                    VGAREGSW /W logs register changes with their time (cursor registers ignored)
   mono             (emulator only) monochrome addressing: mode 07h from colour and back (CRTC port, MISC,
-                   equipment word bits 4-5, BDA), text output, cursor and scrolls at B000, 350 lines,
+                   equipment word bits 4-5, BDA), the grey of attributes 00h/07h/0Fh in 07h (00/2A/3F),
+                   text output, cursor and scrolls at B000, 350 lines,
                    mode 0Fh pixels and characters, every DCC table pair through AX=1A01h/1A00h, a mixed
                    sequence of mono and colour mode sets
   lines200         (emulator only) modes 00h-03h at 200 lines (AH=12h BL=30h AL=00h): the registers of
@@ -283,6 +284,11 @@ def read_vgaref():
 def ega(i):
     c = lambda hi, lo: (0x2A if i & hi else 0) + (0x15 if i & lo else 0)
     return (c(4, 0x20), c(2, 0x10), c(1, 8))
+
+
+def mono(i):
+    """The mono palette grey of DAC entry i (modes 07h, 0Fh): 2Ah for bit 3 (video), 15h for bit 4."""
+    return (0x2A if i & 8 else 0) + (0x15 if i & 0x10 else 0)
 
 
 def cga(i):
@@ -514,7 +520,7 @@ def t_open_cells(c):
 
 def t_vga_palettes(c):
     """The default DAC after each mode set of vgaref.inc, one check per mode (vga_palettes.<mode>h)."""
-    ents, dac_col, dac_mon = read_vgaref()
+    ents, dac_col, _ = read_vgaref()
     m = c.machine()
     for mode, memtype, regs, ds in ents:
         if memtype & 0x80:
@@ -526,13 +532,13 @@ def t_vga_palettes(c):
             if d[:744] != dac_col[:744]:
                 err = '13h not the IBM 256-colour table'
         elif mode in (0x07, 0x0F):
-            # VGATEST's DAC.MON is the IBM mono palette; a mono display takes the green output
-            # (data book), so the palette a BIOS loads in a mono mode is a grayscale ramp
-            # (R=G=B per entry). The specific ramp values of any one BIOS are vendor-specific
-            # and are not asserted here.
-            gray = all(d[3 * i] == d[3 * i + 1] == d[3 * i + 2] for i in range(64))
-            if d[:192] != dac_mon[:192] and not gray:
-                err = '%02Xh not the mono palette (VGATEST DAC.MON or a grayscale ramp)' % mode
+            # the mono palette (modepal.inc dac_mono): the palette registers put out bit 3 video and
+            # bit 4 intensify (Ferraro Tables 6.4, 8.3, 11.8), grey 2Ah and 15h as in the EGA palette;
+            # not VGATEST's DAC.MON, a ramp for the values 00h-0Fh that made MDA text dark (CT770R CT 7)
+            for i in range(64):
+                if tuple(d[3 * i:3 * i + 3]) != (mono(i),) * 3:
+                    err = '%02Xh entry %02X %s, expected %02X' % (mode, i, d[3 * i:3 * i + 3].hex(), mono(i))
+                    break
         else:
             f = cga if mode in (4, 5, 6, 0x0D, 0x0E) else ega
             for i in range(64):
@@ -1274,7 +1280,8 @@ def t_validate_vga(c):
     check(len(func) >= 35, 'only %d VGA BIOS function lines' % len(func))
     # lines that may give WARN/INFO instead of PASS, each with its public or project source:
     # the 8x14 font is missing in the current ROMs and that is accepted (src/tools/CLAUDE.md: a
-    # WARN, never a FAIL); in the mono modes the palette may differ from VGATEST's DAC.MON, which VALIDATE warns, not fails; the Chip ID
+    # WARN, never a FAIL); in the mono modes a palette other than the mono formula (VALIDATE
+    # dac_mono) is a WARN, as IBM's is not published (other BIOSes may load another); the Chip ID
     # line is INFO by design (no tolerance here rests on a vendor BIOS's values)
     # (INFO lines are no checks); one check each, validate_vga.<category>.<check>
     known = (('Mode 10h', 'WARN 01'), ('AX=1130 BH=2', 'WARN 01'), ('AX=1120-1124', 'WARN 01'),
@@ -1320,8 +1327,7 @@ def t_validate_dac_retry(c):
         check(hit, 'no line %r' % name)
         l = hit[0].rstrip()
         check(l.endswith('  ' + res) and det in l, '%s: %r, expected %s with %r' % (fault, l, res, det))
-        others = [t.strip() for t in tests if t is not hit[0] and ('DAC#' in t)
-                  and not t.startswith(('Mode 07h', 'Mode 0Fh'))]   # known mono-DAC warns, not the fault
+        others = [t.strip() for t in tests if t is not hit[0] and ('DAC#' in t)]
         check(not others, 'other lines report the fault: %s' % others)
         dl = check_dbg(r.files.get('VALIDATE.DBG'), 'VALIDATE.DBG')
         tries = [d for d in dl if d.startswith('D:DAC try=') and 'ok' not in d]
@@ -2138,6 +2144,15 @@ def t_mono(c):
         m.int10(0x03)
         chk('07h_from_colour', word(m, 0x463) == 0x3D4 and m.r['misc'] & 1 == 1 and word(m, 0x410) & 0x30 == 0x20,
             'mode 03h after 07h: CRTC %04X MISC %02X equipment %02X' % (word(m, 0x463), m.r['misc'], word(m, 0x410) & 0x30))
+    # 1b. the grey an MDA attribute shows as in mode 07h: attribute colour -> palette register -> DAC
+    #    entry. Ferraro Table 6.3: 07h normal, 0Fh intense, 00h black, 70h reverse (background 7);
+    #    normal = 2Ah, the light grey of attribute 07h in mode 03h, intense = 3Fh (modepal.inc
+    #    dac_mono). CT770R CT 7 showed normal text at 0Eh, intense at 1Ch with VGATEST's DAC.MON.
+    m.int10(0x07)
+    grey = lambda colour: m.dac[m.r['atc'].get(colour, 0)][1]
+    shown = {a: grey(a) for a in (0x00, 0x07, 0x0F)}
+    chk('07h_brightness', shown == {0x00: 0, 0x07: 0x2A, 0x0F: 0x3F}, 'mode 07h attribute colours 00h/07h/0Fh show as'
+        ' grey %02X/%02X/%02X, expected 00/2A/3F' % (shown[0], shown[7], shown[0x0F]))
     # 2. text in mode 07h: B000, cursor in the 3B4h CRTC
     m.int10(0x07)
     m.mu.mem_write(0xB0000, b''.join(struct.pack('<H', text_pattern(r, k)) for r in range(25) for k in range(80)))
@@ -3515,8 +3530,6 @@ EXPECTED_FAIL = {
     # VBE: milestone 4 has 4F00h-4F02h and 4F05h (spec C VBE-3); the rest is refused by design
     'validate_vbe': '4F04h and 4F08h (spec C VBE-3: not in milestones 1-4)',
     'validate_bench': '4F07h display start (spec C VBE-3: not in milestones 1-4)',
-    'validate_dac_retry': 'not looked into yet: with AH=10h in the ROM, the one-time DAC read fault on '
-                          'entry 39h does not reach VALIDATE (its AX=101Bh line PASSes, WARN 02 expected)',
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
     'vgatest.06': 'AH=09h in the 2-colour modes 06h and 11h with colour 0: VGATEST reads the character back, '
                   'B09-6 draws it in colour 0 (question Q-2026-11-23-1 to the dirty side)',

@@ -26,7 +26,7 @@
 
 ; load_palette: the DAC, unless default palette loading is off: entries 00h-3Fh get the CGA
 ; palette in 04h-06h, 0Dh and 0Eh, the EGA palette in the colour text modes and in 10h-12h
-; (B00-10, B00-11), the mono palette in 07h and 0Fh; all 256 entries get the 256-colour defaults
+; (B00-10, B00-11), the mono palette in 07h and 0Fh (dac_mono); all 256 entries get the 256-colour defaults
 ; in 13h (B00-10; dac_256 below). The colour text modes at 200 lines get the CGA palette: B00-10
 ; names none for them, and their entries' AR00-0Fh are the CGA values 00h-07h, 10h-17h of
 ; Ferraro Table 9.6, as in 0Dh and 0Eh, which B00-10 gives the CGA palette (project choice).
@@ -183,18 +183,27 @@ dac_256:
         pop si
         ret
 
-; dac_mono: DAC entries 00h-3Fh = the monochrome default palette, a grey ramp (dac_mono_tab in
-; vgaparm.inc, from VGATEST's DAC.MON via vgaref.inc), loaded in mode 07h, whose attribute
-; values (00h, 08h, 10h, 18h) index it. A project choice: B00-10 names no palette for mode 07h,
-; and this is IBM's published monochrome default. Its entries are grey already, so grey summing
-; leaves them as they are (dac_grey). In: DS = 0040h. Clobbers: AX, CX, DX.
+; dac_mono: DAC entries 00h-3Fh = the monochrome palette of modes 07h and 0Fh (a formula, so no
+; table): for entry i, grey = 2Ah if bit 3 + 15h if bit 4, on red, green and blue alike. In these
+; modes the palette registers put out the MDA attribute as two bits, bit 3 video and bit 4
+; intensify (Ferraro 6.3.1 Table 6.4, 8.2.2 Table 8.3, 11.10 Table 11.8): AR = 00h black, 08h
+; normal, 18h intense, so attribute 07h shows as 2Ah grey, the light grey of attribute 07h in
+; the colour text modes, and 0Fh as 3Fh white. Bit 4 alone (attribute 08h) is 15h, the dark grey
+; of attribute 08h there. The two levels are those of the EGA palette (B00-11; Ferraro 8.2.11).
+; A project choice: B00-10 names no palette for 07h and 0Fh. VGATEST's DAC.MON, loaded here
+; before, is a ramp for the 16-colour attribute values 00h-0Fh; its entries 08h and 18h are 0Eh
+; and 1Ch, so mode 07h text came out dark (CT770R CT 7 in 86Box, issue #54). The entries are
+; grey, so grey summing leaves them as they are. In: DS = 0040h. Clobbers: AL, BL, DX.
 dac_mono:
-        push si
         call dac_start
-        mov si, dac_mono_tab
-        mov cx, 64
-        call dac_table
-        pop si
+        xor bl, bl              ; BL = the entry
+.entry: EGA_LEVEL 0x08, 0x10    ; bit 3 video, bit 4 intensify
+        out dx, al              ; red
+        out dx, al              ; green
+        out dx, al              ; blue
+        inc bl
+        cmp bl, 0x40
+        jb .entry
         ret
 
 ; dac_table: CX DAC entries (1-256) of red, green, blue at CS:SI to the DAC data port DX, which
