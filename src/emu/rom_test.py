@@ -40,6 +40,10 @@ Tests
                the count equals the INT 10h calls POST made, one more call
                adds 1, and every register (all 32 bits) and the flags come
                back as given
+  int10_segs   FS, GS, DS, ES and bits 31-16 of EAX-EBP come back as given
+               from the calls that load FS or GS inside (AH=00h, 10h, 11h,
+               13h in a graphics mode, 1Bh, 4Fh), CONV-4 and spec C's
+               "General rule" (issue #47: X-VESA keeps its screen in FS)
   int10_mode3  INT 10h AX=0003h returns and AH=0Fh reports mode 03h, 80
                columns (SKIP while the handler carries out no function)
   int10_tty    in mode 03h: AH=02h sets the cursor (BIOS data, CR0Eh/0Fh),
@@ -125,6 +129,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,   # 
                                UC_X86_REG_IP, UC_X86_REG_EAX, UC_X86_REG_EBX,
                                UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI,
                                UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_DS,
+                               UC_X86_REG_FS, UC_X86_REG_GS,
                                UC_X86_REG_ES)
 from vgaemu import Machine, CHIP_CODES, CHIPS    # noqa: E402
 
@@ -387,6 +392,40 @@ def t_int10_count(c: Ctx) -> None:
     n2 = struct.unpack('<I', m.mem(COUNT, 4))[0]
     check(n2 == n + 1, 'count %d after one more call, expected %d' % (n2, n + 1))
     c.note('%d calls during POST' % n)
+
+
+def t_int10_segs(c: Ctx) -> None:
+    m, _ = c.hooked()
+    buf = 0x8000                                 # 0800:0000h, a free buffer for ES:BP, ES:DX, ES:DI
+    m.mu.mem_write(buf, b'FSGS!' + bytes(0x1000 - 5))
+    # (AX, BX, CX, DX, the low words of SI, DI, BP): the font, string and palette paths load FS
+    # or GS for the caller's data (font.inc, text.inc, gfx.inc, modepal.inc), a mode set too
+    calls = [(0x0003, 0, 0, 0, 0, 0, 0),
+             (0x1100, 0x0A00, 0x0100, 0, 0, 0, 0),     # 8x10 user font from ES:BP, as X-VESA
+             (0x1002, 0, 0, 0, 0, 0, 0),               # the palette from ES:DX
+             (0x1B00, 0, 0, 0, 0, 0, 0),               # the state block to ES:DI
+             (0x0012, 0, 0, 0, 0, 0, 0),
+             (0x1300, 0x000F, 5, 0, 0, 0, 0),          # a string from ES:BP in a graphics mode
+             (0x4F01, 0, 0x0101, 0, 0, 0, 0),
+             (0x4F02, 0x0101, 0, 0, 0, 0, 0),
+             (0x4F05, 0, 0, 0, 0, 0, 0)]
+    segs = {UC_X86_REG_FS: 0x1357, UC_X86_REG_GS: 0x2468, UC_X86_REG_DS: 0x0123,
+            UC_X86_REG_ES: buf >> 4}
+    names = {UC_X86_REG_FS: 'FS', UC_X86_REG_GS: 'GS', UC_X86_REG_DS: 'DS', UC_X86_REG_ES: 'ES'}
+    wide = ((UC_X86_REG_EAX, 'EAX'), (UC_X86_REG_EBX, 'EBX'), (UC_X86_REG_ECX, 'ECX'),
+            (UC_X86_REG_EDX, 'EDX'), (UC_X86_REG_ESI, 'ESI'), (UC_X86_REG_EDI, 'EDI'),
+            (UC_X86_REG_EBP, 'EBP'))
+    for ax, bx, cx, dx, si, di, bp in calls:
+        for (r, _), low, high in zip(wide, (ax, bx, cx, dx, si, di, bp), range(0xA1B2, 0xA1B9)):
+            m.mu.reg_write(r, high << 16 | low)
+        for r, v in segs.items():
+            m.mu.reg_write(r, v)
+        m.far_call(b'\xCD\x10\xF4')                 # int 10h ; hlt
+        bad = ['%s %04X, expected %04X' % (names[r], m.mu.reg_read(r), v) for r, v in segs.items()
+               if m.mu.reg_read(r) != v]
+        bad += ['%s bits 31-16 %04X, expected %04X' % (n, m.mu.reg_read(r) >> 16, high)
+                for (r, n), high in zip(wide, range(0xA1B2, 0xA1B9)) if m.mu.reg_read(r) >> 16 != high]
+        check(not bad, 'AX=%04Xh changed %s (CONV-4)' % (ax, ', '.join(bad)))
 
 
 def t_int10_mode3(c: Ctx) -> None:
@@ -1242,7 +1281,8 @@ def palette(m: Recorder) -> None:
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
-    ('int10_count', t_int10_count), ('int10_mode3', t_int10_mode3), ('int10_tty', t_int10_tty),
+    ('int10_count', t_int10_count), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
+    ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),

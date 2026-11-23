@@ -21,16 +21,21 @@
 ; An AH it does not handle, or a subfunction it does not handle, returns with every register
 ; and flag as the caller gave them (B12-1, B1A-1: change nothing).
 ;
-; Register convention (CONV-4): the handler saves all registers (32 bits), DS and ES on entry
-; and restores them on exit. A function reads its inputs from, and writes its outputs into, the
-; saved copies ([bp+CALLER_xx], defs.inc), so it may use any register freely. Functions run with
-; DS = 0040h (the BIOS data area) and DF = 0, and end with "jmp int10_return", which drops what a
-; function left on the stack below the frame (its locals).
+; Register convention (CONV-4): the handler saves all registers (32 bits) and DS, ES, FS and GS
+; on entry and restores them on exit. FS and GS: CONV-4 names only DS and ES, but spec C's
+; "General rule" gives back every register a function does not name, and 386 programs keep
+; segments there across INT 10h (X-VESA keeps its screen segment in FS); functions here load FS
+; and GS for fonts and strings (project choice, issue #47). A function reads its inputs from,
+; and writes its outputs into, the saved copies ([bp+CALLER_xx], defs.inc), so it may use any
+; register freely. Functions run with DS = 0040h (the BIOS data area) and DF = 0, and end with
+; "jmp int10_return", which drops what a function left on the stack below the frame (its locals).
 ;
 ; The handler also counts its calls in 0040:00F8h (a project choice, for tests and debugging:
 ; the count shows whether a program reached the ROM; 86Box: memr 0x4F8 4).
 
-int10:  pushad
+int10:  push fs                 ; FS and GS first: the CALLER_xx offsets (defs.inc) stay
+        push gs                 ; as they are
+        pushad
         push ds
         push es
         mov bp, sp              ; BP = the caller frame
@@ -52,6 +57,8 @@ int10_return:
         pop es
         pop ds
         popad
+        pop gs
+        pop fs
         iret
 
 ; The functions by AH. int10_return: not handled, returns as it came.
