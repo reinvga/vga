@@ -34,6 +34,8 @@ CRTC_TO_STATUS1 equ 6           ; input status 1 = CRTC index + 6 (3DAh/3BAh); r
 ; ---------------------------------------------------------------------------
 S3_SUBSYS_ENABLE equ 0x46E8     ; video subsystem enable: setup mode, decoders on/off (14.6)
 S3_SETUP_OPTION  equ 0x0102     ; setup option select: the chip responds when bit 0 = 1 (14.6)
+VGA_ENABLE       equ 0x03C3     ; video subsystem enable, bit 0 (Ferraro 3.x); the S3 setup register
+                                ; instead of 46E8h when CR65 bit 2 = 1 (14.6, CR65)
 S3_SUBSYS_CTRL   equ 0x42E8     ; graphics engine reset/enable, interrupt control (section 18)
 S3_ADV_FUNC      equ 0x4AE8     ; advanced function control: VGA or enhanced mode (section 18)
 S3_MULTIFUNC     equ 0xBEE8     ; multifunction control, indexed by bits 15-12 (section 18)

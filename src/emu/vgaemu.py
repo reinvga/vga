@@ -239,7 +239,9 @@ class Machine:
         mu.mem_write(0x413, struct.pack('<H', 640))
         self.r: dict[str, Any] = {'seq': {}, 'crtc': {}, 'gc': {}, 'atc': {}, 'misc': 0x67, 'feat': 0, 'si': 0, 'ci': 0,
                   'gi': 0, 'ai': 0, 'aff': 0, 'dac_w': 0, 'dac_c': 0, 'dac_r': 0, 'dac_rc': 0, 'pci': 0,
-                  'st': 0, 'p61': 0}
+                  'st': 0, 'p61': 0, 'asleep': Machine.setup_3c3, 'setup_3c3': Machine.setup_3c3}
+        if Machine.setup_3c3:
+            self.r['crtc'][0x65] = 0x04                 # CR65 bit 2 = 1: the setup register is 3C3h
         # PIT channels: reload value, mode, time it was loaded, latched value, byte flip-flop
         self.pit: dict[int, dict[str, Any]] = {0x40: {'reload': 0, 'mode': 3, 't0': 0, 'latch': None, 'ff': 0, 'wff': 0},
                     0x42: {'reload': 0, 'mode': 3, 't0': 0, 'latch': None, 'ff': 0, 'wff': 0}}
@@ -386,6 +388,8 @@ class Machine:
         """An IN from the CPU: the value the port model reads."""
         r = self.r
         self.t += 3                                     # about one ISA I/O cycle
+        if r.get('asleep') and 0x3B0 <= port <= 0x3DF:
+            return 0xFF if size == 1 else 0xFFFF        # nothing answers (the card, issue #58)
         if port == 0x3C5:
             if r['si'] == 0x17:  # SR17 is the clock synthesizer test counter.
                 r['sr17'] = (r.get('sr17', 0) + 1) & 0xFF
@@ -477,6 +481,11 @@ class Machine:
     def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
         """An OUT from the CPU: the port model takes the value."""
         r = self.r
+        if r.get('setup_3c3') and port == 0x3C3 and size == 1:
+            r['asleep'] = not val & 1                   # 3C3h bit 0: video subsystem enabled
+            return
+        if r.get('asleep') and 0x3B0 <= port <= 0x3DF:
+            return
         if port == 0x9AE8:                              # a graphics engine command: not modelled (a BIOS
             if self.ge_cmds == 0:                       # that clears memory with it leaves it as it was)
                 self.ge_first = set(self.bee8)
@@ -1349,6 +1358,9 @@ class Machine:
                                                              # gives it (fast page with 4 MB, else EDO),
                                                              # True fast page, False EDO (CR36 bits 3-2)
     chip = 'v2'                                         # CHIPS key: v2 (the card), vplus, uvplus, trio64, trio32
+    setup_3c3 = False                                   # the board's setup register is 3C3h (CR65 = 04h at
+                                                        # reset; the DSP-3364P, issue #58): the chip ignores
+                                                        # 3B0h-3DFh, reads FFh there, until 3C3h bit 0 = 1
     cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
     monitor: str | None = None                                      # None: 3C2h reads the constant 0x10; else a monitor kind
                                                         # of monitor.KINDS ('colour', 'mono', 'none'): 3C2h bit 4

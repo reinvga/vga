@@ -42,6 +42,13 @@ What the cards showed that the data book and the emulators do not; each comes wi
   standard mode ends at HT - 2 (VGATEST). Leave CR5D bit 3 (blank + 64) at 0: on the card it
   blacked or darkened the screen. Issue #50; the dirty side is asked about MODE-112
   (Q-2026-11-23-3 in [return/dirty-side-questions.md](../../return/dirty-side-questions.md)).
+- A board can choose 3C3h as the chip's setup register. The data book gives CR65 = 00h at
+  power-on (setup register 46E8h), but the DSP-3364P (86C764X PnP) comes up with CR65 = 04h: the
+  46E8h wake-up reaches nothing, every VGA port and B800h read FFh, and the picture stays black
+  although the ROM runs. 3C3h = 01h wakes it. PCI does not move these ports; CR65 bit 2 is the
+  only choice. `vga_enable` (regs.inc) writes 46E8h, tests the sequencer index and writes 3C3h
+  only when the chip does not answer. The emulator models such a board with
+  `Machine.setup_3c3` (rom_test `wake3c3`). Issue #58.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`
