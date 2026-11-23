@@ -20,13 +20,10 @@
 ; The rules: bios-rules B00-n (AH=00h), MODE-1 to MODE-16, TAB-13 to TAB-15; spec B MODE-139 to
 ; MODE-149 for the S3 registers and the order of the programming.
 ;
-; The planar graphics mode 12h, the VGA's own 640x480 16-colour mode, is the first graphics mode
-; here (project choice: system BIOS setup and logo screens use it), and the text calls draw in it
-; and in mode 13h (320x200, 256 colours; gfx.inc). The other standard graphics modes, the CGA
-; modes 04h-06h and the EGA modes 0Dh-11h, are there as mode sets only (project choice, the
-; first step towards MODE-1): AH=00h programs their parameter table entry, palette, INT 43h font,
-; video memory and BIOS data area as the B00 rules say, and a program that draws on its own can
-; use them; the text calls draw nothing in them yet and return as they came.
+; Every standard graphics mode (MODE-1): the CGA modes 04h-06h, the EGA and VGA planar modes
+; 0Dh-12h and the 256-colour mode 13h. AH=00h programs their parameter table entry, palette, INT
+; 43h font, video memory and BIOS data area as the B00 rules say; the text calls draw in all of
+; them (gfx.inc), and AH=0Ch/0Dh set and read their pixels (pixel.inc).
 
 ; The modes and their memory models: modes.inc (std_modes). The routines here, in the order of
 ; a mode set: i10_set_mode, set_mode, program_mode; mode_entry, load_regs, load_seq_misc,

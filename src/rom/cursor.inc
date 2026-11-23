@@ -96,22 +96,32 @@ i10_light_pen:
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
-; AH=05h (B05-1 to B05-4; Ferraro 11.5.1), text modes: the active page AL. 0040:0062h = AL,
-; 0040:004Eh = AL x 0040:004Ch, the CRTC start address CR0Ch/CR0Dh = that offset / 2 (the CRTC
-; counts in words in a text mode), and the hardware cursor at that page's cursor. Video memory
-; is not changed.
+; AH=05h (B05-1 to B05-5; Ferraro 11.5.1): the active page AL. 0040:0062h = AL, 0040:004Eh = AL x
+; 0040:004Ch, the CRTC start address CR0Ch/CR0Dh = that offset in the planar modes, whose CRTC
+; is in byte mode (CR17 bit 6 = 1), or that offset / 2 in the others (word mode), and
+; the hardware cursor at that page's cursor (set_cursor moves it in a text mode only). Video
+; memory is not changed (B05-4). In a graphics mode the page is masked to the pages the mode has
+; (B05-5; gfx_page_mask), so a mode with one page stays on page 0 (project choice where B05-6
+; leaves a page the mode does not have undefined).
 ; ---------------------------------------------------------------------------
 i10_set_page:
-        call text_seg
-        jc int10_return
+        call current_mode_row
+        jc int10_return         ; a mode this ROM does not set
         movzx bx, byte [bp+CALLER_AL]
         and bx, 7
-        mov [BDA_ACTIVE_PAGE], bl
+        mov dl, [cs:di+TM_FLAGS]        ; DL = the memory model
+        test dl, TM_GRAPHICS
+        jz .set
+        call gfx_page_mask
+        and bx, ax
+.set:   mov [BDA_ACTIVE_PAGE], bl
         call page_start
         mov [BDA_PAGE_START], ax
-        shr ax, 1
         mov cx, ax
-        mov al, 0x0C            ; CR0Ch = start address high, CR0Dh = low
+        test dl, TM_PLANAR
+        jnz .bytes              ; the planar modes count in bytes ...
+        shr cx, 1               ; ... the others in words
+.bytes: mov al, 0x0C            ; CR0Ch = start address high, CR0Dh = low
         call crtc_write_pair
         call cursor_of_page
         call set_cursor         ; the hardware cursor at the new page's cursor (B05-3)
