@@ -38,7 +38,7 @@ Tests
   int10.gfx_text   AH=06h-0Ah, 0Eh, 13h and AH=05h pages in every graphics mode; CGA: both halves of
                    B800h, codes 80h-FFh from INT 1Fh
   int10.cga_palette AH=0Bh: 0040:0066h, the border in mode 03h, background, border and palettes in
-                   mode 04h, mode 0Dh, BH=02h
+                   mode 04h, the foreground in 06h, mode 0Dh, BH=02h
   int10.m3_calls   the milestone 3 calls in order (Superscape 3D Bench, milestone-calls.md OBS-M3):
                    AX=0013h erases the screen, five AX=1012h BX=0 CX=0100h load all 256 DAC entries
                    (table and registers kept), AX=0003h gives the registers and EGA colours of a fresh
@@ -2989,8 +2989,9 @@ def t_int10_cga_palette(c):
     mode 03h: the border AR11 only, in RGBI coding (B0B-2, B0B-3); mode 04h: after the mode set
     palette 1 with intensity, BH=01h BL=00h gives AR01-03 = 12h/14h/16h (B0B-6), BH=00h BL=01h the
     background AR00 and the border AR11 = 01h and AR01-03 without intensity, 02h/04h/06h (B0B-4,
-    B0B-5), BH=01h BL=01h palette 1, 03h/05h/07h; mode 0Dh: BH=00h sets AR00 and AR11 (project
-    choice, palette.inc) and BH=01h no attribute register; BH=02h changes nothing."""
+    B0B-5), BH=01h BL=01h palette 1, 03h/05h/07h; mode 06h: BH=00h sets the foreground AR01 only;
+    mode 0Dh: BH=00h sets AR00 and AR11 and BH=01h no attribute register (project choices,
+    palette.inc); BH=02h changes nothing."""
     m = c.machine()
     def regs(*ns):
         return tuple(m.r['atc'].get(n, 0) for n in ns)
@@ -3012,6 +3013,11 @@ def t_int10_cga_palette(c):
     before = (regs(*range(0x15)), bda(m, 0x66))
     m.int10(0x0B00, bx=0x0207)
     check((regs(*range(0x15)), bda(m, 0x66)) == before, 'mode 04h BH=02h changed something')
+    m.int10(0x06)
+    a00, a11 = regs(0, 0x11)
+    m.int10(0x0B00, bx=0x000A)
+    check(regs(1) == (0x12,) and regs(0, 0x11) == (a00, a11),
+          'mode 06h BH=00h BL=0Ah: AR01 %02Xh (not 12h), AR00 AR11 %s (were %s)' % (regs(1)[0], regs(0, 0x11), (a00, a11)))
     m.int10(0x0D)
     a01 = regs(1)
     m.int10(0x0B00, bx=0x0009)

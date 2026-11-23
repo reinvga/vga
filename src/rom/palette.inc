@@ -29,10 +29,15 @@
 ;   BH=01h, 04h/05h: AR01-03 = 02h/04h/06h (palette 0) or 03h/05h/07h (palette 1), plus 10h when
 ;     0040:0066h bit 4, the intensity, is set (B0B-6); AR00 and AR11 stay.
 ; Project choices where B0B-10 leaves the other graphics modes open (the function was made for
-; 04h/05h): BH=00h in 06h and 0Dh-13h sets the background AR00 and the border AR11, as RBIL INT
-; 10/AH=0Bh/BH=00h describes the graphics modes; BH=01h there and in the text modes changes
-; 0040:0066h only, as the palettes of B0B-6 are those of modes 04h/05h. BH above 01h: nothing,
-; as RBIL documents only 00h and 01h. Every register comes back as given (B0B-12).
+; 04h/05h):
+;   BH=00h, 06h: the foreground AR01 only, as the CGA's colour select register sets the
+;     foreground in 640x200 (VGADOC CGA.TXT, 3D9h "640x200 mode: ForeGround"); background and
+;     border stay black, as on a CGA.
+;   BH=00h, 0Dh-13h: the background AR00 and the border AR11, as RBIL INT 10/AH=0Bh/BH=00h
+;     describes the graphics modes.
+;   BH=01h outside 04h/05h changes 0040:0066h only, as the palettes of B0B-6 are those of modes
+;     04h/05h. BH above 01h: nothing, as RBIL documents only 00h and 01h.
+; Every register comes back as given (B0B-12).
 ; ---------------------------------------------------------------------------
 i10_cga_palette:
         call current_mode_row
@@ -54,7 +59,15 @@ i10_cga_palette:
         test bl, 0x08
         jz .rgbi
         or ah, 0x10             ; ... and the intensity as bit 4 (B0B-2)
-.rgbi:  mov al, 0x11
+.rgbi:  test cl, TM_CGA
+        jz .border
+        test ch, ST_COL2
+        jz .border
+        mov al, 0x01            ; 06h: the foreground (project choice, above)
+        call pal_write
+        jmp .done
+.border:
+        mov al, 0x11
         call pal_write          ; the border (B0B-3, B0B-4)
         test cl, TM_GRAPHICS
         jz .done                ; a text mode: the border only (B0B-3)

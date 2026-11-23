@@ -139,3 +139,27 @@ November 1988): no table for these modes.
 **Wanted:** a rule for AH=09h/0Ah in modes 06h and 11h: which pixels of the cell get which
 colour for each value of BL bits 3-0 (BL bit 7 clear), or the statement that B09-6 stands as it is
 and VGATEST's expectation there is not a requirement.
+
+## Q-2026-11-23-2
+
+**Milestone:** later
+
+**Rules:** B0B-5, B0B-6, B0B-8, B0B-10
+
+**Question:** In mode 05h, which colours must the four pixel values show after INT 10h AH=0Bh
+BH=01h BL=00h and BL=01h, and after BH=00h BL=10h? B0B-6 gives modes 04h and 05h the same
+palettes (green, red, brown or cyan, magenta, white); must mode 05h follow BL there, or show one
+fixed set whatever BL is?
+
+**Observed:** CT.EXE 7.70 (CT770R, a public CGA test program run in 86Box on the clean ROM; its
+README says its labels give "colors as they must be on original CGA" and that "on real CGA card
+palettes do not switch in this mode; EGA cards sometimes switch palettes") labels mode 05h's three
+colours Cyan, Red, Grey for palette 0 and palette 1 alike, and Cyan HI, Red HI, White with the
+intensity. The clean ROM, following B0B-6, shows green, red, brown for palette 0 and cyan,
+magenta, grey for palette 1 in mode 05h, as in mode 04h.
+
+**Tried:** B0B-6 (Ferraro 11.8, IBM VGATEST mode 04h tables); VGADOC CGA.TXT (3D9h bit 5 selects
+the palette, no note for mode 05h); RBIL INT 10/AH=0Bh/BH=01h: no note for mode 05h.
+
+**Wanted:** a rule for AH=0Bh BH=00h/01h in mode 05h (the AR01-03 values), or the statement that
+B0B-6 stands for 05h as it is.
