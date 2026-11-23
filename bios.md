@@ -59,7 +59,7 @@ image to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`).
 
 ## CI
 
-GitHub Actions (`.github/workflows/build.yml`) runs on every push to `main` and on pull requests, in
+GitHub Actions (`.github/workflows/build.yml`, Python 3.15) runs on every push to `main` and on pull requests, in
 three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
 flat, as in `build/TOOLS.ZIP`; the version and the 8-digit SHA are the ones the tools print). `rom` builds and tests the ROM and publishes
 `rom-<version>-<shortsha>.zip`: `86c764p.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
@@ -68,8 +68,9 @@ files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` re
 
 The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
 artifacts, unpacked, through [src/emu/suite.py](src/emu/suite.py): each VALIDATE test group
-(`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, the number of cores
-plus one of them at a time (5 on a four-core runner), and the other tests in one more process
+(`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, twice the number of
+cores plus one of them at a time (`--at-once`, 5 on the two-core runner; suite.py's own default is
+the number of cores plus one), and the other tests in one more process
 (`-j` the number of cores). Each process keeps its own output and logs (`emu-logs/<name>.txt`,
 `emu-logs/<name>/`); suite.py then prints the outputs one after the other and a last line that adds
 up their counts, and the job fails when any process has a FAIL or an XPASS or ended without its
