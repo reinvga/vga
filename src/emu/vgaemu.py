@@ -71,6 +71,7 @@ What is not emulated (results that depend on it are meaningless here)
     tests through the LFB fail. Video memory itself is modelled (below).
   - The graphics engine (ports 82E8h-BEE8h): commands written to 9AE8h are counted (ge_cmds), not
     executed. A memory clear issued through the graphics engine leaves video memory unchanged here.
+    Its status port 9AE8h reads 0000h, idle with an empty FIFO, as nothing ever runs.
   - Real timing: CPU speed and bus waits. Durations come from the virtual clock. The monitor is
     modelled only on its SENSE line (Machine.monitor, monitor.py: 3C2h bit 4 computed from DAC
     palette register 0 and the display's load; None, the default, reads the constant 0x10 as before);
@@ -457,6 +458,10 @@ class Machine:
         if port == 0x61:
             r['p61'] ^= 0x30
             return r['p61']
+        if port == 0x9AE8:                              # graphics processor status: the model runs no
+            return 0                                    # engine command, so it is always idle (bit 9 = 0)
+                                                        # with an empty FIFO; an undecoded port's FFFFh
+                                                        # read as busy for ever (T32/64 9AE8h)
         if port == 0xCF8 and size == 4:
             return r['pci']
         if 0xCFC <= port <= 0xCFF:                      # PCI config data, any device answers as the card

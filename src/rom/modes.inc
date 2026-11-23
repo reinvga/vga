@@ -41,6 +41,10 @@ TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes 
 TM_256      equ 0x04            ; TM_FLAGS: mode 13h: a byte a pixel at A000h (chain 4), 256 colours
 TM_CGA      equ 0x08            ; TM_FLAGS: a CGA graphics mode (04h-06h): B800h (MODE-2)
 TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h, 0Dh, 0Eh; B00-10)
+TM_VESA     equ 0x40            ; TM_FLAGS: VESA mode 101h, 640x480 a byte a pixel through the banked
+                                ;   64 KB window (vbe.inc): its registers come from vbe.inc, not
+                                ;   from the video parameter table; the text and pixel calls do not
+                                ;   draw in it (gfx_mode)
 TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
 CGA_LINE    equ 80              ; the CGA modes: the bytes of a scan line (Ferraro 7.4.3, 7.4.6)
 CGA_ODD     equ 0x2000          ; the CGA modes: the odd scan lines from B800:2000h (Ferraro 7.4.3)
@@ -87,22 +91,34 @@ std_modes:
 %if $ - std_modes != (TM_LAST + 1) * TM_ROW
 %error "std_modes: one row per mode number 00h-13h"
 %endif
+; VESA mode 101h (spec C VBE-45, decision Q0F): 40h is this ROM's own AH=00h/AH=0Fh number for it,
+; not a vendor mode number. A packed 256-colour mode like 13h (the 13h palette, VBE-44; the CGA
+; copies of 13h, project choice), but the text and pixel calls draw nothing in it (gfx_mode):
+; 4F01h says so with ModeAttributes D2 = 0 (VBE-31). One display page in AH=1Bh (TM_STATE;
+; project choice: 4F01h reports the pages, VBE-34).
+vesa_101_row:
+        db VESA_101, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL256 | ST_480 | ST_PAGES1
 section .text
 
-; mode_row: DI = the row of mode AL in std_modes; CF = 1 if this ROM does not set mode AL.
+; mode_row: DI = the row of mode AL in std_modes (or vesa_101_row for 40h); CF = 1 if this ROM
+; does not set mode AL.
 ; current_mode_row: the same for the mode in 0040:0049h (DS = 0040h).
 ; Kept: everything but DI (and AL for current_mode_row).
 current_mode_row:
         mov al, [BDA_MODE]
 mode_row:
         cmp al, TM_LAST
-        ja .none
+        ja .vesa
         movzx di, al
         shl di, TM_ROW_SHIFT
         add di, std_modes
         cmp al, [cs:di+TM_MODE]
         jne .none               ; 08h-0Ch
         clc
+        ret
+.vesa:  cmp al, VESA_101
+        jne .none
+        mov di, vesa_101_row    ; CF = 0 (equal)
         ret
 .none:  stc
         ret
@@ -130,16 +146,19 @@ text_seg:
 
 ; ---------------------------------------------------------------------------
 ; gfx_mode:  CF = 0 if the current mode is a graphics mode (the text calls draw in every one:
-;            gfx.inc), else CF = 1. In: DS = 0040h. Kept: everything but AL, DI.
+;            gfx.inc), else CF = 1; also CF = 1 in the VESA mode (TM_VESA), where they draw
+;            nothing. In: DS = 0040h. Kept: everything but AL, DI.
 ; gfx_model: AL = the TM_FLAGS of the current mode, the memory model; CF = 1 if this ROM does
 ;            not set the mode (AL = 0 then). In: DS = 0040h. Kept: everything but AL.
 ; ---------------------------------------------------------------------------
 gfx_mode:
         call current_mode_row
         jc .done
+        test byte [cs:di+TM_FLAGS], TM_VESA
+        jnz .none               ; the VESA mode: no BIOS output (VBE-31 D2 = 0)
         test byte [cs:di+TM_FLAGS], TM_GRAPHICS ; CF = 0
         jnz .done
-        stc
+.none:  stc
 .done:  ret
 
 gfx_model:

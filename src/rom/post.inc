@@ -9,6 +9,7 @@
 ;   post_mclk      program the memory clock                         (POST-21 to POST-27)
 ;   mem_size       DRAM power-up, find the memory size              (POST-41, POST-14 to POST-17)
 ;   post_engine    reset and idle the graphics engine               (POST-30 to POST-33)
+;   engine_close   close the engine registers once it is idle       (POST-33, MODE-149)
 ;   post_s3_state  the S3 registers after POST                      (POST-36)
 ;   post_bda       BIOS data area, vectors and tables               (POST-37)
 ;
@@ -243,6 +244,13 @@ post_engine:
         OUTW S3_ADV_FUNC, 0x0000
         OUTW S3_MULTIFUNC, 0xD000
         OUTW S3_MULTIFUNC, 0xE000
+        ; fall through
+
+; engine_close: CR40 bit 0 = 0, the engine registers closed, once the engine reports idle (9AE8h
+; bit 9 = 0) within a bounded number of reads; if it never does, CR40 bit 0 stays 1 rather than
+; hang (POST-33; T32/64 11.2.2). POST and every VGA mode set end with it (MODE-149).
+; Clobbers: AX, BL, CX, DX.
+engine_close:
         mov dx, S3_GP_STAT
         mov cx, 10000
 .idle:  in ax, dx

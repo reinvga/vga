@@ -20,7 +20,8 @@
 ; Every "why" in the comments points at its source, so a reader (or a leak reviewer) can check
 ; that each choice comes from the clean side. The citation forms:
 ;   POST-n, CONV-n, ROM-n         spec A: cleanroom-facts/s3/cleanroom/spec-a-post.md
-;   MODE-139 to MODE-149          spec B: cleanroom-facts/s3/cleanroom/spec-b-modeset.md
+;   MODE-101 to MODE-151          spec B: cleanroom-facts/s3/cleanroom/spec-b-modeset.md
+;   VBE-n                         spec C: cleanroom-facts/s3/cleanroom/spec-c-vbe.md
 ;   Bxx-n (B00-, B0E-, B12.30-...), the standard VGA BIOS rules, one family per INT 10h function:
 ;   MODE-1 to MODE-16, TAB-n,     cleanroom-facts/s3/bios-rules.md
 ;   BDA-n
@@ -87,10 +88,12 @@
 ;                gfx_cga.inc (04h-06h)
 ;   pixel.inc    AH=0Ch, 0Dh: write and read a pixel in every graphics mode
 ;   info.inc     AH=12h, 1Ah: alternate select and display combination
+;   vbe.inc      AH=4Fh: the VESA BIOS Extension 1.2, and the data of VESA mode 101h
 ;   prtsc.inc    the INT 05h print-screen routine that AH=12h BL=20h installs
 ;   diag.inc     the diagnostic build only (NASM -DDIAG)
 ; and at the end of the image, below 8000h:
-;   the mode data  std_modes (modes.inc), the S3 registers of a VGA mode (modeset.inc), and
+;   the mode data  std_modes (modes.inc), the S3 registers of a VGA mode and of 101h
+;                  (modeset.inc), the VBE blocks and the 101h registers (vbe.inc), and
 ;                  tables.inc: the published tables (save pointer table, DCC table, the video
 ;                  parameter table vgaparm.inc, the mode 13h palette dac256.inc)
 ;   the fonts      incbin, from build/fonts (the last lines of this file)
@@ -302,6 +305,7 @@ hook_int10:
 %include "gfx_cga.inc"
 %include "pixel.inc"
 %include "info.inc"
+%include "vbe.inc"
 %include "prtsc.inc"
 section modedata
 %include "tables.inc"
