@@ -130,6 +130,11 @@ Tests
                    equipment word bits 4-5, BDA), text output, cursor and scrolls at B000, 350 lines,
                    mode 0Fh pixels and characters, every DCC table pair through AX=1A01h/1A00h, a mixed
                    sequence of mono and colour mode sets
+  lines200         (emulator only) modes 00h-03h at 200 lines (AH=12h BL=30h AL=00h): the registers of
+                   Ferraro Table 9.6's 200-line columns, the BIOS data (8-line characters), the CGA
+                   palette and the 8x8 font in plane 2, one check per mode; AX=1112h/1111h there
+                   (display end rows x H x 2 - 1); AL=02h gives 400 lines again, and 07h has no
+                   200-line form
   display_switch   (emulator only) AH=12h BL=35h AL=02h: AL=12h and the state saved at ES:DX (IBM)
   775_writes        (emulator only, Trio64V2 model) the datasheet rules about writes (docs/chip-rules.md):
                    CR26 = 00h after CR39 = A5h on every mode set, with CR23 = 00h at that moment although
@@ -2167,6 +2172,94 @@ def t_mono(c):
     return 'mode 07h/0Fh, equipment word, %d DCC pairs' % len(pairs)
 
 
+TABLE_9_6 = os.path.join(REPO, 'cleanroom-facts/s3/cleanroom/primary-extracts/'
+                         'ferraro-table-9-6-control-register-initial-values.md')
+
+
+def table_9_6():
+    """Ferraro Table 9.6 from the cleared extract: {group: {mode: {index: value}}}, the groups
+    general, sequence, crtc, graphics and attribute (the extract's ### headings)."""
+    out, group, modes = {}, None, None
+    for line in open(TABLE_9_6):
+        if line.startswith('### '):
+            group = line[4:].split()[0].lower()
+            out[group] = {}
+        elif group and line.startswith('| '):
+            cells = [s.strip() for s in line.strip().strip('|').split('|')]
+            if cells[0] == 'Index':
+                modes = [int(s, 16) for s in cells[1:]]
+            elif cells[0] != '---':
+                for mode, v in zip(modes, cells[1:]):
+                    out[group].setdefault(mode, {})[int(cells[0], 16)] = int(v, 16)
+    return out
+
+
+def t_lines200(c):
+    """Modes 00h-03h at 200 lines (AH=12h BL=30h AL=00h, then AH=00h), one check per mode
+    (lines200.<mode>h): the registers of Ferraro Table 9.6's 200-line columns (MISC, SR01-04,
+    CR00-18 but CR0C-0F, which the mode set's page and cursor set, AR00-13, GR00-08); the BIOS data
+    (columns, rows 25, character height 8 (MODE-3), page length as at 400 lines); the CGA palette in
+    DAC entries 00h-3Fh (B00-11; the project's choice for 200 lines, modeset.inc load_palette); the
+    8x8 font in plane 2 (B00-14), against Gil's VGA-ROM.F08 in build/fonts when it is there.
+    lines200.font_recalc: AX=1112h and 1111h in mode 03h at 200 lines give 25 and 14 rows and the
+    vertical display end rows x H x 2 - 1 (B1110-6, double scan). Then
+    AL=02h (400 lines) gives mode 03h at 16 lines a character again, and 07h has no 200-line form
+    (B12.30-4): it is set at 400 lines."""
+    t96 = table_9_6()
+    m = c.machine()
+    f08 = os.path.join(REPO, 'build', 'fonts', 'VGA-ROM.F08')
+    font = open(f08, 'rb').read() if os.path.isfile(f08) else None
+    for mode in range(4):
+        m.int10(0x1200, bx=0x30)
+        m.int10(mode)
+        err = []
+        r = m.r
+        if r['misc'] != t96['general'][mode][0]:
+            err.append('MISC %02X (%02X)' % (r['misc'], t96['general'][mode][0]))
+        for name, regs, group, idx in (('SR', r['seq'], 'sequence', range(1, 5)),
+                                       ('CR', r['crtc'], 'crtc', [i for i in range(0x19) if not 0x0C <= i <= 0x0F]),
+                                       ('AR', r['atc'], 'attribute', range(0x14)),
+                                       ('GR', r['gc'], 'graphics', range(9))):
+            for i in idx:
+                if regs.get(i, 0) != t96[group][mode][i]:
+                    err.append('%s%02X %02X (%02X)' % (name, i, regs.get(i, 0), t96[group][mode][i]))
+        cols = 40 if mode < 2 else 80
+        got = (m.mem(0x44A, 1)[0], m.mem(0x484, 1)[0], m.mem(0x485, 1)[0], word(m, 0x44C))
+        if got != (cols, 24, 8, 0x800 if mode < 2 else 0x1000):
+            err.append('BDA columns/rows-1/height/page %s' % (got,))
+        d = m.dac_bytes()
+        bad = [i for i in range(64) if tuple(d[3 * i:3 * i + 3]) != cga(i)]
+        if bad:
+            err.append('DAC %02X %s, not the CGA palette' % (bad[0], d[3 * bad[0]:3 * bad[0] + 3].hex()))
+        if font:
+            bad = [ch for ch in range(256) if bytes(m.vram[4 * (ch * 32 + k) + 2] for k in range(8)) != font[ch * 8:ch * 8 + 8]]
+            if bad:
+                err.append('plane 2 glyph %02X not the 8x8 font' % bad[0])
+        c.sub('lines200.%02xh' % mode, 'FAIL' if err else 'PASS', '; '.join(err))
+    # AH=11h text font loads at 200 lines (B1110-6): the vertical display end is rows x H x 2 - 1
+    err = []
+    for ax, h in ((0x1112, 8), (0x1111, 14)):
+        m.int10(0x1200, bx=0x30)
+        m.int10(0x03)
+        m.int10(ax, bx=0)
+        cr = m.r['crtc']
+        rows = 200 // h
+        end = cr.get(0x12, 0) | (cr.get(0x07, 0) & 0x02) << 7 | (cr.get(0x07, 0) & 0x40) << 3
+        if (m.mem(0x485, 1)[0], m.mem(0x484, 1)[0], end) != (h, rows - 1, rows * h * 2 - 1):
+            err.append('AX=%04Xh: height %d rows %d display end %d, expected %d %d %d' % (
+                ax, m.mem(0x485, 1)[0], m.mem(0x484, 1)[0] + 1, end, h, rows, rows * h * 2 - 1))
+    c.sub('lines200.font_recalc', 'FAIL' if err else 'PASS', '; '.join(err))
+    m.int10(0x1200, bx=0x30)
+    m.int10(0x07)
+    err = '' if m.mem(0x485, 1)[0] == 16 else '07h after AL=00h: height %d, expected 16 (400 lines)' % m.mem(0x485, 1)[0]
+    m.int10(0x1202, bx=0x30)
+    m.int10(0x03)
+    if m.mem(0x485, 1)[0] != 16 or m.r['crtc'].get(9, 0) & 0x1F != 0x0F:
+        err += ' 03h after AL=02h: height %d CR09 %02X' % (m.mem(0x485, 1)[0], m.r['crtc'].get(9, 0))
+    c.sub('lines200.back', 'FAIL' if err else 'PASS', err.strip())
+    return 'modes 00h-03h at 200 lines%s' % ('' if font else ' (no build/fonts/VGA-ROM.F08: font not checked)')
+
+
 def t_sense(c):
     """Milestone 5, the monitor sense at POST (docs/cleanroom/spec-d-sense.md). With each display kind
     attached (Machine.monitor, src/emu/monitor.py) POST must run the sense procedure (SENSE-2: drive one
@@ -2787,7 +2880,7 @@ TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('sense', t_sense), ('display_switch', t_display_switch),
+         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -2821,20 +2914,12 @@ EXPECTED_FAIL = {
     # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
-    'mode.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
-    'mode.0[D-F]h': 'the EGA graphics modes (past milestone 1)',
-    'mode.1[01]h': 'the EGA/VGA graphics modes 10h and 11h (past milestone 1)',
     'int10.state': 'AH=1Bh (past milestone 1)',
     'int10.pixel': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
     'vbe': 'VBE (past milestone 1)',
-    'vga_registers.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
-    'vga_registers.0[d-f]h': 'the EGA graphics modes (past milestone 1)',
-    'vga_registers.1[01]h': 'the EGA/VGA graphics modes 10h and 11h (past milestone 1)',
     'vga_registers.*.state': 'AH=1Bh (past milestone 1)',
-    'vga_palettes.0[4-6]h': 'the CGA graphics modes (past milestone 1)',
-    'vga_palettes.0[d-e]h': 'the EGA graphics modes (past milestone 1)',
     'mono.0fh_pixels': 'AH=0Ch/0Dh in mode 0Fh (past milestone 1)',
-    'mono.sequence.0fh': 'mode 0Fh (past milestone 1)',
+    'mono.0fh_chars': 'AH=09h/08h/06h in mode 0Fh: the text calls draw in 12h and 13h only (gfx.inc)',
     'mono.dcc': 'AX=1A01h (past milestone 1: AH=1Ah beyond AL=00h)',
     'display_switch': 'AH=12h BL=35h (past milestone 1)',
     # the tests that need VBE as a whole
@@ -2849,16 +2934,17 @@ EXPECTED_FAIL = {
     'vgalog_mem': 'VBE (past milestone 1): VGALOG logs a 4F02h mode set',
     'vgalog_trace': 'VBE (past milestone 1): VGALOG traces a 4F02h mode set',
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
-    'vgatest.01': 'the graphics modes (past milestone 1)',
+    'vgatest.04': 'AH=05h display pages in the graphics modes 0Dh, 0Eh and 10h',
+    'vgatest.05': 'AH=06h/08h in the graphics modes 04h-11h: the text calls draw in 12h and 13h only',
     'vgatest.06': 'AH=09h/08h in the graphics modes (past milestone 1)',
     'vgatest.07': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
     'vgatest.12': 'AH=1Bh and the graphics modes (past milestone 1)',
-    'vgatest.13': 'the graphics modes (past milestone 1)',
     'vgatest.14': 'AH=0Ch/0Dh in mode 13h (past milestone 1)',
     'vgatest.16': 'the graphics modes (past milestone 1)',
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
     'validate*.mode_[0-9a-f][0-9a-f]h': 'the graphics modes, and the AH=1Bh state block (DS+) of every mode',
     'validate*.s3.planar_scroll_s3_6ah_*': 'S3 mode 6Ah (past milestone 1)',
+    'validate*.ega.planar_scroll_12h_0dh_*': 'AH=06h/07h in mode 0Dh: the text calls draw in 12h and 13h only',
     'validate*.cga.ah_05_pages_*': 'mode 0Dh (past milestone 1)',
     'validate*.ah_0c_0d_pixels_*': 'AH=0Ch/0Dh and the graphics modes (past milestone 1)',
     'validate*.cga.ah_06_07_cga_graphics_scroll_*': 'the CGA graphics modes (past milestone 1)',
@@ -2882,6 +2968,7 @@ TAGS = {
     'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
+    'lines200': 'cga vga emu cleanroom clean',
     'sense': 'vga emu cleanroom sense clean',
     'display_switch': 'vga emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',

@@ -82,3 +82,30 @@ has no logo and no AH=11h.
 
 **Wanted:** a call contract in the form of the milestone contracts (milestone-calls.md): the calls
 with their inputs and order, and what a program must see after each.
+
+## Q-2026-11-22-4
+
+**Milestone:** later
+
+**Rules:** TAB-13, TAB-14, TAB-15, B00-7, MODE-3
+
+**Question:** A program that reads the video parameter table through 0040:00A8h (the save pointer
+table's first pointer) right after POST: what must it read in the 64 bytes of entries 00h-03h
+(modes 00h-03h at 200 lines), 08h-0Ch (unused on a VGA) and 0Fh-10h (modes 0Fh and 10h with 64 KB)?
+And right after AH=12h BL=30h AL=00h (200 lines) and AH=00h with mode 00h, 01h, 02h or 03h, what
+must it read in 0040:004Ah, 004Ch, 0084h and 0085h, and in MISC, SR01-04, CR00-18h, AR00-14h and
+GR00-08h?
+
+**Observed:** The clean ROM's table holds Ferraro Table 9.6's 200-line register values in entries
+00h-03h, with bytes 00h-04h those of the 400-line forms but the character height 8, and 64 zero
+bytes in entries 08h-0Ch, 0Fh and 10h.
+
+**Tried:** Ferraro Table 9.6 (pages 303-305, checked against the page images, 22 November 2026):
+the register values of 00h-03h at 200 lines (8-dot, CR09 = C7h, AR00-0Fh the CGA values 00h-07h,
+10h-17h), but not the entry's bytes 00h-04h, and no column for the 64 KB forms of 0Fh and 10h;
+RBIL MEM 0040:00A8h (#M0041, #M0042) and VGADOC VGABIOS.TXT: the entry order and layout, no values;
+VGATEST2.ZIP (the allowlisted SimTel distribution): no 200-line or 64 KB tables.
+
+**Wanted:** a rule: the 64 bytes of each of entries 00h-03h, 08h-0Ch, 0Fh and 10h as a program reads
+them, or the name of a cleared source that gives them; and whether Table 9.6's 200-line columns are
+what a program reads after a 200-line mode set of 00h-03h.

@@ -17,7 +17,7 @@
 ; the DAC), 10.6 (the attribute controller registers) and 10.7 (the DAC ports); RBIL INT
 ; 10/AX=1000h-101Bh. The rules are B10-n and B10xx-n of bios-rules.md.
 ;
-; Routines: dac_ega, dac_mono, dac_256, dac_rgb (one entry, with grey summing), dac_grey;
+; Routines: dac_ega, dac_cga, dac_mono, dac_256, dac_rgb (one entry, with grey summing), dac_grey;
 ; i10_palette (AH=10h) and its helpers attr_get, attr_set, attr_done, pal_write.
 
 ; dac_start: PEL mask FFh (every DAC address bit used), write index 0, DX = the data port, ready
@@ -62,6 +62,42 @@ dac_ega:
         bt bx, cx
         jnc .done
         add al, 0x15
+.done:  ret
+
+; dac_cga: DAC entries 00h-3Fh = the CGA palette (B00-11, a formula): for entry i, n = 15h if
+; bit 4, else 0; red = 2Ah if bit 2 + n, green = 2Ah if bit 1 + n, blue = 2Ah if bit 0 + n; but
+; green = 15h when bits 4 and 2-0 are 0 and 110b (brown, Ferraro Table 8.14 entry 6). Grey with
+; grey summing on (dac_rgb). In: DS = 0040h. Clobbers: AX, BX, CX, DX.
+dac_cga:
+        call dac_start
+        xor bl, bl              ; BL = the entry
+.entry: xor bh, bh              ; BH = n, the intensity
+        test bl, 0x10
+        jz .rgb
+        mov bh, 0x15
+.rgb:   xor cl, cl              ; bit 0: blue
+        call .component
+        mov ch, al
+        mov cl, 1               ; bit 1: green
+        call .component
+        mov ah, bl
+        and ah, 0x17
+        cmp ah, 0x06            ; brown: green 15h
+        jne .green
+        mov al, 0x15
+.green: mov ah, al
+        mov cl, 2               ; bit 2: red
+        call .component
+        call dac_rgb
+        inc bl
+        cmp bl, 0x40
+        jb .entry
+        ret
+.component:                     ; AL = BH + 2Ah if BL bit CL
+        mov al, bh
+        bt bx, cx
+        jnc .done
+        add al, 0x2A
 .done:  ret
 
 ; dac_rgb: one DAC entry at the data port DX: red AL, green AH, blue CH (6 bits each). With grey

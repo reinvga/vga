@@ -34,15 +34,15 @@
 ; gfx_mode, gfx_cw, gfx_save, gfx_restore, gfx_cell, gfx_draw, gfx_scroll_window.
 
 ; ---------------------------------------------------------------------------
-; gfx_mode: CF = 0 if the mode in 0040:0049h is a graphics mode of std_modes (12h, 13h), else
-; CF = 1. In: DS = 0040h. Kept: everything but AL, DI.
+; gfx_mode: CF = 0 if the mode in 0040:0049h is a graphics mode these functions draw in (TM_DRAW
+; in std_modes: 12h, 13h), else CF = 1; the other graphics modes are mode sets only (modeset.inc). In: DS = 0040h. Kept: everything but AL, DI.
 ; gfx_cw: AX = the bytes a cell is wide in the current graphics mode: 1 in a planar mode (8
 ; pixels a byte), 8 in mode 13h (a byte a pixel). In: DS = 0040h. Kept: everything but AX.
 ; ---------------------------------------------------------------------------
 gfx_mode:
         call current_mode_row
         jc .done
-        test byte [cs:di+TM_FLAGS], TM_GRAPHICS ; CF = 0
+        test byte [cs:di+TM_FLAGS], TM_DRAW     ; CF = 0
         jnz .done
         stc
 .done:  ret
