@@ -124,5 +124,7 @@ status 0, 3 input status 1 (the names are ours, from Ferraro 10.2).
   modes 0Dh and 10h (table: 10h, which selects odd/even in a planar mode;
   vgaparm.inc: 00h), GR07 of modes 0Dh, 10h and 11h (table: 00h, 00h, 05h;
   vgaparm.inc: 0Fh, 0Fh, 01h) and AR13 of mode 07h (table: 00h; vgaparm.inc:
-  08h). The question which values are IBM's is open
+  08h). Since 23 November 2026 the ROM has GR07 = 00h in 0Dh, 10h and 11h (11h
+  against the table's 05h) and keeps GR05 = 00h and AR13 = 08h (src/rom/vgaparm.py
+  OVERRIDES, NINE_DOT_PAN). The question which values are IBM's is open
   ([return/dirty-side-questions.md](../../../../return/dirty-side-questions.md), Q-2026-11-22-2).

@@ -46,8 +46,8 @@ and 400 lines, or the name of a cleared source that gives them.
 **Question:** Right after INT 10h AH=00h sets mode 0Dh or 10h, what must a program read in GR05?
 After mode 0Dh, 10h or 11h, in GR07? After mode 07h, in AR13?
 
-**Observed:** The clean ROM leaves GR05 = 00h after modes 0Dh and 10h, GR07 = 0Fh, 0Fh and 01h
-after modes 0Dh, 10h and 11h, and AR13 = 08h after mode 07h. Ferraro Table 9.6 prints GR05 = 10h
+**Observed:** The clean ROM leaves GR05 = 00h after modes 0Dh and 10h, GR07 = 00h after modes
+0Dh, 10h and 11h (0Fh, 0Fh and 01h before 23 November 2026), and AR13 = 08h after mode 07h. Ferraro Table 9.6 prints GR05 = 10h
 (odd/even) for 0Dh and 10h, GR07 = 00h, 00h and 05h, and AR13 = 00h in every mode; its column for
 mode 0Eh has GR07 = 0Fh.
 

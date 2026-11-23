@@ -75,13 +75,13 @@ TITLE = {'text200': 'mode %02Xh at 200 lines', 'text350': 'mode %02Xh at 350 lin
          'text400': 'mode %02Xh at 400 lines', 'mono400': 'mode %02Xh at 400 lines',
          'mono350': 'mode %02Xh at 350 lines', 'graphics': 'mode %02Xh'}
 
-# The cells where the ROM keeps a value other than Table 9.6's, {(mode, register): value}, until
-# Q-2026-11-22-2 is answered: the values the ROM has set since 21 November 2026 and the card runs
-# pass with. GR05 bit 4 (odd/even) is off in the planar modes 0Dh and 10h, so CPU access goes to the
-# four planes as in 0Eh and 12h; GR07 (colour don't care) is that of 0Eh (0Fh) in 0Dh and 10h and 01h
-# in 11h. The tests that tell the candidates apart are in return/question-notes.md.
-OVERRIDES = {(0x0D, 'GR05'): 0x00, (0x10, 'GR05'): 0x00,
-             (0x0D, 'GR07'): 0x0F, (0x10, 'GR07'): 0x0F, (0x11, 'GR07'): 0x01}
+# The cells where the ROM does not take Table 9.6's value, {(mode, register): value}, until
+# Q-2026-11-22-2 is answered. No cleared source gives another value for them, so they are 00h
+# (owner decision, 23 November 2026: a value no source gives is zero): GR05 in the planar modes
+# 0Dh and 10h (Table 9.6: 10h, odd/even, which pairs the planes for CPU access; 00h is what the ROM
+# has set since 21 November 2026) and GR07 (colour don't care, read mode 1 only) in 11h (Table 9.6:
+# 05h). The tests that tell the candidates apart are in return/question-notes.md.
+OVERRIDES = {(0x0D, 'GR05'): 0x00, (0x10, 'GR05'): 0x00, (0x11, 'GR07'): 0x00}
 # AR13 in a 9-dot text mode: 08h shifts the picture by no dot, 00h by one (T32/64 AR13, page 14-45:
 # "9 pixel/char." 1000b = 0, 0000b = 1). Table 9.6 prints 00h in every column; a project choice
 # (Q-2026-11-22-2 asks for 07h): the 9-dot modes start at the left edge as the 8-dot ones do.

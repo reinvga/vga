@@ -95,8 +95,12 @@ byte; `make check` runs `vgaparm.py --check`. Two rules differ from the list abo
 CRTC is the mode's 400-line VGATEST CRTC with mode 10h's vertical timing (Table 9.6's 200-line
 columns give a cursor location CR0F of 31h/59h, the table has 00h), and AR13 = 08h in the 9-dot
 text modes (07h, 17h-19h) is a project choice cited to T32/64 AR13 (08h shifts a 9-dot character
-by no dot). The five GR cells stay listed overrides (`OVERRIDES`) until Q-2026-11-22-2 is
-answered.
+by no dot).
+
+**Changed 23 November 2026 (owner decision: a value no cleared source gives is zero; a value the S3
+data book gives may be used):** GR07 in 0Dh and 10h takes Table 9.6's 00h (was 0Fh); GR07 in 11h is
+00h (was 01h; Table 9.6: 05h) and GR05 in 0Dh and 10h stays 00h (Table 9.6: 10h), both listed in
+`OVERRIDES` until Q-2026-11-22-2 is answered. AR13 = 08h in the 9-dot modes stays (T32/64 AR13).
 
 **The six cells can also be decided by test, on the clean side:** build ROMs with each candidate
 value and compare on the card and in the emulator, with the clean tools only:

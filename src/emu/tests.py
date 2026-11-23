@@ -469,6 +469,29 @@ def t_vga_registers(c):
     return '%d modes' % len(ents)
 
 
+def t_open_cells(c):
+    """The parameter table cells no VGATEST table gives and Q-2026-11-22-2 asks about, after the mode
+    set: GR05 = 00h in 0Dh and 10h and GR07 = 00h in 11h (no cleared source gives another value,
+    owner decision 23 November 2026), GR07 = 00h in 0Dh and 10h (Ferraro Table 9.6), AR13 = 08h in
+    the 9-dot text modes 03h and 07h at 400 lines and 07h at 350 lines (T32/64 AR13: no shift).
+    One check per mode (open_cells.<mode>h[.350])."""
+    want = [(0x0D, False, {'GR05': 0x00, 'GR07': 0x00}), (0x10, False, {'GR05': 0x00, 'GR07': 0x00}),
+            (0x11, False, {'GR07': 0x00}), (0x03, False, {'AR13': 0x08}), (0x07, False, {'AR13': 0x08}),
+            (0x07, True, {'AR13': 0x08})]
+    m = c.machine()
+    for mode, l350, regs in want:
+        if l350:
+            m.int10(0x1201, bx=0x30)
+        m.int10(mode)
+        snap = m.snapshot()
+        errs = ['%s=%02X(%02X)' % (r, snap[REGNAMES.index(r)], v) for r, v in regs.items()
+                if snap[REGNAMES.index(r)] != v]
+        c.sub('open_cells.%02xh%s' % (mode, '.350' if l350 else ''), 'FAIL' if errs else 'PASS', ' '.join(errs))
+        if l350:
+            m.int10(0x1202, bx=0x30)
+    return '%d modes' % len(want)
+
+
 def t_vga_palettes(c):
     """The default DAC after each mode set of vgaref.inc, one check per mode (vga_palettes.<mode>h)."""
     ents, dac_col, dac_mon = read_vgaref()
@@ -2946,7 +2969,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 
 TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
-         ('vga_palettes', t_vga_palettes),
+         ('vga_palettes', t_vga_palettes), ('open_cells', t_open_cells),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch),
@@ -2954,7 +2977,7 @@ TESTS = [('post', t_post), ('vga_registers', t_vga_registers),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
-TESTS[3:3] = VALIDATE_TESTS             # after vga_palettes, where the one validate test was
+TESTS[4:4] = VALIDATE_TESTS             # after open_cells, where the one validate test was
 
 # Categories of each test (tests.py -t, --list): the standard the expected values come from (mda, cga,
 # ega, vga = the IBM BIOS of that adapter; vbe = VESA; s3 = the chip and its datasheet; rom = the image
@@ -3027,7 +3050,8 @@ EXPECTED_FAIL = {
 
 TAGS = {
     'post': 'rom emu cleanroom clean',
-    'vga_registers': 'mda cga ega vga emu cleanroom clean', 'vga_palettes': 'cga ega vga emu cleanroom clean',
+    'vga_registers': 'mda cga ega vga emu cleanroom clean', 'open_cells': 'vga s3 emu cleanroom clean',
+    'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
