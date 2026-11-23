@@ -23,7 +23,8 @@
 ; ---------------------------------------------------------------------------
 ; post_wake: wake the chip, unlock the S3 registers, make the VGA registers writable.
 ; The wake-up sequence is the data book's (POST-2; T32/64 11.1 "Chip Wakeup", 14.6): setup mode,
-; "respond" in the setup option register, then operational mode with the decoders on.
+; "respond" in the setup option register, then operational mode with the decoders on
+; (vga_enable, which also wakes a board whose setup register is 3C3h, issue #58).
 ; Clobbers: AX, BL, DX.
 ; ---------------------------------------------------------------------------
 post_wake:
@@ -33,9 +34,7 @@ post_wake:
         mov dx, S3_SETUP_OPTION
         mov al, 0x01            ; the chip responds
         out dx, al
-        mov dx, S3_SUBSYS_ENABLE
-        mov al, 0x08            ; operational mode, address decoders on
-        out dx, al
+        call vga_enable         ; operational mode, address decoders on
         call s3_unlock          ; POST-3
         call s3_vga_writable    ; POST-35
         ret

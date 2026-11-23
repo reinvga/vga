@@ -96,18 +96,22 @@ alt_palette_loading:
         or [BDA_VGA_FLAGS], ah
         jmp alt_done
 
-; BL=32h (B12.32-1, B12.32-2; Ferraro 11.13.5): AL = 00h, 01h: video on, off, at once, through
-; the S3 video subsystem enable register 46E8h: 08h (address decoders on) or 00h (off;
-; T32/64 14.6, POST-2).
+; BL=32h (B12.32-1, B12.32-2; Ferraro 11.13.5): AL = 00h, 01h: video on, off, at once.
+; On: vga_enable, 46E8h = 08h and, if the chip still does not answer, 3C3h = 01h (T32/64 14.6,
+; POST-2). Off: 00h to both, 46E8h and 3C3h, since CR65 bit 2 says which one the chip decodes
+; and it is not read here; the 3C3h write on a 46E8h board is undone by vga_enable at the next
+; "on" (issue #58).
 alt_video_enable:
         cmp ah, 0x01
         ja int10_return
-        mov al, 0x08
-        or ah, ah
-        jz .out
+        jb .on
         xor al, al
-.out:   mov dx, S3_SUBSYS_ENABLE
+        mov dx, S3_SUBSYS_ENABLE
         out dx, al
+        mov dx, VGA_ENABLE
+        out dx, al
+        jmp alt_done
+.on:    call vga_enable
         jmp alt_done
 
 ; BL=33h (B12.33-1; Ferraro 11.13.6): AL = 00h, 01h: grey summing on, off for the next mode set;
