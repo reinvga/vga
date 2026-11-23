@@ -4,8 +4,8 @@
 ; The sign-on is two lines, every value read from the chip while the S3 registers are unlocked:
 ;   reinVGA-0.1-a76af67e
 ;   S3 Trio64 86C764 rev 00, 2MB EDO 50.1MHz
-; Line 1 is the ROM's own name and version with the commit it was built from (build.py: git's
-; short SHA, "+" when src/rom had changes not committed; ROM-8). Line 2 names the chip maker and
+; Line 1 is the ROM's own name and version with the commit of its source (build.py: the short SHA
+; of the last commit that changed src/rom, "+" when src/rom had changes not committed; ROM-8). Line 2 names the chip maker and
 ; the chip so hardware information tools identify the card (ROM-10 allows the chip names).
 ; Why print it at all: the system BIOS clears the screen soon after the option ROM returns, so
 ; init holds the screen for about 2 s (hold, timer.inc) to make the sign-on readable.
@@ -192,7 +192,7 @@ puthex: mov cx, 4
 
 ; The strings. ROM-8: the ROM's own wording; ROM-10: the chip maker and chip, no BIOS vendor.
 %ifndef REIN_VERSION
-%define REIN_VERSION "0.1"      ; build.py passes "0.1-<git short SHA>"
+%define REIN_VERSION "0.1"      ; build.py passes "0.1-<short SHA of the last src/rom commit>"
 %endif
 s_banner:     db "reinVGA-", REIN_VERSION, 0x0D, 0x0A, 0
 s_s3:         db "S3 ", 0

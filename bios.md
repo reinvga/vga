@@ -63,7 +63,8 @@ GitHub Actions (`.github/workflows/build.yml`, Python 3.15) runs on every push t
 three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
 flat, as in `build/TOOLS.ZIP`; the version and the 8-digit SHA are the ones the tools print). `rom` builds and tests the ROM and publishes
 `rom-<version>-<shortsha>.zip`: `86c764p.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
-flat; the version and the 8-digit SHA are the ones the sign-on shows. Both zips are uploaded as the
+flat; the version and the 8-digit SHA are the ones the sign-on shows (the last commit that
+changed `src/rom`, so a commit elsewhere leaves the image as it was). Both zips are uploaded as the
 files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
 
 The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
