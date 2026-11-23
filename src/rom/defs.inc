@@ -163,8 +163,8 @@ UP_DAC_VALUES   equ 0x10        ;   far pointer: red, green, blue of each
 UP_MODES        equ 0x14        ;   the modes, FFh ends the list
 
 ; ---------------------------------------------------------------------------
-; The INT 10h caller frame. int10 saves every register (PUSHAD, then DS and ES) and points BP at
-; the copy; a function reads its inputs and writes its outputs there, and the exit restores
+; The INT 10h caller frame. int10 saves every register (FS, GS, PUSHAD, then DS and ES) and points
+; BP at the copy; a function reads its inputs and writes its outputs there, and the exit restores
 ; them all, so every register a function does not name comes back as the caller gave it
 ; (CONV-4). [bp+CALLER_xx] is the caller's register xx.
 ; ---------------------------------------------------------------------------
