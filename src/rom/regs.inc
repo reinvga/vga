@@ -5,8 +5,9 @@
 ;   cr_get, cr_set, cr_mod     CRTC registers      (AL = index; AH = value or bits to clear;
 ;   sr_get, sr_set, sr_mod     sequencer registers   BL = bits to set for the _mod forms)
 ;   gr_get, gr_set     graphics controller registers (AL = index; AH = value)
-;   reg_table          apply a table of (index, clear, set) rows through cr_mod or sr_mod
+;   reg_table          apply a table of (index, clear, set) rows to the CRTC or the sequencer
 ;   gr_table           write a table of (index, value) pairs to the graphics controller
+;   attr_get, attr_set, attr_done   attribute controller registers (the index/data flip-flop)
 ;   s3_unlock, s3_lock the S3 register keys (POST-3, POST-8)
 ;   s3_vga_writable    clear the S3 write protections of the standard registers (POST-35)
 ;   pci_read           read a PCI configuration dword (PCI 2.3 3.2.2.3.2, mechanism 1)
@@ -14,7 +15,14 @@
 ; Background: the S3 registers are locked at power-up and need "keys" written to CR38, CR39
 ; and SR08 before they can be read or written (T32/64 11.2, "Register Access"; primary extracts
 ; trio32-64-14.2-sr8-lock.md). The CRTC moves between 3B4h and 3D4h with MISC bit 0, so the
-; port is read from MISC each time instead of being assumed (Ferraro 10.2.1).
+; port is read from MISC instead of being assumed (Ferraro 10.2.1); a routine that writes many
+; CRTC registers reads it once (reg_table).
+;
+; Port I/O is the slowest thing the BIOS does: an IN or OUT takes 14 to 16 clocks on a 486 in
+; real mode before the bus cycle, which costs more (i486 PRM, instruction timing appendix). So an
+; index register is written together with its data by one 16-bit OUT (index in AL, data in AH,
+; T32/64 14.1; Ferraro 10.1.2), and the routines that run many times per mode set select the
+; port once.
 
 ; crtc_port: DX = the CRTC index port, 3D4h when MISC bit 0 = 1, else 3B4h (MISC is 00h at
 ; power-on, so before the first mode set the CRTC is at 3B4h). Kept: everything but DX.
@@ -66,41 +74,49 @@ gr_set: push dx
         ret
 
 ; cr_mod / sr_mod: read-modify-write: the register AL = (value and not AH) or BL. Used where
-; only some bits of a register belong to us and the rest must be kept. Kept: everything.
-cr_mod: push ax
-        push cx
-        mov ch, ah
-        not ch                  ; CH = the bits to keep
-        call cr_get
-        and ah, ch
-        or ah, bl
-        call cr_set
-        pop cx
+; only some bits of a register belong to us and the rest must be kept. The index is selected
+; once, then the data port is read and written (three port accesses). Kept: everything.
+cr_mod: push dx
+        call crtc_port
+        jmp reg_mod
+sr_mod: push dx
+        mov dx, SEQ_INDEX
+reg_mod:                        ; DX = index port (DX of the caller on the stack)
+        push ax
+        out dx, al
+        inc dx
+        in al, dx
+        not ah                  ; AH = the bits to keep
+        and al, ah
+        or al, bl
+        out dx, al
         pop ax
-        ret
-sr_mod: push ax
-        push cx
-        mov ch, ah
-        not ch
-        call sr_get
-        and ah, ch
-        or ah, bl
-        call sr_set
-        pop cx
-        pop ax
+        pop dx
         ret
 
-; reg_table: apply the rows (index, bits to clear, bits to set) at CS:SI through the routine at
-; DI (cr_mod or sr_mod), up to the index FFh. A table keeps a long list of register settings
-; readable, one register per line with its source. In: SI, DI. Clobbers: AX, BL, SI.
+; reg_table: apply the rows (index, bits to clear, bits to set) at CS:SI to the registers
+; behind the index port DX (SEQ_INDEX, or the CRTC port from crtc_port), up to the index FFh. A
+; table keeps a long list of register settings readable, one register per line with its source.
+; A row that clears every bit (clear = FFh) sets the register outright, so its old value is not
+; read (the mode set has many such rows; port I/O above).
+; In: DX, SI. Clobbers: AX, BX, SI.
 reg_table:
 .next:  mov al, [cs:si]
         cmp al, 0xFF
         je .done
-        mov ah, [cs:si+1]
-        mov bl, [cs:si+2]
-        call di
+        mov bx, [cs:si+1]       ; BL = the bits to clear, BH = the bits to set
         add si, 3
+        out dx, al              ; the index
+        inc dx
+        mov al, bh
+        cmp bl, 0xFF
+        je .write               ; every bit given by the row
+        in al, dx
+        not bl
+        and al, bl
+        or al, bh
+.write: out dx, al
+        dec dx
         jmp .next
 .done:  ret
 
@@ -115,6 +131,58 @@ gr_table:
         add si, 2
         jmp .next
 .done:  ret
+
+; ---------------------------------------------------------------------------
+; The attribute controller has one port, 3C0h, for index and data: a flip-flop says which a
+; write is, and reading input status 1 (3DAh or 3BAh) sets it to "index". Bit 5 of the index,
+; the palette address source (PAS), gives the palette registers to the host (0) or to the
+; display (1); while it is 0 the screen shows only the overscan colour, so whatever selects an
+; attribute register sets PAS = 1 again when it is done (Ferraro 10.6.1; B10-3, B10-4).
+; attr_index: the flip-flop to "index", then the index AL with PAS = 0 (AL = 00h-14h), so the
+;             next 3C0h write is the register's data and 3C1h reads it. Kept: everything.
+; attr_get:   AH = the attribute register AL (00h-14h). Leaves PAS = 0. Kept: everything but AH.
+; attr_set:   the attribute register AL (00h-14h) = AH. Leaves PAS = 0. Kept: everything.
+; attr_done:  PAS = 1, the palette back to the display: the flip-flop to "index", then the
+;             index 20h. Kept: everything.
+; ---------------------------------------------------------------------------
+attr_index:
+        push dx
+        push ax
+        call crtc_port
+        add dx, CRTC_TO_STATUS1
+        in al, dx
+        pop ax
+        mov dx, ATTR_PORT
+        out dx, al
+        pop dx
+        ret
+
+attr_get:
+        call attr_index
+        push dx
+        mov dx, ATTR_DATA_READ
+        xchg al, ah
+        in al, dx
+        xchg al, ah
+        pop dx
+        ret
+
+attr_set:
+        call attr_index
+        push dx
+        mov dx, ATTR_PORT
+        xchg al, ah
+        out dx, al
+        xchg al, ah
+        pop dx
+        ret
+
+attr_done:
+        push ax
+        mov al, 0x20
+        call attr_index
+        pop ax
+        ret
 
 ; s3_unlock: write the keys that open the S3 registers (POST-3; T32/64 11.2.1; CR38, CR39, SR8):
 ; CR38 = 48h opens CR30-CR3F, CR39 = A5h opens CR40-CR6C, SR08 = 06h opens SR09-SR18.

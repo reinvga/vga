@@ -14,10 +14,9 @@
                                  only after check and verify: never with a vendor video ROM
     rein86.py disk ls [dir]      list a directory on C: of the scratch VM (a snapshot)
     rein86.py disk get <file>... copy files from C: of the scratch VM to the current dir
-    rein86.py tools              build reinvga/tools, copy the programs to C:\\TOOLS (86Box stopped)
+    rein86.py tools              build the tools (src/tools), copy them to C:\\TOOLS (86Box stopped)
 
-Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy), REIN_TOOLS (the tools
-repository).
+Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy).
 """
 from __future__ import annotations
 
@@ -37,7 +36,7 @@ BIOS = Path(__file__).resolve().parents[3]
 BOX86 = Path(os.environ.get("BOX86", BIOS.parent / "86Box/build/src/86Box"))  # reinvga/86Box
 VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
-TOOLS = Path(os.environ.get("REIN_TOOLS", BIOS.parent / "tools"))
+TOOLS = BIOS  # the tools are in this repository (src/tools); make tools builds them in build/
 ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM in it
 CARD_ROM = "video/rein/86c764p.vbi"  # our fork's reinVGA Trio64 entry loads roms/<this>
 ROM = ROMS / CARD_ROM
@@ -438,7 +437,7 @@ def to_vhd(raw: str | Path, vhd: str | Path, like: str | Path) -> None:
 
 
 def tools() -> None:
-    """Build reinvga/tools and copy the programs to C:\\TOOLS on the scratch disk."""
+    """Build the tools of this repository and copy the programs to C:\\TOOLS on the scratch disk."""
     if running():
         die("86Box is running on the scratch VM: rein86.py cmd quit first")
     subprocess.run(["make", "-C", TOOLS, "tools"], check=True)

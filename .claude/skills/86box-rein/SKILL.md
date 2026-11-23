@@ -1,6 +1,6 @@
 ---
 name: 86box-rein
-description: Use when running the clean ROM (build/video/rein/86c764p.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's "reinVGA Trio64" BIOS in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying reinvga/tools to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
+description: Use when running the clean ROM (build/video/rein/86c764p.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's "reinVGA Trio64" BIOS in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying the tools (src/tools) to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
 ---
 
 # Running the clean ROM in 86Box
@@ -12,6 +12,25 @@ video, and the system BIOS is only run, never read, disassembled or compared.
 `rein86.py` (next to this file) does the steps. Run it from the bios repo root:
 
     S=.claude/skills/86box-rein/rein86.py
+
+### Testing a pull request: run it from the PR's worktree
+
+`rein86.py` takes everything from the checkout it lies in (the root three folders above it):
+the ROM (`build/video/rein/86c764p.vbi`), the tools (`make tools`, then `build/*.COM`, `*.EXE`,
+`*.BAT`) and the scratch VM (`build/86box-vm/`). To test a branch, run the copy in its worktree,
+from the worktree's root, so the VM gets that branch's ROM and that branch's tools:
+
+    cd /home/perhenden/devel/rein/vga-<branch>      # the PR's worktree
+    S=.claude/skills/86box-rein/rein86.py
+    make vbios-86c764                               # the branch's ROM
+    python3 $S prepare                              # a fresh scratch VM
+    python3 $S tools                                # make tools here, copy them to C:\TOOLS
+    python3 $S start
+
+`tools` prints the listing of `C:\TOOLS` afterwards: the programs should carry today's date
+(the guest's own clock is not synced, so check the dates there, not in the guest). Running the
+main checkout's `rein86.py` instead would test main's ROM and tools, not the branch's. `prepare`
+starts from the VM's own disk, so run `tools` again after every `prepare`.
 
 ## 86Box: our fork
 
@@ -82,6 +101,7 @@ If any of them shows it, stop and tell the user; never open the pull request.
 | 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
 | The clean ROM, built by `make` | `build/video/rein/86c764p.vbi`, found through `-R build` | |
+| The tools, built by `make tools` | `build/*.COM`, `*.EXE`, `*.BAT` of the same checkout | |
 
 Everything it writes goes to `build/86box-vm/` (a scratch VM, not an 86Box build: 86Box is
 never built or copied into the bios repo; it is built in `../86Box`): the scratch VM `vm/` (the
@@ -114,9 +134,9 @@ C0000h.
 
    If a check fails, stop and tell the user (`docs/86box-runs.md` "ROM paths"); never work around
    it.
-4. `python3 $S tools`: runs `make tools` in reinvga/tools (`../tools`, or `REIN_TOOLS`) and copies
-   the programs (`build/*.COM`, `*.EXE`, `*.BAT`) to `C:\TOOLS` on the scratch disk, replacing
-   older copies. 86Box must be stopped: the disk is converted to raw, written with mtools, and
+4. `python3 $S tools`: runs `make tools` in this repository (the tools are in
+   [src/tools](../../../src/tools/), built in `build/`) and copies the programs (`build/*.COM`,
+   `*.EXE`, `*.BAT`) to `C:\TOOLS` on the scratch disk, replacing older copies. 86Box must be stopped: the disk is converted to raw, written with mtools, and
    converted back to a dynamic VHD, with the original footer geometry (1024/255/63) put back,
    since qemu-img writes its own. `prepare` starts from the VM's disk again, so run `tools` after
    each `prepare`.
