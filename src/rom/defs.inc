@@ -122,6 +122,44 @@ PT_GC           equ 0x37        ; GR00-GR08
 PT_ENTRY_SIZE   equ 64
 
 ; ---------------------------------------------------------------------------
+; The save pointer table at 0040:00A8h and the tables it leads to (TAB-16 to TAB-24; RBIL
+; #M0037, #M0038, #M0045-#M0049; Ferraro 9.2.2). tables.inc holds the ROM's own; a program may
+; install a RAM copy with the optional ones (an override is used only in the modes it lists).
+; ---------------------------------------------------------------------------
+SPT_PARMS       equ 0x00        ; far pointer: the video parameter table
+SPT_DYN_SAVE    equ 0x04        ; far pointer: the dynamic save area (TAB-17), or 0
+SPT_ALPHA       equ 0x08        ; far pointer: alphanumeric character set override (TAB-18), or 0
+SPT_GRAPHICS    equ 0x0C        ; far pointer: graphics character set override (TAB-20), or 0
+SPT_SECONDARY   equ 0x10        ; far pointer: the secondary save pointer table (TAB-21)
+SP2_LENGTH      equ 0x00        ; secondary table: word, its length in bytes
+SP2_DCC         equ 0x02        ; far pointer: the display combination code table (TAB-22)
+SP2_ALPHA2      equ 0x06        ; far pointer: second alphanumeric override (TAB-23), or 0
+SP2_PROFILE     equ 0x0A        ; far pointer: user palette profile (TAB-24), or 0
+AO_HEIGHT       equ 0x00        ; alphanumeric override (TAB-18): bytes per character
+AO_BLOCK        equ 0x01        ;   the block of plane 2 to load
+AO_COUNT        equ 0x02        ;   word: number of characters
+AO_FIRST        equ 0x04        ;   word: the first character code
+AO_FONT         equ 0x06        ;   far pointer: the glyphs
+AO_ROWS         equ 0x0A        ;   displayable rows, FFh: as calculated
+AO_MODES        equ 0x0B        ;   the modes, FFh ends the list
+GO_ROWS         equ 0x00        ; graphics override (TAB-20): displayable rows
+GO_HEIGHT       equ 0x01        ;   word: bytes per character
+GO_FONT         equ 0x03        ;   far pointer: the font
+GO_MODES        equ 0x07        ;   the modes, FFh ends the list
+A2_HEIGHT       equ 0x00        ; second alphanumeric override (TAB-23): bytes per character
+A2_BLOCK        equ 0x01        ;   the block of plane 2 to load
+A2_FONT         equ 0x03        ;   far pointer: the 256 glyphs
+A2_MODES        equ 0x07        ;   the modes, FFh ends the list
+UP_UNDERLINE    equ 0x00        ; user palette profile (TAB-24): 01h, 00h or FFh
+UP_AR_COUNT     equ 0x04        ;   word: number of attribute registers (0-17)
+UP_AR_FIRST     equ 0x06        ;   word: the first (0-16; 16 is the overscan AR11)
+UP_AR_VALUES    equ 0x08        ;   far pointer: their values
+UP_DAC_COUNT    equ 0x0C        ;   word: number of DAC entries (0-256)
+UP_DAC_FIRST    equ 0x0E        ;   word: the first
+UP_DAC_VALUES   equ 0x10        ;   far pointer: red, green, blue of each
+UP_MODES        equ 0x14        ;   the modes, FFh ends the list
+
+; ---------------------------------------------------------------------------
 ; The INT 10h caller frame. int10 saves every register (PUSHAD, then DS and ES) and points BP at
 ; the copy; a function reads its inputs and writes its outputs there, and the exit restores
 ; them all, so every register a function does not name comes back as the caller gave it
