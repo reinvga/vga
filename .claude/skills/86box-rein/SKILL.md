@@ -13,6 +13,25 @@ video, and the system BIOS is only run, never read, disassembled or compared.
 
     S=.claude/skills/86box-rein/rein86.py
 
+### Testing a pull request: run it from the PR's worktree
+
+`rein86.py` takes everything from the checkout it lies in (the root three folders above it):
+the ROM (`build/video/rein/86c764p.vbi`), the tools (`make tools`, then `build/*.COM`, `*.EXE`,
+`*.BAT`) and the scratch VM (`build/86box-vm/`). To test a branch, run the copy in its worktree,
+from the worktree's root, so the VM gets that branch's ROM and that branch's tools:
+
+    cd /home/perhenden/devel/rein/vga-<branch>      # the PR's worktree
+    S=.claude/skills/86box-rein/rein86.py
+    make vbios-86c764                               # the branch's ROM
+    python3 $S prepare                              # a fresh scratch VM
+    python3 $S tools                                # make tools here, copy them to C:\TOOLS
+    python3 $S start
+
+`tools` prints the listing of `C:\TOOLS` afterwards: the programs should carry today's date
+(the guest's own clock is not synced, so check the dates there, not in the guest). Running the
+main checkout's `rein86.py` instead would test main's ROM and tools, not the branch's. `prepare`
+starts from the VM's own disk, so run `tools` again after every `prepare`.
+
 ## 86Box: our fork
 
 Our fork's `vid_s3.c` is modified on purpose: it has an entry of its own for the clean ROM, a
@@ -82,6 +101,7 @@ If any of them shows it, stop and tell the user; never open the pull request.
 | 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
 | The clean ROM, built by `make` | `build/video/rein/86c764p.vbi`, found through `-R build` | |
+| The tools, built by `make tools` | `build/*.COM`, `*.EXE`, `*.BAT` of the same checkout | |
 
 Everything it writes goes to `build/86box-vm/` (a scratch VM, not an 86Box build: 86Box is
 never built or copied into the bios repo; it is built in `../86Box`): the scratch VM `vm/` (the
