@@ -302,12 +302,16 @@ class Ctx:
         self.subs.append((name, status, ' '.join(str(detail).split())))
 
     def save(self, name, res):
-        """Keep a tool run in the log folder: NAME.LOG (stdout and stderr) and every file it created."""
+        """Keep a tool run in the log folder: NAME.LOG (stdout and stderr) and every file it created or
+        changed. A file put on the disk before the run (files=) and left as it was is not kept: it is
+        input, not a log (VGATEST's IBM tables are not of a kind the return export allows, RX-14)."""
         with open(os.path.join(self.logs, name + '.LOG'), 'wb') as f:
             f.write(bytes(res.stdout))
             if res.stderr:
                 f.write(b'\r\n--- stderr ---\r\n' + bytes(res.stderr))
         for fn, data in res.files.items():
+            if res.given.get(fn) == bytes(data):
+                continue
             with open(os.path.join(self.logs, name + '-' + fn if not fn.startswith(name) else fn), 'wb') as f:
                 f.write(bytes(data))
 
@@ -1464,6 +1468,8 @@ def t_vgatest(c):
     finally:
         Machine.monitor, Machine.noop = old_mon, old_noop
     c.save('VGATEST', r)
+    kept = sorted(f for f in os.listdir(c.logs) if f.startswith('VGATEST-') and f.endswith(('.COL', '.MON')))
+    check(not kept, 'the input tables kept in the logs: %s (RX-14 refuses them in the return export)' % kept)
     check(r.exit and r.exit[0] == 'exit', 'VGATEST did not run to its exit: %s' % (r.exit,))
     out = bytes(r.files.get('OUT.TXT', b'')).decode('latin1', 'replace')
     check(out.startswith('VGA Test file OUT.TXT'), 'no OUT.TXT or a wrong header: %r' % out[:60])
