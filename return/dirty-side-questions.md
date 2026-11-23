@@ -163,3 +163,31 @@ the palette, no note for mode 05h); RBIL INT 10/AH=0Bh/BH=01h: no note for mode 
 
 **Wanted:** a rule for AH=0Bh BH=00h/01h in mode 05h (the AR01-03 values), or the statement that
 B0B-6 stands for 05h as it is.
+
+## Q-2026-11-23-3
+
+**Milestone:** 4
+
+**Rules:** MODE-112, MODE-113
+
+**Question:** In VESA mode 101h (HT = 100 character clocks, HA = 80, Start Horizontal Blank CR02 =
+50h), at which character clock must End Horizontal Blank (CR03 bits 4-0, CR05 bit 7) end the
+blank so that all 640 pixels of every line show on an 86C764-P? MODE-112 asks for HT - 1 (99,
+6-bit value 23h).
+
+**Observed:** On an 86C764-P card (1 MB, and 2 MB with the 64-bit interleave jumper), with CR5D =
+00h: the blank end 23h (HT - 1) leaves the left 280 pixels of every line black (character
+clocks 0-34), the rest of the line right; VBESHOW 101, PC Player Benchmark at 101h and Chris's 3D
+Benchmark at 640x480 all show it. The blank end 22h (HT - 2, CR03 = 82h, the end every standard
+VGA mode with HT = 100 has) and 18h (character clock 88) show the whole picture with the frame on
+all four edges. CR5D bit 3 = 1 makes the screen black (blank end 63h) or darkens its lower half
+(blank end 58h). CR33 bit 5 = 1 with the blank end 23h does not bring the left part back. 86Box
+shows the picture whole with every one of these values.
+
+**Tried:** T32/64 table 11-2 and CR3, CR5D ("least significant six bits of the character clock
+counter value at which horizontal blanking ends"; CR5D bit 3 "BLANK pulse extended by 64
+DCLKs"); VGATEST's register values of the standard modes (the blank end at HT - 2 throughout).
+
+**Wanted:** a rule for the blank end of 101h, and of the later VESA modes, that shows the whole
+line on the Trio64 family (for example HT - 2), or the statement that the clean ROM's HT - 2 meets
+MODE-112's intent.

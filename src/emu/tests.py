@@ -53,7 +53,7 @@ Tests
                    100h (D0 = 0) and the refused numbers (VBE-30 to VBE-37), the functions outside
                    00h-02h, 05h (VBE-3), refused 4F02h numbers (VBE-2, VBE-41), the clear of all memory
                    and the bit 15 keep (VBE-43), the registers, timing and DAC after 4F02h 101h (VBE-44,
-                   MODE-104 to MODE-136), the BIOS data, AH=0Fh = 40h and AH=00h AL=40h/C0h (VBE-45),
+                   MODE-104 to MODE-136; the blank end at HT - 2, issue #50), the BIOS data, AH=0Fh = 40h and AH=00h AL=40h/C0h (VBE-45),
                    the same state after any mode (VBE-47), 4F05h and the far window function on every
                    bank, their refusals, the old CR35/CR51 bank fields, locks and indexes (VBE-5,
                    VBE-50 to VBE-57)
@@ -3187,6 +3187,11 @@ def t_vbe(c):
     bad += ['SR18 bit 7'] if sr.get(0x18, 0) & 0x80 else []
     bad += ['MISC %02X' % m.r['misc']] if m.r['misc'] != 0xEF else []
     check(not bad, 'VBE-44 / MODE-124 to MODE-136: %s' % ', '.join(bad))
+    # the blank ends at HT - 2 as in the standard modes, not HT - 1 (issue #50: the 764-P card blanked
+    # the left 280 pixels with HT - 1); 6 bits: CR05 bit 7 and CR03 bits 4-0, no CR5D bit 3
+    ebl = (cr.get(0x03, 0) & 0x1F) | (cr.get(0x05, 0) & 0x80) >> 2
+    check(ebl == (cr.get(0x00, 0) + 5 - 2) & 0x3F and not cr.get(0x5D, 0) & 8,
+          'MODE-112: blank end %02Xh (CR5D %02X), expected HT - 2 = %02Xh' % (ebl, cr.get(0x5D, 0), (cr.get(0x00, 0) + 3) & 0x3F))
     check(vbe_bank(m) == 0, 'VBE-53: bank %d after 4F02h, expected 0 (CR35 was 5)' % vbe_bank(m))
     hz, _, _, vtot = m.frame()
     check(abs(hz - 59.66) < 0.05 and vtot == 525, 'MODE-104/119: %.2f Hz %d lines, expected 59.66 Hz 525' % (hz, vtot))

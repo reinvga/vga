@@ -81,13 +81,13 @@ VBESHOW /R [/L]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 | `/A` | every graphics mode in turn, waiting for a key after each |
 | `/R` | robot: every graphics mode for about 0.5 s, for logs of every mode switch |
 | `/L` | a 1-pixel vertical line pattern instead of the colour bars (LCD clock and phase adjustment) |
-| `/O reg=val` | override a register after each mode set, before the picture and the measurement: `SRxx`, `CRxx`, `GRxx` or `ARxx`, index and value in hex with 1-2 digits, up to 8 (repeat `/O`). The S3 extended registers are unlocked for the write and the locks put back |
+| `/O reg=val` | override a register after each mode set, before the picture and the measurement: `SRxx`, `CRxx`, `GRxx` or `ARxx`, index and value in hex with 1-2 digits, up to 8 (repeat `/O`). The S3 extended registers are unlocked for the write and the locks put back. CR00-CR07 stay locked by CR11 bit 7, which every mode sets, and the chip drops the write without a sign: put `/O CR11=0C` first (the overrides are applied in order; issue #52) |
 | `/V` | debug log in `VBESHOW.DBG`: the ROM version, the BIOS calls, registers and timing |
 | `/S` | silent: no monitor warning, no key press before the modes |
 | `/H`, `/?`, `/HELP` | the help |
 
 Examples: `VBESHOW 101`, `VBESHOW 111 /L`, `VBESHOW /R /V /S > VBESHOW.LOG`,
-`VBESHOW 101 /O SR18=40`
+`VBESHOW 101 /O SR18=40`, `VBESHOW 101 /S /O CR11=0C /O CR03=82` (a CR00-CR07 override, #50)
 
 ### VGASHOW
 

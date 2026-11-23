@@ -365,9 +365,15 @@ VBE_MODE_HEAD equ $ - vbe_mode_head
 ; The standard registers of mode 101h in the layout of a video parameter table entry (PT_*,
 ; defs.inc), so modeset.inc loads them as it loads a standard mode (mode_entry). The values follow
 ; spec B's derivation for DMT 640x480 at 60 Hz (the timing table, MODE-104 to MODE-117): in
-; character clocks of 8 pixels HT = 100, HA = 80, sync 82-94, blank 80-99; in lines total 525,
+; character clocks of 8 pixels HT = 100, HA = 80, sync 82-94, blank 80-98; in lines total 525,
 ; active 480, sync 490-492, blank 479-524. The sequencer, attribute and graphics controller values
 ; are MODE-133's 256-colour set.
+; The blank ends at HT - 2, not at HT - 1 as MODE-112 says (project choice, issue #50): on the
+; 764-P card the 6-bit blank end of HT - 1 (23h) never matched in the line's last character
+; clock, so blanking ran on into the next line up to character clock 35 and the left 280 pixels
+; stayed black (VBESHOW 101, PC Player Benchmark, Chris's 3D Benchmark). With HT - 2 (22h) the
+; card shows all 640 pixels; it is the end every standard mode with HT = 100 has (VGATEST, CR03 =
+; 82h with CR05 bit 7 = 1). 86Box shows either value in full.
 vesa_101_parms:
         db 80                   ; 00h: columns, 640 / 8 (VBE-45)
         db 29                   ; 01h: rows - 1, 480 / 16 - 1 (VBE-45)
@@ -381,7 +387,7 @@ vesa_101_parms:
         db 0x5F                 ; CR00: horizontal total, HT - 5 (MODE-111)
         db 0x4F                 ; CR01: display end, HA - 1
         db 0x50                 ; CR02: blank start, HA (MODE-112)
-        db 0x83                 ; CR03: blank end bits 4-0 of HT - 1 (99 = 63h), bit 7 = 1
+        db 0x82                 ; CR03: blank end bits 4-0 of HT - 2 (98 = 62h; above), bit 7 = 1
         db 0x52                 ; CR04: sync start, 82
         db 0x9E                 ; CR05: blank end bit 5 in bit 7; sync end bits 4-0 of 94
         db 0x0B                 ; CR06: vertical total, 525 - 2 = 20Bh (MODE-115)

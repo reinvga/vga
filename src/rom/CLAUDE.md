@@ -31,6 +31,22 @@ before speed and size there.
   goes into the file of its group and into `int10_table` (int10.inc).
 - A jump table ends with `dw 0`, so `src/emu/codemap.py` (the coverage map) sees where it ends.
 
+## Rules from card runs
+
+What the cards showed that the data book and the emulators do not; each comes with its issue.
+
+- The horizontal blank ends before the line's last character clock: End Horizontal Blank (CR03
+  bits 4-0, CR05 bit 7) at HT - 2 or earlier, never HT - 1. On the 764-P a blank end of HT - 1
+  never matched, so blanking ran on into the next line and the left of every line stayed black;
+  86Box and our emulator show the picture whole either way, so only a card run catches it. Every
+  standard mode ends at HT - 2 (VGATEST). Leave CR5D bit 3 (blank + 64) at 0: on the card it
+  blacked or darkened the screen. Issue #50; the dirty side is asked about MODE-112
+  (Q-2026-11-23-3 in [return/dirty-side-questions.md](../../return/dirty-side-questions.md)).
+- Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
+  CR00-CR07 put `/O CR11=0C` first: CR11 bit 7, which every mode sets, locks them and the chip
+  drops the write without a sign (issue #52). Confirm an override took effect with `/V`
+  (`VBESHOW.DBG` dumps the registers) before reading the picture as a result.
+
 ## ROM version
 
 The ROM version is a.b.c, `VERSION` in [build.py](build.py); the sign-on shows it with the short

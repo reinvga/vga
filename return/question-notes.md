@@ -126,3 +126,27 @@ are blank, and nothing shows at the top right. The same ROM shows the icon and t
 under the Award 4.51PG of the DFI K6BV3+ in 86Box, which loads the logo glyphs with AH=11h. An
 earlier diagnostic run on the EPoX saw SR02 = 0Fh left after the logo was drawn. The clean side
 cannot tell which calls or direct register writes the EPoX build relies on.
+
+### 3. The horizontal blank end of mode 101h (Q-2026-11-23-3, open, 23 November 2026)
+
+**Asked:** at which character clock the blank of 101h must end so that the whole line shows on an
+86C764-P; MODE-112 asks for HT - 1.
+
+**Why:** on the 764-P the ROM's blank end of HT - 1 left the left 280 pixels of every line black
+(issue #50). The clean side fixed it in PR #51 with HT - 2 (CR03 = 82h), the end of every
+standard mode in VGATEST, without a rule from the dirty side; the choice is marked as a project
+choice in [src/rom/vbe.inc](../src/rom/vbe.inc).
+
+**What the clean side has found:** card runs with VBESHOW overrides (CR11 = 0Ch first, so CR03 and
+CR05 can be written): blank ends 22h (HT - 2) and 18h show the whole picture, 23h (HT - 1) the
+black strip; CR5D bit 3 = 1 blacks or darkens the screen; CR33 bit 5 = 1 does not help. Ruled out
+on the way: CR34/CR3B, CR54, the memory bus width (1 MB and 2 MB), CR33 bit 3, AR10 bit 6, CR3A
+bit 4, 4AE8h bit 0; CR0D = 28h showed the strip stays at its screen position while the picture
+moves. The T32/64 data book's table 11-2 ("least significant six bits of the character clock
+counter value at which horizontal blanking ends") does not say that the last clock of the line
+is not compared. Earlier runs in the same session seemed to rule the blank end out, because
+VBESHOW's /O cannot write CR00-CR07 while CR11 bit 7 is set (issue #52).
+
+**Plan while open:** HT - 2 for 101h and for every later VESA mode (src/rom/CLAUDE.md, "Rules from
+card runs"). When the answer comes, record the rule here and replace the project choice in
+vbe.inc with it.
