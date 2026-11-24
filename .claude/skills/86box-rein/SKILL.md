@@ -73,6 +73,14 @@ link):
     cd build
     make -j 10
 
+### Known 86Box bugs and shortcomings
+
+We keep a list of the bugs and shortcomings found in 86Box (its S3 Trio64 model and the rest) in
+[reinvga/86Box#2](https://github.com/reinvga/86Box/issues/2). Read it before taking a result in
+86Box for a ROM bug: a difference between 86Box and the card, or between 86Box and the emulator in
+`src/emu/`, may be one already listed there. When a run shows a new one, add it to that issue
+with what was seen, the run (ROM version, commit) and why it is 86Box and not the ROM.
+
 ### Pull requests to upstream 86Box
 
 A pull request to upstream 86Box ([86Box/86Box](https://github.com/86Box/86Box)) must never
