@@ -11,6 +11,35 @@ rewritten in the return export's format. Its question 1 became Q-2026-11-22-1 an
 its question 2 became Q-2026-11-22-3. When a question is answered, record here the date and the
 rule the answer became.
 
+### Answers in the cleanroom export of 24 November 2026 (b88fe46)
+
+The export (dirty-side commit dd8ae74) answered every question but Q-2026-11-24-3 (the 132-column
+text timing), which stays open. The rules are in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md)
+and [spec-b-modeset.md](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md); the dirty side's check of
+the ROM of the return export of 7c91c30 is in
+[findings.md](../cleanroom-facts/s3/cleanroom/findings.md). The sections below keep their "open"
+titles as the record of what was asked.
+
+| Question | Rule | ROM |
+| --- | --- | --- |
+| Q-2026-11-22-1 | MODE-12, MODE-17 to MODE-27 | meets them but for MODE-23 (below) |
+| Q-2026-11-22-2 | MODE-21, MODE-23, MODE-27; Sources disagree 13 (Table 9.6 errata) | to change: GR07 = 0Fh in 0Dh and 10h, 01h in 11h (issue #87) |
+| Q-2026-11-22-3 | open question 22: cannot be answered | nothing to do |
+| Q-2026-11-22-4 | TAB-31 to TAB-33, MODE-28 | to change: CR0F = 00h in entries 00h-03h (was 31h, 59h) (issue #87) |
+| Q-2026-11-23-1 | B09-12, B0A-2 | to change: 06h and 11h draw the character whatever BL bits 6-0 are, 0Fh in 11h (issue #88) |
+| Q-2026-11-23-2 | B0B-13 | meets it; citations and tests in issue #91 |
+| Q-2026-11-23-3 | MODE-112 (HT - 2) | meets it; the project choice in [vbe.inc](../src/rom/vbe/vbe.inc) becomes the rule; citations and tests in issue #91 |
+| Q-2026-11-23-4 | B01-7 | to change: CH bits 6-5 = 01b gives 1Eh/00h; 10b and 11b written unscaled (issue #89) |
+| Q-2026-11-23-5 | B1C-1 to B1C-5, B1C00-2 | meets them; citations and tests in issue #91 |
+| Q-2026-11-23-6 | B12.35-4 | meets it; citations and tests in issue #91 |
+| Q-2026-11-24-1 | MODE-109 (all modes) | meets it |
+| Q-2026-11-24-2 | MODE-113 (all modes) | to change: sync 32 CC in 113h-114h and 116h-117h, blank 64 in 116h-117h (issue #90) |
+| Q-2026-11-24-4 | MODE-102 (all modes) | meets it (106h not listed) |
+
+findings.md also flags BDA-20, which no question asked: the ROM writes 0040:00F8h (one higher after
+each INT 10h call) and 0040:00FFh at POST, in the inter-applications area 0040:00F0h-00FFh that
+belongs to programs (issue #86).
+
 ### 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
 
 **Asked:** the version of VALIDATE's `vgaref.inc` that holds every register of the standard modes,

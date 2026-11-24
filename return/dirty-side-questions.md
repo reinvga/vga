@@ -7,9 +7,13 @@ section per question, headed `## Q-<date>-<n>`, with the fields Milestone, Rules
 Observed, Tried and Wanted. A question asks for behaviour a program can see, never for how a vendor
 BIOS does something inside, and carries no clean ROM source, pseudo-code or design notes. An answer
 comes back only through the cleanroom export, as rule text after the leak review; when it has, the
-question is taken out of this file and the answer recorded in the clean side's notes.
+question gets a **Status** line naming and linking the rule that answers it, and the answer is recorded
+in the clean side's notes ([question-notes.md](question-notes.md)). An answered question is taken out
+of this file once the ROM meets its rule.
 
 ## Q-2026-11-22-1
+
+**Status:** answered (cleanroom export b88fe46, 24 November 2026) by MODE-17 to MODE-27 in [bios-rules.md, "Sequencer, graphics and attribute controller values of the standard modes"](../cleanroom-facts/s3/bios-rules.md#sequencer-graphics-and-attribute-controller-values-of-the-standard-modes), and MODE-12 (AR10 = 08h at 350 and 200 lines) in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md). The older 19-mode `vgaref.inc` does not cross and is not needed.
 
 **Milestone:** later
 
@@ -41,6 +45,8 @@ and 400 lines, or the name of a cleared source that gives them.
 
 ## Q-2026-11-22-2
 
+**Status:** answered (export b88fe46) by MODE-21 (GR05 = 00h in 0Dh and 10h), MODE-23 (GR07 = 01h in 11h, and 0Fh in 0Dh and 10h) and MODE-27 (AR13 = 08h in 07h) in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md#sequencer-graphics-and-attribute-controller-values-of-the-standard-modes); the Ferraro Table 9.6 errata are "Sources disagree" 13 of that part. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags GR07 in 0Dh, 10h and 11h.
+
 **Milestone:** later
 
 **Rules:** B00-7
@@ -60,6 +66,8 @@ attribute table. The IBM BIOS Interface Technical Reference and VGADOC: no value
 **Wanted:** a value for each of the four cells (GR05 in 0Dh and 10h, GR07 in 11h, AR13 in 07h).
 
 ## Q-2026-11-22-3
+
+**Status:** closed, cannot be answered (export b88fe46): open question 22 in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md) (the dirty side cannot observe the EPoX POST; a system BIOS that loads its logo glyphs with AH=11h gets the AH=11h rules).
 
 **Milestone:** later
 
@@ -84,6 +92,8 @@ has no logo and no AH=11h.
 with their inputs and order, and what a program must see after each.
 
 ## Q-2026-11-22-4
+
+**Status:** answered (export b88fe46) by TAB-31 (entries 00h-03h: Table 9.6's 200-line columns with its errata, CR0E = CR0F = 00h), TAB-32 (08h-0Ch) and TAB-33 (0Fh, 10h; 64 zero bytes are valid) in [bios-rules.md, "Video parameter table and save pointer table"](../cleanroom-facts/s3/bios-rules.md#video-parameter-table-and-save-pointer-table), and MODE-28 (CR0E = CR0F = 00h after every mode set) in the section above it. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags CR0F in entries 00h-03h.
 
 **Milestone:** later
 
@@ -111,6 +121,8 @@ them, or the name of a cleared source that gives them; and whether Table 9.6's 2
 what a program reads after a 200-line mode set of 00h-03h.
 
 ## Q-2026-11-23-1
+
+**Status:** answered (export b88fe46) by B09-12 (and B0A-2, B09-6 as amended) in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md): in 06h and 11h BL bits 6-0 do not change the drawing, the character always appears (pixel value 0Fh in 11h), bit 7 XORs. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags the ROM.
 
 **Milestone:** later
 
@@ -146,6 +158,8 @@ and VGATEST's expectation there is not a requirement.
 
 ## Q-2026-11-23-2
 
+**Status:** answered (export b88fe46) by B0B-13 in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md): mode 05h acts exactly as 04h; CT770R's labels describe the CGA, not a VGA BIOS. The ROM meets it.
+
 **Milestone:** later
 
 **Rules:** B0B-5, B0B-6, B0B-8, B0B-10
@@ -169,6 +183,8 @@ the palette, no note for mode 05h); RBIL INT 10/AH=0Bh/BH=01h: no note for mode 
 B0B-6 stands for 05h as it is.
 
 ## Q-2026-11-23-3
+
+**Status:** answered (export b88fe46) by MODE-112 in [spec-b-modeset.md](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md): the blank ends at HT - 2 (22h in 101h), never HT - 1. The ROM meets it (PR #51).
 
 **Milestone:** 4
 
@@ -198,6 +214,8 @@ MODE-112's intent.
 
 ## Q-2026-11-23-4
 
+**Status:** answered (export b88fe46) by B01-7 in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md) (open question 2 of AH=01h marked answered): CH bits 6-5 = 01b gives CR0Ah/CR0Bh = 1Eh/00h with emulation on and off; 10b and 11b are written as given, unscaled. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags the ROM.
+
 **Milestone:** later
 
 **Rules:** B01-4, B01-5, B01-7
@@ -225,6 +243,8 @@ whether CH bits 6-5 = 11b gives the same), or the statement that B01-7 stands as
 VGATEST's expectation there is not a requirement.
 
 ## Q-2026-11-23-5
+
+**Status:** answered (export b88fe46) in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md): (a) B1C-2, B1C-3 (MISC at offset 09h is valid, the restore puts MISC back); (b) B1C-4; (c) B1C00-2 (no fixed BX); (d) B1C-1 (CX bits 3-15 may be ignored, CX = 0 saves nothing); (e) B1C-5 (saved mode and write address; the read address stays open question 29). The ROM's choices meet them.
 
 **Milestone:** later
 
@@ -265,6 +285,8 @@ rules' intent. The rules leave these cases open (open questions 24-29 of AH=1Ch)
 
 ## Q-2026-11-23-6
 
+**Status:** answered (export b88fe46) by B12.35-4 in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md) (open question 17 marked answered): AL = 01h and 80h are no-ops, 46E8h bit 3 switches the video, restoring the saved state with AL = 03h is a valid choice. The ROM's choices meet it.
+
 **Milestone:** later
 
 **Rules:** B12.35-1, B12.35-2, B12.35-3, B12-1
@@ -293,6 +315,8 @@ meet B12.35-1's intent. The rules leave this open (open question 17).
 
 ## Q-2026-11-24-1
 
+**Status:** answered (export b88fe46) by MODE-109 (all modes) in [spec-b-modeset.md, "Later milestones"](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md#later-milestones-not-reviewed-for-milestones-1-4-does-not-cross): 4 pixels a character clock in colour modes 9 and 10, 8 in modes 0, 8 and 13. The ROM meets it.
+
 **Milestone:** later
 
 **Rules:** MODE-109, MODE-111, CLK-1
@@ -316,6 +340,8 @@ and 10 and passed for 110h-117h on the DSP-3364P).
 statement that VALIDATE's prediction states it.
 
 ## Q-2026-11-24-2
+
+**Status:** answered (export b88fe46) by MODE-113 (all modes) in [spec-b-modeset.md, "Later milestones"](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md#later-milestones-not-reviewed-for-milestones-1-4-does-not-cross): CR5D bits 3 and 5 stay 0, the sync is DMT's width or 32 character clocks, the blank at most 64. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags 113h, 114h (sync 31 for 32) and 116h, 117h (sync 31, blank 63).
 
 **Milestone:** later
 
@@ -362,6 +388,8 @@ book says "Extended VGA text modes up to 132 columns by 43 rows are possible". N
 meets the rules' intent; and whether 132x50 and 132x60, beyond the data book's 132x43, may be listed.
 
 ## Q-2026-11-24-4
+
+**Status:** answered (export b88fe46) by MODE-102 (all modes) in [spec-b-modeset.md, "Later milestones"](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md#later-milestones-not-reviewed-for-milestones-1-4-does-not-cross): 106h is not offered; 4F01h and 4F02h return AX = 014Fh. The ROM meets it.
 
 **Milestone:** later
 

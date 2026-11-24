@@ -91,17 +91,21 @@ most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz
 resolution table (T32/64 1.6) has 1024x768x32 and 1280x1024x16 only interlaced. A mode that needs
 2 MB is listed on a 1 MB card too, with ModeAttributes D0 = 0, and 4F02h refuses it.
 
-Choices the specification does not settle, each in [return/dirty-side-questions.md](return/dirty-side-questions.md):
+Choices the specification settled in the cleanroom export of 24 November 2026
+([return/question-notes.md](return/question-notes.md)), and the one still open
+([return/dirty-side-questions.md](return/dirty-side-questions.md)):
 
 - The 16-bit modes count the horizontal registers in units of 4 pixels (8 bytes), the rule of
-  VALIDATE's refresh prediction, which matched the card for 110h-117h (Q-2026-11-24-1).
-- A horizontal blank or sync longer than the 6-bit blank end and 5-bit sync end allow is cut to 63
-  and 31 character clocks; CR5D bits 3 and 5 stay 0 (issue #50). This affects 113h, 114h (sync
-  32 to 31) and 116h, 117h (blank 78 to 63, sync 34 to 31) (Q-2026-11-24-2).
+  VALIDATE's refresh prediction, which matched the card for 110h-117h: MODE-109 (all modes) in
+  [spec-b-modeset.md](cleanroom-facts/s3/cleanroom/spec-b-modeset.md).
+- CR5D bits 3 and 5 stay 0, so a horizontal blank is at most 64 and a sync at most 32 character
+  clocks (MODE-113, all modes). The ROM still cuts them to 63 and 31, which affects 113h, 114h
+  (sync 32 to 31) and 116h, 117h (blank 78 to 63, sync 34 to 31); MODE-113 asks for 64 and 32
+  (issue #90).
 - No public timing has 132 columns: 109h-10Ch use the 640-pixel line of DMT 640x480 with every
   interval times 132 / 80 (1056 of 1320 pixels at 41.54 MHz, 31.47 kHz) and the IBM 400- and
-  350-line or the DMT 480-line vertical timing (Q-2026-11-24-3).
-- 106h is left out for its clock (Q-2026-11-24-4).
+  350-line or the DMT 480-line vertical timing. Still open (Q-2026-11-24-3).
+- 106h is left out for its clock: MODE-102 (all modes).
 - BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
   would describe 3-byte pixels, which the Trio64 does not have).
