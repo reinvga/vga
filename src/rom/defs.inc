@@ -98,7 +98,7 @@ VGA_FLAGS_GREY     equ 0x02     ; 0089h bit 1: grey summing on (B12.33-1)
 ; ---------------------------------------------------------------------------
 ; Interrupt vectors, segment 0000h, 4 bytes each, offset first (RBIL INT 05, 1F, 42, 43, 6D; TAB-28, TAB-30)
 ; ---------------------------------------------------------------------------
-VEC_INT05       equ 0x05 * 4    ; print screen: our routine after AH=12h BL=20h (prtsc.inc)
+VEC_INT05       equ 0x05 * 4    ; print screen: our routine after AH=12h BL=20h (info/prtsc.inc)
 VEC_INT10       equ 0x10 * 4    ; video services: our handler
 VEC_INT1F       equ 0x1F * 4    ; the 8x8 glyphs of codes 80h-FFh
 VEC_INT42       equ 0x42 * 4    ; the system BIOS's video handler that we replaced
@@ -110,7 +110,7 @@ ROMSEG          equ 0xC000
 
 ; ---------------------------------------------------------------------------
 ; The video parameter table entry: 64 bytes per mode (TAB-13 to TAB-15; RBIL #M0041;
-; Ferraro 9.2.2). vgaparm.inc holds the table.
+; Ferraro 9.2.2). tables/vgaparm.inc holds the table.
 ; ---------------------------------------------------------------------------
 PT_COLUMNS      equ 0x00        ; text columns
 PT_LAST_ROW     equ 0x01        ; text rows - 1
@@ -124,7 +124,7 @@ PT_GC           equ 0x37        ; GR00-GR08
 PT_ENTRY_SIZE   equ 64
 
 ; ---------------------------------------------------------------------------
-; The AH=1Ch state classes (B1C-1; RBIL INT 10/AH=1Ch, #00048-#00050) and the blocks state.inc
+; The AH=1Ch state classes (B1C-1; RBIL INT 10/AH=1Ch, #00048-#00050) and the blocks state/state.inc
 ; keeps them in. The hardware block is RBIL's #00049 (B1C-3); from 05h to 3Fh it has the layout
 ; of a parameter table entry (PT_SEQ to PT_GC above), so the mode set's loaders restore it.
 ; ---------------------------------------------------------------------------
@@ -138,14 +138,15 @@ HS_GC_INDEX     equ 0x02        ;   the graphics controller index
 HS_ATTR_INDEX   equ 0x03        ;   the attribute controller index, palette address source included
 HS_FEATURE      equ 0x04        ;   feature control
 HS_SEQ          equ PT_SEQ      ;   SR01-SR04
-HS_MISC         equ PT_MISC     ;   the miscellaneous output register (project choice, state.inc)
+HS_MISC         equ PT_MISC     ;   the miscellaneous output register (project choice,
+                                ;   state/state.inc)
 HS_CRTC         equ PT_CRTC     ;   CR00-CR18
 HS_ATTR         equ PT_ATTR     ;   AR00-AR13
 HS_GC           equ PT_GC       ;   GR00-GR08
 HS_CRTC_PORT    equ 0x40        ;   word: the CRTC index port, 3D4h or 3B4h
 HS_LATCH        equ 0x42        ;   the latches of planes 0-3
 HS_BYTES        equ 0x46
-BS_BYTES        equ 0x32        ; BIOS data block (state.inc, bda_fields)
+BS_BYTES        equ 0x32        ; BIOS data block (state/state.inc, bda_fields)
 DS_MODE         equ 0x00        ; DAC block (B1C-5): 00h DAC in write mode, 03h in read mode
 DS_INDEX        equ 0x01        ;   the pixel address
 DS_MASK         equ 0x02        ;   the pixel mask
@@ -157,8 +158,8 @@ CR_LATCH        equ 0x22        ; CR22: the CPU latch GR04 bits 1-0 select, read
 
 ; ---------------------------------------------------------------------------
 ; The save pointer table at 0040:00A8h and the tables it leads to (TAB-16 to TAB-24; RBIL
-; #M0037, #M0038, #M0045-#M0049; Ferraro 9.2.2). tables.inc holds the ROM's own; a program may
-; install a RAM copy with the optional ones (an override is used only in the modes it lists).
+; #M0037, #M0038, #M0045-#M0049; Ferraro 9.2.2). tables/tables.inc holds the ROM's own; a program
+; may install a RAM copy with the optional ones (an override is used only in the modes it lists).
 ; ---------------------------------------------------------------------------
 SPT_PARMS       equ 0x00        ; far pointer: the video parameter table
 SPT_DYN_SAVE    equ 0x04        ; far pointer: the dynamic save area (TAB-17), or 0
@@ -218,7 +219,7 @@ CALLER_DL       equ CALLER_DX
 CALLER_DH       equ CALLER_DX + 1
 
 ; ---------------------------------------------------------------------------
-; Register access macros, for constant indexes and values (the routines are in regs.inc).
+; Register access macros, for constant indexes and values (the routines are in hw/regs.inc).
 ;   SET_CR index, value          CRn = value
 ;   MOD_CR index, clear, set     CRn = (CRn and not clear) or set
 ;   SET_SR, MOD_SR               the same for the sequencer

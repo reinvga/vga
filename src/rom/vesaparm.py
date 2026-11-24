@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Write src/rom/vesaparm.inc, the data of the VESA modes, from the public timings and spec B's rules.
+"""Write src/rom/vbe/vesaparm.inc, the data of the VESA modes, from the public timings and spec B's rules.
 
-    python3 src/rom/vesaparm.py [-o src/rom/vesaparm.inc]
+    python3 src/rom/vesaparm.py [-o src/rom/vbe/vesaparm.inc]
     python3 src/rom/vesaparm.py --check     exit 1 when vesaparm.inc differs from what it generates
 
 Every VBE 1.2 mode (VBE12 4, standards/vesa/vbe12.txt) this ROM lists, with its registers derived
@@ -77,7 +77,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import vgaparm  # noqa: E402
 
-OUT = os.path.join(HERE, 'vesaparm.inc')
+OUT = os.path.join(HERE, 'vbe', 'vesaparm.inc')
 FREF = 14.31818                         # MHz, PLL-1
 MCLK_SLOWEST = FREF * (40 + 2) / ((1 + 2) << 2)     # 50.11 MHz, SR10 41h / SR11 28h (POST-23)
 CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mode -> MHz (CLK-1)
@@ -443,7 +443,7 @@ def generate(vgaref):
                                                        (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17), (0x54, 0xF8)]
     assert m101.pll[:3] == (40, 1, 3)
 
-    out = ['; vesaparm.inc - the VESA modes of this ROM (VBE12 4): the mode list, one row per mode, the',
+    out = ['; vbe/vesaparm.inc - the VESA modes of this ROM (VBE12 4): the mode list, one row per mode, the',
            '; ModeInfoBlock heads, the parameter table entries and the S3 register lists. Written by',
            '; src/rom/vesaparm.py from DMT and IBM timings by spec B\'s rules (its header says which rule',
            '; gives which value); do not edit: change the script and run it again.',

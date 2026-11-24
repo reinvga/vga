@@ -15,7 +15,7 @@ rule the answer became.
 
 **Asked:** the version of VALIDATE's `vgaref.inc` that holds every register of the standard modes,
 and the source file or files it was generated from, with its generator if there is one, so that the
-clean side can check [src/rom/vgaparm.inc](../src/rom/vgaparm.inc) against IBM's values. The owner is sure that
+clean side can check [src/rom/tables/vgaparm.inc](../src/rom/tables/vgaparm.inc) against IBM's values. The owner is sure that
 this file was made from data files of the VGATEST distribution.
 
 **Why:** [src/rom/vgaparm.py](../src/rom/vgaparm.py) builds the ROM's video parameter table
@@ -135,7 +135,7 @@ cannot tell which calls or direct register writes the EPoX build relies on.
 **Why:** on the 764-P the ROM's blank end of HT - 1 left the left 280 pixels of every line black
 (issue #50). The clean side fixed it in PR #51 with HT - 2 (CR03 = 82h), the end of every
 standard mode in VGATEST, without a rule from the dirty side; the choice is marked as a project
-choice in [src/rom/vbe.inc](../src/rom/vbe.inc).
+choice in [src/rom/vbe/vbe.inc](../src/rom/vbe/vbe.inc).
 
 **What the clean side has found:** card runs with VBESHOW overrides (CR11 = 0Ch first, so CR03 and
 CR05 can be written): blank ends 22h (HT - 2) and 18h show the whole picture, 23h (HT - 1) the
@@ -193,8 +193,8 @@ have to change with it.
 **Asked:** the open questions 17 and 24-29 of bios-rules.md for AH=1Ch and BL=35h, as behaviour a
 program sees.
 
-**Why:** both calls are in the ROM from 0.1.6 ([src/rom/state.inc](../src/rom/state.inc),
-[src/rom/info.inc](../src/rom/info.inc)), and the public sources leave the cases asked open. The
+**Why:** both calls are in the ROM from 0.1.6 ([src/rom/state/state.inc](../src/rom/state/state.inc),
+[src/rom/info/alt.inc](../src/rom/info/alt.inc)), and the public sources leave the cases asked open. The
 ROM takes the project choices its header lists until the answers come back: offset 09h is MISC
 (it is offset 09h of a parameter table entry, which the rest of the block follows, and the
 restore needs the CRTC port and clock); the BIOS data class keeps the video fields only, as RBIL's

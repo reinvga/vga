@@ -50,7 +50,7 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -195,7 +195,7 @@ def main() -> None:
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
                            + (["-DDIAG"] if args.diag else []) + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
-                            "-i", os.path.dirname(SRC) + os.sep,     # vgaparm.inc
+                            "-i", os.path.dirname(SRC) + os.sep,     # the topic folders
                             "-o", binfile, SRC])
         if r.returncode:
             die("NASM failed with exit code %d" % r.returncode)

@@ -72,44 +72,72 @@
 ; Setup") and which extensions must be put back to VGA values (section 12 "VGA Compatibility").
 ;
 ; ===========================================================================================
-; The files (src/rom/), in the order this file includes them
+; The files (src/rom/): one topic per file, the files of a topic in a folder; in the order this
+; file includes them
 ; ===========================================================================================
-;   defs.inc     names: ports, BIOS data area fields, vectors, the INT 10h caller frame; macros
-;   (here)       the option ROM header, the PCI data structure, init (the POST outline)
-;   regs.inc     register access: CRTC, sequencer, graphics and attribute controllers, S3 keys, PCI
-;   timer.inc    PIT waits and the speaker
-;   post.inc     the POST steps: wake-up, PCI, memory clock, memory size, engine, BIOS data
-;   signon.inc   the sign-on and the teletype print routines
-;   int10.inc    the INT 10h entry and the dispatch table by AH
-;   modes.inc    the standard modes and their memory models (std_modes); where a page, a cell
-;                or a character cell is in video memory; the questions every function asks
-;   modeset.inc  AH=00h, 0Fh: the mode set (registers, video memory, BIOS data)
-;   modepal.inc  the palette steps of a mode set: default DAC palettes, save area, profile
-;   palette.inc  AH=0Bh: the CGA palette; AH=10h: palette registers and DAC
-;   font.inc     the font load of a mode set; AH=11h: fonts
-;   cursor.inc   AH=01h-05h: cursor and page
-;   text.inc     AH=06h-0Ah, 0Eh, 13h: text output and scrolling in the text modes
-;   gfx.inc      the same in the graphics modes 04h-06h, 0Dh-13h: characters drawn as pixels,
-;                with a file per memory model: gfx_planar.inc (0Dh-12h), gfx_256.inc (13h),
-;                gfx_cga.inc (04h-06h)
-;   pixel.inc    AH=0Ch, 0Dh: write and read a pixel in every graphics mode
-;   info.inc     AH=12h, 1Ah, 1Bh: alternate select, display combination, state information
-;   state.inc    AH=1Ch: save/restore video state (and the state of AH=12h BL=35h)
-;   vbe.inc      AH=4Fh: the VESA BIOS Extension 1.2
-;   prtsc.inc    the INT 05h print-screen routine that AH=12h BL=20h installs
-;   diag.inc     the diagnostic build only (NASM -DDIAG)
+;   defs.inc            names: ports, BIOS data area fields, vectors, the INT 10h caller frame;
+;                       macros
+;   (here)              the option ROM header, the PCI data structure, init (the POST outline),
+;                       the interrupt vectors
+;   hw/                 the hardware
+;     regs.inc          register access: CRTC, sequencer, graphics and attribute controllers, S3
+;                       keys, register blocks, PCI
+;     timer.inc         PIT waits and the speaker
+;   post/               the power-on self test
+;     chip.inc          the order of the steps; wake-up, PCI, linear addressing, memory clock
+;     memsize.inc       the DRAM power-up and the memory size
+;     s3state.inc       the graphics engine, the S3 registers after POST, the BIOS data
+;     signon.inc        the sign-on and the teletype print routines
+;   int10.inc           the INT 10h entry and the dispatch table by AH
+;   mode/               the modes and AH=00h, 0Fh, the mode set
+;     modes.inc         the standard modes and their memory models (std_modes), the VESA modes'
+;                       rows; where a page, a cell or a character cell is in video memory; the
+;                       questions every function asks
+;     modeset.inc       AH=00h, 0Fh; the order of a mode set, the parameter table entry, the
+;                       optional tables of 0040:00A8h
+;     vgaregs.inc       the standard registers from the entry
+;     clear.inc         the clear of video memory
+;     bda.inc           the BIOS data of the mode
+;     s3regs.inc        the S3 registers of a mode
+;   palette/            colour
+;     modepal.inc       the palette steps of a mode set: default DAC palettes, save area, profile
+;     cgapal.inc        AH=0Bh: the CGA palette
+;     attr.inc          AH=10h: the dispatch, the palette registers and colour paging
+;     dac.inc           AH=10h: the DAC
+;   font/               fonts
+;     fontload.inc      plane 2: the font load of a mode set, the overrides, the glyph copy
+;     font.inc          AH=11h: fonts
+;   text/               the text modes
+;     cursor.inc        AH=01h-05h: cursor and page
+;     text.inc          AH=06h-0Ah: scrolling, reading and writing characters
+;     tty.inc           AH=0Eh, 13h: teletype and string output
+;   gfx/                the same in the graphics modes 04h-06h, 0Dh-13h, and the pixels
+;     gfx.inc           AH=08h, 09h/0Ah, 0Eh, 13h: characters drawn as pixels
+;     scroll.inc        AH=06h/07h
+;     planar.inc, col256.inc, cga.inc    one file per memory model (0Dh-12h, 13h, 04h-06h)
+;     pixel.inc         AH=0Ch, 0Dh: write and read a pixel in every graphics mode
+;   info/               what a program asks about the adapter
+;     alt.inc           AH=12h: alternate select
+;     info.inc          AH=1Ah, 1Bh: display combination, state information
+;     prtsc.inc         the INT 05h print-screen routine that AH=12h BL=20h installs
+;   state/              AH=1Ch: save/restore video state (and the state of AH=12h BL=35h)
+;     state.inc         the function, the buffer, the BIOS data and DAC classes
+;     hwstate.inc       the hardware class and the latches
+;   vbe/vbe.inc         AH=4Fh: the VESA BIOS Extension 1.2
+;   diag.inc            the diagnostic build only (NASM -DDIAG)
 ; and at the end of the image, below 8000h:
-;   the mode data  std_modes (modes.inc) and the VESA modes (vesaparm.inc, written by
+;   the mode data  std_modes (mode/modes.inc) and the VESA modes (vbe/vesaparm.inc, written by
 ;                  vesaparm.py from DMT and IBM timings), the S3 registers of a VGA mode and
-;                  of the enhanced VESA modes (modeset.inc), the VBE blocks (vbe.inc), and
-;                  tables.inc: the published tables (save pointer table, DCC table, the video
-;                  parameter table vgaparm.inc, the mode 13h palette dac256.inc)
+;                  of the enhanced VESA modes (mode/s3regs.inc), the VBE blocks (vbe/vbe.inc),
+;                  and tables/tables.inc: the published tables (save pointer table, DCC table,
+;                  the video parameter table tables/vgaparm.inc, the mode 13h palette
+;                  tables/dac256.inc)
 ;   the fonts      incbin, from build/fonts (the last lines of this file)
 ;
 ; How a call travels, for a first reading: int10 (int10.inc) saves the caller's registers and
-; jumps by AH to a function; the function asks modes.inc what the current mode is, works on the
-; registers through regs.inc or on video memory directly, writes its results into the saved
-; registers, and returns through int10_return.
+; jumps by AH to a function; the function asks mode/modes.inc what the current mode is, works on
+; the registers through hw/regs.inc or on video memory directly, writes its results into the
+; saved registers, and returns through int10_return.
 ;
 ; ===========================================================================================
 ; The image and the build
@@ -128,13 +156,13 @@
 ;
 ; Speed (src/assembly.md "CPU targets and fast code"): fast on the 486 first, then on the Pentium,
 ; correct up to the Pentium 4. Readability comes first everywhere but on the hot paths: the
-; text output and scrolling (text.inc, gfx.inc), the clears, fills and block moves, the DAC and
-; font loads and the register writes of a mode set (modeset.inc, modepal.inc, font.inc,
-; regs.inc). There the faster form is used and its comment says why, citing i486 PRM, P5 opt or
+; text output and scrolling (text/, gfx/), the clears, fills and block moves, the DAC and font
+; loads and the register writes of a mode set (mode/, palette/modepal.inc, font/fontload.inc,
+; hw/regs.inc). There the faster form is used and its comment says why, citing i486 PRM, P5 opt or
 ; Agner: REP MOVSD/STOSD for blocks, one 16-bit OUT for index and data, REP OUTSB for a DAC
 ; table, DEC/JNZ for loops (LOOP is 6-7 clocks on a 486), TEST with a mask rather than BT, no
 ; branch per pixel. No wait is timed by counting instructions: the waits read the PIT
-; (timer.inc), and a loop that polls the hardware has a bound on its reads only so it cannot
+; (hw/timer.inc), and a loop that polls the hardware has a bound on its reads only so it cannot
 ; hang.
 
 bits 16
@@ -142,11 +170,12 @@ cpu 486
 org 0
 
 ; The 32 KB image is three NASM sections (bin format, NASM manual 8.1.3 "Multisection Support"):
-; the code from offset 0, the mode data (modedata: the mode table of modes.inc and the tables of
-; tables.inc) ending where the fonts start, and the fonts (at the end of this file) in the last bytes, up
-; to 7FFFh. So the free space of the image is one block of 00h between the code and the mode data
-; (project choice: room to grow in one place). If the code grows into the mode data, NASM stops
-; with "sections overlap"; MODEDATA_BYTES and FONT_BYTES (from build.py) place the two.
+; the code from offset 0, the mode data (modedata: the mode table of mode/modes.inc and the
+; tables of tables/tables.inc) ending where the fonts start, and the fonts (at the end of this
+; file) in the last bytes, up to 7FFFh. So the free space of the image is one block of 00h between
+; the code and the mode data (project choice: room to grow in one place). If the code grows into the
+; mode data, NASM stops with "sections overlap"; MODEDATA_BYTES and FONT_BYTES (from build.py) place
+; the two.
 IMAGE_BYTES equ 0x8000
 section .text start=0
 section modedata start=(IMAGE_BYTES-FONT_BYTES-MODEDATA_BYTES)
@@ -194,7 +223,7 @@ pcir:   db "PCIR"               ; 00h: signature
 ; the RAM copy; AX = the card's PCI address (bus in AH, device/function in AL). Every register is
 ; kept; returns by RETF with CF = 0 (success).
 ;
-; The steps: hook INT 10h, run the POST steps (post.inc, the order of POST-40), set mode 03h
+; The steps: hook INT 10h, run the POST steps (post/chip.inc, the order of POST-40), set mode 03h
 ; through our own INT 10h (the power-on mode on a colour display, POST-34), print the sign-on
 ; (POST-39), lock the S3 registers again (POST-8), and hold the screen about 2 s, silently, so
 ; the sign-on can be read before the system BIOS goes on.
@@ -295,29 +324,57 @@ hook_int10:
         pop ds
         ret
 
-%include "regs.inc"
-%include "timer.inc"
-%include "post.inc"
-%include "signon.inc"
+; set_vector: the interrupt vector at 0000:DI = DX:AX, written with interrupts off so that no
+; interrupt sees half of it (POST, the mode set and AH=11h set the font vectors with it).
+; Kept: everything.
+set_vector:
+        push ds
+        push word 0
+        pop ds
+        pushf
+        cli
+        mov [di], ax
+        mov [di+2], dx
+        popf
+        pop ds
+        ret
+
+%include "hw/regs.inc"
+%include "hw/timer.inc"
+%include "post/chip.inc"
+%include "post/memsize.inc"
+%include "post/s3state.inc"
+%include "post/signon.inc"
 %include "int10.inc"
-%include "modes.inc"
-%include "modeset.inc"
-%include "modepal.inc"
-%include "palette.inc"
-%include "font.inc"
-%include "cursor.inc"
-%include "text.inc"
-%include "gfx.inc"
-%include "gfx_planar.inc"
-%include "gfx_256.inc"
-%include "gfx_cga.inc"
-%include "pixel.inc"
-%include "info.inc"
-%include "state.inc"
-%include "vbe.inc"
-%include "prtsc.inc"
+%include "mode/modes.inc"
+%include "mode/modeset.inc"
+%include "mode/vgaregs.inc"
+%include "mode/clear.inc"
+%include "mode/bda.inc"
+%include "mode/s3regs.inc"
+%include "palette/modepal.inc"
+%include "palette/cgapal.inc"
+%include "palette/attr.inc"
+%include "palette/dac.inc"
+%include "font/fontload.inc"
+%include "font/font.inc"
+%include "text/cursor.inc"
+%include "text/text.inc"
+%include "text/tty.inc"
+%include "gfx/gfx.inc"
+%include "gfx/scroll.inc"
+%include "gfx/planar.inc"
+%include "gfx/col256.inc"
+%include "gfx/cga.inc"
+%include "gfx/pixel.inc"
+%include "info/alt.inc"
+%include "info/info.inc"
+%include "info/prtsc.inc"
+%include "state/state.inc"
+%include "state/hwstate.inc"
+%include "vbe/vbe.inc"
 section modedata
-%include "tables.inc"
+%include "tables/tables.inc"
 section .text
 %ifdef DIAG
 %include "diag.inc"
@@ -343,7 +400,7 @@ section modedata
 MODEDATA_BYTES equ $ - modedata_start
 ;
 ; The alternate tables come first, so the three full fonts, 9728 bytes together, end at 7FFFh and
-; each starts on a multiple of 4: font_copy loads them into plane 2 as dwords (font.inc).
+; each starts on a multiple of 4: font_copy loads them into plane 2 as dwords (font/fontload.inc).
 section fonts
 alt9x14:  incbin "ALT9X14.BIN"   ; 9x14 alternates (AX=1130h BH=05h)
 alt9x16:  incbin "ALT9X16.BIN"   ; 9x16 alternates (AX=1130h BH=07h): Gil's wide glyphs

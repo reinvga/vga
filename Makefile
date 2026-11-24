@@ -35,8 +35,8 @@ INCS = $(wildcard $(COMMON)/*.inc)
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764p.vbi
 DIAGBIOS = build/diag/video/rein/vbios-86c764-diag.vbi
-# the ROM source: s3trio64.asm and the .inc files it includes (vgaparm.inc among them)
-ROM_INCS = $(wildcard src/rom/*.inc)
+# the ROM source: s3trio64.asm and the .inc files it includes, in src/rom and its topic folders
+ROM_INCS = $(wildcard src/rom/*.inc src/rom/*/*.inc)
 # PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
 PAD ?= 64
 OFFSET ?= 0

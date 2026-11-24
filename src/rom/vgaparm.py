@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Write src/rom/vgaparm.inc, the video parameter table, from VGATEST's tables and Ferraro Table 9.6.
+"""Write src/rom/tables/vgaparm.inc, the video parameter table, from VGATEST's tables and Ferraro Table 9.6.
 
-    python3 src/rom/vgaparm.py [-o src/rom/vgaparm.inc]
+    python3 src/rom/vgaparm.py [-o src/rom/tables/vgaparm.inc]
     python3 src/rom/vgaparm.py --check     exit 1 when vgaparm.inc differs from what it generates
-    python3 src/rom/vgaparm.py --dac256 src/rom/dac256.inc   (the mode 13h palette only)
+    python3 src/rom/vgaparm.py --dac256 src/rom/tables/dac256.inc   (the mode 13h palette only)
 
 Two public sources, both in this repository, and the rules below; no other value:
 
@@ -54,7 +54,7 @@ FERRARO = os.path.join(HERE, '../../cleanroom-facts/s3/cleanroom/primary-extract
 FERRARO_9_6 = os.path.join(HERE, '../../cleanroom-facts/s3/cleanroom/primary-extracts/'
                            'ferraro-table-9-6-control-register-initial-values.md')
 VGAREF = os.path.join(HERE, '../tools/validate/vgaref.inc')
-OUT = os.path.join(HERE, 'vgaparm.inc')
+OUT = os.path.join(HERE, 'tables', 'vgaparm.inc')
 
 # TAB-14/TAB-15: parameter table entry -> (rule, mode); entries not named are 64 zero bytes
 ENTRIES = {
@@ -129,12 +129,13 @@ def dac_col(path: str) -> list[int]:
 
 
 def write_dac256(vgaref: str, path: str) -> None:
-    """src/rom/dac256.inc: dac_col_tab, the 256-colour default palette of mode 13h (dac_col)."""
+    """src/rom/tables/dac256.inc: dac_col_tab, the 256-colour default palette of mode 13h (dac_col)."""
     col = dac_col(vgaref)
-    out = ['; The 256-colour default DAC palette of mode 13h (B00-10), entries 00h-FFh, red, green, blue',
-           '; (6 bits): VGATEST DAC.COL as src/tools/validate/vgaref.inc carries it (dac_col), checked entry',
-           '; for entry against Ferraro Table 8.14 (cleanroom/primary-extracts). 16 CGA colours, 16 greys,',
-           '; then nine hue rings. Written by src/rom/vgaparm.py --dac256; do not edit.',
+    out = ['; tables/dac256.inc - the 256-colour default DAC palette of mode 13h (B00-10), entries',
+           '; 00h-FFh, red, green, blue (6 bits): VGATEST DAC.COL as src/tools/validate/vgaref.inc carries',
+           '; it (dac_col), checked entry for entry against Ferraro Table 8.14 (cleanroom/primary-extracts).',
+           '; 16 CGA colours, 16 greys, then nine hue rings. Written by src/rom/vgaparm.py --dac256; do not',
+           '; edit.',
            'dac_col_tab:']
     for k in range(0, 256 * 3, 12):
         out.append('        db ' + ','.join('0x%02X' % b for b in col[k:k + 12]))
@@ -290,7 +291,8 @@ def generate(vgaref: str) -> str:
     entries = {n: rules[r](s, m) for n, (r, m) in ENTRIES.items() if r in rules}
     entries[0x07] = mono07_350(entries[0x19], entries[0x16])
     assert entries[0x18][:5] == [80, 24, 16, 0x00, 0x10], entries[0x18][:5]   # 03h: 80x25, 9x16, 1000h
-    out = ['; The video parameter table (bios-rules TAB-13 to TAB-15): 29 entries of 64 bytes.',
+    out = ['; tables/vgaparm.inc - the video parameter table (bios-rules TAB-13 to TAB-15): 29 entries',
+           '; of 64 bytes.',
            '; Written by src/rom/vgaparm.py from VGATEST\'s published tables (PC Tech Journal, November',
            '; 1988; src/tools/validate/vgaref.inc: MISC, CRTC and the geometry) and Ferraro Table 9.6',
            '; (SR, AR and GR; every register at 200 lines), by the rules in its header; the rule of each',
@@ -315,7 +317,7 @@ def main() -> None:
     ap.add_argument('-o', default=OUT)
     ap.add_argument('--check', action='store_true', help='exit 1 when -o differs from what is generated')
     ap.add_argument('--dac256', metavar='FILE',
-                    help='write only the 256-colour default palette (dac_col_tab) to FILE, src/rom/dac256.inc')
+                    help='write only the 256-colour default palette (dac_col_tab) to FILE, src/rom/tables/dac256.inc')
     a = ap.parse_args()
     if a.dac256:
         write_dac256(VGAREF, a.dac256)

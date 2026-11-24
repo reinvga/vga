@@ -63,7 +63,7 @@ The ROM lists every VBE 1.2 mode ([standards/vesa/vbe12.txt](standards/vesa/vbe1
 [glenwing.github.io/docs/VESA-DMT-1.13.pdf](https://glenwing.github.io/docs/VESA-DMT-1.13.pdf)) or at the IBM VGA timing, within
 the data book's clock limits (T32/64 table 8-1, chip rule CLK-1). The registers of each are derived
 by [src/rom/vesaparm.py](src/rom/vesaparm.py) with the formulas of spec B (MODE-104 to MODE-136)
-and written to [src/rom/vesaparm.inc](src/rom/vesaparm.inc); `make check` fails when the two
+and written to [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc); `make check` fails when the two
 differ. The owner's decision of 24 November 2026 to add every VBE 1.2 mode left replaces decision
 Q100 (100h queryable only): 100h is settable now.
 
@@ -112,9 +112,9 @@ Every mode is checked in the emulator (`vbe_modes` in [src/emu/tests.py](src/emu
 1, 2 and 4 MB, and VALIDATE's line per mode); only 101h has been run on a card so far.
 
 VBE/PM (4F10h, monitor power management) is held off: the owner's decision of 24 November 2026,
-for the free space of the 32 KB image (about 5.5 KB at main 7c91c30, one block between the code and
-the mode data). 4F10h answers AX = 0100h, not supported, like every function the ROM does not have
-([src/rom/vbe.inc](src/rom/vbe.inc)), and X-VESA reports "VBE/PM standard not supported".
+for the free space of the 32 KB image (about 5.5 KB at main 7c91c30, 6,046 bytes after the refactor of ROM
+0.1.8, one block between the code and the mode data). 4F10h answers AX = 0100h, not supported, like every function the ROM does not have
+([src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)), and X-VESA reports "VBE/PM standard not supported".
 
 ## Requirements
 
@@ -143,11 +143,11 @@ up their counts, and the job fails when any process has a FAIL or an XPASS or en
 summary line. The ROM is built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
 milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts), AH=12h BL=35h (the display
-switch), AH=1Bh (the state block), AH=1Ch (save/restore video state, [src/rom/state.inc](src/rom/state.inc)),
+switch), AH=1Bh (the state block), AH=1Ch (save/restore video state, [src/rom/state/state.inc](src/rom/state/state.inc)),
 the mode set of every standard VGA mode (00h-07h, 0Dh-13h) and, in every graphics mode, the text calls
 AH=06h-0Ah, 0Eh and 13h drawing characters as pixels, AH=0Bh (the CGA palette) and AH=0Ch/0Dh (pixels),
 and the VBE 1.2 calls 4F00h, 4F01h, 4F02h and 4F05h with its far window function
-([src/rom/vbe.inc](src/rom/vbe.inc)) for every VBE 1.2 mode the chip can show at a VESA DMT or IBM
+([src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)) for every VBE 1.2 mode the chip can show at a VESA DMT or IBM
 timing (below, "VESA modes"). The tests and checks that need more (AX=1A01h, the VBE functions not
 in the ROM yet: 4F03h, 4F04h, 4F06h-4F09h) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
 and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
