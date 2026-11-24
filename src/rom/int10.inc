@@ -6,18 +6,22 @@
 ; 11, one section per AH; RBIL INTERRUP.A, INT 10). bios-rules.md collects them as rules (Bxx-n,
 ; one family per AH).
 ;
-; Milestone 1 (cleanroom/milestone-calls.md) needs the text functions; this ROM has:
-;   00h set mode (00h-07h, 0Dh-13h) modeset.inc   0Fh get mode          modeset.inc
-;   01h-05h cursor and page        cursor.inc      12h alternate select  info.inc
-;   06h-0Ah, 0Eh, 13h text output  text.inc        1Ah display combination  info.inc
-;   the same in modes 12h, 13h     gfx.inc
-;   10h palette registers and DAC  palette.inc
-;   11h fonts                      font.inc
-;   12h BL=20h print screen (INT 05h)  prtsc.inc
-;   1Bh functionality/state        info.inc
-;   1Ch save/restore video state   state.inc
-;   4Fh VBE 1.2: 4F00h-4F02h, 4F05h  vbe.inc (milestone 4)
-; Most functions first ask what the current mode is (modes.inc): text or graphics, its memory
+; The functions, by the file that has them (in src/rom):
+;   00h set mode, 0Fh get mode     mode/modeset.inc (the steps: mode/, palette/modepal.inc,
+;                                                     font/fontload.inc)
+;   01h-05h cursor and page        text/cursor.inc
+;   06h-0Ah text output            text/text.inc; in the graphics modes gfx/gfx.inc, gfx/scroll.inc
+;   0Bh CGA palette                palette/cgapal.inc
+;   0Ch, 0Dh write, read pixel     gfx/pixel.inc
+;   0Eh teletype, 13h string       text/tty.inc; in the graphics modes gfx/gfx.inc
+;   10h palette registers, DAC     palette/attr.inc, palette/dac.inc
+;   11h fonts                      font/font.inc
+;   12h alternate select           info/alt.inc; BL=20h, print screen, info/prtsc.inc
+;   1Ah display combination,       info/info.inc
+;   1Bh functionality/state
+;   1Ch save/restore video state   state/state.inc, state/hwstate.inc
+;   4Fh VBE 1.2                    vbe/vbe.inc
+; Most functions first ask what the current mode is (mode/modes.inc): text or graphics, its memory
 ; model, where its pages and cells are.
 ; An AH it does not handle, or a subfunction it does not handle, returns with every register
 ; and flag as the caller gave them (B12-1, B1A-1: change nothing).
@@ -48,10 +52,13 @@ int10:  push fs                 ; FS and GS first: the CALLER_xx offsets (defs.i
         call diag
 %endif
         cmp ah, INT10_LAST
-        ja int10_return
+        ja .high
         movzx bx, ah
         add bx, bx
         jmp [cs:int10_table+bx]
+.high:  cmp ah, 0x4F            ; 4Fh, VBE, the one function above the table (a table up to 4Fh
+        je i10_vbe              ;   would be 50 words of int10_return)
+        ; fall through: not handled
 
 int10_return:
         mov sp, bp              ; the frame: a function's locals are gone
@@ -62,7 +69,8 @@ int10_return:
         pop fs
         iret
 
-; The functions by AH. int10_return: not handled, returns as it came.
+; The functions by AH, 00h-1Ch; 4Fh is tested before the table. int10_return: not handled,
+; returns as it came.
 int10_table:
         dw i10_set_mode         ; 00h
         dw i10_cursor_shape     ; 01h
@@ -93,8 +101,6 @@ int10_table:
         dw i10_dcc              ; 1Ah
         dw i10_state            ; 1Bh
         dw i10_video_state      ; 1Ch, save/restore video state
-        times 0x4F - 0x1D dw int10_return       ; 1Dh-4Eh: none
-        dw i10_vbe              ; 4Fh, VBE
 INT10_LAST equ ($ - int10_table) / 2 - 1
         dw 0                    ; not an entry: marks the table's end for src/emu/codemap.py,
                                 ; which reads a jump table until a word is no code address

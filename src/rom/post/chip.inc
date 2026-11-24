@@ -1,0 +1,107 @@
+; post/chip.inc - the power-on self test (POST) of the card: the steps init (s3trio64.asm) runs
+; before it sets mode 03h, and the first of them, which bring the chip up.
+;
+; Steps, in the order init calls them (the order is spec A's, POST-40, because each step needs
+; the one before; T32/64 section 11, "Software Setup", gives the chip's own start-up order):
+;   post_wake      wake the chip up and open its registers         (POST-2, POST-3, POST-35)
+;   post_pci       turn on the card's PCI I/O and memory decoding  (POST-1, POST-9)
+;   post_linear    linear addressing off                            (POST-11, POST-13)
+;   post_mclk      program the memory clock                         (POST-21 to POST-27)
+;   mem_size       DRAM power-up, find the memory size              (POST-41, POST-14 to POST-17)
+;                  post/memsize.inc
+;   post_engine    reset and idle the graphics engine               (POST-30 to POST-33)
+;   engine_close   close the engine registers once it is idle       (POST-33, MODE-149)
+;   post_s3_state  the S3 registers after POST                      (POST-36)
+;   post_bda       BIOS data area, vectors and tables               (POST-37)
+;                  the last four: post/s3state.inc
+;
+; A newcomer's map: what a video BIOS must do at POST is not one standard but the sum of
+; several. PCI 2.3 section 6.3 says how the system BIOS finds and calls the ROM; the chip's data
+; book says how to bring the chip up (T32/64 section 11; memory section 7; clocks section 9);
+; the IBM BIOS Interface Technical Reference and RBIL say which BIOS data and vectors a VGA BIOS
+; must leave behind (Ferraro 9.3 for an overview). Spec A (cleanroom-facts/s3/cleanroom/
+; spec-a-post.md) collects all of them as rules with their sources.
+
+; ---------------------------------------------------------------------------
+; post_wake: wake the chip, unlock the S3 registers, make the VGA registers writable.
+; The wake-up sequence is the data book's (POST-2; T32/64 11.1 "Chip Wakeup", 14.6): setup mode,
+; "respond" in the setup option register, then operational mode with the decoders on
+; (vga_enable, which also wakes a board whose setup register is 3C3h, issue #58).
+; Clobbers: AX, BL, DX.
+; ---------------------------------------------------------------------------
+post_wake:
+        mov dx, S3_SUBSYS_ENABLE
+        mov al, 0x10            ; setup mode
+        out dx, al
+        mov dx, S3_SETUP_OPTION
+        mov al, 0x01            ; the chip responds
+        out dx, al
+        call vga_enable         ; operational mode, address decoders on
+        call s3_unlock          ; POST-3
+        call s3_vga_writable    ; POST-35
+        ret
+
+; ---------------------------------------------------------------------------
+; post_pci: if the device at the PCI address the system BIOS passed in AX is ours (vendor 5333h,
+; device 8811h, PCI-IDS), set its command register bits 0 and 1 (I/O and memory space decoding)
+; and keep every other bit (POST-1, POST-9; PCI 2.3 6.2.2 "Device Control"). If another device
+; is there the PCI side is left as found. Only the low 16-bit command word is written: the
+; status word above it has write-1-to-clear bits that must not be touched.
+; In: BX = the PCI address (bus in BH, device/function in BL). Clobbers: EAX, CL, DX.
+; ---------------------------------------------------------------------------
+post_pci:
+        xor cl, cl
+        call pci_read           ; register 00h: vendor (bits 15-0), device (31-16)
+        cmp eax, 0x88115333
+        jne .done
+        mov cl, 0x04
+        call pci_read           ; register 04h: command (bits 15-0), status (31-16)
+        mov dx, ax
+        and dx, 0x0003
+        cmp dx, 0x0003
+        je .done                ; already on
+        or ax, 0x0003
+        mov dx, PCI_CONFIG_DATA
+        out dx, ax              ; the command word alone
+.done:  ret
+
+; ---------------------------------------------------------------------------
+; post_linear: CR5A bits 6-0 = 0 (bit 7 mirrors BAR0 bit 23 and is kept; CR59 is not written);
+; CR58 bits 7, 4, 3 = 0: no linear addressing, the strapped RAS timing, no VL-Bus delay
+; (POST-11, POST-13; T32/64 CR58, CR59, CR5A). Clobbers: AX, BL.
+; ---------------------------------------------------------------------------
+post_linear:
+        MOD_CR 0x5A, 0x7F, 0x00
+        MOD_CR 0x58, 0x98, 0x00
+        ret
+
+; ---------------------------------------------------------------------------
+; post_mclk: the memory clock (MCLK), loaded at every POST (POST-21 to POST-27; T32/64 9.1 "Clock
+; Synthesis", 9.2 "Clock Reprogramming", SR10, SR11, SR15).
+; MCLK = 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1). The MCLK is a build input (POST-23):
+; build.py --mclk (make MCLK=, 50 to 70 MHz) computes the nearest PLL setting and passes it as
+; MCLK_SR10/MCLK_SR11. The default, 41h/28h (N = 1, R = 2, M = 40), gives 50.11 MHz, under the data
+; book's 60 MHz maximum; above 60 MHz is the project's optional board overclock (POST-22).
+;   1. a fixed VGA pixel clock is selected first (MISC bit 3 = 0: 25.175 or 28.322 MHz), so
+;      the pixel clock stays above half the PCI clock while the MCLK changes (POST-26);
+;   2. SR15 = 02h (POST-25);
+;   3. SR10, SR11 = the PLL values (POST-23);
+;   4. SR15 bit 0 written 1, then 0, loads them (POST-24).
+; No settling wait is needed (spec A, open question 6, answered). Clobbers: AX, BL, DX.
+; ---------------------------------------------------------------------------
+%ifndef MCLK_SR10
+%define MCLK_SR10 0x41          ; 50.11 MHz (POST-23)
+%define MCLK_SR11 0x28
+%endif
+post_mclk:
+        mov dx, MISC_READ
+        in al, dx
+        and al, 0xF7            ; MISC bit 3 = 0
+        mov dx, MISC_WRITE
+        out dx, al
+        MOD_SR 0x15, 0xFD, 0x02 ; SR15: bit 1 = 1, every other bit 0
+        SET_SR 0x10, MCLK_SR10  ; N bits 4-0, R bits 6-5
+        SET_SR 0x11, MCLK_SR11  ; M bits 6-0
+        MOD_SR 0x15, 0x00, 0x01 ; load the new values ...
+        MOD_SR 0x15, 0x01, 0x00 ; ... and back to 0
+        ret

@@ -26,9 +26,17 @@ before speed and size there.
 - Use the names in [defs.inc](defs.inc) (ports, BIOS data area fields, the INT 10h
   caller frame `[bp+CALLER_xx]`, the `SET_CR`/`MOD_CR`/`SET_SR`/`MOD_SR` macros) instead of bare
   numbers.
-- One topic per file: `s3trio64.asm` holds the header, the init outline and the include list;
-  each `.inc` file starts with what it holds and the sources it rests on. A new INT 10h function
-  goes into the file of its group and into `int10_table` (int10.inc).
+- One topic per file: `s3trio64.asm` holds the header, the init outline and the include list,
+  and its file map lists every file; the files of a topic are in a folder (`hw/`, `post/`,
+  `mode/`, `palette/`, `font/`, `text/`, `gfx/`, `info/`, `state/`, `vbe/`, `tables/`). Each
+  `.inc` file starts with its path, what it holds and the sources it rests on. A file that grows
+  past about 400 lines and holds more than one topic is split at its topic seams. A new INT 10h
+  function goes into the file of its group and into `int10_table` ([int10.inc](int10.inc)).
+- Shared routines: code that two or more places repeat, or nearly repeat with a parameter, goes
+  into one routine when that saves space and reads at least as well; a routine with no caller is
+  removed, and one left with a single short caller is folded back into it. The hot paths
+  (character output, scrolling, the per-pixel and per-line loops) call no new routine inside
+  their loops: a shared routine is called once per call or per block there, not per line.
 - A jump table ends with `dw 0`, so `src/emu/codemap.py` (the coverage map) sees where it ends.
 
 ## Rules from card runs
@@ -46,7 +54,7 @@ What the cards showed that the data book and the emulators do not; each comes wi
   power-on (setup register 46E8h), but the DSP-3364P (86C764X PnP) comes up with CR65 = 04h: the
   46E8h wake-up reaches nothing, every VGA port and B800h read FFh, and the picture stays black
   although the ROM runs. 3C3h = 01h wakes it. PCI does not move these ports; CR65 bit 2 is the
-  only choice. `vga_enable` (regs.inc) writes 46E8h, tests the sequencer index and writes 3C3h
+  only choice. `vga_enable` ([hw/regs.inc](hw/regs.inc)) writes 46E8h, tests the sequencer index and writes 3C3h
   only when the chip does not answer. The emulator models such a board with
   `Machine.setup_3c3` (rom_test `wake3c3`). Issue #58.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For

@@ -1,0 +1,134 @@
+; post/memsize.inc - the POST step that powers up the DRAM and finds how much memory the card
+; has (POST-41, POST-14 to POST-17; T32/64 section 7). The order of all the steps is in
+; post/chip.inc.
+;
+; Routines: mem_size, mem_try; the table gr_plain (also used by state/hwstate.inc).
+
+; ---------------------------------------------------------------------------
+; mem_size: the DRAM power-up and the memory size (POST-41, POST-14 to POST-17; T32/64 section 7).
+;
+; Power-up: the DRAM data sheet asks for 200 us after power-on, then eight RAS cycles before the
+; memory is relied on (V53C16256H "Power-On", primary extract v53c16256h-power-up-and-refresh.md).
+; The pause is measured on the PIT: 600 counts last at least 250 us whether channel 0 counts by
+; 1 or by 2. The eight cycles are eight reads 8 KB apart, so each falls in a different DRAM row
+; and needs a new RAS cycle (a read inside an open row would not; decision A-1).
+;
+; Size: 4 MB is tried, then 2 MB, then 1 MB (mem_try; POST-15). If none holds, the 1 MB code
+; stays (decision A-5b). 4 MB is fast page memory only (T64-MEM-3): with EDO (CR36 bit 2 = 0) it
+; is not tried. For it pin 50 must be RAS1, the upper 2 MB, so SRA bit 6 = 1 while it is tried,
+; and 0 again if it does not hold; on a 2 MB board pin 50 is an output enable (POST-17; T32/64
+; 7.1, SRA). The 4 MB candidate was left out until 23 November 2026 (issue #44).
+;
+; How the memory is reached: memory on (MISC bit 1), chain 4 with all planes written, a 64 KB
+; window at A0000h, and the S3 "enhanced" mapping (CR31 bit 3) with the 64 KB page in CR6A
+; (CR31 bit 0) so any page of the card's memory can be put in the window (T32/64 CR31, CR6A).
+; CR31 and CR6A are 00h again afterwards; CR36 bits 4-0 (the strapped memory type) are kept.
+; Clobbers: EAX, BX, CX, DX, SI, DI, ES.
+; ---------------------------------------------------------------------------
+mem_size:
+        mov cx, 600             ; the DRAM power-up pause
+        call pit_delay
+        mov dx, MISC_READ       ; MISC bit 1 = 1: the CPU reaches video memory
+        in al, dx
+        or al, 0x02
+        mov dx, MISC_WRITE
+        out dx, al
+        SET_SR 0x02, 0x0F       ; all planes
+        SET_SR 0x04, 0x0E       ; chain 4, extended memory, no odd/even
+        mov si, gr_plain        ; plain writes to a 64 KB window at A0000h
+        call gr_table
+        SET_CR 0x31, 0x09       ; enhanced mapping, the page from CR6A
+        SET_CR 0x6A, 0x00       ; page 0
+        mov ax, 0xA000
+        mov es, ax
+        xor si, si              ; eight reads 8 KB apart: the DRAM initialisation cycles
+.ras:   mov al, [es:si]
+        add si, 0x2000
+        jnz .ras
+        mov al, 0x36            ; fast page (CR36 bit 2 = 1, POST-14)?
+        call cr_get
+        test ah, 0x04
+        jz .two
+        MOD_SR 0x0A, 0x00, 0x40 ; SRA bit 6 = 1: pin 50 is RAS1 (POST-17)
+        mov ax, 0x3F00          ; 4 MB: CR36 code 000b, last page 63
+        call mem_try
+        jnc .found
+        MOD_SR 0x0A, 0x40, 0x00 ; not 4 MB: SRA bit 6 = 0 again (POST-17)
+.two:   mov ax, 0x1F80          ; 2 MB: CR36 code 100b, last page 31
+        call mem_try
+        jnc .found
+        mov ax, 0x0FC0          ; 1 MB: code 110b, last page 15; kept even if it fails (A-5b)
+        call mem_try
+.found: SET_CR 0x31, 0x00       ; back to the POST values
+        SET_CR 0x6A, 0x00
+        ret
+
+; gr_plain: the graphics controller for plain CPU access to a 64 KB window at A0000h, for the
+; memory test and for loading the latches (latch_restore, state/hwstate.inc): GR01 = 00h no
+; set/reset, GR03 = 00h no rotate and no logical function, GR05 = 00h read and write mode 0, GR06 =
+; 05h graphics at A0000h-AFFFFh, GR08 = FFh every bit written (Ferraro 10.5).
+gr_plain:
+        db 0x01, 0x00
+        db 0x03, 0x00
+        db 0x05, 0x00
+        db 0x06, 0x05
+        db 0x08, 0xFF
+        db 0xFF
+
+; mem_try: does the candidate size hold? In: AL = its CR36 bits 7-5 code, AH = its last 64 KB
+; page; ES = A000h. Out: CF = 0 if it holds. Clobbers: EAX, BX, CX.
+; The test: pattern A goes to the last page first, then pattern B (its complement) to the middle
+; page (the last page of the next smaller size) and to page 0; then all three are read back. The
+; order matters on a card with less memory: a page that is not there may echo what the data bus
+; last carried, which is B, not A; and a last page that wraps onto the middle page or page 0 has
+; been overwritten with B. Either way the last page no longer reads A.
+MEM_PATTERN_LO equ 0x5AA5C33C
+MEM_PATTERN_HI equ 0x0FF0E11E
+
+mem_try:
+        mov cx, ax              ; CL = the code, CH = the last page
+        mov ax, 0xE036          ; CR36 bits 7-5 = the code, bits 4-0 kept
+        mov bl, cl
+        call cr_mod
+        mov ah, ch              ; the last page: pattern A
+        call .page
+        mov dword [es:0], ~MEM_PATTERN_LO
+        mov dword [es:4], ~MEM_PATTERN_HI
+        mov ah, ch              ; the middle page, (last + 1) / 2 - 1: pattern B
+        inc ah
+        shr ah, 1
+        dec ah
+        mov cl, ah              ; CL = the middle page from here on
+        call .page
+        call .write_b
+        xor ah, ah              ; page 0: pattern B
+        call .page
+        call .write_b
+        mov ah, ch              ; the last page must still hold A
+        call .page
+        cmp dword [es:0], ~MEM_PATTERN_LO
+        jne .no
+        cmp dword [es:4], ~MEM_PATTERN_HI
+        jne .no
+        mov ah, cl              ; the middle page and page 0 must still hold B
+        call .page
+        call .is_b
+        jne .no
+        xor ah, ah
+        call .page
+        call .is_b
+        jne .no
+        clc
+        ret
+.no:    stc
+        ret
+.page:  mov al, 0x6A            ; CR6A = AH: the page in the A0000h window
+        jmp cr_set
+.write_b:
+        mov dword [es:0], MEM_PATTERN_LO
+        mov dword [es:4], MEM_PATTERN_HI
+        ret
+.is_b:  cmp dword [es:0], MEM_PATTERN_LO        ; ZF = 1: pattern B in the window
+        jne .ret
+        cmp dword [es:4], MEM_PATTERN_HI
+.ret:   ret
