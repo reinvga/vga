@@ -48,8 +48,9 @@ What the cards showed that the data book and the emulators do not; each comes wi
   never matched, so blanking ran on into the next line and the left of every line stayed black;
   86Box and our emulator show the picture whole either way, so only a card run catches it. Every
   standard mode ends at HT - 2 (VGATEST). Leave CR5D bit 3 (blank + 64) at 0: on the card it
-  blacked or darkened the screen. Issue #50; the dirty side is asked about MODE-112
-  (Q-2026-11-23-3 in [return/dirty-side-questions.md](../../return/dirty-side-questions.md)).
+  blacked or darkened the screen. Issue #50; the dirty side made both rules from it: MODE-112
+  (the blank ends at HT - 2) and MODE-113 (CR5D bits 3 and 5 stay 0) in
+  [spec-b-modeset.md](../../cleanroom-facts/s3/cleanroom/spec-b-modeset.md).
 - A board can choose 3C3h as the chip's setup register. The data book gives CR65 = 00h at
   power-on (setup register 46E8h), but the DSP-3364P (86C764X PnP) comes up with CR65 = 04h: the
   46E8h wake-up reaches nothing, every VGA port and B800h read FFh, and the picture stays black

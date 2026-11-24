@@ -28,8 +28,9 @@ save_ptr_table2:
         dd 0                    ; 0Ah: user palette profile: none
         dd 0, 0, 0              ; 0Eh, 12h, 16h: reserved
 
-; The display combination code table (TAB-22; RBIL #M0039, #M0040), read by AX=1A00h
-; (info/info.inc): one entry, a VGA with an analogue colour display and no second display.
+; The display combination code table (TAB-22; RBIL #M0039, #M0040), read by AX=1A00h and
+; searched by AX=1A01h (info/info.inc): one entry, a VGA with an analogue colour display and no
+; second display.
 dcc_table:
         db 1                    ; 00h: number of entries
         db 1                    ; 01h: version

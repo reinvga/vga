@@ -8,29 +8,69 @@
 ; it is a standard VGA call (B1B-1). Every subfunction not here returns as it came (B1A-1).
 ; Reading: Ferraro 11.15.1 (AH=1Ah), 9.4.6 (the DCC), 11.15.2 and Tables 9.10-9.17 (AH=1Bh).
 ;
-; Routines: i10_dcc, dcc_get, i10_state, state_word, mode_state, save_ptr_state.
+; Routines: i10_dcc, dcc_set, dcc_table_ptr, dcc_get, i10_state, state_word, mode_state,
+; save_ptr_state.
 
 ; ---------------------------------------------------------------------------
-; AX=1A00h (B1A-1, B1A00-1 to B1A00-3; Ferraro 11.15.1): AL = 1Ah, BL = the active display code,
-; BH = the alternate one: the pair 0040:008Ah selects in the DCC table, found through
-; 0040:00A8h -> the secondary save pointer table (offset 10h) -> the DCC table (offset 02h).
-; An index past the table's end gives FFh, FFh (unknown). AX=1A01h (set) is not there yet.
+; AH=1Ah (B1A-1; Ferraro 11.15.1): AL = 00h reads, AL = 01h sets the display combination; any
+; other AL returns as it came (B1A-1).
+;
+; AX=1A00h (B1A00-1 to B1A00-3): AL = 1Ah, BL = the active display code, BH = the alternate one:
+; the pair 0040:008Ah selects in the DCC table, found through 0040:00A8h -> the secondary save
+; pointer table (offset 10h) -> the DCC table (offset 02h). An index past the table's end gives
+; FFh, FFh (unknown).
+;
+; AX=1A01h (B1A01-1, BDA-18): BL = the active, BH = the alternate display code. 0040:008Ah = the
+; number of the table entry that holds the pair, and AL = 1Ah. An entry is a display combination,
+; one display type per byte (TAB-22; RBIL #M0039 gives no order within it), so the pair matches an
+; entry in either order; AX=1A00h then gives it in the table's order. A pair no entry holds
+; changes nothing and AL stays as given, not 1Ah: there is no entry number to record (project
+; choice; Ferraro 11.15.1: any AL but 1Ah means the call was invalid).
 ; ---------------------------------------------------------------------------
 i10_dcc:
-        cmp byte [bp+CALLER_AL], 0x00
+        mov al, [bp+CALLER_AL]
+        cmp al, 0x01
+        je dcc_set
+        cmp al, 0x00
         jne int10_return
         call dcc_get
         mov [bp+CALLER_BX], ax
         mov byte [bp+CALLER_AL], 0x1A
         jmp int10_return
 
+dcc_set:
+        call dcc_table_ptr      ; ES:SI = the DCC table
+        mov ax, [bp+CALLER_BX]  ; AL = active, AH = alternate
+        movzx cx, byte [es:si]  ; CX = the entries
+        xor bx, bx              ; BL = the entry number
+.next:  cmp bx, cx
+        jae int10_return        ; in no entry: nothing changes (project choice, above)
+        mov dx, [es:si+4]       ; DX = the pair of entry BL
+        cmp dx, ax
+        je .found
+        xchg dl, dh             ; the same pair the other way round
+        cmp dx, ax
+        je .found
+        inc bx
+        add si, 2
+        jmp .next
+.found: mov [BDA_DCC_INDEX], bl
+        mov byte [bp+CALLER_AL], 0x1A
+        jmp int10_return
+
+; dcc_table_ptr: ES:SI = the DCC table: 0040:00A8h -> the save pointer table, its offset 10h ->
+; the secondary save pointer table, its offset 02h -> the DCC table (B1A00-3). In: DS = 0040h.
+dcc_table_ptr:
+        les si, [BDA_SAVE_PTR]  ; the save pointer table
+        les si, [es:si+SPT_SECONDARY]   ; the secondary save pointer table
+        les si, [es:si+SP2_DCC] ; the DCC table
+        ret
+
 ; dcc_get: AL = the active display code, AH = the alternate one, from the DCC table (FFh, FFh
 ; past its end). In: DS = 0040h. Clobbers: BX, SI.
 dcc_get:
         push es
-        les si, [BDA_SAVE_PTR]  ; the save pointer table
-        les si, [es:si+SPT_SECONDARY]   ; the secondary save pointer table
-        les si, [es:si+SP2_DCC] ; the DCC table
+        call dcc_table_ptr
         mov ax, 0xFFFF
         movzx bx, byte [BDA_DCC_INDEX]
         cmp bl, [es:si]
