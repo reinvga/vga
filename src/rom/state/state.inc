@@ -1,5 +1,6 @@
-; state/state.inc - INT 10h AH=1Ch (save/restore video state), and the state blocks AH=12h BL=35h
-; (the display switch, info/alt.inc) keeps in its 128-byte buffer.
+; state/state.inc - INT 10h AH=1Ch (save/restore video state), the state blocks AH=12h BL=35h
+; (the display switch, info/alt.inc) keeps in its 128-byte buffer, and the same classes for VBE
+; 4F04h (vbe/vbe.inc), which adds a fourth, the S3 registers (state/svga.inc).
 ;
 ; What it is for: a program that takes the screen over for a while (a TSR, a debugger, a task
 ; switcher) saves the whole video state into a buffer of its own, sets whatever mode it needs,
@@ -15,7 +16,9 @@
 ;   hardware   HS_BYTES (46h) bytes, RBIL #00049 (B1C-2, B1C-3; HS_* in defs.inc)
 ;   BIOS data  BS_BYTES (32h) bytes, bda_fields below (B1C-4)
 ;   DAC        DS_BYTES (304h) bytes, RBIL #00050 (B1C-5; DS_* in defs.inc)
-; All three: 37Ch bytes, 14 blocks of 64 (B1C00-1, B1C00-2). Every access to the buffer is a
+;   S3         SS_BYTES (1Eh) bytes, 4F04h only (CX bit 3, VBE12 6.6; state/svga.inc)
+; The three of AH=1Ch: 37Ch bytes, 14 blocks of 64 (B1C00-1, B1C00-2); all four: 39Ah bytes, 15
+; blocks. Every access to the buffer is a
 ; byte access, so a buffer that runs past offset FFFFh wraps in its segment with no word access
 ; across the end (assembly.md).
 ;
@@ -38,7 +41,8 @@
 ;   DAC (B1C-5): the restore leaves the DAC in the saved mode with the saved pixel address; a
 ;     triple the caller had half read or written starts again at red. In read mode, which entry
 ;     the next read gives is open (open question 29); this gives the saved address.
-;   CX (B1C-1): only bits 0-2 count; the reserved bits 3-15 are ignored (B1C-1 allows it). With
+;   CX (B1C-1): only bits 0-2 count; the reserved bits 3-15 are ignored (B1C-1 allows it; bit 3,
+;     the S3 class, is 4F04h's alone: AH=1Ch keeps the VGA's buffer, VBE12 6.6 notes). With
 ;     none of bits 0-2 set, AX=1C00h returns BX = 0 (B1C-1 leaves it open, project choice) and
 ;     AX=1C01h, 1C02h touch nothing; all return AL = 1Ch.
 ;   The sizes (B1C00-2): no fixed BX is required; each class is as long as its layout.
@@ -59,21 +63,24 @@ i10_video_state:
         ja int10_return
         mov cl, [bp+CALLER_CL]
         and cl, STATE_ALL       ; the reserved bits 3-15 are ignored (B1C-1, above)
+        call state_call
+        mov byte [bp+CALLER_AL], 0x1C
+        jmp int10_return
+
+; state_call: what AH=1Ch and 4F04h share. In: AL = 00h size (B1C00-1: the caller's BX = the
+; blocks of 64 bytes), 01h save (B1C01-1), 02h restore (B1C02-1); CL = the classes; the caller's
+; ES:BX = the buffer; DS = 0040h. Clobbers: EAX, BX, CX, DX, SI, DI, ES, FS.
+state_call:
         mov es, [bp+CALLER_ES]
         mov di, [bp+CALLER_BX]
         cmp al, 0x01
-        jb .size
-        je .save
-        call state_restore      ; 02h (B1C02-1)
-        jmp .done
-.save:  call state_save         ; 01h (B1C01-1)
-        jmp .done
-.size:  call state_size         ; 00h: BX = the blocks of 64 bytes (B1C00-1)
+        je state_save
+        ja state_restore
+        call state_size
         add ax, 63
         shr ax, 6
         mov [bp+CALLER_BX], ax
-.done:  mov byte [bp+CALLER_AL], 0x1C
-        jmp int10_return
+        ret
 
 ; state_size: AX = the bytes the classes CL take. Kept: everything but AX.
 state_size:
@@ -85,12 +92,17 @@ state_size:
         jz .dac
         add ax, BS_BYTES
 .dac:   test cl, STATE_DAC
-        jz .done
+        jz .s3
         add ax, DS_BYTES
+.s3:    test cl, STATE_S3
+        jz .done
+        add ax, SS_BYTES
 .done:  ret
 
 ; state_save / state_restore: the classes CL into / from the buffer at ES:DI, in the order of
-; the buffer (above). In: DS = 0040h. Clobbers: EAX, BX, CX, DX, SI, DI, FS.
+; the buffer (above): the S3 class last, so a restore writes the S3 write protections (CR33,
+; CR35) after the VGA registers and the DAC they guard (project choice; T32/64 11.2.3).
+; In: DS = 0040h. Clobbers: EAX, BX, CX, DX, SI, DI, FS.
 state_save:
         test cl, STATE_HW
         jz .bda
@@ -105,8 +117,14 @@ state_save:
         pop cx
         add di, BS_BYTES
 .dac:   test cl, STATE_DAC
-        jz .done
+        jz .s3
+        push cx
         call dac_save
+        pop cx
+        add di, DS_BYTES
+.s3:    test cl, STATE_S3
+        jz .done
+        call s3_save
 .done:  ret
 
 state_restore:
@@ -123,11 +141,18 @@ state_restore:
         pop cx
         add di, BS_BYTES
 .dac:   test cl, STATE_DAC
-        jz .done
+        jz .s3
+        push cx
         call dac_restore
+        pop cx
+        add di, DS_BYTES
+.s3:    test cl, STATE_S3
+        jz .done
+        call s3_restore
 .done:  ret
 
-; The hardware class (B1C-2, B1C-3; RBIL #00049): state/hwstate.inc.
+; The hardware class (B1C-2, B1C-3; RBIL #00049): state/hwstate.inc. The S3 class (4F04h):
+; state/svga.inc.
 
 ; ---------------------------------------------------------------------------
 ; The BIOS data class (B1C-4; the fields: above).

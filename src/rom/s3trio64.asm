@@ -120,9 +120,10 @@
 ;     alt.inc           AH=12h: alternate select
 ;     info.inc          AH=1Ah, 1Bh: display combination, state information
 ;     prtsc.inc         the INT 05h print-screen routine that AH=12h BL=20h installs
-;   state/              AH=1Ch: save/restore video state (and the state of AH=12h BL=35h)
+;   state/              AH=1Ch: save/restore video state (and the state of AH=12h BL=35h), 4F04h
 ;     state.inc         the function, the buffer, the BIOS data and DAC classes
 ;     hwstate.inc       the hardware class and the latches
+;     svga.inc          the S3 class of 4F04h
 ;   vbe/vbe.inc         AH=4Fh: the VESA BIOS Extension 1.2
 ;   diag.inc            the diagnostic build only (NASM -DDIAG)
 ; and at the end of the image, below 8000h:
@@ -372,6 +373,7 @@ set_vector:
 %include "info/prtsc.inc"
 %include "state/state.inc"
 %include "state/hwstate.inc"
+%include "state/svga.inc"
 %include "vbe/vbe.inc"
 section modedata
 %include "tables/tables.inc"
