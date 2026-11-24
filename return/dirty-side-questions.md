@@ -290,3 +290,92 @@ buffer layout, no ports); T32/64 14.6 (46E8h bit 3, the video subsystem enable).
 **Wanted:** a rule for AL = 01h and 80h on a card without planar video, the port that switches the
 video off and on, and what AL = 03h must give back; or the statement that the clean ROM's choices
 meet B12.35-1's intent. The rules leave this open (open question 17).
+
+## Q-2026-11-24-1
+
+**Milestone:** later
+
+**Rules:** MODE-109, MODE-111, CLK-1
+
+**Question:** In colour modes 9 and 10 (CR67 bits 7-4 = 0011b, 0101b: 15 and 16 bits a pixel) with
+the DCLK at the pixel clock, how many pixels does one horizontal character clock of CR00-CR05 span:
+8, as in colour mode 0, or 4? And in colour mode 13 (32 bits a pixel), and in colour mode 8 with
+SR15 bit 4 = 1? A program that measures the line rate after 4F02h of 110h-117h sees which totals?
+
+**Observed:** The clean ROM programs 640x480 in 16 bits a pixel (110h, 111h) with HT = 200
+character clocks at a 25.06 MHz DCLK (counting 4 pixels a character clock), 112h (32 bits) with
+HT = 100, and 107h (colour mode 8, SR15 bit 4 = 1) with HT = 211 for 1688 pixels. In the emulator
+the line rate is 31.3 kHz in each; no card run yet.
+
+**Tried:** T32/64 table 8-1 and 8.1.1-8.1.5 (pixels per VCLK, not per character clock); table
+11-2 (character clocks, no word on the colour modes); CR43 bit 7 (horizontal counter double mode);
+spec B MODE-109 "checked by" (VALIDATE's refresh prediction doubles the rate in colour modes 8, 9
+and 10 and passed for 110h-117h on the DSP-3364P).
+
+**Wanted:** a rule: the pixels a character clock spans in colour modes 8, 9, 10 and 13, or the
+statement that VALIDATE's prediction states it.
+
+## Q-2026-11-24-2
+
+**Milestone:** later
+
+**Rules:** MODE-112, MODE-113, MODE-114
+
+**Question:** When the DMT horizontal blank is longer than 63 character clocks or the sync longer
+than 31 (1024x768 at 60 Hz in 16 bits a pixel: blank 80, sync 34; 800x600: sync 32), what must
+CR5D bit 3 (EHB+64) and bit 5 (EHS+32) do: add 64 or 32 character clocks to the pulse, or act as
+bit 6 of the blank end and bit 5 of the sync end compare? Must a mode keep DMT's sync width, or is
+a sync of 31 character clocks (124 pixels for DMT's 128 or 136) acceptable?
+
+**Observed:** The clean ROM leaves CR5D bits 3 and 5 at 0 and ends the blank 63 character clocks
+after it starts and the sync 31 after it starts in 113h, 114h (sync 31 for 32) and 116h, 117h (blank
+63 for 78, sync 31 for 34); the overscan colour AR11 = 00h shows in the rest of the blank. Issue #50
+saw CR5D bit 3 black or darken the screen on the 764-P card. No card run of these modes yet.
+
+**Tried:** T32/64 table 11-2 and CR5D ("extended by 64 DCLKs", "extended by 32 DCLKs"); VGADOC
+S3.TXT CR5D (asks itself whether the bits extend the pulse or are a 6th compare bit); spec B
+MODE-113.
+
+**Wanted:** a rule for CR5D bits 3 and 5, and whether a shorter sync than DMT's is allowed.
+
+## Q-2026-11-24-3
+
+**Milestone:** later
+
+**Rules:** MODE-104, MODE-106, MODE-119
+
+**Question:** For the VBE 1.2 text modes 109h-10Ch (132x25, 132x43, 132x50, 132x60), which timing
+must a program and a monitor see: pixel clock, horizontal total, sync position and width, cell
+width (8 or 9 dots), and the vertical timing of each row count? The DMT and the IBM tables have no
+132-column timing.
+
+**Observed:** The clean ROM shows 132 columns of 8 dots (1056 pixels) in a 1320-pixel line at a
+41.52 MHz DCLK (31.46 kHz), sync from pixel 1080 for 160 pixels, with the IBM 400-line vertical
+timing for 132x25 (8x16 cells) and 132x50 (8x8), the IBM 350-line timing for 132x43 (8x8, 70 Hz)
+and DMT 640x480's for 132x60 (8x8, 60 Hz); CR31 bit 6 and CR3A bit 5 = 1 (above 40 MHz). The data
+book says "Extended VGA text modes up to 132 columns by 43 rows are possible". No card run yet.
+
+**Tried:** DMT 1.0 rev. 13 (no 1056 or 1188-pixel timing); VBE12 4 (the mode numbers only); T32/64
+1.6, CR31 bit 6, CR3A bit 5; VGADOC VESA.TXT.
+
+**Wanted:** the timing of each of 109h-10Ch, or the statement that the 640-pixel line times 132 / 80
+meets the rules' intent; and whether 132x50 and 132x60, beyond the data book's 132x43, may be listed.
+
+## Q-2026-11-24-4
+
+**Milestone:** later
+
+**Rules:** CLK-1, MODE-104, MODE-105
+
+**Question:** Must 4F00h list VBE 1.2 mode 106h (1280x1024, 16 colours, planar)? Its DMT 60 Hz pixel
+clock is 108 MHz, above the 80 MHz the data book gives a planar (colour mode 0) mode, while the data
+book's resolution table (T32/64 1.6, table 1-2) lists 1280x1024x4 on 1, 2 and 4 MB without marking
+it interlaced. If it must be listed, at which timing?
+
+**Observed:** The clean ROM lists 100h-105h, 107h-117h and not 106h, 118h-11Bh; 4F01h and 4F02h of
+106h return AX = 014Fh.
+
+**Tried:** T32/64 table 8-1, table 1-2; DMT 1.0 rev. 13 (1280x1024 at 60 Hz, 108 MHz; no lower
+1280x1024 rate); spec B MODE-105 (never interlaced).
+
+**Wanted:** yes or no for 106h, and its timing if yes.

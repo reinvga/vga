@@ -204,3 +204,22 @@ has no planar video to switch on.
 **Plan while open:** the emulator tests `video_state` and `display_switch` in
 [src/emu/tests.py](../src/emu/tests.py) check the choices; when an answer comes back as a rule,
 change the ROM and the tests to it and record the rule here.
+
+### Q-2026-11-24-1 to Q-2026-11-24-4: the VBE 1.2 modes past 101h (open, 24 November 2026)
+
+**Background:** the owner asked on 24 November 2026 for every VBE 1.2 mode left. Spec B and C carry
+the rules for 101h only ("Later milestones" does not cross), so the modes rest on spec B's
+formulas applied to DMT and IBM timings in [src/rom/vesaparm.py](../src/rom/vesaparm.py), whose
+header names the rule of each value. The choices the questions ask about:
+
+- Q-2026-11-24-1: `Mode.__init__`, PPC 4 in colour modes 9 and 10 (VALIDATE's predict and the
+  emulator's `frame()` count the same way, so only a card run can contradict it). If the answer is
+  8 pixels, the 16-bit modes' horizontal values halve and CR13 stays.
+- Q-2026-11-24-2: the clips in `Mode.__init__` (CLIP notes in vesaparm.inc's summary). If CR5D bit
+  5 adds 32 character clocks, 116h and 117h can have DMT's sync of 34; if bit 3 is safe after all,
+  the blank of 78.
+- Q-2026-11-24-3: TEXT132 in `modes()`. An answer with another timing changes only those four rows.
+- Q-2026-11-24-4: 106h is absent from `modes()`; a yes adds one row.
+
+**Card run wanted:** VBESHOW /R and VALIDATE on the 764-P (1 MB) and DSP-3364P (2 MB) cards, which
+see 107h, 112h and 115h-117h, and the 132-column text modes on both monitors.

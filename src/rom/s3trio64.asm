@@ -38,6 +38,10 @@
 ;   RBIL                          Ralf Brown's Interrupt List, release 61 (standards/rbil-all/):
 ;                                 INTERRUP.A for INT 10h, MEMORY.LST for the BIOS data area
 ;   IBM                           IBM PS/2 and PC BIOS Interface Technical Reference, April 1987
+;   VBE12 n, VBE20 n.n            VESA BIOS Extension 1.2 (standards/vesa/vbe12.txt), and 2.0
+;                                 (standards/vesa/vbe20.pdf) for the definitions 1.2 shares
+;   DMT                           VESA Display Monitor Timing 1.0 rev. 13 (standards/vesa/
+;                                 VESA-DMT-1.13.pdf; public copy at glenwing.github.io/docs)
 ;   VGATEST                       PC Tech Journal's VGA Compatibility Test, November 1988
 ;   V53C16256H                    the card's DRAM data sheet (datasheets/dram/)
 ;   i486 PRM                      Intel486 Microprocessor Family Programmer's Reference Manual,
@@ -47,6 +51,8 @@
 ;                                 prediction)
 ;   Agner                         Agner Fog, "Instruction tables" (clock counts across CPUs)
 ;   project choice                no public source settles it; the rule says why it was chosen
+;   Q-yyyy-mm-dd-n                a question to the dirty side about that choice
+;                                 (return/dirty-side-questions.md)
 ;
 ; ===========================================================================================
 ; For a newcomer: what this program is, and where to read about it
@@ -89,12 +95,13 @@
 ;   pixel.inc    AH=0Ch, 0Dh: write and read a pixel in every graphics mode
 ;   info.inc     AH=12h, 1Ah, 1Bh: alternate select, display combination, state information
 ;   state.inc    AH=1Ch: save/restore video state (and the state of AH=12h BL=35h)
-;   vbe.inc      AH=4Fh: the VESA BIOS Extension 1.2, and the data of VESA mode 101h
+;   vbe.inc      AH=4Fh: the VESA BIOS Extension 1.2
 ;   prtsc.inc    the INT 05h print-screen routine that AH=12h BL=20h installs
 ;   diag.inc     the diagnostic build only (NASM -DDIAG)
 ; and at the end of the image, below 8000h:
-;   the mode data  std_modes (modes.inc), the S3 registers of a VGA mode and of 101h
-;                  (modeset.inc), the VBE blocks and the 101h registers (vbe.inc), and
+;   the mode data  std_modes (modes.inc) and the VESA modes (vesaparm.inc, written by
+;                  vesaparm.py from DMT and IBM timings), the S3 registers of a VGA mode and
+;                  of the enhanced VESA modes (modeset.inc), the VBE blocks (vbe.inc), and
 ;                  tables.inc: the published tables (save pointer table, DCC table, the video
 ;                  parameter table vgaparm.inc, the mode 13h palette dac256.inc)
 ;   the fonts      incbin, from build/fonts (the last lines of this file)

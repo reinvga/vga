@@ -191,6 +191,7 @@ return-export-test:
 check: tools $(if $(ROM),,$(VBIOS)) | nasm-check
 	python3 src/tools/validate/vgaref.py --check
 	python3 src/rom/vgaparm.py --check
+	python3 src/rom/vesaparm.py --check
 	python3 src/emu/tests.py --nasm "$(NASMBIN)" --rom "$(or $(ROM),$(VBIOS))" --build build -t clean \
 	  -j $(JOBS) --logs src/emu/logs --chip $(CHIP)
 
