@@ -132,6 +132,8 @@ STATE_HW        equ 0x01        ; CX bit 0: the video hardware
 STATE_BDA       equ 0x02        ; CX bit 1: the BIOS data
 STATE_DAC       equ 0x04        ; CX bit 2: the DAC and the colour select
 STATE_ALL       equ 0x07
+STATE_S3        equ 0x08        ; 4F04h CX bit 3: the Super VGA state, the S3 registers (VBE12 6.6)
+STATE_VBE       equ 0x0F        ; the classes of 4F04h
 HS_SEQ_INDEX    equ 0x00        ; hardware block: the sequencer index
 HS_CRTC_INDEX   equ 0x01        ;   the CRTC index
 HS_GC_INDEX     equ 0x02        ;   the graphics controller index
@@ -153,6 +155,8 @@ DS_MASK         equ 0x02        ;   the pixel mask
 DS_COLOURS      equ 0x03        ;   256 colours, red, green, blue each
 DS_COLOUR_SEL   equ 0x303       ;   AR14, the colour select
 DS_BYTES        equ 0x304
+SS_BYTES        equ S3_STATE_REGS + 1   ; S3 block (state/svga.inc): the registers of
+                                ;   s3_state_regs, then the byte 4AE8h was set to
 FEATURE_READ    equ 0x03CA      ; feature control, read; written at input status 1's port (Ferraro 10.2.2)
 CR_LATCH        equ 0x22        ; CR22: the CPU latch GR04 bits 1-0 select, read only (T32/64 14-32)
 

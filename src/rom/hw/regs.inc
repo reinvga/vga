@@ -11,6 +11,7 @@
 ;   attr_get, attr_set, attr_done, attr_index_put   attribute controller registers (the
 ;                      index/data flip-flop)
 ;   s3_unlock, s3_lock the S3 register keys (POST-3, POST-8)
+;   s3_open_call       call a routine with the S3 registers open, keys and indexes kept (CONV-8, CONV-9)
 ;   s3_vga_writable    clear the S3 write protections of the standard registers (POST-35)
 ;   vga_enable         the chip's address decoders on, through 46E8h or 3C3h (POST-2, issue #58)
 ;   pci_read           read a PCI configuration dword (PCI 2.3 3.2.2.3.2, mechanism 1)
@@ -234,6 +235,52 @@ s3_unlock:
         SET_CR 0x38, 0x48
         SET_CR 0x39, 0xA5
         SET_SR 0x08, 0x06
+        ret
+
+; s3_open_call: call the routine BX with the S3 registers open (s3_unlock), and put the
+; sequencer, graphics and CRTC indexes and the three keys back as found after it (CONV-8,
+; CONV-9): a program may be in the middle of its own register accesses when it calls us. The
+; CRTC index goes to the CRTC's port after the routine, which may have moved it (MISC bit 0).
+; In: BX; DI, DS, ES for the routine. Clobbers: AX, DX and what the routine clobbers.
+s3_open_call:
+        mov dx, SEQ_INDEX
+        in al, dx
+        push ax
+        mov dx, GC_INDEX
+        in al, dx
+        push ax
+        call crtc_port
+        in al, dx
+        push ax
+        mov al, 0x08
+        call sr_get
+        push ax
+        mov al, 0x38
+        call cr_get
+        push ax
+        mov al, 0x39
+        call cr_get
+        push ax
+        call s3_unlock
+        call bx
+        pop ax
+        mov al, 0x39
+        call cr_set
+        pop ax
+        mov al, 0x38
+        call cr_set
+        pop ax
+        mov al, 0x08
+        call sr_set
+        pop ax
+        call crtc_port
+        out dx, al
+        pop ax
+        mov dx, GC_INDEX
+        out dx, al
+        pop ax
+        mov dx, SEQ_INDEX
+        out dx, al
         ret
 
 ; s3_lock: SR08, CR38, CR39 = 00h, the power-on (locked) state POST leaves (POST-8).
