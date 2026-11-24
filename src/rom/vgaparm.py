@@ -20,7 +20,8 @@ The entries (TAB-14, TAB-15) and the rule each follows:
 - 04h-06h, 0Dh, 0Eh, 11h, 12h (modes 0Fh, 10h with more than 64 KB), 1Ah-1Ch (modes 11h-13h):
   MISC and CR00-18 from VGATEST, SR01-04, AR00-13 and GR00-08 from Table 9.6 (graphics), but for
   the cells in OVERRIDES.
-- 00h-03h, modes 00h-03h at 200 lines: every register from Table 9.6 (text200).
+- 00h-03h, modes 00h-03h at 200 lines: every register from Table 9.6 with its errata, CR0E = CR0F
+  = 00h (TAB-31, OVERRIDES) (text200).
 - 17h, 18h, modes 00h/01h and 02h/03h at 400 lines: MISC and CRTC from VGATEST, SR02-04 and GR from
   Table 9.6, with SR01 bit 0 clear and AR10 = 0Ch for 9-dot characters (MODE-12), AR00-0Fh the
   EGA palette (B00-11) and AR13 = 08h (NINE_DOT_PAN) (text400).
@@ -37,8 +38,8 @@ The entries (TAB-14, TAB-15) and the rule each follows:
 Bytes 00h-04h (columns, rows - 1, character height, page length) come from VGATEST's state block
 of the mode; at 200 and 350 lines the character height is the cell's (MODE-3: 8 and 14 lines) and
 the rest that of the 400-line form (a scan line choice changes neither the text geometry nor the
-buffer, MODE-3). Whether these are the values IBM's table holds is open
-(return/dirty-side-questions.md Q-2026-11-22-1, Q-2026-11-22-4).
+buffer, MODE-3); TAB-31 gives the same bytes for entries 00h-03h. SR, AR and GR of every entry
+follow MODE-17 to MODE-27 (issue #26).
 
 Entry (TAB-13), 64 bytes: 00h columns, 01h rows - 1, 02h character height, 03h-04h page length,
 05h-08h SR01-04, 09h MISC, 0Ah-22h CR00-18, 23h-36h AR00-13, 37h-3Fh GR00-08.
@@ -75,16 +76,17 @@ TITLE = {'text200': 'mode %02Xh at 200 lines', 'text350': 'mode %02Xh at 350 lin
          'text400': 'mode %02Xh at 400 lines', 'mono400': 'mode %02Xh at 400 lines',
          'mono350': 'mode %02Xh at 350 lines', 'graphics': 'mode %02Xh'}
 
-# The cells where the ROM does not take Table 9.6's value, {(mode, register): value}, until
-# Q-2026-11-22-2 is answered. No cleared source gives another value for them, so they are 00h
-# (owner decision, 23 November 2026: a value no source gives is zero): GR05 in the planar modes
-# 0Dh and 10h (Table 9.6: 10h, odd/even, which pairs the planes for CPU access; 00h is what the ROM
-# has set since 21 November 2026) and GR07 (colour don't care, read mode 1 only) in 11h (Table 9.6:
-# 05h). The tests that tell the candidates apart are in return/question-notes.md.
-OVERRIDES = {(0x0D, 'GR05'): 0x00, (0x10, 'GR05'): 0x00, (0x11, 'GR07'): 0x00}
-# AR13 in a 9-dot text mode: 08h shifts the picture by no dot, 00h by one (T32/64 AR13, page 14-45:
-# "9 pixel/char." 1000b = 0, 0000b = 1). Table 9.6 prints 00h in every column; a project choice
-# (Q-2026-11-22-2 asks for 07h): the 9-dot modes start at the left edge as the 8-dot ones do.
+# The cells where the rules replace Table 9.6's value, {(mode, register): value}: the errata of
+# bios-rules "Sources disagree" 13 (answers to Q-2026-11-22-2 and Q-2026-11-22-4). GR05 = 00h in
+# the planar modes 0Dh and 10h (MODE-21: the inverse of SR04 bit 2; the table prints 10h); GR07 =
+# 0Fh in the 16-colour modes 0Dh and 10h (MODE-23; the table prints 00h) and 01h in 11h, whose
+# colour bit is in plane 0 (MODE-23; the table prints 05h); CR0E = CR0F = 00h in the 200-line text
+# columns (MODE-28, TAB-31: the cursor at row 0, column 0; the table prints 31h and 59h in CR0F).
+OVERRIDES = {(0x0D, 'GR05'): 0x00, (0x10, 'GR05'): 0x00,
+             (0x0D, 'GR07'): 0x0F, (0x10, 'GR07'): 0x0F, (0x11, 'GR07'): 0x01,
+             **{(mode, cr): 0x00 for mode in range(4) for cr in ('CR0E', 'CR0F')}}
+# AR13 in a 9-dot text mode: 08h shifts the picture by no dot, 00h by one (MODE-27; T32/64 AR13,
+# page 14-45: "9 pixel/char." 1000b = 0, 0000b = 1). Table 9.6 prints 00h in every column.
 NINE_DOT_PAN = 0x08
 # AR00-0Fh in the 16-colour modes at 350 and 400 lines: the EGA palette values (B00-11), as Table
 # 9.6's column of mode 10h prints them
@@ -298,7 +300,8 @@ def generate(vgaref: str) -> str:
            '; of 64 bytes.',
            '; Written by src/rom/vgaparm.py from VGATEST\'s published tables (PC Tech Journal, November',
            '; 1988; src/tools/validate/vgaref.inc: MISC, CRTC and the geometry) and Ferraro Table 9.6',
-           '; (SR, AR and GR; every register at 200 lines), by the rules in its header; the rule of each',
+           '; (SR, AR and GR; every register at 200 lines) with the errata of bios-rules "Sources',
+           '; disagree" 13 (MODE-17 to MODE-28, TAB-31), by the rules in its header; the rule of each',
            '; entry is named in its comment. Do not edit: change the script and run it again.',
            '; Entry: 00h columns, 01h rows - 1, 02h character height, 03h-04h page length, 05h-08h SR01-04,',
            '; 09h MISC, 0Ah-22h CR00-18, 23h-36h AR00-13, 37h-3Fh GR00-08.',
