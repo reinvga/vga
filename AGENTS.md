@@ -89,6 +89,13 @@ before opening a file in it (an agent that reads a file there loads it automatic
 - Add a test to `src/emu/tests.py` for new behaviour the model can judge. A test or check that needs
   more than the ROM has yet goes in its `EXPECTED_FAIL`, with what it needs; remove the entry when it
   passes (an XPASS fails the run).
+- Verify locally before every push; CI is the second check, not the first. At least run the
+  quick checks: `make` (the ROM and the tools build) and `make typecheck` (mypy and the 120-line
+  function limit, [python.md](python.md); mypy comes with `pip install .[typecheck]`, in a venv
+  if the system Python has none). Then run the emulator tests the change touches
+  (`python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi -k <test>`), or `make check` for a
+  ROM change. After a rebase on main, run them again: main may have changed what the branch
+  relies on.
 - Deliver changes as a pull request against main.
 - A bug that has ever been on the main branch (in a ROM, a tool, the patchers or the tests) gets a
   GitHub issue before it is fixed; what is wrong, the cause, the effect of the
