@@ -1,3 +1,4 @@
+# Summary: CI.md.
 # Three jobs. tools builds the DOS tools (make build/TOOLS.ZIP) and publishes them as
 # tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios-86c764:
 # build/video/rein/86c764p.vbi), runs it in the emulator (make vbios-86c764-test) and publishes
