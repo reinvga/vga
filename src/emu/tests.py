@@ -3747,7 +3747,7 @@ def _vbe_current(m: Machine) -> None:
     memory clear bit; AX = 014Fh and BX kept when 0040:0049h holds a mode this ROM does not set;
     every other register kept and the video state unchanged."""
     for set_ax, set_bx, want in ((0x0003, 0, 0x0003), (0x0013, 0, 0x0013), (0x0083, 0, 0x0003), (0x4F02, 0x0101, 0x0101),
-                                 (0x4F02, 0x8101, 0x0101), (0x00C0, 0, 0x0101), (0x4F02, 0x0108, 0x0108), (0x4F02, 0x010C, 0x010C)):
+                                 (0x4F02, 0x8101, 0x0101), (0x00C0, 0, 0x0101), (0x4F02, 0x0108, 0x0108), (0x4F02, 0x0117, 0x0117)):
         m.int10(set_ax, bx=set_bx)
         before = vbe_state(m)
         r = m.int10(0x4F03, bx=0xAAAA, cx=0x1234, dx=0x5678)
@@ -3863,7 +3863,8 @@ def t_vbe(c: Ctx) -> str:
 # timing at half the pixel clock, double-scanned, and the 132-column text modes as the 640-pixel
 # line times 132 / 80 (1320 pixels at 41.539 MHz, the line rate of DMT 640x480, project choice).
 # Not listed: 106h, 118h and 119h-11Bh (their DMT pixel clocks are above the data book's limits,
-# T32/64 table 8-1, CLK-1).
+# T32/64 table 8-1, CLK-1). Held back: 109h-10Ch (VBE12_HELD), which locked up the DSP-3364P with
+# CR31 bit 6 on and showed a garbled picture without it (issue #98); defined here, refused by the ROM.
 _T480 = (25.175, 800, 525, '-', '-')
 _T400 = (25.175, 800, 449, '-', '+')
 _T600 = (40.000, 1056, 628, '+', '+')
@@ -3884,7 +3885,8 @@ VBE12_MODES = {
     0x113: (800, 600, 6, 15, _T600, 16), 0x114: (800, 600, 6, 16, _T600, 16), 0x115: (800, 600, 6, 32, _T600, 16),
     0x116: (1024, 768, 6, 15, _T768, 16), 0x117: (1024, 768, 6, 16, _T768, 16),
 }
-VBE12_LISTED = sorted(VBE12_MODES)
+VBE12_HELD = (0x109, 0x10A, 0x10B, 0x10C)
+VBE12_LISTED = sorted(set(VBE12_MODES) - set(VBE12_HELD))
 # the colour fields 1Fh-26h (VBE12 6.3): 1:5:5:5, 5:6:5, 8:8:8 with a reserved byte at the top
 VBE12_MASKS = {15: (5, 10, 5, 5, 5, 0, 1, 15), 16: (5, 11, 6, 5, 5, 0, 0, 0), 32: (8, 16, 8, 8, 8, 0, 8, 24)}
 
@@ -3925,7 +3927,9 @@ def t_vbe_modes(c: Ctx) -> str:
     modes refuse, VBE-57), the text calls in the text modes and 102h, none in the other graphics
     modes (VBE-31 D2); a mode that does not fit: 4F02h and AH=00h refuse it and change nothing
     (VBE-2, VBE-12). After each, AH=00h 03h gives the registers of a fresh mode 03h (MODE-144).
-    4F01h of 112h and 10Ch into a buffer at ES:FF80h writes the same block, wrapped to ES:0000h."""
+    The held-back modes (VBE12_HELD, issue #98): 4F01h and 4F02h refuse them (AX = 014Fh) and change
+    nothing. 4F01h of 112h and 108h into a buffer at ES:FF80h writes the same block, wrapped to
+    ES:0000h."""
     saved = Machine.vram
     bad: dict[str, list[str]] = {}
     try:
@@ -3941,9 +3945,18 @@ def t_vbe_modes(c: Ctx) -> str:
             for mode in VBE12_LISTED:
                 err = bad.setdefault('%03Xh' % mode, [])
                 vbe_mode_check(m, mode, mb, fresh, err)
+            for mode in VBE12_HELD:
+                before = vbe_state(m)
+                r1 = m.int10(0x4F01, cx=mode, es=0x0900, di=0)
+                r2 = m.int10(0x4F02, bx=mode)
+                if (r1['ax'], r2['ax']) != (0x014F, 0x014F) or vbe_state(m) != before:
+                    bad.setdefault('%03Xh' % mode, []).append('%d MB: held back (issue #98), but 4F01h AX %04X, 4F02h AX %04X%s' % (
+                        mb, r1['ax'], r2['ax'], '' if vbe_state(m) == before else ', the state changed'))
+                else:
+                    bad.setdefault('%03Xh' % mode, [])
             # a 256-byte buffer at ES:FF80h goes on at ES:0000h (vbe.inc: byte writes; D0 and the
             # pages are patched into it): the same block as at an offset that does not wrap
-            for mode in (0x112, 0x10C):
+            for mode in (0x112, 0x108):
                 m.mu.mem_write(0x8000, b'\xEE' * 0x10000)
                 m.mu.mem_write(0x18000, b'\xEE' * 0x100)
                 m.int10(0x4F01, cx=mode, es=0x0800, di=0xFF80)

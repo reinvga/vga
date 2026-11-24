@@ -58,6 +58,11 @@ What the cards showed that the data book and the emulators do not; each comes wi
   only choice. `vga_enable` ([hw/regs.inc](hw/regs.inc)) writes 46E8h, tests the sequencer index and writes 3C3h
   only when the chip does not answer. The emulator models such a board with
   `Machine.setup_3c3` (rom_test `wake3c3`). Issue #58.
+- No text mode above 40 MHz yet. The data book asks for CR31 bit 6 (high speed text font fetch)
+  and CR3A bit 5 above 40 MHz (T64-CLK-2). On the DSP-3364P, 132-column text at 41.5 MHz with
+  CR31 bit 6 on locked up the machine soon after the mode set (at the latest at the next write to
+  video memory or mode set); with it off the text was garbled. So 109h-10Ch are held back
+  (`HELD` in [vesaparm.py](vesaparm.py)) until Q-2026-11-24-5 is answered. Issue #98.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`

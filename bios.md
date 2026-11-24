@@ -77,7 +77,6 @@ Q100 (100h queryable only): 100h is settable now.
 | 105h | 1024x768 | 256 | DMT 60 Hz | 1 MB | 44h |
 | 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
 | 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
-| 109h-10Ch | 132x25, 132x43, 132x50, 132x60 text | 16 | 132 columns at the VGA line rate | 1 MB | 47h-4Ah |
 | 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 4Bh-4Dh |
 | 110h, 111h | 640x480 | 32K, 64K | DMT 60 Hz | 1 MB | 4Eh, 4Fh |
 | 112h | 640x480 | 16.8M | DMT 60 Hz | 2 MB | 50h |
@@ -91,6 +90,12 @@ most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz
 resolution table (T32/64 1.6) has 1024x768x32 and 1280x1024x16 only interlaced. A mode that needs
 2 MB is listed on a 1 MB card too, with ModeAttributes D0 = 0, and 4F02h refuses it.
 
+Held back: the 132-column text modes 109h-10Ch (132x25, 132x43, 132x50, 132x60; AH=00h 47h-4Ah).
+At their 41.5 MHz pixel clock the data book wants CR31 bit 6 (high speed text font fetch); with it
+on, the DSP-3364P locked up the machine soon after the mode set, and with it off the text was
+garbled (issue #98). 4F01h and 4F02h refuse them until the dirty side answers Q-2026-11-24-5;
+`src/rom/vesaparm.py` keeps them defined (`HELD`).
+
 Choices the specification settled in the cleanroom export of 24 November 2026
 ([return/question-notes.md](return/question-notes.md)), and the one still open
 ([return/dirty-side-questions.md](return/dirty-side-questions.md)):
@@ -102,9 +107,10 @@ Choices the specification settled in the cleanroom export of 24 November 2026
   clocks (MODE-113, all modes). The ROM still cuts them to 63 and 31, which affects 113h, 114h
   (sync 32 to 31) and 116h, 117h (blank 78 to 63, sync 34 to 31); MODE-113 asks for 64 and 32
   (issue #90).
-- No public timing has 132 columns: 109h-10Ch use the 640-pixel line of DMT 640x480 with every
-  interval times 132 / 80 (1056 of 1320 pixels at 41.54 MHz, 31.47 kHz) and the IBM 400- and
-  350-line or the DMT 480-line vertical timing. Still open (Q-2026-11-24-3).
+- No public timing has 132 columns: 109h-10Ch, while held back, are defined with the 640-pixel
+  line of DMT 640x480 with every interval times 132 / 80 (1056 of 1320 pixels at 41.54 MHz,
+  31.47 kHz) and the IBM 400- and 350-line or the DMT 480-line vertical timing. Still open
+  (Q-2026-11-24-3, and Q-2026-11-24-5 for the lockup).
 - 106h is left out for its clock: MODE-102 (all modes).
 - BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24

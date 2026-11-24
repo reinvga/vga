@@ -29,6 +29,10 @@ The modes (VBE12 4) and why some are not listed:
   (108 MHz above 80 MHz in 15/16 bpp and 50 MHz in 32 bpp; 11Bh needs more than 4 MB as well). The
   data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
   interlaced, which these modes may not be (MODE-105).
+  Held back (HELD): 109h-10Ch. At their 41.5 MHz DCLK the data book wants CR31 bit 6 (high speed
+  text font fetch, T64-CLK-2); with it the DSP-3364P locked up the machine at the next access to
+  video memory, without it the picture was garbled (card runs, issue #98; asked as Q-2026-11-24-5).
+  They stay defined here and come back by taking them out of HELD.
 
 The rules each value follows (spec B unless named):
 
@@ -429,10 +433,16 @@ class Mode:
         return out + ['  ' + n for n in self.notes]
 
 
+# modes defined in modes() but not listed and without tables (4F01h and 4F02h refuse them), see the header
+HELD = (0x109, 0x10A, 0x10B, 0x10C)
+
+
 def generate(vgaref: str) -> str:
     s = vgaparm.Sources(vgaref)
     ms = []
     for row in modes(s):
+        if row[0] in HELD:
+            continue
         m = Mode(s, *row)
         t = row[6]
         m.source = ('DMT' if t in (DMT_640_480, DMT_800_600, DMT_1024_768, DMT_1280_1024) else

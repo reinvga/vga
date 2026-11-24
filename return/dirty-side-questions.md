@@ -379,7 +379,9 @@ width (8 or 9 dots), and the vertical timing of each row count? The DMT and the 
 41.52 MHz DCLK (31.46 kHz), sync from pixel 1080 for 160 pixels, with the IBM 400-line vertical
 timing for 132x25 (8x16 cells) and 132x50 (8x8), the IBM 350-line timing for 132x43 (8x8, 70 Hz)
 and DMT 640x480's for 132x60 (8x8, 60 Hz); CR31 bit 6 and CR3A bit 5 = 1 (above 40 MHz). The data
-book says "Extended VGA text modes up to 132 columns by 43 rows are possible". No card run yet.
+book says "Extended VGA text modes up to 132 columns by 43 rows are possible". Card runs on the
+DSP-3364P: these settings lock up the machine, and the modes are held back for now (Q-2026-11-24-5,
+issue #98).
 
 **Tried:** DMT 1.0 rev. 13 (no 1056 or 1188-pixel timing); VBE12 4 (the mode numbers only); T32/64
 1.6, CR31 bit 6, CR3A bit 5; VGADOC VESA.TXT.
@@ -407,3 +409,34 @@ it interlaced. If it must be listed, at which timing?
 1280x1024 rate); spec B MODE-105 (never interlaced).
 
 **Wanted:** yes or no for 106h, and its timing if yes.
+
+## Q-2026-11-24-5
+
+**Milestone:** later
+
+**Rules:** MODE-119, MODE-121
+
+**Question:** On a Trio64 (86C764X), what does a 132-column text mode at a DCLK above 40 MHz need
+besides CR31 bit 6 (high speed text font fetch) and CR3A bit 5 (high speed text font writing), so
+that the CPU can still reach video memory? Or must a 132-column text mode on this chip run its DCLK
+at 40 MHz or below?
+
+**Observed:** ExpertColor DSP-3364P (86C764X, 2 MB fast page, MCLK 50.1 MHz), 132 columns of 8 dots
+in a 1320-pixel line at a 41.52 MHz DCLK (31.46 kHz) from the PLL (SR12 = 43h, SR13 = 38h, loaded
+with SR15 bit 5), 8x16 cells (132x25) and 8x8 cells (132x43, 132x50, 132x60). INT 10h AX=4F02h
+returns 004Fh within one timer tick in each of the four modes. With CR31 bit 6 = 1 and CR3A bit
+5 = 1 the machine locks up with a black picture, at the latest at the next write to video memory
+(BIOS text output) or the next mode set; reading the VGA registers and 3DAh for half a second
+before that works. With CR31 bit 6 = 0 written right after the mode set nothing locks up (with
+CR3A bit 5 = 0 or 1), but the text is garbled in all four modes (tried with CR3A bit 5 = 1). With
+CR3A bit 5 = 0 and CR31 bit 6 = 1 the machine locks up. The graphics modes 102h, 103h, 105h and
+107h (40-108 MHz) set and keep their timing on the same card.
+
+**Tried:** T32/64 CR31 bit 6 and CR3A bit 5 ("only required for DCLK rates greater than 40 MHz");
+T32/64 1.6 ("Extended VGA text modes up to 132 columns by 43 rows are possible"); chip-rules
+T64-CLK-2; spec B MODE-119 to MODE-121 (the PLL and its load); the bits written in each
+combination right after the mode set, on the card.
+
+**Wanted:** the registers and values, with their order against the clock change and the font
+load, that a 132-column text mode above 40 MHz needs on the Trio64; or the statement that these
+modes run at 40 MHz or below, with the timing a monitor must see.
