@@ -231,6 +231,15 @@ guest as `edit c:\m6\t.tx`, and EDIT opened an empty file. So:
   next; the gap does not cover a long command.
 - Check the echoed command line on the screen before trusting the result.
 
+### DOS paths: one backslash
+
+A DOS path has a single `\` between its parts: `\rein`, `c:\rein\tmp`. Write it so in every
+command, and keep the shell or Python from changing it: in bash, single quotes pass it as is
+(`python3 $S type 'md c:\rein\tmp\n'`); in Python, a raw string (`r'c:\rein\tmp'`), never
+`'c:\\rein\\tmp'` written through a double-quoted `python3 -c "..."`, where each layer of escaping
+can leave a doubled or a missing backslash. The same goes for `cmd wait text` (`C:\>`). Check the
+echoed command line on the guest's screen.
+
 To restart the guest from its DOS prompt: `python3 $S type 'shutdown r\n'`, then wait for the
 prompt again as in step 6 (`reset hard` and `reset cad` restart it from outside).
 
