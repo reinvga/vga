@@ -111,6 +111,11 @@ Choices the specification does not settle, each in [return/dirty-side-questions.
 Every mode is checked in the emulator (`vbe_modes` in [src/emu/tests.py](src/emu/tests.py), with
 1, 2 and 4 MB, and VALIDATE's line per mode); only 101h has been run on a card so far.
 
+VBE/PM (4F10h, monitor power management) is held off: the owner's decision of 24 November 2026,
+for the free space of the 32 KB image (about 5.5 KB at main 7c91c30, one block between the code and
+the mode data). 4F10h answers AX = 0100h, not supported, like every function the ROM does not have
+([src/rom/vbe.inc](src/rom/vbe.inc)), and X-VESA reports "VBE/PM standard not supported".
+
 ## Requirements
 
 - NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with `NASM=/path/to/nasm`.
