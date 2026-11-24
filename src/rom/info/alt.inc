@@ -133,15 +133,15 @@ alt_cursor_emulation:
         or [BDA_VIDEO_CTL], ah
         jmp alt_done
 
-; BL=35h (B12.35-1 to B12.35-3; Ferraro 11.13.8; RBIL INT 10/AH=12h BL=35h): the display switch,
+; BL=35h (B12.35-1 to B12.35-4; Ferraro 11.13.8; RBIL INT 10/AH=12h BL=35h): the display switch,
 ; for a system with two video systems at the same addresses (a planar video and an adapter), of
 ; which one at a time may decode them. AL = 00h (initial adapter video off) and 02h (switch the
 ; active video off): this card's state into the 128 bytes at ES:DX, then its address decoders
-; off through 46E8h, as BL=32h does; AL = 03h (switch the inactive video on): the decoders on and
-; the state back from ES:DX. The state is the hardware and BIOS data blocks of AH=1Ch
-; (state/state.inc), 78h bytes (B12.35-2: no more than 128). Project choices (open question 17): AL
-; = 01h (initial planar video on) returns as it came, as this card has no planar video to switch on;
-; any other AL too (B12-1). In: AH = the caller's AL.
+; off through 46E8h bit 3 (B12.35-4), as BL=32h does; AL = 03h (switch the inactive video on): the
+; decoders on and the state back from ES:DX, the BIOS data included (B12.35-4 allows it). The state
+; is the hardware and BIOS data blocks of AH=1Ch (state/state.inc), 78h bytes (B12.35-2: no more
+; than 128). AL = 01h (initial planar video on) and 80h return as they came, as this card has no
+; planar video to switch (B12.35-4); any other AL too (B12-1). In: AH = the caller's AL.
 alt_display_switch:
         cmp ah, 0x03
         ja int10_return

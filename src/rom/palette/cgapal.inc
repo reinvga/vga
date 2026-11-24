@@ -20,6 +20,7 @@
 ;     the current palette with BL bit 4 as their intensity (B0B-5).
 ;   BH=01h, 04h/05h: AR01-03 = 02h/04h/06h (palette 0) or 03h/05h/07h (palette 1), plus 10h when
 ;     0040:0066h bit 4, the intensity, is set (B0B-6); AR00 and AR11 stay.
+;   05h acts exactly as 04h (B0B-13): a VGA does not show the CGA's 05h colours.
 ; Project choices where B0B-10 leaves the other graphics modes open (the function was made for
 ; 04h/05h):
 ;   BH=00h, 06h: the foreground AR01 only, as the CGA's colour select register sets the
