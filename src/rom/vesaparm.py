@@ -38,10 +38,10 @@ The rules each value follows (spec B unless named):
   matched (MODE-109 "checked by"); asked as Q-2026-11-24-1. Colour mode 8 halves DCLK (SR15 bit 4)
   and takes two pixels a VCLK, so a character clock stays 8 pixels.
 - The horizontal values (MODE-111) in character clocks; the blank from the end of the active line
-  (MODE-112) to HT - 2 (issue #50), but at most 63 character clocks after its start: the blank end
-  is a 6-bit compare and CR5D bit 3 (blank + 64) stays 0 (issue #50); the sync pulse at most 31
-  character clocks for the same reason, CR5D bit 5 stays 0 (Q-2026-11-24-2). CLIP_BLANK and
-  CLIP_SYNC name the modes where the clips act.
+  to HT - 2 (MODE-112, from the card runs of issue #50), but at most 63 character clocks after its
+  start: the blank end is a 6-bit compare and CR5D bit 3 (blank + 64) stays 0 (issue #50); the
+  sync pulse at most 31 character clocks for the same reason, CR5D bit 5 stays 0 (Q-2026-11-24-2).
+  CLIP_BLANK and CLIP_SYNC name the modes where the clips act.
 - The vertical values (MODE-115), line compare 7FFh (MODE-116).
 - DCLK by MODE-119 (the first N within 0.5 %), the PLL at the pixel rate, twice it where SR15 bit 4
   halves DCLK (10Dh-10Fh, CLK-7; 107h, colour mode 8); the limits of T32/64 table 8-1 (CLK-1).
@@ -207,7 +207,7 @@ class Mode:
         self.ha = ha // ppc
         self.hss = (ha + hfp) // ppc
         self.hse = (ha + hfp + hs) // ppc
-        self.hbe = self.ht - 2                              # issue #50: HT - 2, not HT - 1
+        self.hbe = self.ht - 2                              # MODE-112: HT - 2, not HT - 1
         if self.hbe - self.ha > 63:
             self.notes.append('blank clipped to 63 character clocks (from %d)' % (self.hbe - self.ha))
             self.hbe = self.ha + 63

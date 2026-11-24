@@ -71,7 +71,8 @@ What is not emulated (results that depend on it are meaningless here)
     tests through the LFB fail. Video memory itself is modelled (below).
   - The graphics engine (ports 82E8h-BEE8h): commands written to 9AE8h are counted (ge_cmds), not
     executed. A memory clear issued through the graphics engine leaves video memory unchanged here.
-    Its status port 9AE8h reads 0000h, idle with an empty FIFO, as nothing ever runs.
+    Its status port 9AE8h reads 0000h, idle with an empty FIFO, as nothing ever runs. A word written
+    to 4AE8h (advanced function control) while CR40 bit 0 is 1 is kept in advfunc; a read is not modelled.
   - Real timing: CPU speed and bus waits. Durations come from the virtual clock. The monitor is
     modelled only on its SENSE line (Machine.monitor, monitor.py: 3C2h bit 4 computed from DAC
     palette register 0 and the display's load; None, the default, reads the constant 0x10 as before);
@@ -292,6 +293,7 @@ class Machine:
         self.vram: bytearray = bytearray(Machine.vram << 20)     # the card's video memory (see the module docstring)
         self.win = ('packed', 0)                        # what A0000-AFFFF shows now: (kind, page base)
         self.ge_cmds = 0                                # graphics engine commands written to 9AE8h
+        self.advfunc = 0                                # the last word written to 4AE8h with CR40 bit 0 = 1
         self.bee8: set[int] = set()                     # BEE8h indexes written (bits 15-12 of the word)
         self.ge_first: set[int] | None = None           # the BEE8h indexes written before the first command
         # write log for the datasheet rules that concern writes (docs/chip-rules.md): None = off, else a
@@ -498,6 +500,8 @@ class Machine:
             if self.ge_cmds == 0:                       # that clears memory with it leaves it as it was)
                 self.ge_first = set(self.bee8)
             self.ge_cmds += 1
+        if port == 0x4AE8 and size == 2 and r['crtc'].get(0x40, 0) & 1:
+            self.advfunc = val                          # advanced function control, behind CR40 bit 0 (T32/64 18)
         if port == 0xBEE8 and size >= 2:
             self.bee8.add((val >> 12) & 0xF)
         elif port == 0xBEE9 and size == 1:
