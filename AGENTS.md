@@ -45,6 +45,8 @@ before opening a file in it (an agent that reads a file there loads it automatic
   values, file flushing, /V, exit codes, VERSION).
 - [src/assembly.md](src/assembly.md): assembly conventions and the CPU speed rules, for both
   `src/rom` and `src/tools` (both CLAUDE.md files import it).
+- [python.md](python.md): the Python conventions for all our Python code (type hints on every
+  signature, mypy, at most 120 lines a function); `make typecheck` checks them and CI runs it.
 
 ## Documentation
 

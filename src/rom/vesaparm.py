@@ -84,13 +84,17 @@ CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mo
 
 # A timing: pixel clock (MHz), the horizontal active, front porch, sync, back porch (pixels) and
 # polarity, the same vertically (lines).
-DMT_640_480 = (25.175, (640, 16, 96, 48), '-', (480, 10, 2, 33), '-')       # DMT 640x480 at 60 Hz
-DMT_800_600 = (40.000, (800, 40, 128, 88), '+', (600, 1, 4, 23), '+')       # DMT 800x600 at 60 Hz
-DMT_1024_768 = (65.000, (1024, 24, 136, 160), '-', (768, 3, 6, 29), '-')    # DMT 1024x768 at 60 Hz
-DMT_1280_1024 = (108.000, (1280, 48, 112, 248), '+', (1024, 1, 3, 38), '+')  # DMT 1280x1024 at 60 Hz
+# A timing: (pixel clock, horizontal, polarity, vertical, polarity).
+Timing = tuple[float, tuple[int, ...], str, tuple[int, ...], str]
+# A row of the mode list: (number, AH=00h number, kind, X, Y, bpp or cell, timing, extra).
+ModeRow = tuple[int, int, str, int, int, int, Timing, dict[str, int]]
+DMT_640_480: Timing = (25.175, (640, 16, 96, 48), '-', (480, 10, 2, 33), '-')       # DMT 640x480 at 60 Hz
+DMT_800_600: Timing = (40.000, (800, 40, 128, 88), '+', (600, 1, 4, 23), '+')       # DMT 800x600 at 60 Hz
+DMT_1024_768: Timing = (65.000, (1024, 24, 136, 160), '-', (768, 3, 6, 29), '-')    # DMT 1024x768 at 60 Hz
+DMT_1280_1024: Timing = (108.000, (1280, 48, 112, 248), '+', (1024, 1, 3, 38), '+')  # DMT 1280x1024 at 60 Hz
 
 
-def ibm_vertical(s, mode):
+def ibm_vertical(s: vgaparm.Sources, mode: int) -> tuple[tuple[int, int, int, int], str, str]:
     """The vertical timing of a VGATEST mode: (active, front porch, sync, back porch), polarity."""
     cr, misc = s.crtc(mode), s.misc(mode)
     vt = cr[6] + ((cr[7] & 1) << 8) + ((cr[7] >> 5 & 1) << 9) + 2
@@ -100,7 +104,7 @@ def ibm_vertical(s, mode):
     return (vde, vss - vde, vse - vss, vt - vse), '-' if misc & 0x80 else '+', '-' if misc & 0x40 else '+'
 
 
-def modes(s):
+def modes(s: vgaparm.Sources) -> list[ModeRow]:
     """The mode list: (number, AH=00h number, kind, X, Y, bpp or cell, timing, extra)."""
     v400, v400pol, h400pol = ibm_vertical(s, 0x03)
     v350, v350pol, h350pol = ibm_vertical(s, 0x10)
@@ -142,7 +146,7 @@ def modes(s):
     ]
 
 
-def pll(f):
+def pll(f: float) -> tuple[int, int, int, float]:
     """MODE-119: (M, N, R, MHz) for f MHz: R with 135 <= 2^R f <= 270, then the first N whose
     rounded M is 1-127 with the VCO in 135-270 MHz and the output within 0.5 %."""
     r = next(r for r in range(4) if 135.0 <= f * (1 << r) <= 270.0)
@@ -155,19 +159,22 @@ def pll(f):
     raise ValueError('no PLL setting for %.3f MHz' % f)
 
 
-def bits(v, src, dst):
+def bits(v: int, src: int, dst: int) -> int:
     """Bit src of v, moved to bit dst."""
     return (v >> src & 1) << dst
 
 
 class Mode:
-    def __init__(self, s, number, ah00, kind, x, y, depth, timing, extra):
+    source: str                                             # the timing's source, set by generate()
+
+    def __init__(self, s: vgaparm.Sources, number: int, ah00: int, kind: str, x: int, y: int, depth: int,
+                 timing: Timing, extra: dict[str, int]) -> None:
         self.number, self.ah00, self.kind, self.x, self.y = number, ah00, kind, x, y
         pclk, (ha, hfp, hs, hbp), hpol, (va, vfp, vs, vbp), vpol = timing
         self.text = kind == 'text'
         self.cell = depth if self.text else None
         self.depth = 4 if self.text else depth
-        self.notes = []
+        self.notes: list[str] = []
         # colour mode (T32/64 table 8-1) and bytes a pixel
         if kind == 'direct':
             self.cmode = {15: 3, 16: 5, 32: 13}[depth]
@@ -182,7 +189,8 @@ class Mode:
         self.vgaclock = extra.get('vgaclock', False)
         if self.vgaclock:
             assert pclk == 25.175
-            self.pll, self.dclk = None, 25.175              # MISC clock select 0 (T64-CLK-1)
+            self.pll: tuple[int, int, int, float] | None = None
+            self.dclk = 25.175              # MISC clock select 0 (T64-CLK-1)
         else:
             target = pclk * 2 if self.double else pclk      # the PLL at the pixel rate (MODE-119)
             self.pll = pll(target)
@@ -227,7 +235,7 @@ class Mode:
         # the character cell (VBE-33): 8x16 in every graphics mode of 400 lines or more, the rows
         # YRes / 16 rounded down (600 lines: 37, the 8 lines left below them; VALIDATE's mode 6Ah
         # test counts 16-line rows), 8x8 at 200 lines (project choice, as IBM's 200-line modes)
-        self.ychar = self.cell if self.text else 16 if y >= 400 else 8
+        self.ychar = depth if self.text else 16 if y >= 400 else 8
         self.output = number == 0x102                       # TM_OUTPUT (modes.inc)
         self.enhanced = kind in ('packed', 'direct')
         self.refresh = next(n for n in (1, 2, 3) if n * self.hz_line * 0.008 >= 512)  # MODE-130
@@ -243,11 +251,11 @@ class Mode:
             assert (9 + 2 * 31) / MCLK_SLOWEST * self.rate <= 64, hex(number)
 
     # ---- the registers
-    def misc(self):
+    def misc(self) -> int:
         pol = (0x40 if self.hpol == '-' else 0) | (0x80 if self.vpol == '-' else 0)
         return (0x23 if self.vgaclock else 0x2F) | pol      # MODE-106
 
-    def crtc(self, s):
+    def crtc(self, s: vgaparm.Sources) -> list[int]:
         cr = [0] * 0x19
         cr[0x00] = (self.ht - 5) & 0xFF
         cr[0x01] = (self.ha - 1) & 0xFF
@@ -275,13 +283,13 @@ class Mode:
             cr[0x14] = s.crtc(0x12)[0x14]
         else:
             base = s.crtc(0x03) if self.cell == 16 else s.table('crtc', 0x03, 0x19)
-            cr[0x09] |= self.cell - 1
+            cr[0x09] |= self.ychar - 1
             for i in (0x08, 0x0A, 0x0B, 0x14, 0x17):        # cursor, underline, word mode
                 cr[i] = base[i]
             cr[0x13] = self.x // 2                          # words: 2 cells per unit, as 03h
         return cr
 
-    def entry(self, s):
+    def entry(self, s: vgaparm.Sources) -> list[int]:
         """The 64 bytes of the parameter table entry (TAB-13, PT_* in defs.inc)."""
         if self.enhanced:
             sr = [0x00, 0x01, 0x0F, 0x00, 0x0E]             # MODE-133
@@ -297,18 +305,18 @@ class Mode:
             ar = vgaparm.EGA_PALETTE + s.table('attribute', 0x03, 0x14)[0x10:]
             assert sr[1] & 1 and ar[0x13] == 0                  # 8 dots, no panning
             page = self.page_len()
-            geom = [self.x, self.y - 1, self.cell, page & 0xFF, page >> 8]
+            geom = [self.x, self.y - 1, self.ychar, page & 0xFF, page >> 8]
         return vgaparm.build(geom, sr, self.misc(), self.crtc(s), ar, gr)
 
-    def page_len(self):
+    def page_len(self) -> int:
         """Text: the bytes of a page, a screen rounded up to 256 (project choice)."""
         return -(-self.x * self.y * 2 // 256) * 256
 
-    def text_pages(self):
+    def text_pages(self) -> int:
         """Text: the pages of 32 KB at B800h, at most 8 (B05; VBE20's text examples count 32 KB)."""
         return min(8, 0x8000 // self.page_len())
 
-    def cr_rows(self):
+    def cr_rows(self) -> list[tuple[int, int, int, str]]:
         """The S3 CRTC registers of the mode, after the common list (modeset.inc): (index, clear, set)."""
         if self.enhanced:
             width = {640: 0x40, 800: 0x80, 1024: 0x00, 1280: 0xC0}.get(self.x, 0x00)
@@ -340,12 +348,12 @@ class Mode:
             rows.append((0x5E, 0xFF, self.cr5e(), 'CR5E: vertical bits 10 (MODE-115)'))
         return rows
 
-    def cr5e(self):
+    def cr5e(self) -> int:
         v = (bits(self.vt - 2, 10, 0) | bits(self.vde, 10, 1) | bits(self.vbs, 10, 2)
              | bits(self.vss, 10, 4) | 0x40)
         return v if self.enhanced else v & ~0x40     # the VGA path: line compare 3FFh, as the VGA modes
 
-    def sr_rows(self):
+    def sr_rows(self) -> list[tuple[int, int, int, str]]:
         """The S3 sequencer registers of the mode, after the common list: (index, clear, set)."""
         rows = []
         if self.enhanced:
@@ -362,14 +370,14 @@ class Mode:
         return rows
 
     # ---- the VBE side
-    def flags(self):
+    def flags(self) -> str:
         if self.text:
             return 'TM_VESA'
         if self.kind == 'planar':
             return 'TM_PLANAR | TM_VESA' + (' | TM_OUTPUT' if self.output else '')
         return 'TM_256 | TM_VESA'
 
-    def state(self):
+    def state(self) -> str:
         """TM_STATE (AH=1Bh): colours as a power of two (0 where 2^16 and 2^24 do not fit the
         state block's word: its low 16 bits, project choice), scan line code, pages."""
         col = {4: 'ST_COL16', 8: 'ST_COL256', 15: 'ST_COL32K', 16: 'ST_MONO', 32: 'ST_MONO'}[self.depth]
@@ -379,7 +387,7 @@ class Mode:
             pages = {1: 'ST_PAGES1', 2: 'ST_PAGES2', 3: 'ST_PAGES2', 4: 'ST_PAGES4'}.get(self.text_pages(), 'ST_PAGES8')
         return '%s | %s | %s' % (col, lines, pages)
 
-    def info_head(self):
+    def info_head(self) -> list[str]:
         """The ModeInfoBlock up to 27h (VBE12 6.3; offsets VBE20 4.3) as NASM lines."""
         attr = 0x0F if self.text else 0x1F if self.output else 0x1B     # D2: BIOS output (VBE-31)
         if self.text:
@@ -403,7 +411,7 @@ class Mode:
                  'db 8, %d, %d, %d, 1, 0x%02X, 0, %d, 1' % (self.ychar, planes, bpp, model, pages),
                  'db ' + ', '.join(str(v) for v in masks) + ', 0'])
 
-    def summary(self):
+    def summary(self) -> list[str]:
         h, v = self.timing[1], self.timing[3]
         kind = {'packed': '256 colours, packed', 'planar': '16 colours, 4 planes',
                 'direct': '%d bpp direct colour' % self.depth, 'text': '8x%s cells, text' % self.cell}[self.kind]
@@ -421,10 +429,7 @@ class Mode:
         return out + ['  ' + n for n in self.notes]
 
 
-SOURCES = {}
-
-
-def generate(vgaref):
+def generate(vgaref: str) -> str:
     s = vgaparm.Sources(vgaref)
     ms = []
     for row in modes(s):
@@ -441,7 +446,7 @@ def generate(vgaref):
         0xEA, 0x8C, 0xDF, 0x50, 0x00, 0xDF, 0x0C, 0xE3, 0xFF], e
     assert [(r[0], r[2]) for r in m101.cr_rows()] == [(0x67, 0), (0x51, 0), (0x50, 0x40), (0x5D, 0),
                                                        (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17), (0x54, 0xF8)]
-    assert m101.pll[:3] == (40, 1, 3)
+    assert m101.pll is not None and m101.pll[:3] == (40, 1, 3)
 
     out = ['; vbe/vesaparm.inc - the VESA modes of this ROM (VBE12 4): the mode list, one row per mode, the',
            '; ModeInfoBlock heads, the parameter table entries and the S3 register lists. Written by',
@@ -456,9 +461,9 @@ def generate(vgaref):
         out += ['; ' + l for l in m.summary()]
     out += ['', 'vesa_mode_list:', '        dw ' + ', '.join('0x%04X' % m.number for m in ms) + ', VBE_LIST_END',
             '', 'vesa_modes:']
-    labels = {}
+    labels: dict[tuple[str, tuple[str, ...]], str] = {}
 
-    def label(kind, lines):
+    def label(kind: str, lines: list[str]) -> str:
         key = (kind, tuple(lines))
         if key not in labels:
             labels[key] = 'vesa_%s_%d' % (kind, len([k for k in labels if k[0] == kind]))
@@ -473,7 +478,7 @@ def generate(vgaref):
         names = [label('info', info), label('parms', parms), label('cr', cr), label('sr', sr)]
         cga = (0x29, 0x30) if m.text else (0x1E, 0x3F)
         out.append('        db 0x%02X, 0, 0, 0, 0x%02X, 0x%02X, %s, %s' % (m.ah00, cga[0], cga[1], m.flags(), m.state()))
-        out.append('        dw 0x%04X, %s, %s, %s, %s' % (m.number, *names))
+        out.append('        dw 0x%04X, ' % m.number + ', '.join(names))
         out.append('        dd %d' % (0 if m.text else m.image))
         blocks.append((names, (info, parms, cr, sr), m))
     out += ['VESA_MODES equ ($ - vesa_modes) / VM_ROW', '%if ($ - vesa_modes) % VM_ROW', '%error "vesa_modes: rows of VM_ROW bytes"', '%endif']
@@ -490,7 +495,7 @@ def generate(vgaref):
     return '\n'.join(out) + '\n'
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('-o', default=OUT)
     ap.add_argument('--check', action='store_true', help='exit 1 when -o differs from what is generated')

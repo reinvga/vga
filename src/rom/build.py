@@ -50,7 +50,7 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -105,7 +105,7 @@ def mclk_pll(mhz: float) -> tuple[int, int]:
     VCO 14.31818 x (M + 2) / (N + 2) in 135-270 MHz (PLL-1, POST-21), the output not above
     MCLK_MAX (POST-22); on equal frequencies the smallest N, then the smallest R. SR10 = R x 20h
     + N, SR11 = M, bits 7 = 0 (POST-21)."""
-    best = None
+    best: tuple[tuple[float, int, int], int, int, int] | None = None
     for n in range(1, 32):
         for r in range(4):
             for m in range(1, 128):
@@ -116,6 +116,7 @@ def mclk_pll(mhz: float) -> tuple[int, int]:
                 key = (round(abs(f - mhz), 9), n, r)
                 if best is None or key < best[0]:
                     best = (key, m, n, r)
+    assert best is not None, 'no MCLK setting in the PLL range'
     _, m, n, r = best
     return r << 5 | n, m
 

@@ -6,6 +6,8 @@
 #   make vbios-86c764 MCLK=60   (the memory clock in MHz, 50 to 70, default 50; nearest PLL setting)
 #   make vbios   (the same as make vbios-86c764)
 #   make vbios-86c764-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
+#   make typecheck   (mypy on our Python code, then src/funclen.py: no function over 120 lines;
+#                     python.md; needs pip install .[typecheck])
 #   make check   (build the tools and the ROM, then run the emulator suite, src/emu/tests.py -t clean,
 #                 on it; ROM=<image> runs it on another image, CHIP=764x another chip model)
 #   make vbios-86c764-diag   (build/diag/video/rein/vbios-86c764-diag.vbi: the ROM with the
@@ -185,6 +187,12 @@ return-export: $(FONTS) | nasm-check
 return-export-test:
 	python3 -m unittest return/test_return_export.py
 
+# the Python conventions (python.md): every signature typed, checked by mypy with the settings in
+# pyproject.toml [tool.mypy]; no function or method longer than 120 lines
+typecheck:
+	python3 -m mypy
+	python3 src/funclen.py
+
 # the emulator suite: every test of src/emu/tests.py tagged clean, on the ROM built here or ROM=<image>;
 # a test or check listed in its EXPECTED_FAIL reports XFAIL, so only a new failure fails (exit code 1);
 # first, the generated tables must be what their generators write from the public sources
@@ -202,4 +210,4 @@ clean:
 
 FORCE:
 
-.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test rom-bump vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag check
+.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test typecheck rom-bump vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag check

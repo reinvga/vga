@@ -92,7 +92,7 @@ import fnmatch
 import os
 import struct
 import sys
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, overload
 try:
     import unicorn  # noqa: F401
 except ImportError:
@@ -129,7 +129,7 @@ CHIPS: dict[str, dict[str, Any]] = {
 # The command-line aliases for the Trio64 select the same register model (T64-ID-1).
 CHIP_CODES = {'775': 'v2', '765': 'vplus', '764': 'trio64', '764x': 'trio64', '764p': 'trio64',
               '767': 'uvplus', '732': 'trio32'}
-CHIP_CR2F = {}  # Optional fixture overrides; the default chip IDs above come from the data books.
+CHIP_CR2F: dict[str, int] = {}  # Optional fixture overrides; the default chip IDs above come from the data books.
 
 
 def chip_ids() -> tuple[int, int, int, int]:
@@ -181,6 +181,11 @@ class _Plane:
         if step != 1:
             raise ValueError('plane slices take no step')
         return slice(4 * start + self.p, 4 * stop + self.p if stop > start else 4 * start + self.p, 4)
+
+    @overload
+    def __getitem__(self, i: int) -> int: ...
+    @overload
+    def __getitem__(self, i: slice) -> bytes: ...
 
     def __getitem__(self, i: int | slice) -> int | bytes:
         if isinstance(i, slice):
@@ -1013,19 +1018,24 @@ class Machine:
         uc.mem_write(seg * 16 + off, bytes(dta))
 
     def _dos(self, uc: Any, ah: int) -> None:
-        """INT 21h function AH of the emulated DOS."""
-        name: Any                                       # a file name, or None for a bad handle
+        """INT 21h function AH of the emulated DOS: the file, memory and process functions in
+        the helpers below, the others here."""
         c = self.com
         c.dos_calls.add(ah)
         ax = self._reg(UC_X86_REG_AX)
         bx = self._reg(UC_X86_REG_BX)
-        cx = self._reg(UC_X86_REG_CX)
         dx = self._reg(UC_X86_REG_DX)
         ds = self._reg(UC_X86_REG_DS)
         cf = 0
-        es = self._reg(UC_X86_REG_ES)
-        si = self._reg(UC_X86_REG_SI)
-        if ah == 0x02:
+        if ah in (0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42):
+            cf = self._dos_file(uc, ah)
+        elif ah in (0x43, 0x57, 0x4E, 0x4F, 0x71):
+            cf = self._dos_find(uc, ah)
+        elif ah in (0x48, 0x49, 0x4A):
+            cf = self._dos_mem(uc, ah)
+        elif ah in (0x4B, 0x4D, 0x4C, 0x31):
+            cf = self._dos_proc(uc, ah)
+        elif ah == 0x02:
             c.stdout.append(dx & 0xFF)
         elif ah in (0x01, 0x07, 0x08) or (ah == 0x06 and dx == 0xFF):
             # console input from the same key queue INT 16h AH=00h reads (Enter when it is empty);
@@ -1054,7 +1064,51 @@ class Machine:
             uc.mem_write((ax & 0xFF) * 4, struct.pack('<HH', dx, ds))
         elif ah == 0x1A:                                # set DTA
             self.dta = (ds, dx)
-        elif ah == 0x3C:                                # create/truncate
+        elif ah == 0x44:
+            uc.reg_write(UC_X86_REG_DX, 0x0000 if self.stdout_is_file else 0x0080)
+        elif ah == 0x68:
+            if self.handles.get(bx) in c.files:
+                c.synced.add(self.handles[bx])
+        elif ah == 0x0D:
+            c.synced.update(c.files)
+        elif ah == 0x50:
+            pass
+        elif ah in (0x51, 0x62):
+            uc.reg_write(UC_X86_REG_BX, self.psp)
+        elif ah == 0x52:                                # list of lists at 0070:0010, first MCB before it:
+            uc.reg_write(UC_X86_REG_ES, 0x0070)         # the lowest MCB of the chain (_psp, AH=31h)
+            uc.reg_write(UC_X86_REG_BX, 0x0010)
+            uc.mem_write(0x0700 + 0x10 - 2, struct.pack('<H', self.mcb_first or self.psp - 0x11))
+        elif ah == 0x58:                                # strategy / UMB link: first fit, no UMBs
+            if ax & 0xFF in (0, 2):
+                uc.reg_write(UC_X86_REG_AX, 0)
+        elif ah == 0x38 and ax & 0xFF == 0:             # country info: all zero (USA date order)
+            uc.mem_write(ds * 16 + dx, bytes(34))
+            uc.reg_write(UC_X86_REG_BX, 1)
+        elif ah == 0x19:
+            uc.reg_write(UC_X86_REG_AX, (ax & 0xFF00) | 2)  # drive C:
+        elif ah == 0x0B:
+            uc.reg_write(UC_X86_REG_AX, ax & 0xFF00)       # no key waiting
+        elif ah == 0x33:
+            uc.reg_write(UC_X86_REG_DX, dx & 0xFF00)       # Ctrl-Break checking off
+        elif ah in (0x2A, 0x2C):
+            uc.reg_write(UC_X86_REG_CX, 0)
+            uc.reg_write(UC_X86_REG_DX, 0)
+        else:
+            cf = 1
+        self._ret_cf(uc, cf)
+
+    def _dos_file(self, uc: Any, ah: int) -> int:
+        """INT 21h AH=3Ch-42h of the emulated DOS: create, open, close, read, write, delete, seek; -> CF."""
+        name: Any                                       # a file name, or None for a bad handle
+        c = self.com
+        ax = self._reg(UC_X86_REG_AX)
+        bx = self._reg(UC_X86_REG_BX)
+        cx = self._reg(UC_X86_REG_CX)
+        dx = self._reg(UC_X86_REG_DX)
+        ds = self._reg(UC_X86_REG_DS)
+        cf = 0
+        if ah == 0x3C:                                # create/truncate
             name = self._dosname(uc, ds, dx)
             h = 5 + len(self.handles)
             self.handles[h] = name
@@ -1128,7 +1182,18 @@ class Machine:
                 self.hpos[bx] = pos
                 uc.reg_write(UC_X86_REG_AX, pos & 0xFFFF)
                 uc.reg_write(UC_X86_REG_DX, (pos >> 16) & 0xFFFF)
-        elif ah == 0x43:                                # get/set attributes
+        return cf
+
+    def _dos_find(self, uc: Any, ah: int) -> int:
+        """INT 21h AH=43h, 57h, 4Eh/4Fh and 71h of the emulated DOS: attributes, file time, find, long names; -> CF."""
+        name: Any                                       # a file name, or None for a bad handle
+        c = self.com
+        ax = self._reg(UC_X86_REG_AX)
+        dx = self._reg(UC_X86_REG_DX)
+        ds = self._reg(UC_X86_REG_DS)
+        si = self._reg(UC_X86_REG_SI)
+        cf = 0
+        if ah == 0x43:                                # get/set attributes
             if (ax & 0xFF) == 0:
                 uc.reg_write(UC_X86_REG_CX, 0x20)      # archive
             else:
@@ -1148,8 +1213,7 @@ class Machine:
             if self.find is None:
                 cf = 1
                 uc.reg_write(UC_X86_REG_AX, 0x12)
-                self._ret_cf(uc, cf)
-                return
+                return cf
             names, i = self.find[1], self.find[2]
             if i >= len(names):
                 cf = 1
@@ -1180,9 +1244,14 @@ class Machine:
             else:
                 cf = 1
                 uc.reg_write(UC_X86_REG_AX, 0x7100)
-        elif ah == 0x44:
-            uc.reg_write(UC_X86_REG_DX, 0x0000 if self.stdout_is_file else 0x0080)
-        elif ah == 0x4A:                                # resize: only the program's own block matters
+        return cf
+
+    def _dos_mem(self, uc: Any, ah: int) -> int:
+        """INT 21h AH=48h, 49h, 4Ah of the emulated DOS: allocate, free, resize; -> CF."""
+        bx = self._reg(UC_X86_REG_BX)
+        es = self._reg(UC_X86_REG_ES)
+        cf = 0
+        if ah == 0x4A:                                # resize: only the program's own block matters
             if es == self.psp:
                 if es + bx > MEM_TOP:
                     cf = 1
@@ -1204,35 +1273,18 @@ class Machine:
         elif ah == 0x49:                                # free: the block's MCB gets owner 0
             if es >= 1 and self.mem((es - 1) * 16, 1) in (b'M', b'Z'):
                 self.mu.mem_write((es - 1) * 16 + 1, b'\0\0')
-        elif ah == 0x68:
-            if self.handles.get(bx) in c.files:
-                c.synced.add(self.handles[bx])
-        elif ah == 0x0D:
-            c.synced.update(c.files)
-        elif ah == 0x50:
-            pass
-        elif ah in (0x51, 0x62):
-            uc.reg_write(UC_X86_REG_BX, self.psp)
-        elif ah == 0x52:                                # list of lists at 0070:0010, first MCB before it:
-            uc.reg_write(UC_X86_REG_ES, 0x0070)         # the lowest MCB of the chain (_psp, AH=31h)
-            uc.reg_write(UC_X86_REG_BX, 0x0010)
-            uc.mem_write(0x0700 + 0x10 - 2, struct.pack('<H', self.mcb_first or self.psp - 0x11))
-        elif ah == 0x58:                                # strategy / UMB link: first fit, no UMBs
-            if ax & 0xFF in (0, 2):
-                uc.reg_write(UC_X86_REG_AX, 0)
-        elif ah == 0x38 and ax & 0xFF == 0:             # country info: all zero (USA date order)
-            uc.mem_write(ds * 16 + dx, bytes(34))
-            uc.reg_write(UC_X86_REG_BX, 1)
-        elif ah == 0x19:
-            uc.reg_write(UC_X86_REG_AX, (ax & 0xFF00) | 2)  # drive C:
-        elif ah == 0x0B:
-            uc.reg_write(UC_X86_REG_AX, ax & 0xFF00)       # no key waiting
-        elif ah == 0x33:
-            uc.reg_write(UC_X86_REG_DX, dx & 0xFF00)       # Ctrl-Break checking off
-        elif ah in (0x2A, 0x2C):
-            uc.reg_write(UC_X86_REG_CX, 0)
-            uc.reg_write(UC_X86_REG_DX, 0)
-        elif ah == 0x4B:                                # exec: a child the test supplies (self.child), else ZIP.EXE (packed here)
+        return cf
+
+    def _dos_proc(self, uc: Any, ah: int) -> int:
+        """INT 21h AH=4Bh, 4Dh, 4Ch, 31h of the emulated DOS: exec, child exit code, exit, resident; -> CF."""
+        c = self.com
+        ax = self._reg(UC_X86_REG_AX)
+        bx = self._reg(UC_X86_REG_BX)
+        dx = self._reg(UC_X86_REG_DX)
+        ds = self._reg(UC_X86_REG_DS)
+        es = self._reg(UC_X86_REG_ES)
+        cf = 0
+        if ah == 0x4B:                                # exec: a child the test supplies (self.child), else ZIP.EXE (packed here)
             if (ax & 0xFF) == 0:
                 prog = self._dosname(uc, ds, dx).replace('\\', '/').split('/')[-1]
                 rc = None
@@ -1266,9 +1318,7 @@ class Machine:
             if self.res_end < MEM_TOP:
                 self._mcb(self.res_end, b'Z', 0, MEM_TOP - self.res_end - 1)
             uc.emu_stop()
-        else:
-            cf = 1
-        self._ret_cf(uc, cf)
+        return cf
 
     # ------------------------------------------------------------------ BIOS
     post_limit = 50_000_000                             # instructions the ROM initialisation may take
@@ -1555,18 +1605,12 @@ class Machine:
         return self._go((load + cs) * 16 + ip, max_insn)
 
     # ------------------------------------------------------------------ Win32 console programs
-    def run_pe32(self, exe: bytes, cmdline: str, sleep_hook: Callable[[int], Any] | None = None,
-                 max_insn: int = 200_000_000) -> ComResult:
-        """Run a 32-bit Windows console program (PE, no relocations, KERNEL32 imports only) in a flat 32-bit
-        CPU of its own whose IN/OUT go to this machine's VGA/S3 and PCI model, as on the Windows 9x
-        desktop. Supported imports: ExitProcess, GetStdHandle, WriteFile, FlushFileBuffers (marks the file
-        synced, as a DOS commit does), CreateFileA, SetFilePointer, CloseHandle, GetCommandLineA, Sleep
-        (advances GetTickCount; sleep_hook(ms_total) runs first), GetTickCount. Returns a ComResult:
-        stdout, files written, synced, exit ('exit', code)."""
+    @staticmethod
+    def _pe32_load(exe: bytes, cmdline: str, stubs: int, stack: int, cmd: int) -> tuple[Any, int, int, list[str]]:
+        """run_pe32's loader: a 32-bit CPU with the PE's image at its base, the stack, the command line
+        at cmd and each KERNEL32 import pointing at its stub (a HLT at stubs + 4 n); -> (the CPU, the
+        image base, the entry point RVA, the import names in stub order)."""
         from unicorn import UC_MODE_32
-        from unicorn.x86_const import (UC_X86_REG_ESP, UC_X86_REG_EAX, UC_X86_REG_EIP, UC_X86_REG_EDX,
-                                       UC_X86_REG_ECX)
-        c = ComResult()
         lfanew = struct.unpack_from('<I', exe, 0x3C)[0]
         check_pe = exe[lfanew:lfanew + 4] == b'PE\0\0' and struct.unpack_from('<H', exe, lfanew + 4)[0] == 0x14C
         if not check_pe:
@@ -1584,11 +1628,10 @@ class Machine:
             s = o + optsz + 40 * i
             vs, va, rs, rp = struct.unpack_from('<IIII', exe, s + 8)
             u.mem_write(base + va, exe[rp:rp + rs])
-        STUBS, STACK, CMD = 0x70000000, 0x7F000000, 0x7E000000
-        u.mem_map(STUBS, 0x1000)
-        u.mem_map(STACK - 0x100000, 0x101000)
-        u.mem_map(CMD, 0x1000)
-        u.mem_write(CMD, cmdline.encode() + b'\0')
+        u.mem_map(stubs, 0x1000)
+        u.mem_map(stack - 0x100000, 0x101000)
+        u.mem_map(cmd, 0x1000)
+        u.mem_write(cmd, cmdline.encode() + b'\0')
         names: list[str] = []
         d = imp_rva
         while True:
@@ -1601,11 +1644,26 @@ class Machine:
                 if not hn:
                     break
                 fn = bytes(u.mem_read(base + hn + 2, 64)).split(b'\0')[0].decode()
-                u.mem_write(base + iat + 4 * k, struct.pack('<I', STUBS + 4 * len(names)))
+                u.mem_write(base + iat + 4 * k, struct.pack('<I', stubs + 4 * len(names)))
                 names.append(fn)
                 k += 1
             d += 20
-        u.mem_write(STUBS, b'\xF4' * 0x1000)
+        u.mem_write(stubs, b'\xF4' * 0x1000)
+        return u, base, entry, names
+
+    def run_pe32(self, exe: bytes, cmdline: str, sleep_hook: Callable[[int], Any] | None = None,
+                 max_insn: int = 200_000_000) -> ComResult:
+        """Run a 32-bit Windows console program (PE, no relocations, KERNEL32 imports only) in a flat 32-bit
+        CPU of its own whose IN/OUT go to this machine's VGA/S3 and PCI model, as on the Windows 9x
+        desktop. Supported imports: ExitProcess, GetStdHandle, WriteFile, FlushFileBuffers (marks the file
+        synced, as a DOS commit does), CreateFileA, SetFilePointer, CloseHandle, GetCommandLineA, Sleep
+        (advances GetTickCount; sleep_hook(ms_total) runs first), GetTickCount. Returns a ComResult:
+        stdout, files written, synced, exit ('exit', code)."""
+        from unicorn.x86_const import (UC_X86_REG_ESP, UC_X86_REG_EAX, UC_X86_REG_EIP, UC_X86_REG_EDX,
+                                       UC_X86_REG_ECX)
+        c = ComResult()
+        STUBS, STACK, CMD = 0x70000000, 0x7F000000, 0x7E000000
+        u, base, entry, names = self._pe32_load(exe, cmdline, STUBS, STACK, CMD)
         st: dict[str, Any] = {'tick': 0x10000, 'files': {}, 'h': {}, 'next': 8}
 
         def ret(esp: int, nargs: int, val: int) -> None:

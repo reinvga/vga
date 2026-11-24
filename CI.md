@@ -33,11 +33,13 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 
 | Job | Needs | Does | Publishes |
 | --- | --- | --- | --- |
+| typecheck | | `make typecheck`: mypy and the function length check ([python.md](python.md)) | |
 | tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
 | rom | | ROM version check, `make vbios-86c764`, `make vbios-86c764-test` | `rom-<version>-<shortsha>.zip` |
 | emu-suite | tools, rom | the emulator suite on the two zips above | `emu-suite` (output and logs) |
 
-- tools and rom run side by side; emu-suite waits for both.
+- typecheck, tools and rom run side by side; emu-suite waits for tools and rom. A mypy error or a
+  function over 120 lines fails typecheck, and so the build.
 - The tools version comes from [src/tools/common/version.inc](src/tools/common/version.inc), the ROM
   version from `VERSION` in [src/rom/build.py](src/rom/build.py). The short SHA in the ROM zip name is
   that of the last commit that changed src/rom, as in the sign-on.

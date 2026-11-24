@@ -44,7 +44,7 @@ SECONDS = {'rest': 321, 'validate_runs': 282, 'validate_pass2': 213, 'vgatest': 
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
-def cores():
+def cores() -> int:
     """The cores this process may run on (the affinity mask, as a container limits it), else all."""
     try:
         return len(os.sched_getaffinity(0))
@@ -52,13 +52,13 @@ def cores():
         return os.cpu_count() or 1
 
 
-def test_names(targs):
+def test_names(targs: list[str]) -> list[str]:
     """The tests that tests.py --list names, in its order."""
     out = subprocess.run([sys.executable, TESTS_PY, '--list'] + targs, capture_output=True, text=True, check=True).stdout
     return [l.split()[0] for l in out.splitlines() if l and not l.startswith(' ')]
 
 
-def run(name, extra, targs, out):
+def run(name: str, extra: list[str], targs: list[str], out: str) -> tuple[str, int, float]:
     """One tests.py process: -> (name, exit code, seconds). Its output goes to <out>/<name>.txt."""
     t0 = time.time()
     with open(os.path.join(out, name + '.txt'), 'wb') as f:
@@ -68,7 +68,7 @@ def run(name, extra, targs, out):
     return name, code, time.time() - t0
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description='the emulator suite split over several processes')
     ap.add_argument('--out', default=os.path.join(HERE, 'logs'), help='folder for the outputs and logs of each process')
     ap.add_argument('--at-once', type=int, default=cores() + 1, metavar='N',
