@@ -41,8 +41,9 @@ load_palette:
         jnz .c256
         test byte [cs:di+TM_FLAGS], TM_CGA_DAC
         jnz .cga
-        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
-        jnz .ega
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS | TM_VESA
+        jnz .ega                ; a VESA text mode has its own lines: the EGA palette its
+                                ;   entry's AR00-0Fh name (vesaparm.py)
         mov al, [BDA_VGA_FLAGS] ; a text mode: at 200 lines (bits 7 and 4 = 10b) ...
         and al, VGA_FLAGS_200 | VGA_FLAGS_400
         cmp al, VGA_FLAGS_200

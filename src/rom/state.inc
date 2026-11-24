@@ -41,7 +41,7 @@
 ;     them with a read of A000:FFFFh in planar mode and puts the four bytes there back (27).
 ;   The S3 registers are not saved: the classes are the VGA's (B1C-2). A state saved in a VGA mode
 ;     restores in any VGA mode, as each VGA mode set puts the S3 registers back to their VGA
-;     values (modeset.inc); one saved in VESA mode 101h restores its VGA part only.
+;     values (modeset.inc); one saved in a VESA mode restores its VGA part only.
 
 ; ---------------------------------------------------------------------------
 ; AH=1Ch: AL = 00h size, 01h save, 02h restore (B1C-8: any other AL returns as it came); CX =

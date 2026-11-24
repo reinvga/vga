@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""Write src/rom/vesaparm.inc, the data of the VESA modes, from the public timings and spec B's rules.
+
+    python3 src/rom/vesaparm.py [-o src/rom/vesaparm.inc]
+    python3 src/rom/vesaparm.py --check     exit 1 when vesaparm.inc differs from what it generates
+
+Every VBE 1.2 mode (VBE12 4, standards/vesa/vbe12.txt) this ROM lists, with its registers derived
+here by the formulas of spec B (cleanroom-facts/s3/cleanroom/spec-b-modeset.md, MODE-104 to
+MODE-136) from one timing each, and nothing else:
+
+- DMT: VESA Display Monitor Timing 1.0 rev. 13 (standards/vesa/VESA-DMT-1.13.pdf, the owner's copy;
+  public copy https://glenwing.github.io/docs/VESA-DMT-1.13.pdf): 640x480, 800x600, 1024x768 and
+  1280x1024 at 60 Hz.
+- IBM: the VGA's 400- and 350-line timings as VGATEST's tables carry them
+  (src/tools/validate/vgaref.inc, modes 03h and 10h; bios-rules MODE-11), read with vgaparm.py.
+- Ferraro Table 9.6 (the cleared extract, through vgaparm.py): the sequencer, attribute and
+  graphics registers of the planar mode 12h and of 8-dot text (mode 03h at 200 lines).
+
+The modes (VBE12 4) and why some are not listed:
+
+  100h 640x400x8      IBM 400 lines   101h 640x480x8      DMT       102h 800x600x4 planar  DMT
+  103h 800x600x8      DMT             104h 1024x768x4     DMT       105h 1024x768x8        DMT
+  107h 1280x1024x8    DMT, colour mode 8 (two pixels a VCLK, CLK-3), 2 MB
+  108h 80x60 text     DMT 480         109h-10Ch 132x25, 132x43, 132x50, 132x60 text (TEXT132)
+  10Dh-10Fh 320x200 in 15, 16, 32 bpp: IBM 400 lines, double-scanned, the pixel at DCLK / 2 (CLK-7)
+  110h-117h 640x480, 800x600, 1024x768 in 15, 16, 32 bpp (no 1024x768x32)
+  not listed: 106h (1280x1024x4 needs 108 MHz; a planar mode runs in colour mode 0, 80 MHz at most,
+  T32/64 table 8-1, CLK-1), 118h (65 MHz above the 50 MHz of 32 bpp, colour mode 13), 119h-11Bh
+  (108 MHz above 80 MHz in 15/16 bpp and 50 MHz in 32 bpp; 11Bh needs more than 4 MB as well). The
+  data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
+  interlaced, which these modes may not be (MODE-105).
+
+The rules each value follows (spec B unless named):
+
+- Pixels per character clock (PPC): 8 (MODE-108), but 4 in colour modes 9 and 10 (15/16 bpp): one
+  pixel of two bytes each VCLK (T32/64 8.1.3) with the horizontal values in units of 8 bytes, the
+  rule of VALIDATE's predict (src/tools/validate/validate.asm), which the card runs of 110h-117h
+  matched (MODE-109 "checked by"); asked as Q-2026-11-24-1. Colour mode 8 halves DCLK (SR15 bit 4)
+  and takes two pixels a VCLK, so a character clock stays 8 pixels.
+- The horizontal values (MODE-111) in character clocks; the blank from the end of the active line
+  (MODE-112) to HT - 2 (issue #50), but at most 63 character clocks after its start: the blank end
+  is a 6-bit compare and CR5D bit 3 (blank + 64) stays 0 (issue #50); the sync pulse at most 31
+  character clocks for the same reason, CR5D bit 5 stays 0 (Q-2026-11-24-2). CLIP_BLANK and
+  CLIP_SYNC name the modes where the clips act.
+- The vertical values (MODE-115), line compare 7FFh (MODE-116).
+- DCLK by MODE-119 (the first N within 0.5 %), the PLL at the pixel rate, twice it where SR15 bit 4
+  halves DCLK (10Dh-10Fh, CLK-7; 107h, colour mode 8); the limits of T32/64 table 8-1 (CLK-1).
+- The memory refresh count n in CR3A (MODE-130) from the line rate of the DCLK produced.
+- The display FIFO M (MODE-136's method for every mode): the largest M up to 31 whose 9 + 2 M MCLKs
+  at the slowest MCLK a build may load (50.11 MHz, POST-23; a faster MCLK drains less in that wait)
+  drain no more than the FIFO, 64 bytes on the 32-bit bus of 1 MB, 128 on 2 and 4 MB (T64-MEM-1):
+  the 64 bytes for every mode that fits 1 MB. The fill bandwidth (120 MB/s with 1 MB, 240 MB/s with
+  2 MB) is checked to exceed the drain.
+- Packed and direct colour modes: the enhanced mapping (MODE-127), MODE-133's sequencer, attribute
+  and graphics registers, CR50 (MODE-126: the width code, 1024 where table 11-3 has no code for the
+  width, project choice; the pixel length), the pitch in CR13 and CR51 bits 5-4 (MODE-125), CR3B
+  (MODE-134).
+- Planar modes 102h, 104h: the VGA's 4-bit path with mode 12h's sequencer, attribute and graphics
+  registers (Ferraro Table 9.6), byte addressing (CR17 = E3h, CR13 = the bytes of a line / 2),
+  CR31 bit 0 so the bank in CR6A reaches past the first 64 KB of each plane, CR32 bit 6 = 0 (no wrap
+  at 256 KB, MODE-129).
+- Text modes: 8-dot characters, the registers of mode 03h at 200 lines (Ferraro Table 9.6) but
+  the palette (the EGA values, B00-11) and the timing; the 16-line cell's cursor and underline of
+  mode 03h at 400 lines (VGATEST). TEXT132: the 132-column line is the 640-pixel line of DMT
+  640x480 (the same 31.47 kHz as the IBM text timing) with every interval times 132 / 80, rounded
+  to character clocks: no DMT or IBM timing has 132 columns (project choice, Q-2026-11-24-3).
+  Above 40 MHz CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing, T64-CLK-2).
+
+The ROM's own AH=00h numbers (VBE12 3: "it is up to the OEM to define this number"): 40h for 101h
+(spec C VBE-45), 6Ah for 102h (VBE12 4: VESA's 7-bit number), the others 41h-55h in list order.
+"""
+import argparse
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import vgaparm  # noqa: E402
+
+OUT = os.path.join(HERE, 'vesaparm.inc')
+FREF = 14.31818                         # MHz, PLL-1
+MCLK_SLOWEST = FREF * (40 + 2) / ((1 + 2) << 2)     # 50.11 MHz, SR10 41h / SR11 28h (POST-23)
+CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mode -> MHz (CLK-1)
+
+# A timing: pixel clock (MHz), the horizontal active, front porch, sync, back porch (pixels) and
+# polarity, the same vertically (lines).
+DMT_640_480 = (25.175, (640, 16, 96, 48), '-', (480, 10, 2, 33), '-')       # DMT 640x480 at 60 Hz
+DMT_800_600 = (40.000, (800, 40, 128, 88), '+', (600, 1, 4, 23), '+')       # DMT 800x600 at 60 Hz
+DMT_1024_768 = (65.000, (1024, 24, 136, 160), '-', (768, 3, 6, 29), '-')    # DMT 1024x768 at 60 Hz
+DMT_1280_1024 = (108.000, (1280, 48, 112, 248), '+', (1024, 1, 3, 38), '+')  # DMT 1280x1024 at 60 Hz
+
+
+def ibm_vertical(s, mode):
+    """The vertical timing of a VGATEST mode: (active, front porch, sync, back porch), polarity."""
+    cr, misc = s.crtc(mode), s.misc(mode)
+    vt = cr[6] + ((cr[7] & 1) << 8) + ((cr[7] >> 5 & 1) << 9) + 2
+    vde = cr[0x12] + ((cr[7] >> 1 & 1) << 8) + ((cr[7] >> 6 & 1) << 9) + 1
+    vss = cr[0x10] + ((cr[7] >> 2 & 1) << 8) + ((cr[7] >> 7 & 1) << 9)
+    vse = vss + ((cr[0x11] - vss) & 0x0F)
+    return (vde, vss - vde, vse - vss, vt - vse), '-' if misc & 0x80 else '+', '-' if misc & 0x40 else '+'
+
+
+def modes(s):
+    """The mode list: (number, AH=00h number, kind, X, Y, bpp or cell, timing, extra)."""
+    v400, v400pol, h400pol = ibm_vertical(s, 0x03)
+    v350, v350pol, h350pol = ibm_vertical(s, 0x10)
+    assert v400 == (400, 12, 2, 35) and (h400pol, v400pol) == ('-', '+'), (v400, h400pol, v400pol)
+    assert v350 == (350, 37, 2, 60) and (h350pol, v350pol) == ('+', '-'), (v350, h350pol, v350pol)
+    ibm_640_400 = (25.175, DMT_640_480[1], h400pol, v400, v400pol)
+    # TEXT132: the 640-pixel line times 132 / 80 (1.65): 1056 active, the porches and sync rounded
+    # to character clocks (3.3, 19.8, 9.9 -> 3, 20, 10; the total stays 165 x 8 = 1320 pixels)
+    h132 = (1056, 3 * 8, 20 * 8, 10 * 8)
+    assert sum(h132) == sum(DMT_640_480[1]) * 132 // 80
+    p132 = DMT_640_480[0] * 132 / 80
+    # 320x200: the 640-pixel line halved, at half the pixel clock, 400 lines double-scanned
+    h320 = tuple(x // 2 for x in DMT_640_480[1])
+    t320 = (25.175 / 2, h320, h400pol, v400, v400pol)
+    return [
+        (0x100, 0x41, 'packed', 640, 400, 8, ibm_640_400, {}),
+        (0x101, 0x40, 'packed', 640, 480, 8, DMT_640_480, {}),
+        (0x102, 0x6A, 'planar', 800, 600, 4, DMT_800_600, {}),
+        (0x103, 0x42, 'packed', 800, 600, 8, DMT_800_600, {}),
+        (0x104, 0x43, 'planar', 1024, 768, 4, DMT_1024_768, {}),
+        (0x105, 0x44, 'packed', 1024, 768, 8, DMT_1024_768, {}),
+        (0x107, 0x45, 'packed', 1280, 1024, 8, DMT_1280_1024, {'cmode': 1}),
+        (0x108, 0x46, 'text', 80, 60, 8, DMT_640_480, {'vgaclock': True}),
+        (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v400, v400pol), {}),
+        (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h350pol, v350, v350pol), {}),
+        (0x10B, 0x49, 'text', 132, 50, 8, (p132, h132, h400pol, v400, v400pol), {}),
+        (0x10C, 0x4A, 'text', 132, 60, 8, (p132, h132) + DMT_640_480[2:], {}),
+        (0x10D, 0x4B, 'direct', 320, 200, 15, t320, {'double': True}),
+        (0x10E, 0x4C, 'direct', 320, 200, 16, t320, {'double': True}),
+        (0x10F, 0x4D, 'direct', 320, 200, 32, t320, {'double': True}),
+        (0x110, 0x4E, 'direct', 640, 480, 15, DMT_640_480, {}),
+        (0x111, 0x4F, 'direct', 640, 480, 16, DMT_640_480, {}),
+        (0x112, 0x50, 'direct', 640, 480, 32, DMT_640_480, {}),
+        (0x113, 0x51, 'direct', 800, 600, 15, DMT_800_600, {}),
+        (0x114, 0x52, 'direct', 800, 600, 16, DMT_800_600, {}),
+        (0x115, 0x53, 'direct', 800, 600, 32, DMT_800_600, {}),
+        (0x116, 0x54, 'direct', 1024, 768, 15, DMT_1024_768, {}),
+        (0x117, 0x55, 'direct', 1024, 768, 16, DMT_1024_768, {}),
+    ]
+
+
+def pll(f):
+    """MODE-119: (M, N, R, MHz) for f MHz: R with 135 <= 2^R f <= 270, then the first N whose
+    rounded M is 1-127 with the VCO in 135-270 MHz and the output within 0.5 %."""
+    r = next(r for r in range(4) if 135.0 <= f * (1 << r) <= 270.0)
+    for n in range(1, 32):
+        m = round(f * (n + 2) * (1 << r) / FREF) - 2
+        vco = FREF * (m + 2) / (n + 2)
+        out = vco / (1 << r)
+        if 1 <= m <= 127 and 135.0 <= vco <= 270.0 and abs(out - f) <= f * 0.005:
+            return m, n, r, out
+    raise ValueError('no PLL setting for %.3f MHz' % f)
+
+
+def bits(v, src, dst):
+    """Bit src of v, moved to bit dst."""
+    return (v >> src & 1) << dst
+
+
+class Mode:
+    def __init__(self, s, number, ah00, kind, x, y, depth, timing, extra):
+        self.number, self.ah00, self.kind, self.x, self.y = number, ah00, kind, x, y
+        pclk, (ha, hfp, hs, hbp), hpol, (va, vfp, vs, vbp), vpol = timing
+        self.text = kind == 'text'
+        self.cell = depth if self.text else None
+        self.depth = 4 if self.text else depth
+        self.notes = []
+        # colour mode (T32/64 table 8-1) and bytes a pixel
+        if kind == 'direct':
+            self.cmode = {15: 3, 16: 5, 32: 13}[depth]
+            self.bpp_bytes = {15: 2, 16: 2, 32: 4}[depth]
+        else:
+            self.cmode = extra.get('cmode', 0)
+            self.bpp_bytes = 1
+        ppc = 4 if self.cmode in (3, 5) else 8
+        self.double = extra.get('double', False)
+        self.div2 = self.double or self.cmode == 1          # SR15 bit 4: DCLK / 2 (CLK-7, CLK-3)
+        # the clock
+        self.vgaclock = extra.get('vgaclock', False)
+        if self.vgaclock:
+            assert pclk == 25.175
+            self.pll, self.dclk = None, 25.175              # MISC clock select 0 (T64-CLK-1)
+        else:
+            target = pclk * 2 if self.double else pclk      # the PLL at the pixel rate (MODE-119)
+            self.pll = pll(target)
+            self.dclk = self.pll[3]
+        self.prate = self.dclk / 2 if self.double else self.dclk    # pixels a microsecond
+        assert self.dclk <= CLK_LIMIT[self.cmode], (hex(number), self.dclk)
+        assert self.dclk >= 33.0 / 2, 'CLK-6'
+        self.hz_line = self.prate * 1e6 / (ha + hfp + hs + hbp)
+        self.hz = self.hz_line / (va + vfp + vs + vbp)
+        # horizontal, in character clocks (MODE-111, MODE-112)
+        for v in (ha, hfp, hs, hbp):
+            assert v % ppc == 0, (hex(number), v)
+        self.ht = (ha + hfp + hs + hbp) // ppc
+        self.ha = ha // ppc
+        self.hss = (ha + hfp) // ppc
+        self.hse = (ha + hfp + hs) // ppc
+        self.hbe = self.ht - 2                              # issue #50: HT - 2, not HT - 1
+        if self.hbe - self.ha > 63:
+            self.notes.append('blank clipped to 63 character clocks (from %d)' % (self.hbe - self.ha))
+            self.hbe = self.ha + 63
+        if self.hse - self.hss > 31:
+            self.notes.append('sync clipped to 31 character clocks (from %d)' % (self.hse - self.hss))
+            self.hse = self.hss + 31
+        if self.hse - self.hss == 32 or self.hse - self.hss == 0:
+            raise ValueError('sync width 0 mod 32')
+        # vertical (MODE-115, MODE-116)
+        self.vt, self.vde, self.vss = va + vfp + vs + vbp, va - 1, va + vfp
+        self.vse = va + vfp + vs
+        self.vbs, self.vbe = va - 1, self.vt - 1
+        self.hpol, self.vpol = hpol, vpol
+        self.timing = timing
+        # memory
+        if self.text:
+            self.pitch = x * 2                              # a row of character and attribute
+        elif kind == 'planar':
+            self.pitch = x // 8                             # bytes of a line in each plane
+        else:
+            self.pitch = x * self.bpp_bytes
+        self.image = self.pitch * y * (4 if kind == 'planar' else 1)
+        self.fits1mb = self.image <= 1 << 20
+        self.rate = self.prate * (0.5 if kind == 'planar' else 3 / 8 if self.text else self.bpp_bytes)
+        # the character cell (VBE-33): 8x16 in every graphics mode of 400 lines or more, the rows
+        # YRes / 16 rounded down (600 lines: 37, the 8 lines left below them; VALIDATE's mode 6Ah
+        # test counts 16-line rows), 8x8 at 200 lines (project choice, as IBM's 200-line modes)
+        self.ychar = self.cell if self.text else 16 if y >= 400 else 8
+        self.output = number == 0x102                       # TM_OUTPUT (modes.inc)
+        self.enhanced = kind in ('packed', 'direct')
+        self.refresh = next(n for n in (1, 2, 3) if n * self.hz_line * 0.008 >= 512)  # MODE-130
+        fifo = 64 if self.fits1mb else 128
+        if self.enhanced:
+            m = int((fifo * MCLK_SLOWEST / self.rate - 9) // 2)
+            assert m >= 0, hex(number)
+            self.fifo_m = min(31, m)
+            assert self.rate < (120 if self.fits1mb else 240), 'fill bandwidth (T64-MEM-1)'
+        else:
+            # the VGA modes' M = 31 (MODE-148): its 71 MCLKs must drain no more than the FIFO
+            self.fifo_m = 31
+            assert (9 + 2 * 31) / MCLK_SLOWEST * self.rate <= 64, hex(number)
+
+    # ---- the registers
+    def misc(self):
+        pol = (0x40 if self.hpol == '-' else 0) | (0x80 if self.vpol == '-' else 0)
+        return (0x23 if self.vgaclock else 0x2F) | pol      # MODE-106
+
+    def crtc(self, s):
+        cr = [0] * 0x19
+        cr[0x00] = (self.ht - 5) & 0xFF
+        cr[0x01] = (self.ha - 1) & 0xFF
+        cr[0x02] = self.ha & 0xFF
+        cr[0x03] = 0x80 | (self.hbe & 0x1F)
+        cr[0x04] = self.hss & 0xFF
+        cr[0x05] = bits(self.hbe, 5, 7) | (self.hse & 0x1F)
+        vt2 = self.vt - 2
+        cr[0x06] = vt2 & 0xFF
+        cr[0x07] = (bits(vt2, 8, 0) | bits(self.vde, 8, 1) | bits(self.vss, 8, 2) | bits(self.vbs, 8, 3)
+                    | 0x10 | bits(vt2, 9, 5) | bits(self.vde, 9, 6) | bits(self.vss, 9, 7))
+        cr[0x09] = 0x40 | bits(self.vbs, 9, 5) | (0x80 if self.double else 0)
+        cr[0x10] = self.vss & 0xFF
+        cr[0x11] = 0x80 | (self.vse & 0x0F)
+        cr[0x12] = self.vde & 0xFF
+        cr[0x15] = self.vbs & 0xFF
+        cr[0x16] = self.vbe & 0xFF
+        cr[0x18] = 0xFF
+        if self.enhanced:
+            cr[0x13] = (self.pitch // 8) & 0xFF            # doubleword addressing (MODE-125)
+            cr[0x17] = 0xE3                                 # MODE-117
+        elif self.kind == 'planar':
+            cr[0x13] = self.pitch // 2                      # byte mode: units of 2 bytes, as 12h
+            cr[0x17] = s.crtc(0x12)[0x17]
+            cr[0x14] = s.crtc(0x12)[0x14]
+        else:
+            base = s.crtc(0x03) if self.cell == 16 else s.table('crtc', 0x03, 0x19)
+            cr[0x09] |= self.cell - 1
+            for i in (0x08, 0x0A, 0x0B, 0x14, 0x17):        # cursor, underline, word mode
+                cr[i] = base[i]
+            cr[0x13] = self.x // 2                          # words: 2 cells per unit, as 03h
+        return cr
+
+    def entry(self, s):
+        """The 64 bytes of the parameter table entry (TAB-13, PT_* in defs.inc)."""
+        if self.enhanced:
+            sr = [0x00, 0x01, 0x0F, 0x00, 0x0E]             # MODE-133
+            ar = list(range(16)) + [0x41, 0x00, 0x0F, 0x00]
+            gr = [0, 0, 0, 0, 0, 0x40, 0x05, 0x0F, 0xFF]
+            geom = [self.x // 8, self.y // self.ychar - 1, self.ychar, 0, 0]
+        elif self.kind == 'planar':
+            sr, gr = s.table('sequence', 0x12, 5), s.table('graphics', 0x12, 9)
+            ar = s.table('attribute', 0x12, 0x14)
+            geom = [self.x // 8, self.y // self.ychar - 1, self.ychar, 0, 0]
+        else:
+            sr, gr = s.table('sequence', 0x03, 5), s.table('graphics', 0x03, 9)
+            ar = vgaparm.EGA_PALETTE + s.table('attribute', 0x03, 0x14)[0x10:]
+            assert sr[1] & 1 and ar[0x13] == 0                  # 8 dots, no panning
+            page = self.page_len()
+            geom = [self.x, self.y - 1, self.cell, page & 0xFF, page >> 8]
+        return vgaparm.build(geom, sr, self.misc(), self.crtc(s), ar, gr)
+
+    def page_len(self):
+        """Text: the bytes of a page, a screen rounded up to 256 (project choice)."""
+        return -(-self.x * self.y * 2 // 256) * 256
+
+    def text_pages(self):
+        """Text: the pages of 32 KB at B800h, at most 8 (B05; VBE20's text examples count 32 KB)."""
+        return min(8, 0x8000 // self.page_len())
+
+    def cr_rows(self):
+        """The S3 CRTC registers of the mode, after the common list (modeset.inc): (index, clear, set)."""
+        if self.enhanced:
+            width = {640: 0x40, 800: 0x80, 1024: 0x00, 1280: 0xC0}.get(self.x, 0x00)
+            pixlen = {1: 0x00, 2: 0x10, 4: 0x30}[self.bpp_bytes]
+            fetch = self.ht - 10                            # CR3B = CR00 - 5 (MODE-134)
+            assert fetch >= self.ha
+            cr5d = (bits(self.ht - 5, 8, 0) | bits(self.ha - 1, 8, 1) | bits(self.ha, 8, 2)
+                    | bits(self.hss, 8, 4) | bits(fetch, 8, 6))
+            return [(0x67, 0xFF, self.cmode << 4, 'CR67: colour mode %d (MODE-124, T32/64 table 8-1)' % self.cmode),
+                    (0x51, 0xFF, (self.pitch // 8 >> 8) << 4, 'CR51: pitch bits 9-8, display start and bank 0 (MODE-125, MODE-128)'),
+                    (0x50, 0xFF, width | pixlen, 'CR50: engine width and pixel length (MODE-126)'),
+                    (0x5D, 0xFF, cr5d, 'CR5D: horizontal bits 8 (MODE-111, MODE-118)'),
+                    (0x5E, 0xFF, self.cr5e(), 'CR5E: vertical bits 10 (MODE-115, MODE-116)'),
+                    (0x3B, 0xFF, fetch & 0xFF, 'CR3B: FIFO fetch start, CR00 - 5 (MODE-134)'),
+                    (0x3A, 0xBF, 0x14 | self.refresh, 'CR3A: 8-bit path, %d refreshes a line (MODE-130)' % self.refresh),
+                    (0x54, 0xFF, self.fifo_m << 3, 'CR54: FIFO M = %d (MODE-136)' % self.fifo_m)]
+        rows = []
+        if self.kind == 'planar':
+            rows.append((0x31, 0xFF, 0x01, 'CR31: the bank in CR6A (T32/64 CR31 bit 0)'))
+            rows.append((0x32, 0x40, 0x00, 'CR32 bit 6 = 0: no wrap at 256 KB (MODE-129)'))
+        fast = self.dclk > 40.0
+        if fast:
+            rows.append((0x31, 0x40, 0x40, 'CR31 bit 6: high speed text font fetch (T64-CLK-2)'))
+            rows.append((0x3A, 0x20, 0x20, 'CR3A bit 5: high speed text font writing (T64-CLK-2)'))
+        cr5d = bits(self.ht - 5, 8, 0) | bits(self.ha - 1, 8, 1) | bits(self.ha, 8, 2) | bits(self.hss, 8, 4)
+        if cr5d:
+            rows.append((0x5D, 0xFF, cr5d, 'CR5D: horizontal bits 8 (MODE-111)'))
+        if self.cr5e():
+            rows.append((0x5E, 0xFF, self.cr5e(), 'CR5E: vertical bits 10 (MODE-115)'))
+        return rows
+
+    def cr5e(self):
+        v = (bits(self.vt - 2, 10, 0) | bits(self.vde, 10, 1) | bits(self.vbs, 10, 2)
+             | bits(self.vss, 10, 4) | 0x40)
+        return v if self.enhanced else v & ~0x40     # the VGA path: line compare 3FFh, as the VGA modes
+
+    def sr_rows(self):
+        """The S3 sequencer registers of the mode, after the common list: (index, clear, set)."""
+        rows = []
+        if self.enhanced:
+            rows.append((0x15, 0x51, 0x02 | (0x10 if self.div2 else 0),
+                         'SR15: bits 6, 0 = 0, bit 1 = 1, bit 4 = %d (MODE-121, MODE-122, CLK-7)' % self.div2))
+            if self.cmode == 1:
+                rows.append((0x18, 0x80, 0x80, 'SR18 bit 7: clock doubling, colour mode 8 (CLK-3)'))
+        if self.pll:
+            m, n, r, _ = self.pll
+            rows += [(0x12, 0xFF, r << 5 | n, 'SR12: N = %d, R = %d (MODE-119)' % (n, r)),
+                     (0x13, 0xFF, m, 'SR13: M = %d' % m),
+                     (0x15, 0x00, 0x20, 'load at once: SR15 bit 5 = 1 ...'),
+                     (0x15, 0x20, 0x00, '... and 0 again, never left 1 (MODE-121, REG-1)')]
+        return rows
+
+    # ---- the VBE side
+    def flags(self):
+        if self.text:
+            return 'TM_VESA'
+        if self.kind == 'planar':
+            return 'TM_PLANAR | TM_VESA' + (' | TM_OUTPUT' if self.output else '')
+        return 'TM_256 | TM_VESA'
+
+    def state(self):
+        """TM_STATE (AH=1Bh): colours as a power of two (0 where 2^16 and 2^24 do not fit the
+        state block's word: its low 16 bits, project choice), scan line code, pages."""
+        col = {4: 'ST_COL16', 8: 'ST_COL256', 15: 'ST_COL32K', 16: 'ST_MONO', 32: 'ST_MONO'}[self.depth]
+        lines = {200: 'ST_200', 350: 'ST_350', 400: 'ST_400'}.get(self.timing[3][0], 'ST_480')
+        pages = 'ST_PAGES1'
+        if self.text:
+            pages = {1: 'ST_PAGES1', 2: 'ST_PAGES2', 3: 'ST_PAGES2', 4: 'ST_PAGES4'}.get(self.text_pages(), 'ST_PAGES8')
+        return '%s | %s | %s' % (col, lines, pages)
+
+    def info_head(self):
+        """The ModeInfoBlock up to 27h (VBE12 6.3; offsets VBE20 4.3) as NASM lines."""
+        attr = 0x0F if self.text else 0x1F if self.output else 0x1B     # D2: BIOS output (VBE-31)
+        if self.text:
+            # VBE20's text examples: window at B800h, 32 KB, D0 = 0; no window function
+            win = ['db 0x06, 0x00', 'dw 32, 32', 'dw 0xB800, 0x0000', 'dw 0, 0']
+            planes, bpp, model, pages = 1, 4, 0x00, self.text_pages() - 1
+        else:
+            win = ['db 0x07, 0x00', 'dw 64, 64', 'dw 0xA000, 0x0000', 'dw vbe_window_far, ROMSEG']
+            planes = 4 if self.kind == 'planar' else 1
+            # BitsPerPixel: VBE12 6.3 "the total number of bits that define the color", 15 for
+            # 1:5:5:5 (VALIDATE's layout check asks the same: red + green + blue = BitsPerPixel);
+            # but 32 for 8:8:8 in four bytes, the pixel's size in memory as VBE20 4.3 defines the
+            # field: 24 would describe 3-byte pixels, which a Trio64 has not (CLK-2)
+            bpp = {4: 4, 8: 8, 15: 15, 16: 16, 32: 32}[self.depth]
+            model = {'planar': 0x03, 'packed': 0x04, 'direct': 0x06}[self.kind]
+            pages = 0
+        masks = {15: (5, 10, 5, 5, 5, 0, 1, 15), 16: (5, 11, 6, 5, 5, 0, 0, 0),
+                 32: (8, 16, 8, 8, 8, 0, 8, 24)}.get(self.depth if self.kind == 'direct' else 0, (0,) * 8)
+        return (['dw 0x%04X' % attr] + win +
+                ['dw %d, %d, %d' % (self.pitch, self.x, self.y),
+                 'db 8, %d, %d, %d, 1, 0x%02X, 0, %d, 1' % (self.ychar, planes, bpp, model, pages),
+                 'db ' + ', '.join(str(v) for v in masks) + ', 0'])
+
+    def summary(self):
+        h, v = self.timing[1], self.timing[3]
+        kind = {'packed': '256 colours, packed', 'planar': '16 colours, 4 planes',
+                'direct': '%d bpp direct colour' % self.depth, 'text': '8x%s cells, text' % self.cell}[self.kind]
+        clk = 'VGA clock 25.175 MHz' if not self.pll else 'DCLK %.3f MHz (M %d N %d R %d)%s' % (
+            self.dclk, self.pll[0], self.pll[1], self.pll[2], ', / 2 by SR15 bit 4' if self.div2 else '')
+        unit = 'chars' if self.text else 'pixels'
+        out = ['%03Xh: %dx%d %s, %s; AH=00h %02Xh' % (self.number, self.x, self.y, unit, kind, self.ah00),
+               '  timing %s: %.3f MHz, H %s %s, V %s %s%s' % (
+                   self.source, self.timing[0], '/'.join(map(str, h)), self.hpol, '/'.join(map(str, v)),
+                   self.vpol, ', double-scanned' if self.double else ''),
+               '  %s: %.2f kHz, %.2f Hz; HT %d, active %d, sync %d-%d, blank %d-%d character clocks'
+               % (clk, self.hz_line / 1e3, self.hz, self.ht, self.ha, self.hss, self.hse, self.ha, self.hbe),
+               '  memory %d bytes (%s), refresh %d a line, FIFO M %d' % (
+                   self.image, 'fits 1 MB' if self.fits1mb else 'needs 2 MB', self.refresh, self.fifo_m)]
+        return out + ['  ' + n for n in self.notes]
+
+
+SOURCES = {}
+
+
+def generate(vgaref):
+    s = vgaparm.Sources(vgaref)
+    ms = []
+    for row in modes(s):
+        m = Mode(s, *row)
+        t = row[6]
+        m.source = ('DMT' if t in (DMT_640_480, DMT_800_600, DMT_1024_768, DMT_1280_1024) else
+                    'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
+        ms.append(m)
+    # the card-checked 101h stays as it was (spec B MODE-104 to MODE-136, issue #50)
+    m101 = next(m for m in ms if m.number == 0x101)
+    e = m101.entry(s)
+    assert e[0x09] == 0xEF and e[0x0A:0x0A + 0x19] == [
+        0x5F, 0x4F, 0x50, 0x82, 0x52, 0x9E, 0x0B, 0x3E, 0x00, 0x40, 0, 0, 0, 0, 0, 0,
+        0xEA, 0x8C, 0xDF, 0x50, 0x00, 0xDF, 0x0C, 0xE3, 0xFF], e
+    assert [(r[0], r[2]) for r in m101.cr_rows()] == [(0x67, 0), (0x51, 0), (0x50, 0x40), (0x5D, 0),
+                                                       (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17), (0x54, 0xF8)]
+    assert m101.pll[:3] == (40, 1, 3)
+
+    out = ['; vesaparm.inc - the VESA modes of this ROM (VBE12 4): the mode list, one row per mode, the',
+           '; ModeInfoBlock heads, the parameter table entries and the S3 register lists. Written by',
+           '; src/rom/vesaparm.py from DMT and IBM timings by spec B\'s rules (its header says which rule',
+           '; gives which value); do not edit: change the script and run it again.',
+           ';',
+           '; A row (VM_*, modes.inc): bytes 0-7 a std_modes row (TM_*), then the VESA number, the',
+           '; ModeInfoBlock head, the parameter table entry, the CRTC and sequencer lists, and the bytes',
+           '; of one image (all planes; 0 in a text mode, whose pages are in the head).',
+           ';']
+    for m in ms:
+        out += ['; ' + l for l in m.summary()]
+    out += ['', 'vesa_mode_list:', '        dw ' + ', '.join('0x%04X' % m.number for m in ms) + ', VBE_LIST_END',
+            '', 'vesa_modes:']
+    labels = {}
+
+    def label(kind, lines):
+        key = (kind, tuple(lines))
+        if key not in labels:
+            labels[key] = 'vesa_%s_%d' % (kind, len([k for k in labels if k[0] == kind]))
+        return labels[key]
+    blocks = []
+    for m in ms:
+        info = m.info_head()
+        e = m.entry(s)
+        parms = ['db ' + ','.join('0x%02X' % b for b in e[k:k + 16]) for k in range(0, 64, 16)]
+        cr = ['db 0x%02X, 0x%02X, 0x%02X     ; %s' % r for r in m.cr_rows()] + ['db 0xFF']
+        sr = ['db 0x%02X, 0x%02X, 0x%02X     ; %s' % r for r in m.sr_rows()] + ['db 0xFF']
+        names = [label('info', info), label('parms', parms), label('cr', cr), label('sr', sr)]
+        cga = (0x29, 0x30) if m.text else (0x1E, 0x3F)
+        out.append('        db 0x%02X, 0, 0, 0, 0x%02X, 0x%02X, %s, %s' % (m.ah00, cga[0], cga[1], m.flags(), m.state()))
+        out.append('        dw 0x%04X, %s, %s, %s, %s' % (m.number, *names))
+        out.append('        dd %d' % (0 if m.text else m.image))
+        blocks.append((names, (info, parms, cr, sr), m))
+    out += ['VESA_MODES equ ($ - vesa_modes) / VM_ROW', '%if ($ - vesa_modes) % VM_ROW', '%error "vesa_modes: rows of VM_ROW bytes"', '%endif']
+    done = set()
+    for names, bodies, m in blocks:
+        for name, body, what in zip(names, bodies, ('ModeInfoBlock 00h-27h', 'parameter table entry',
+                                                     'S3 CRTC registers', 'S3 sequencer registers')):
+            if name in done:
+                continue
+            done.add(name)
+            users = [b[2].number for b in blocks if name in b[0]]
+            out.append('%s:                ; %s of %s' % (name, what, ', '.join('%03Xh' % u for u in users)))
+            out += ['        ' + l for l in body]
+    return '\n'.join(out) + '\n'
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('-o', default=OUT)
+    ap.add_argument('--check', action='store_true', help='exit 1 when -o differs from what is generated')
+    a = ap.parse_args()
+    text = generate(vgaparm.VGAREF)
+    if a.check:
+        if not os.path.exists(a.o) or open(a.o).read() != text:
+            print('vesaparm.py: %s differs from what vesaparm.py generates' % a.o)
+            sys.exit(1)
+        print('vesaparm.py: %s as generated' % a.o)
+        return
+    open(a.o, 'w').write(text)
+    print('vesaparm.py: %s' % a.o)
+
+
+if __name__ == '__main__':
+    main()

@@ -56,6 +56,61 @@ A change of `MCLK` builds the ROM again (`build/mclk.txt`); `make return-export`
 `make vbios-86c764-test` builds the ROM and runs it in the emulator (needs `pip install .`, see
 [bios-cleanroom.md](bios-cleanroom.md)). `make clean` empties `build/`.
 
+## VESA modes
+
+The ROM lists every VBE 1.2 mode ([standards/vesa/vbe12.txt](standards/vesa/vbe12.txt), section
+4) that the Trio64 can show at a VESA DMT timing (DMT 1.0 rev. 13, public copy
+[glenwing.github.io/docs/VESA-DMT-1.13.pdf](https://glenwing.github.io/docs/VESA-DMT-1.13.pdf)) or at the IBM VGA timing, within
+the data book's clock limits (T32/64 table 8-1, chip rule CLK-1). The registers of each are derived
+by [src/rom/vesaparm.py](src/rom/vesaparm.py) with the formulas of spec B (MODE-104 to MODE-136)
+and written to [src/rom/vesaparm.inc](src/rom/vesaparm.inc); `make check` fails when the two
+differ. The owner's decision of 24 November 2026 to add every VBE 1.2 mode left replaces decision
+Q100 (100h queryable only): 100h is settable now.
+
+| Mode | Picture | Colours | Timing | Memory | AH=00h |
+| --- | --- | --- | --- | --- | --- |
+| 100h | 640x400 | 256 | IBM 400 lines, 70 Hz | 1 MB | 41h |
+| 101h | 640x480 | 256 | DMT 60 Hz | 1 MB | 40h |
+| 102h | 800x600 | 16, planar | DMT 60 Hz | 1 MB | 6Ah |
+| 103h | 800x600 | 256 | DMT 60 Hz | 1 MB | 42h |
+| 104h | 1024x768 | 16, planar | DMT 60 Hz | 1 MB | 43h |
+| 105h | 1024x768 | 256 | DMT 60 Hz | 1 MB | 44h |
+| 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
+| 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
+| 109h-10Ch | 132x25, 132x43, 132x50, 132x60 text | 16 | 132 columns at the VGA line rate | 1 MB | 47h-4Ah |
+| 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 4Bh-4Dh |
+| 110h, 111h | 640x480 | 32K, 64K | DMT 60 Hz | 1 MB | 4Eh, 4Fh |
+| 112h | 640x480 | 16.8M | DMT 60 Hz | 2 MB | 50h |
+| 113h, 114h | 800x600 | 32K, 64K | DMT 60 Hz | 1 MB | 51h, 52h |
+| 115h | 800x600 | 16.8M | DMT 60 Hz | 2 MB | 53h |
+| 116h, 117h | 1024x768 | 32K, 64K | DMT 60 Hz | 2 MB | 54h, 55h |
+
+Not listed: 106h (1280x1024x16 needs 108 MHz, and a planar mode runs in colour mode 0, 80 MHz at
+most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz, above 80 MHz in
+15/16 bits a pixel and 50 MHz in 32; 11Bh would also need more than 4 MB). The data book's own
+resolution table (T32/64 1.6) has 1024x768x32 and 1280x1024x16 only interlaced. A mode that needs
+2 MB is listed on a 1 MB card too, with ModeAttributes D0 = 0, and 4F02h refuses it.
+
+Choices the specification does not settle, each in [return/dirty-side-questions.md](return/dirty-side-questions.md):
+
+- The 16-bit modes count the horizontal registers in units of 4 pixels (8 bytes), the rule of
+  VALIDATE's refresh prediction, which matched the card for 110h-117h (Q-2026-11-24-1).
+- A horizontal blank or sync longer than the 6-bit blank end and 5-bit sync end allow is cut to 63
+  and 31 character clocks; CR5D bits 3 and 5 stay 0 (issue #50). This affects 113h, 114h (sync
+  32 to 31) and 116h, 117h (blank 78 to 63, sync 34 to 31) (Q-2026-11-24-2).
+- No public timing has 132 columns: 109h-10Ch use the 640-pixel line of DMT 640x480 with every
+  interval times 132 / 80 (1056 of 1320 pixels at 41.54 MHz, 31.47 kHz) and the IBM 400- and
+  350-line or the DMT 480-line vertical timing (Q-2026-11-24-3).
+- 106h is left out for its clock (Q-2026-11-24-4).
+- BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
+  checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
+  would describe 3-byte pixels, which the Trio64 does not have).
+- The BIOS text and pixel calls draw in 102h (VESA's mode 6Ah) and in the text modes
+  (ModeAttributes D2 = 1), not in the other graphics modes.
+
+Every mode is checked in the emulator (`vbe_modes` in [src/emu/tests.py](src/emu/tests.py), with
+1, 2 and 4 MB, and VALIDATE's line per mode); only 101h has been run on a card so far.
+
 ## Requirements
 
 - NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with `NASM=/path/to/nasm`.
@@ -86,13 +141,13 @@ milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts), AH=12h
 switch), AH=1Bh (the state block), AH=1Ch (save/restore video state, [src/rom/state.inc](src/rom/state.inc)),
 the mode set of every standard VGA mode (00h-07h, 0Dh-13h) and, in every graphics mode, the text calls
 AH=06h-0Ah, 0Eh and 13h drawing characters as pixels, AH=0Bh (the CGA palette) and AH=0Ch/0Dh (pixels),
-and the VBE 1.2 calls of milestone 4: 4F00h, 4F01h (101h, and 100h queryable only), 4F02h of VESA
-mode 101h (640x480x256, banked; AH=00h/0Fh number 40h, where the text and pixel calls draw nothing)
-and 4F05h with its far window function ([src/rom/vbe.inc](src/rom/vbe.inc)). The tests and checks
-that need more (AX=1A01h, the VBE functions spec C leaves out of milestones 1-4: 4F03h, 4F04h,
-4F06h-4F09h) fail: they are listed in `EXPECTED_FAIL` in `tests.py` and report
-XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes: remove its
-entry). A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
+and the VBE 1.2 calls 4F00h, 4F01h, 4F02h and 4F05h with its far window function
+([src/rom/vbe.inc](src/rom/vbe.inc)) for every VBE 1.2 mode the chip can show at a VESA DMT or IBM
+timing (below, "VESA modes"). The tests and checks that need more (AX=1A01h, the VBE functions not
+in the ROM yet: 4F03h, 4F04h, 4F06h-4F09h) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
+and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
+remove its entry). An entry for VALIDATE's line of a VESA mode names the fail bits it covers
+(`EXPECTED_BITS`, 40h and 80h: 4F06h, 4F07h, 4F09h): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
 per check, so one entry names one check. The counts and the result lines go to the job summary, the
 output and logs to the `emu-suite` artifact. The tests of the DOS tools use the tools from the tools
 zip (`--build build/tools`); the tests that assemble a cut-down VALIDATE use NASM 3.02, and the vgatest

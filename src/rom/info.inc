@@ -333,8 +333,9 @@ state_word:
 ; row (TM_STATE, modes.inc): CX = the colours (0 monochrome), DL = the pages, DH = the scan line
 ; code (00h 200, 01h 350, 02h 400, 03h 480 lines). A text mode has three line counts, so its code
 ; comes from the CRTC: 350 displayed lines (CR12 with CR07 bits 1, 6; Ferraro 10.4.21, 10.4.8)
-; are 01h; 400 lines with double scanning (CR09 bit 7; Ferraro 10.4.10) show 200 lines, 00h;
-; others 02h. All 0 in a mode this ROM does not set. In: DS = 0040h. Clobbers: AX, BX.
+; are 01h, 480 (VESA 108h, 10Ch) 03h; 400 lines with double scanning (CR09 bit 7; Ferraro
+; 10.4.10) show 200 lines, 00h; others 02h. All 0 in a mode this ROM does not set.
+; In: DS = 0040h. Clobbers: AX, BX.
 mode_state:
         push di
         xor cx, cx
@@ -371,6 +372,9 @@ mode_state:
         mov bl, ah              ; BX = the last displayed line
         mov dh, 0x01
         cmp bx, 350 - 1
+        je .done
+        mov dh, 0x03            ; 480 lines: the VESA text modes 108h and 10Ch
+        cmp bx, 480 - 1
         je .done
         mov al, 0x09
         call cr_get
