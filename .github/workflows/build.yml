@@ -1,3 +1,4 @@
+# Summary: CI.md.
 # Three jobs. tools builds the DOS tools (make build/TOOLS.ZIP) and publishes them as
 # tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios-86c764:
 # build/video/rein/86c764p.vbi), runs it in the emulator (make vbios-86c764-test) and publishes
@@ -12,10 +13,20 @@
 # VGATEST2.ZIP, for the vgatest test, is in git (standards/).
 name: build
 
+# A change to Markdown files alone runs nothing: no NASM build, no emulator suite. The patterns
+# apply in order, the last match wins: every file, then not *.md, then cleanroom-facts/ again, whose
+# Markdown extracts are inputs (src/rom/vgaparm.py builds the ROM's tables from the Ferraro tables
+# in cleanroom-facts/s3/cleanroom/primary-extracts/, and src/emu/rom_test.py and tests.py check
+# against them). workflow_dispatch has no filter.
 on:
   push:
     branches: [main]
+    paths: &code
+      - '**'
+      - '!**.md'
+      - 'cleanroom-facts/**'
   pull_request:
+    paths: *code
   workflow_dispatch:
 
 env:

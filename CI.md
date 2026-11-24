@@ -1,0 +1,63 @@
+# CI
+
+One GitHub Actions workflow, `build`, in [.github/workflows/build.yml](.github/workflows/build.yml).
+The comments in that file are the detailed reference; this is the summary.
+
+## When it runs
+
+- On a push to main, on every pull request, and by hand (workflow_dispatch).
+- A push or pull request that changes only Markdown files (`*.md`) does not run it: no NASM build,
+  no emulator suite. The filter is `on.push.paths` and `on.pull_request.paths`: every file, then not
+  `**.md`, then `cleanroom-facts/**` again (the last matching pattern wins).
+- Markdown under [cleanroom-facts/](cleanroom-facts/) still runs it, because those files are inputs:
+  [src/rom/vgaparm.py](src/rom/vgaparm.py) builds the ROM's tables from the Ferraro table extracts in
+  `cleanroom-facts/s3/cleanroom/primary-extracts/`, and [src/emu/rom_test.py](src/emu/rom_test.py)
+  and [src/emu/tests.py](src/emu/tests.py) check against them.
+- For a pull request, the filter looks at every file the pull request changes, so a pull request
+  with one code change and many Markdown changes runs it.
+- main has no required status checks, so a pull request whose workflow is skipped can still be
+  merged.
+
+## Inputs
+
+None of these is in git. They come from the `ci_files` release of this repository, and each one is
+checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
+
+- `nasm-3.02-linux-x86_64.tgz`: NASM 3.02 ([tools.md](tools.md), the nasm skill).
+- `FNTCOL16.ZIP`: Gil's fonts, used by the ROM build ([src/rom/gilfonts.py](src/rom/gilfonts.py)
+  also checks the files in it).
+
+`VGATEST2.ZIP`, for the vgatest test, is in git ([standards/](standards/)).
+
+## Jobs
+
+| Job | Needs | Does | Publishes |
+| --- | --- | --- | --- |
+| tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
+| rom | | ROM version check, `make vbios-86c764`, `make vbios-86c764-test` | `rom-<version>-<shortsha>.zip` |
+| emu-suite | tools, rom | the emulator suite on the two zips above | `emu-suite` (output and logs) |
+
+- tools and rom run side by side; emu-suite waits for both.
+- The tools version comes from [src/tools/common/version.inc](src/tools/common/version.inc), the ROM
+  version from `VERSION` in [src/rom/build.py](src/rom/build.py). The short SHA in the ROM zip name is
+  that of the last commit that changed src/rom, as in the sign-on.
+- The ROM zip holds the ROM (`86c764p.vbi`), `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks.
+- Both zips are uploaded as they are (`archive: false`), not zipped again.
+
+## ROM version check
+
+In a pull request, the rom job fails if src/rom changed (its Markdown files apart) and `VERSION` in
+[src/rom/build.py](src/rom/build.py) is the same as on the base. Fix: `make rom-bump`
+([src/rom/CLAUDE.md](src/rom/CLAUDE.md)).
+
+## Emulator suite
+
+- [src/emu/suite.py](src/emu/suite.py) runs [src/emu/tests.py](src/emu/tests.py) on the ROM and the
+  tools the other two jobs built (`--chip 764p`, the 86C764P model; a test of another chip SKIPs).
+- It splits the tests over several emulator processes (each VALIDATE test group in one of its own),
+  runs cores + 1 of them at a time, the slowest first, and prints one summary line that adds them up.
+- Tests that need more than the ROM has yet are in `EXPECTED_FAIL` in tests.py and report XFAIL.
+  Only a new failure fails the job: a FAIL, an XPASS, or a process that ended without its summary.
+- The results go to the job summary (the summary line, then failures, unexpected passes and skips,
+  then every result) and to the `emu-suite` artifact (`emu-suite.txt`, `emu-logs/`), also when the
+  suite fails.
