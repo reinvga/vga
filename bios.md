@@ -153,8 +153,7 @@ timing (below, "VESA modes"). The tests and checks that need more (AX=1A01h, the
 in the ROM yet: 4F06h-4F09h) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
 and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
 remove its entry). An entry for VALIDATE's line of a VESA mode names the fail bits it covers
-(`EXPECTED_BITS`, 40h and 80h: 4F06h, 4F07h, 4F09h; 08h for the 4F04h round trip, which reads
-the mode back with 4F03h): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
+(`EXPECTED_BITS`, 40h and 80h: 4F06h, 4F07h, 4F09h): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
 per check, so one entry names one check. The counts and the result lines go to the job summary, the
 output and logs to the `emu-suite` artifact. The tests of the DOS tools use the tools from the tools
 zip (`--build build/tools`); the tests that assemble a cut-down VALIDATE use NASM 3.02, and the vgatest

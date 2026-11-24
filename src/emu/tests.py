@@ -4152,7 +4152,7 @@ EXPECTED_FAIL = {
 # another bit as well ("FAIL 00C4" where 00C0 is covered) stays a FAIL, so one entry for every VESA
 # mode line hides no new failure of any of them.
 EXPECTED_BITS = {'validate*.vbe.vesa_010[0-7]_*': 0x00C0, 'validate*.vbe.vesa_010[d-f]_*': 0x00C0,
-                 'validate*.vbe.vesa_011?_*': 0x00C0, 'validate*.vbe.4f04_save_restore_round_trip*': 0x0008}
+                 'validate*.vbe.vesa_011?_*': 0x00C0}
 
 TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
