@@ -54,7 +54,7 @@ Tests
   vbe              VBE 1.2 as milestone 4 needs it, one check per rule of spec C: 4F00h (VBE-20 to VBE-27,
                    the list of VBE12_MODES, a buffer that wraps at FFFFh, no 512-byte VBE2 block), 4F01h
                    101h, 100h and the refused numbers (VBE-30 to VBE-37), the functions outside
-                   00h-02h, 05h (VBE-3), refused 4F02h numbers (VBE-2, VBE-41), the clear of all memory
+                   00h-03h, 05h (VBE-3), 4F03h in standard and VESA modes (VBE12 6.5), refused 4F02h numbers (VBE-2, VBE-41), the clear of all memory
                    and the bit 15 keep (VBE-43), the registers, timing and DAC after 4F02h 101h (VBE-44,
                    MODE-104 to MODE-136; the blank end at HT - 2, issue #50), the BIOS data, AH=0Fh = 40h and AH=00h AL=40h/C0h (VBE-45),
                    the same state after any mode (VBE-47), 4F05h and the far window function on every
@@ -64,7 +64,7 @@ Tests
                    (vbe_modes.<mode>) against VBE12_MODES (the resolution and colours of VBE12 4, the
                    DMT and IBM timings): 4F01h's 40 bytes (D0 from the memory, D2, the pages, the
                    colour fields), 4F02h, the rate within 0.5 %, sync polarities, blank and sync
-                   lengths, the clear, the BIOS data, AH=00h with AH=0Fh's number, 4F05h on every bank
+                   lengths, the clear, the BIOS data, 4F03h, AH=00h with AH=0Fh's number, 4F05h on every bank
                    (4 CR6A pages a bank in a planar mode), the text calls where D2 = 1 and none
                    elsewhere, refusals of the 2 MB modes on 1 MB, a fresh mode 03h after (MODE-144),
                    4F01h into a buffer that wraps at FFFFh
@@ -3379,9 +3379,9 @@ def _vbe_4f01(m: Machine, mb: int) -> tuple[int, int]:
 
 def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
     """VBE-1, VBE-2, VBE-3, VBE-41, VBE-6 and VBE-57 for t_vbe: the calls refused in mode 03h change nothing."""
-    # VBE-1, VBE-3: functions outside 00h, 01h, 02h, 05h
+    # VBE-1, VBE-3: functions outside 00h-03h, 05h (4F03h by the owner's decision of 24 November 2026)
     before = vbe_state(m)
-    for ax in (0x4F03, 0x4F04, 0x4F06, 0x4F07, 0x4F08, 0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F15, 0x4F4F, 0x4FFF):
+    for ax in (0x4F04, 0x4F06, 0x4F07, 0x4F08, 0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F15, 0x4F4F, 0x4FFF):
         r = m.int10(ax, bx=0x0101, cx=0, dx=0)
         check(r['ax'] & 0xFF != 0x4F, 'VBE-3: AX=%04Xh returned AX %04X (AL 4Fh: supported)' % (ax, r['ax']))
     check(vbe_state(m) == before, 'VBE-3: an unsupported function changed the video state')
@@ -3489,16 +3489,38 @@ def _vbe_banks(m: Machine, winfunc: tuple[int, int], blocks: int) -> None:
     m.sync()
 
 
+def _vbe_current(m: Machine) -> None:
+    """4F03h (VBE12 6.5) for t_vbe: BX = the standard number in a standard mode, the VESA number in a
+    VESA mode however it was set (4F02h, 4F02h with bit 15, AH=00h with its own number), never the
+    memory clear bit; AX = 014Fh and BX kept when 0040:0049h holds a mode this ROM does not set;
+    every other register kept and the video state unchanged."""
+    for set_ax, set_bx, want in ((0x0003, 0, 0x0003), (0x0013, 0, 0x0013), (0x0083, 0, 0x0003), (0x4F02, 0x0101, 0x0101),
+                                 (0x4F02, 0x8101, 0x0101), (0x00C0, 0, 0x0101), (0x4F02, 0x0108, 0x0108), (0x4F02, 0x010C, 0x010C)):
+        m.int10(set_ax, bx=set_bx)
+        before = vbe_state(m)
+        r = m.int10(0x4F03, bx=0xAAAA, cx=0x1234, dx=0x5678)
+        check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x004F, want, 0x1234, 0x5678),
+              'VBE12 6.5: 4F03h after AX=%04X BX=%04X: AX %04X BX %04X, expected BX %04X' % (set_ax, set_bx, r['ax'], r['bx'], want))
+        check(vbe_state(m) == before, '4F03h changed the video state after AX=%04X BX=%04X' % (set_ax, set_bx))
+    m.int10(0x0003)
+    mode = bda(m, 0x49)
+    m.mu.mem_write(0x449, b'\x0A')          # 0Ah: a mode this ROM does not set (PCjr, RBIL)
+    r = m.int10(0x4F03, bx=0xAAAA)
+    m.mu.mem_write(0x449, bytes([mode]))
+    check((r['ax'], r['bx']) == (0x014F, 0xAAAA), 'VBE-2: 4F03h with mode 0Ah in 0040:0049h: AX %04X BX %04X' % (r['ax'], r['bx']))
+
+
 def t_vbe(c: Ctx) -> str:
     """VBE 1.2 as milestone 4 needs it (spec C; cleanroom/milestone-calls.md, Chris's 3D Benchmark at
-    640x480), one check per rule: VBE-1/3 status and the unsupported functions (4F03h, 4F04h, 4F06h,
+    640x480), one check per rule: VBE-1/3 status and the unsupported functions (4F04h, 4F06h,
     4F4Fh: AL not 4Fh, nothing changed); VBE-10 the list (VBE12_MODES); VBE-20 to VBE-27 the 4F00h
     block; VBE-30 to VBE-37 the 4F01h blocks of 101h and 100h (settable since the owner's decision of
     24 November 2026), the refused numbers (106h, 118h-11Bh and malformed ones);
     VBE-41 refused 4F02h numbers change nothing; VBE-43 the clear of all memory and the bit 15 keep;
     VBE-44 and MODE-124 to MODE-136 the registers after 4F02h 101h; VBE-45 the BIOS data, AH=0Fh =
     40h and AH=00h AL=40h; VBE-47 the same result after another mode; VBE-50 to VBE-57 4F05h and
-    the window function. The timing (MODE-104, MODE-119) is the model's frame(): 59.66 Hz."""
+    the window function; 4F03h in standard and VESA modes (VBE12 6.5). The timing (MODE-104, MODE-119)
+    is the model's frame(): 59.66 Hz."""
     mb = Machine.vram
     blocks = mb * 16
     m = c.machine()
@@ -3534,7 +3556,8 @@ def t_vbe(c: Ctx) -> str:
         states.append((m.snapshot(), {k: v for k, v in m.r['crtc'].items() if k >= 0x30 and k not in (0x38, 0x39)},
                        dict(m.r['seq']), m.mem(0x449, 0x40)))
     check(states[0] == states[1] == states[2], 'VBE-47: 4F02h 101h depends on the mode before')
-    return '4F00h, 4F01h 100h/101h, 4F02h 101h, 4F05h and the window function, %d banks' % blocks
+    _vbe_current(m)
+    return '4F00h, 4F01h 100h/101h, 4F02h 101h, 4F03h, 4F05h and the window function, %d banks' % blocks
 
 
 # The VBE 1.2 modes this ROM lists (VBE12 4, standards/vesa/vbe12.txt), in the order of the list,
@@ -3696,6 +3719,8 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
     chk(f['ax'] >> 8 == (x if text else x // 8) and bda(m, 0x4A, 2) == f['ax'] >> 8, 'AH=0Fh columns %d' % (f['ax'] >> 8))
     chk(bda(m, 0x84) == (y if text else y // cell) - 1 and bda(m, 0x85, 2) == cell, 'rows - 1 %d, cell %d' % (bda(m, 0x84), bda(m, 0x85, 2)))
     chk(num == {0x101: 0x40, 0x102: 0x6A}.get(mode, num) and num > 0x13, 'AH=0Fh mode %02Xh' % num)
+    r = m.int10(0x4F03, bx=0)
+    chk((r['ax'], r['bx']) == (0x004F, mode), '4F03h AX %04X BX %04X (VBE12 6.5)' % (r['ax'], r['bx']))
     snap = (m.snapshot(), dict(m.r['crtc']), dict(m.r['seq']), m.mem(0x449, 0x40))
     m.int10(num)
     chk((m.snapshot(), dict(m.r['crtc']), dict(m.r['seq']), m.mem(0x449, 0x40)) == snap,
@@ -3998,10 +4023,6 @@ EXPECTED_FAIL = {
     'validate*.vbe.vesa_010[0-7]_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in this ROM)',
     'validate*.vbe.vesa_010[d-f]_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in this ROM)',
     'validate*.vbe.vesa_011?_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in this ROM)',
-    'validate*.vbe.4f01_4f02_reject_invalid_mode_17fh*': 'fail bit 4: VALIDATE reads the mode back with 4F03h '
-                                                         '(spec C VBE-3: not in milestones 1-4)',
-    'validate*.vbe.vbe_undefined_functions_4f0b_4f1f*': 'fail bit 2: VALIDATE reads the mode back with 4F03h '
-                                                        '(spec C VBE-3: not in milestones 1-4)',
     'validate*.vbe.4f04_*': '4F04h (spec C VBE-3: not in milestones 1-4)',
     'validate*.vbe.4f06_*': '4F06h (spec C VBE-3: not in milestones 1-4)',
     'validate*.vbe.4f07_*': '4F07h (spec C VBE-3: not in milestones 1-4)',
