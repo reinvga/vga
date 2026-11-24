@@ -216,6 +216,30 @@ INT 1Fh and 43h point at its fonts, mode 3, CRTC at 3D4h.
 To type a command, `python3 $S type 'dir /w\n'` (US layout, Shift where needed, `\n` is Enter);
 then `cmd step 500` or `cmd wait text ...` and `cmd text` or `cmd screenshot` to see the result.
 
+### Typing speed
+
+Keys typed faster than the guest reads them are lost. The BIOS keyboard buffer holds 15 keys; on
+a machine that is not held, the `key` requests arrive in real time, in a burst, and whatever is
+typed while the previous command still runs (a COPY, a program loading) overflows it. Seen
+24 November 2026 in FreeDOS: `md`, `copy` and `edit c:\m6\t.txt` typed in one go reached the
+guest as `edit c:\m6\t.tx`, and EDIT opened an empty file. So:
+
+- `type` runs 40 ms of emulated time after each key press and release (`TYPE_GAP_MS` in
+  `rein86.py`); with it no key was lost. A client of its own (a script on the socket) does the
+  same: `step 40` after each `key down` and `key up`.
+- Type one command, then let it finish (`cmd step <ms>` or `cmd wait text ...`) before typing the
+  next; the gap does not cover a long command.
+- Check the echoed command line on the screen before trusting the result.
+
+### DOS paths: one backslash
+
+A DOS path has a single `\` between its parts: `\rein`, `c:\rein\tmp`. Write it so in every
+command, and keep the shell or Python from changing it: in bash, single quotes pass it as is
+(`python3 $S type 'md c:\rein\tmp\n'`); in Python, a raw string (`r'c:\rein\tmp'`), never
+`'c:\\rein\\tmp'` written through a double-quoted `python3 -c "..."`, where each layer of escaping
+can leave a doubled or a missing backslash. The same goes for `cmd wait text` (`C:\>`). Check the
+echoed command line on the guest's screen.
+
 To restart the guest from its DOS prompt: `python3 $S type 'shutdown r\n'`, then wait for the
 prompt again as in step 6 (`reset hard` and `reset cad` restart it from outside).
 

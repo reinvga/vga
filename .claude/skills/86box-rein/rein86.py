@@ -69,6 +69,11 @@ KEYS = {0x02: "1!", 0x03: "2@", 0x04: "3#", 0x05: "4$", 0x06: "5%", 0x07: "6^", 
         0x29: "`~", 0x2B: "\\|", 0x2C: "zZ", 0x2D: "xX", 0x2E: "cC", 0x2F: "vV", 0x30: "bB",
         0x31: "nN", 0x32: "mM", 0x33: ",<", 0x34: ".>", 0x35: "/?", 0x39: "  ", 0x1C: "\n\n"}
 SHIFT = 0x2A
+# Emulated time run after each key press and release. Without it the keys of a running machine
+# arrive in real time, faster than a busy guest reads them: the BIOS keyboard buffer holds 15 keys,
+# and the rest of a command line typed while the previous command still runs is lost (seen
+# 24 November 2026 in FreeDOS: "edit c:\m6\t.txt" arrived as "edit c:\m6\t.tx"). 40 ms lost none.
+TYPE_GAP_MS = 40
 
 
 def die(msg: str) -> NoReturn:
@@ -337,7 +342,8 @@ def request(line: str) -> Any:
 
 
 def type_text(text: str) -> None:
-    """Type the text as key presses on the US layout (\\n is Enter)."""
+    """Type the text as key presses on the US layout (\\n is Enter), TYPE_GAP_MS of emulated time
+    after each press and each release, so the guest reads every key (SKILL.md "Typing speed")."""
     for ch in text.replace("\\n", "\n"):
         code = next((c for c, k in KEYS.items() if ch in k), None)
         if code is None:
@@ -345,9 +351,10 @@ def type_text(text: str) -> None:
         codes = [SHIFT, code] if ch == KEYS[code][1] and ch != KEYS[code][0] else [code]
         for line in (f"key down {' '.join(map(hex, codes))}",
                      f"key up {' '.join(map(hex, reversed(codes)))}"):
-            r = request(line)
-            if not r.get("ok"):
-                die(f"{line}: {r}")
+            for req in (line, f"step {TYPE_GAP_MS}"):
+                r = request(req)
+                if not r.get("ok"):
+                    die(f"{req}: {r}")
 
 
 def verify() -> None:
