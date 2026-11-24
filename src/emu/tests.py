@@ -41,7 +41,7 @@ Tests
   int10.gfx_text   AH=06h-0Ah, 0Eh, 13h and AH=05h pages in every graphics mode; CGA: both halves of
                    B800h, codes 80h-FFh from INT 1Fh
   int10.cga_palette AH=0Bh: 0040:0066h, the border in mode 03h, background, border and palettes in
-                   mode 04h, the foreground in 06h, mode 0Dh, BH=02h
+                   mode 04h and the same in 05h (B0B-13), the foreground in 06h, mode 0Dh, BH=02h
   int10.m3_calls   the milestone 3 calls in order (Superscape 3D Bench, milestone-calls.md OBS-M3):
                    AX=0013h erases the screen, five AX=1012h BX=0 CX=0100h load all 256 DAC entries
                    (table and registers kept), AX=0003h gives the registers and EGA colours of a fresh
@@ -174,10 +174,11 @@ Tests
                    (display end rows x H x 2 - 1); AL=02h gives 400 lines again, and 07h has no
                    200-line form
   display_switch   (emulator only) AH=12h BL=35h: AL=02h saves at most 128 bytes at ES:DX and AL=03h
-                   restores mode 03h after a mode 13h set; AL=12h; AL=01h and 04h change nothing
+                   restores mode 03h after a mode 13h set; AL=12h; AL=01h, 04h and 80h change nothing
   video_state      AH=1Ch: the sizes per class, a save and a restore for every CX 1-7 (only the classes
                    chosen come back; nothing written past BX x 64 bytes; the save changes nothing; video
-                   memory and the timer kept), latches and indexes, a buffer that wraps at FFFFh, AX=1C03h
+                   memory, the timer and the keyboard pointers kept), latches and indexes, MISC and the
+                   CRTC port of 07h restored in 03h, CX = 0, a buffer that wraps at FFFFh, AX=1C03h
   vbe_state        4F04h: the sizes per CX 0-0Fh, DL=03h refused, a CX=0Fh save and restore in 101h, 103h,
                    102h and 03h over another mode (VGA and S3 registers, 4AE8h, DAC, BIOS data, timing,
                    the S3 keys as found, SR15 bit 5 pulsed), CX=08h restoring the S3 registers alone
@@ -2511,9 +2512,9 @@ def t_display_switch(c: Ctx) -> str:
     """AH=12h BL=35h display switch (emulator only: on the card AL=02h turns the video off). B12.35-1:
     AL=02h switches the active video off and saves its state in the 128-byte buffer at ES:DX, AL=03h
     switches it on again from there, AL = 12h when supported; B12.35-2: no more than 128 bytes written.
-    Project choices (info.inc): 46E8h = 00h and 08h around them, the state is the AH=1Ch hardware and
-    BIOS data blocks (so mode 13h set while switched off is undone by AL=03h), AL=01h (planar video on)
-    and AL=04h return as they came (B12-1)."""
+    B12.35-4: 46E8h bit 3 off and on around them; the state is the AH=1Ch hardware and BIOS data
+    blocks (so mode 13h set while switched off is undone by AL=03h, a valid choice); AL=01h (planar video
+    on) and 80h have nothing to switch and return as they came, as AL=04h does (B12-1)."""
     m = c.machine()
     m.int10(0x03)
     m.int10(0x0200, bx=0, dx=0x0A05)
@@ -2530,13 +2531,39 @@ def t_display_switch(c: Ctx) -> str:
     diff = [k for k in range(len(before)) if before[k] != after[k] and k != 7 + 25 + 20]    # AR14: the DAC class
     check(not diff and m.mem(0x449, 0x1E) == bda, 'AX=1203h BL=35h: mode 03h state not back: registers %s, BDA %s'
           % (diff, m.mem(0x449, 0x1E).hex()))
-    for al in (0x01, 0x04):
+    for al in (0x01, 0x04, 0x80):
         snap, buf = m.snapshot(), m.mem(0x30000, 256)
         r = m.int10(0x1200 | al, bx=0x35, es=0x3000, dx=0)
         check(r['ax'] & 0xFF == al and m.snapshot() == snap and m.mem(0x30000, 256) == buf,
               'AX=12%02Xh BL=35h: not a no-op (AL=%02X)' % (al, r['ax'] & 0xFF))
     m.int10(0x03)
-    return 'AL=02h saves 128 bytes at most, AL=03h restores, AL=01h/04h no-ops'
+    return 'AL=02h saves 128 bytes at most, AL=03h restores, AL=01h/04h/80h no-ops'
+
+
+def video_state_misc_cx0(m: Machine, chk: Callable[[str, object, str], None], setup: Callable[[], None],
+                         state: Callable[[], dict[str, Any]]) -> None:
+    """t_video_state's cases of B1C-2 (MISC and the CRTC port of 07h back after a 03h set) and B1C-1
+    (CX = 0000h saves, restores and writes nothing)."""
+    # MISC (bit 0, the CRTC port, included) comes back with the hardware class (B1C-2)
+    m.int10(0x07)
+    misc7 = m.r['misc']
+    m.int10(0x1C01, cx=1, es=0x3000, bx=0)
+    m.int10(0x03)
+    m.int10(0x1C02, cx=1, es=0x3000, bx=0)
+    m.sync()
+    chk('restore.misc', m.r['misc'] == misc7 and misc7 & 1 == 0,
+        'save in 07h, 03h, restore: MISC %02X, 07h had %02X' % (m.r['misc'], misc7))
+    # CX = 0000h: AL = 1Ch, nothing saved, restored or written (B1C-1)
+    setup()
+    st = state()
+    m.mu.mem_write(0x30000, b'\xEE' * 0x400)
+    r1 = m.int10(0x1C01, cx=0, es=0x3000, bx=0)
+    m.int10(0x13)
+    m13 = state()
+    r2 = m.int10(0x1C02, cx=0, es=0x3000, bx=0)
+    chk('cx0', r1['ax'] & 0xFF == 0x1C and r2['ax'] & 0xFF == 0x1C and state() == m13 and st != m13
+        and m.mem(0x30000, 0x400) == b'\xEE' * 0x400,
+        'CX=0000h: AL %02X/%02X, the buffer or the state changed' % (r1['ax'] & 0xFF, r2['ax'] & 0xFF))
 
 
 def t_video_state(c: Ctx) -> str:
@@ -2546,8 +2573,10 @@ def t_video_state(c: Ctx) -> str:
     indexes, latches changed) never writes past BX x 64 bytes (B1C00-2), changes nothing (no register,
     index, latch, DAC state or video memory byte: project choice), and after mode 13h the restore
     gives back what its classes hold and leaves the others as mode 13h set them; the restore keeps
-    video memory and the BIOS data outside the video fields (0040:006Ch the timer); a buffer that
-    wraps at FFFFh; AX=1C03h a no-op (B1C-8)."""
+    video memory and the BIOS data outside the video fields (B1C-4: the timer 0040:006Ch and the
+    keyboard pointers 001Ah-001Dh, 0080h-0083h keep their new values); a save in 07h restored after a
+    03h set gives MISC and the CRTC port of 07h back (B1C-2); CX = 0000h saves, restores and writes
+    nothing (B1C-1); a buffer that wraps at FFFFh; AX=1C03h a no-op (B1C-8)."""
     m = c.machine()
     checks: dict[str, list[str]] = {}   # check name -> its failures, in the order they ran
 
@@ -2600,10 +2629,15 @@ def t_video_state(c: Ctx) -> str:
         m.r['dac_w'] = 0
         m13 = state()
         m.mu.mem_write(0x46C, b'\x34\x12')            # the timer count goes on after the save
+        keys = (0x41A, b'\x2C\x00\x2E\x00'), (0x480, b'\x1E\x00\x3E\x00')
+        for a, v in keys:                               # and keys are typed (B1C-4)
+            m.mu.mem_write(a, v)
         r = m.int10(0x1C02, cx=cx, es=0x3000, bx=0)
         chk('restore.al', r['ax'] & 0xFF == 0x1C, 'AX=1C02h CX=%d: AL=%02X' % (cx, r['ax'] & 0xFF))
         got = state()
         chk('restore.timer', m.mem(0x46C, 2) == b'\x34\x12', 'AX=1C02h CX=%d: 0040:006Ch changed' % cx)
+        chk('restore.keyboard', all(m.mem(a, 4) == v for a, v in keys),
+            'AX=1C02h CX=%d: the keyboard pointers changed' % cx)
         chk('restore.vram', got['vram'] == m13['vram'], 'AX=1C02h CX=%d: video memory changed' % cx)
         for key, cls in (('regs', 1), ('idx', 1), ('latch', 1), ('bda', 2), ('equip', 2), ('dac', 4), ('dacst', 4)):
             exp, other = (st, m13) if cx & cls else (m13, st)
@@ -2617,6 +2651,7 @@ def t_video_state(c: Ctx) -> str:
                 continue                                # the indexes are where the other classes left them
             chk('restore.' + key, g == e, 'AX=1C02h CX=%d: %s %s, expected %s' % (cx, key, g if key != 'dac' else
                 '%d entries differ' % sum(1 for k in range(768) if g[k] != e[k]), e if key != 'dac' else ''))
+    video_state_misc_cx0(m, chk, setup, state)
     # a buffer that wraps at FFFFh: ES:BX = 2000:FE00h, 896 bytes
     setup()
     st = state()
@@ -2640,7 +2675,7 @@ def t_video_state(c: Ctx) -> str:
     m.int10(0x03)
     for name, fails in checks.items():
         c.sub(name, 'FAIL' if fails else 'PASS', '; '.join(fails))
-    return 'sizes, CX 1-7 save/restore, wrap, 1C03h'
+    return 'sizes, CX 1-7 save/restore, MISC, CX 0, wrap, 1C03h'
 
 
 def _s3_regs(m: Machine) -> dict[str, Any]:
@@ -3362,7 +3397,7 @@ def t_int10_cga_palette(c: Ctx) -> None:
     background AR00 and the border AR11 = 01h and AR01-03 without intensity, 02h/04h/06h (B0B-4,
     B0B-5), BH=01h BL=01h palette 1, 03h/05h/07h; mode 06h: BH=00h sets the foreground AR01 only;
     mode 0Dh: BH=00h sets AR00 and AR11 and BH=01h no attribute register (project choices,
-    palette.inc); BH=02h changes nothing."""
+    palette.inc); BH=02h changes nothing; mode 05h: the same palettes as 04h (B0B-13)."""
     m = c.machine()
     def regs(*ns: int) -> tuple[int, ...]:
         return tuple(m.r['atc'].get(n, 0) for n in ns)
@@ -3381,6 +3416,16 @@ def t_int10_cga_palette(c: Ctx) -> None:
     m.int10(0x0B00, bx=0x0101)
     check(regs(0, 0x11, 1, 2, 3) == (0x01, 0x01, 0x03, 0x05, 0x07) and bda(m, 0x66) == 0x21,
           'mode 04h BH=01h BL=01h: AR00 AR11 AR01-03 %s 0066h %02Xh' % (regs(0, 0x11, 1, 2, 3), bda(m, 0x66)))
+    m.int10(0x05)                                       # B0B-13: 05h acts exactly as 04h
+    got5 = [regs(1, 2, 3)]
+    for bx in (0x0100, 0x0001, 0x0101, 0x0010):
+        m.int10(0x0B00, bx=bx)
+        got5.append(regs(1, 2, 3))
+    want5 = [(0x13, 0x15, 0x17), (0x12, 0x14, 0x16), (0x02, 0x04, 0x06), (0x03, 0x05, 0x07), (0x13, 0x15, 0x17)]
+    check(got5 == want5, 'mode 05h (B0B-13): AR01-03 after the mode set, BH=01h BL=00h, BH=00h BL=01h, '
+          'BH=01h BL=01h, BH=00h BL=10h: %s, expected %s as in 04h' % (got5, want5))
+    m.int10(0x04)
+    m.int10(0x0B00, bx=0x0101)
     before = (regs(*range(0x15)), bda(m, 0x66))
     m.int10(0x0B00, bx=0x0207)
     check((regs(*range(0x15)), bda(m, 0x66)) == before, 'mode 04h BH=02h changed something')
