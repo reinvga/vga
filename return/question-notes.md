@@ -22,10 +22,10 @@ titles as the record of what was asked.
 
 | Question | Rule | ROM |
 | --- | --- | --- |
-| Q-2026-11-22-1 | MODE-12, MODE-17 to MODE-27 | meets them but for MODE-23 (below) |
-| Q-2026-11-22-2 | MODE-21, MODE-23, MODE-27; Sources disagree 13 (Table 9.6 errata) | to change: GR07 = 0Fh in 0Dh and 10h, 01h in 11h (issue #87) |
+| Q-2026-11-22-1 | MODE-12, MODE-17 to MODE-27 | meets them; emu test mode_rules (issue #87) |
+| Q-2026-11-22-2 | MODE-21, MODE-23, MODE-27; Sources disagree 13 (Table 9.6 errata) | meets them: GR07 = 0Fh in 0Dh and 10h, 01h in 11h since ROM 0.1.15 (issue #87) |
 | Q-2026-11-22-3 | open question 22: cannot be answered | nothing to do |
-| Q-2026-11-22-4 | TAB-31 to TAB-33, MODE-28 | to change: CR0F = 00h in entries 00h-03h (was 31h, 59h) (issue #87) |
+| Q-2026-11-22-4 | TAB-31 to TAB-33, MODE-28 | meets them: CR0F = 00h in entries 00h-03h (was 31h, 59h) since ROM 0.1.15 (issue #87) |
 | Q-2026-11-23-1 | B09-12, B0A-2 | to change: 06h and 11h draw the character whatever BL bits 6-0 are, 0Fh in 11h (issue #88) |
 | Q-2026-11-23-2 | B0B-13 | meets it; citations and tests in issue #91 |
 | Q-2026-11-23-3 | MODE-112 (HT - 2) | meets it; the project choice in [vbe.inc](../src/rom/vbe/vbe.inc) becomes the rule; citations and tests in issue #91 |

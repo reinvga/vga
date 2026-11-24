@@ -78,6 +78,14 @@ Tests
                    mode for the registers (vga_registers.03h) and one for the state block (...state)
   vga_palettes     default DAC after each mode set: 256-colour table (13h), CGA (04h-06h, 0Dh, 0Eh),
                    mono (07h, 0Fh: grey 2Ah for bit 3, 15h for bit 4), EGA (all others)
+  mode_rules       (emulator only) SR01/02/04, GR00-08, AR00-14h and CR0E/CR0F after every standard
+                   mode set (00h-03h at 200, 350 and 400 lines, 07h at 350 and 400) against MODE-17 to
+                   MODE-28, one check per mode and scan line count; every parameter table entry of a VGA
+                   mode set against the same rules, entries 00h-03h against TAB-31 (mode_rules.table)
+  mode_rules       (emulator only) SR01/02/04, GR00-08, AR00-14h and CR0E/CR0F after every standard
+                   mode set (00h-03h at 200, 350 and 400 lines, 07h at 350 and 400) against MODE-17 to
+                   MODE-28, one check per mode and scan line count; every parameter table entry of a VGA
+                   mode set against the same rules, entries 00h-03h against TAB-31 (mode_rules.table)
   validate.<tag>   VALIDATE on every ROM and chip (a stock BIOS, a clean ROM, ours), one test per test
                    group of VALIDATE (/G <tag>, validate.asm header: post core vgamodes biosfn
                    vesamodes vesafn bench pass2), each on a machine of its own and with its own log
@@ -561,27 +569,99 @@ def t_vga_registers(c: Ctx) -> str:
     return '%d modes' % len(ents)
 
 
-def t_open_cells(c: Ctx) -> str:
-    """The parameter table cells no VGATEST table gives and Q-2026-11-22-2 asks about, after the mode
-    set: GR05 = 00h in 0Dh and 10h and GR07 = 00h in 11h (no cleared source gives another value,
-    owner decision 23 November 2026), GR07 = 00h in 0Dh and 10h (Ferraro Table 9.6), AR13 = 08h in
-    the 9-dot text modes 03h and 07h at 400 lines and 07h at 350 lines (T32/64 AR13: no shift).
-    One check per mode (open_cells.<mode>h[.350])."""
-    want = [(0x0D, False, {'GR05': 0x00, 'GR07': 0x00}), (0x10, False, {'GR05': 0x00, 'GR07': 0x00}),
-            (0x11, False, {'GR07': 0x00}), (0x03, False, {'AR13': 0x08}), (0x07, False, {'AR13': 0x08}),
-            (0x07, True, {'AR13': 0x08})]
+MODE_RULE_PALETTE = {          # MODE-24: AR00-0Fh of the modes with a palette of their own
+    0x04: [0x00, 0x13, 0x15, 0x17, 0x02, 0x04, 0x06, 0x07] + list(range(0x10, 0x18)),
+    0x06: [0x00] + [0x17] * 15, 0x07: [0x00] + [0x08] * 7 + [0x10] + [0x18] * 7,
+    0x0F: [0x00, 0x08, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00],
+    0x11: [0x00] + [0x3F] * 15, 0x13: list(range(16))}
+
+
+def mode_rules(mode: int, lines: int) -> dict[str, int]:
+    """What a program reads after AH=00h with a standard mode at 200, 350 or 400 lines (lines counts
+    for 00h-03h only): SR01, SR02, SR04 (MODE-17 to MODE-19), GR00-08 (MODE-20 to MODE-23),
+    AR00-14h (MODE-24 to MODE-27) and CR0E/CR0F (MODE-28)."""
+    text = mode <= 3 or mode == 7
+    nine = mode == 7 or mode <= 3 and lines == 400                      # MODE-12
+    r = {'SR01': (0 if nine else 1) | (8 if mode in (0, 1, 4, 5, 0x0D) else 0),
+         'SR02': 0x03 if text or mode in (4, 5) else 0x01 if mode == 6 else 0x0F,
+         'SR04': 0x02 if text or mode in (4, 5) else 0x0E if mode == 0x13 else 0x06,
+         'GR05': 0x10 if text else 0x30 if mode in (4, 5) else 0x40 if mode == 0x13 else 0x00,
+         'GR06': (0x0E if mode <= 3 else 0x0A if mode == 7 else 0x0F if mode in (4, 5)
+                  else 0x0D if mode == 6 else 0x05),
+         'GR07': (0x0F if mode in (0x0D, 0x0E, 0x10, 0x12, 0x13) else 0x05 if mode == 0x0F
+                  else 0x01 if mode == 0x11 else 0x00),
+         'GR08': 0xFF,
+         'AR10': (0x0C if mode <= 3 and nine else 0x08 if mode <= 3 else 0x0E if mode == 7
+                  else 0x0B if mode == 0x0F else 0x41 if mode == 0x13 else 0x01),
+         'AR11': 0x00,
+         'AR12': 0x03 if mode in (4, 5) else 0x01 if mode == 6 else 0x05 if mode == 0x0F else 0x0F,
+         'AR13': 0x08 if nine else 0x00, 'AR14': 0x00, 'CR0E': 0x00, 'CR0F': 0x00}
+    r.update({'GR%02X' % i: 0x00 for i in range(5)})
+    if mode <= 3 and lines == 200 or mode in (0x0D, 0x0E):
+        pal = list(range(8)) + list(range(0x10, 0x18))
+    elif mode <= 3 or mode in (0x10, 0x12):
+        pal = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07] + list(range(0x38, 0x40))   # B00-11
+    else:
+        pal = MODE_RULE_PALETTE[4 if mode == 5 else mode]
+    r.update({'AR%02X' % i: v for i, v in enumerate(pal)})
+    return r
+
+
+# TAB-14/TAB-15: parameter table entry -> (mode, lines) for the entries a VGA mode set reads
+TABLE_ENTRIES = {**{e: (e, 200) for e in range(4)}, 0x04: (0x04, 0), 0x05: (0x05, 0), 0x06: (0x06, 0),
+                 0x07: (0x07, 350), 0x0D: (0x0D, 0), 0x0E: (0x0E, 0), 0x11: (0x0F, 0), 0x12: (0x10, 0),
+                 **{0x13 + k: (k, 350) for k in range(4)}, 0x17: (0x01, 400), 0x18: (0x03, 400),
+                 0x19: (0x07, 400), 0x1A: (0x11, 0), 0x1B: (0x12, 0), 0x1C: (0x13, 0)}
+
+
+def table_rule_errors(e: bytes, mode: int, lines: int) -> list[str]:
+    """The registers of one parameter table entry (TAB-13 layout) against mode_rules; for entries
+    00h-03h also TAB-31's bytes 00h-04h, MISC = 63h, CR09 = C7h and CR0A/CR0B = 06h/07h."""
+    want = mode_rules(mode, lines)
+    offs = {'SR%02X' % i: 0x04 + i for i in (1, 2, 4)}
+    offs.update({'CR0E': 0x0A + 0x0E, 'CR0F': 0x0A + 0x0F})
+    offs.update({'AR%02X' % i: 0x23 + i for i in range(0x14)})
+    offs.update({'GR%02X' % i: 0x37 + i for i in range(9)})
+    errs = ['%s=%02X(%02X)' % (r, e[o], want[r]) for r, o in offs.items() if e[o] != want[r]]
+    if lines == 200:
+        tab31 = bytes([0x28 if mode < 2 else 0x50, 0x18, 0x08, 0x00, 0x08 if mode < 2 else 0x10])
+        if e[:5] != tab31:
+            errs.append('bytes 00h-04h %s (%s)' % (e[:5].hex(), tab31.hex()))
+        if bytes([e[0x09], *e[0x13:0x16]]) != bytes([0x63, 0xC7, 0x06, 0x07]):
+            errs.append('MISC/CR09/CR0A/CR0B %s (63c70607)' % bytes([e[0x09], *e[0x13:0x16]]).hex())
+    return errs
+
+
+def t_mode_rules(c: Ctx) -> str:
+    """The sequencer, graphics and attribute registers and the cursor location after AH=00h of every
+    standard mode, against MODE-17 to MODE-28 (bios-rules, export b88fe46; issue #87): 00h-03h at
+    200, 350 and 400 lines (AH=12h BL=30h AL=00h, 01h, 02h first), 07h at 350 and 400 lines, the
+    graphics modes; one check each (mode_rules.<mode>h[.<lines>]). SR03 is not checked (no rule of
+    the group gives it). mode_rules.table: every parameter table entry a VGA mode set reads, through
+    the save pointer table at 0040:00A8h, against the same rules, and entries 00h-03h against TAB-31."""
     m = c.machine()
-    for mode, l350, regs in want:
-        if l350:
-            m.int10(0x1201, bx=0x30)
+    runs = [(mode, lines) for mode in (0, 1, 2, 3) for lines in (200, 350, 400)]
+    runs += [(7, 350), (7, 400)] + [(mode, 0) for mode in (4, 5, 6, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13)]
+    for mode, lines in runs:
+        m.int10(0x1200 | {200: 0, 350: 1}.get(lines, 2), bx=0x30)
         m.int10(mode)
-        snap = m.snapshot()
-        errs = ['%s=%02X(%02X)' % (r, snap[REGNAMES.index(r)], v) for r, v in regs.items()
-                if snap[REGNAMES.index(r)] != v]
-        c.sub('open_cells.%02xh%s' % (mode, '.350' if l350 else ''), 'FAIL' if errs else 'PASS', ' '.join(errs))
-        if l350:
-            m.int10(0x1202, bx=0x30)
-    return '%d modes' % len(want)
+        r = m.r
+        got = {'SR%02X' % i: r['seq'].get(i, 0) for i in (1, 2, 4)}
+        got.update({'GR%02X' % i: r['gc'].get(i, 0) for i in range(9)})
+        got.update({'AR%02X' % i: r['atc'].get(i, 0) for i in range(0x15)})
+        got.update({'CR0E': r['crtc'].get(0x0E, 0), 'CR0F': r['crtc'].get(0x0F, 0)})
+        errs = ['%s=%02X(%02X)' % (k, got[k], v) for k, v in mode_rules(mode, lines).items() if got[k] != v]
+        c.sub('mode_rules.%02xh%s' % (mode, '.%d' % lines if lines else ''), 'FAIL' if errs else 'PASS',
+              ' '.join(errs))
+    m.int10(0x1202, bx=0x30)
+    off, seg = struct.unpack('<HH', m.mem(0x4A8, 4))
+    off, seg = struct.unpack('<HH', m.mem(seg * 16 + off, 4))
+    errs = []
+    for n, (mode, lines) in TABLE_ENTRIES.items():
+        bad = table_rule_errors(m.mem(seg * 16 + off + 64 * n, 64), mode, lines)
+        errs += ['entry %02Xh: %s' % (n, ' '.join(bad))] if bad else []
+    c.sub('mode_rules.table', 'FAIL' if errs else 'PASS', '; '.join(errs))
+    return '%d mode sets, %d table entries' % (len(runs), len(TABLE_ENTRIES))
 
 
 def t_vga_palettes(c: Ctx) -> str:
@@ -4257,7 +4337,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
-         ('vga_palettes', t_vga_palettes), ('open_cells', t_open_cells),
+         ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
@@ -4265,7 +4345,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
-TESTS[4:4] = VALIDATE_TESTS             # after open_cells, where the one validate test was
+TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one validate test was
 
 # Categories of each test (tests.py -t, --list): the standard the expected values come from (mda, cga,
 # ega, vga = the IBM BIOS of that adapter; vbe = VESA; s3 = the chip and its datasheet; rom = the image
@@ -4315,7 +4395,7 @@ EXPECTED_BITS: dict[str, int] = {}
 
 TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
-    'vga_registers': 'mda cga ega vga emu cleanroom clean', 'open_cells': 'vga s3 emu cleanroom clean',
+    'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
