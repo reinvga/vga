@@ -58,13 +58,13 @@ assert len(MASK) == NREG
 STATE_FROM, STATE_LEN = 4, 47
 
 
-def tables():
+def tables() -> dict[str, bytes]:
     z = zipfile.ZipFile(ZIP)
     return {n: z.read(n) for n in ('CRTC.COL', 'CRTC.MON', 'GENERAL.COL', 'GENERAL.MON',
                                    'DSTATE.COL', 'DSTATE.MON', 'DAC.COL', 'DAC.MON')}
 
 
-def entry(t, mode):
+def entry(t: dict[str, bytes], mode: int) -> tuple[bytes, bytes]:
     i = TABLE_MODES.index(mode)
     kind = 'MON' if mode in MONO else 'COL'
     gen = t['GENERAL.' + kind][i * 4:i * 4 + 4]
@@ -79,11 +79,11 @@ def entry(t, mode):
     return bytes(regs), bytes(state[STATE_FROM:STATE_FROM + STATE_LEN])
 
 
-def hexrow(b):
+def hexrow(b: bytes) -> str:
     return ','.join('0x%02x' % x for x in b)
 
 
-def generate():
+def generate() -> str:
     t = tables()
     out = io.StringIO()
     w = out.write
@@ -124,7 +124,7 @@ def generate():
     return out.getvalue()
 
 
-def main():
+def main() -> int:
     ap = argparse.ArgumentParser(description='generate vgaref.inc from standards/VGATEST2.ZIP')
     ap.add_argument('--check', action='store_true', help='exit 1 when vgaref.inc differs')
     a = ap.parse_args()

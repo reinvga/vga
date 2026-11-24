@@ -40,18 +40,23 @@ QUESTIONS = """# Questions
 """
 
 
-def read(path, mode='r'):
-    with open(path, mode) as f:
+def read(path: str) -> str:
+    with open(path) as f:
         return f.read()
 
 
-def git(repo, *args):
+def read_bytes(path: str) -> bytes:
+    with open(path, 'rb') as f:
+        return f.read()
+
+
+def git(repo: str, *args: str) -> None:
     subprocess.run(['git', '-C', repo, *args], check=True, capture_output=True)
 
 
 class ReturnExport(unittest.TestCase):
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp(prefix='rx-test-')
         self.repo = os.path.join(self.tmp, 'repo')
         os.makedirs(os.path.join(self.repo, 'src', 'rom'))
@@ -70,10 +75,10 @@ class ReturnExport(unittest.TestCase):
         os.chmod(self.nasm, 0o755)
         self.out = os.path.join(self.tmp, 'out')
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         shutil.rmtree(self.tmp)
 
-    def export(self, *extra, questions=None):
+    def export(self, *extra: str, questions: str | None = None) -> subprocess.CompletedProcess[str]:
         args = [sys.executable, EXPORTER, '--dir', self.out, '--rom', self.rom,
                 '--nasm', self.nasm, '--rom-name', 'rom.bin',
                 '--build-cmd', 'cp src/rom/rom.asm {out}',
@@ -81,27 +86,27 @@ class ReturnExport(unittest.TestCase):
                 '--questions', questions or os.path.join(self.repo, 'questions.md'), *extra]
         return subprocess.run(args, cwd=self.repo, capture_output=True, text=True)
 
-    def card_run(self, log_text='VALIDATE 1.0\nMode 03h  PASS\n', rom_sha=None):
+    def card_run(self, log_text: str = 'VALIDATE 1.0\nMode 03h  PASS\n', rom_sha: str | None = None) -> str:
         run = os.path.join(self.tmp, 'cards', 'run1')
         os.makedirs(run)
         with open(os.path.join(run, 'RUN.txt'), 'w') as f:
             f.write('Date: 2026-11-22\nCard: fixture\nMonitor: none\nROM SHA-256: %s\n'
-                    'Command: RUNTESTS\n' % (rom_sha or hashlib.sha256(read(self.rom, 'rb')).hexdigest()))
+                    'Command: RUNTESTS\n' % (rom_sha or hashlib.sha256(read_bytes(self.rom)).hexdigest()))
         with open(os.path.join(run, 'VALIDATE.LOG'), 'w') as f:
             f.write(log_text)
         return os.path.join(self.tmp, 'cards')
 
-    def assertExit(self, r, code):
+    def assertExit(self, r: subprocess.CompletedProcess[str], code: int) -> None:
         self.assertEqual(r.returncode, code, r.stdout + r.stderr)
 
-    def test_1_committed_tree(self):
+    def test_1_committed_tree(self) -> None:
         r = self.export()
         self.assertExit(r, 0)
         manifest = read(os.path.join(self.out, 'MANIFEST.txt'))
         for rel in ('rom/rom.bin', 'rom/BUILD.txt', 'logs/emu/emu.txt', 'logs/emu/emu/T.LOG',
                     'questions/QUESTIONS.md'):
             p = os.path.join(self.out, rel)
-            self.assertIn(hashlib.sha256(read(p, 'rb')).hexdigest() + ' ', manifest, rel)
+            self.assertIn(hashlib.sha256(read_bytes(p)).hexdigest() + ' ', manifest, rel)
         self.assertIn('Working tree: unmodified', manifest)
         build = read(os.path.join(self.out, 'rom', 'BUILD.txt'))
         self.assertIn('NASM version 3.02', build)
@@ -111,7 +116,7 @@ class ReturnExport(unittest.TestCase):
         tags = subprocess.run(['git', '-C', self.repo, 'tag'], capture_output=True, text=True).stdout
         self.assertRegex(tags, r'return-export-\d{4}-\d{2}-\d{2}-1')
 
-    def test_2_modified_tree(self):
+    def test_2_modified_tree(self) -> None:
         with open(os.path.join(self.repo, 'questions.md'), 'a') as f:
             f.write('\n')
         self.assertExit(self.export(), 2)
@@ -120,27 +125,27 @@ class ReturnExport(unittest.TestCase):
         self.assertExit(r, 0)
         self.assertIn('trial export', read(os.path.join(self.out, 'MANIFEST.txt')))
 
-    def test_3_rom_differs(self):
-        data = bytearray(read(self.rom, 'rb'))
+    def test_3_rom_differs(self) -> None:
+        data = bytearray(read_bytes(self.rom))
         data[5] ^= 1
         with open(self.rom, 'wb') as f:
             f.write(data)
         self.assertExit(self.export(), 1)
         self.assertFalse(os.path.exists(self.out) or os.path.exists(self.out + '.zip'))
 
-    def test_4_assembly_file_in_card_logs(self):
+    def test_4_assembly_file_in_card_logs(self) -> None:
         cards = self.card_run()
         shutil.copyfile(self.rom, os.path.join(cards, 'run1', 'ROM.ASM'))
         self.assertExit(self.export('--cardlogs', cards), 1)
 
-    def test_5_source_line(self):
+    def test_5_source_line(self) -> None:
         self.assertExit(self.export('--cardlogs', self.card_run(
             'mov al, 03h            ; set the mode the fixture sets\n')), 1)
         shutil.rmtree(os.path.join(self.tmp, 'cards'))
         self.assertExit(self.export('--cardlogs', self.card_run(
             'Identification: reinVGA fixture identification string\n')), 0)
 
-    def test_6_home_directory(self):
+    def test_6_home_directory(self) -> None:
         home = os.path.expanduser('~')
         self.assertExit(self.export('--cardlogs', self.card_run('log at %s/x.log\n' % home)), 1)
         shutil.rmtree(os.path.join(self.tmp, 'cards'))
@@ -149,10 +154,10 @@ class ReturnExport(unittest.TestCase):
         log = read(os.path.join(self.out, 'logs', 'card', 'run1', 'VALIDATE.LOG'))
         self.assertEqual(log, 'built in <repo>/build\n')
 
-    def test_7_other_rom_in_run(self):
+    def test_7_other_rom_in_run(self) -> None:
         self.assertExit(self.export('--cardlogs', self.card_run(rom_sha='0' * 64)), 1)
 
-    def test_8_question_format(self):
+    def test_8_question_format(self) -> None:
         bad = os.path.join(self.tmp, 'q-code.md')
         with open(bad, 'w') as f:
             f.write(QUESTIONS + '\n```\nout dx, al\n```\n')
@@ -162,15 +167,15 @@ class ReturnExport(unittest.TestCase):
             f.write(QUESTIONS.replace('**Rules:** POST-1, B00-7\n', ''))
         self.assertExit(self.export(questions=bad), 1)
 
-    def test_9_commit_outside_rom_source(self):
+    def test_9_commit_outside_rom_source(self) -> None:
         """Issue #34: the image names the last src/rom commit, like the sign-on (build.py), so a
         commit elsewhere leaves it the image the export builds; a src/rom commit does not."""
-        def commit(path, text):
+        def commit(path: str, text: str) -> None:
             with open(os.path.join(self.repo, path), 'a') as f:
                 f.write(text)
             git(self.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-am', path)
 
-        def head():
+        def head() -> str:
             return subprocess.run(['git', '-C', self.repo, 'rev-parse', 'HEAD'],
                                   capture_output=True, text=True, check=True).stdout.strip()
         build = '(cat src/rom/rom.asm; echo {sha8}) > {out}'

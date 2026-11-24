@@ -117,7 +117,7 @@ def dac_col(path: str) -> list[int]:
     i = t.index('dac_col:')
     vals = [int(x, 16) for x in re.findall(r'0x([0-9a-f]+)', t[i:])][:256 * 3]
     assert len(vals) == 768 and all(v < 64 for v in vals)
-    ferraro = []
+    ferraro: list[int] = []
     for line in open(FERRARO):
         cells = [c.strip() for c in line.strip().strip('|').split('|')] if line.startswith('| ') else []
         for k in range(0, len(cells) - 1, 2):
@@ -148,7 +148,9 @@ def table_9_6() -> dict[str, dict[int, dict[int, int]]]:
     'sequence', 'crtc', 'graphics' and 'attribute' (the extract's headings)."""
     groups = {'General': 'general', 'Sequence': 'sequence', 'CRTC': 'crtc',
               'Graphics': 'graphics', 'Attribute': 'attribute'}
-    out, group, modes = {}, None, None
+    out: dict[str, dict[int, dict[int, int]]] = {}
+    group: str | None = None
+    modes: list[int] | None = None
     for line in open(FERRARO_9_6):
         if line.startswith('### '):
             group = groups[line[4:].split()[0]]
@@ -160,6 +162,7 @@ def table_9_6() -> dict[str, dict[int, dict[int, int]]]:
         if cells[0] == 'Index':
             modes = [int(c, 16) for c in cells[1:]]
         elif cells[0] != '---':
+            assert modes is not None, 'a Table 9.6 row before its Index row'
             for m, v in zip(modes, cells[1:]):
                 out[group].setdefault(m, {})[int(cells[0], 16)] = int(v, 16)
     assert all(len(out[g][0x03]) == n for g, n in

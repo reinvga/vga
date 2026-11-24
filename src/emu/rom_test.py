@@ -123,6 +123,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 import argparse
+import functools
 import os
 import re
 import struct
@@ -147,7 +148,7 @@ class Skip(Exception):
     """The ROM does not have the functionality the test needs yet."""
 
 
-def check(cond: bool, msg: str) -> None:
+def check(cond: object, msg: str) -> None:
     if not cond:
         raise AssertionError(msg)
 
@@ -158,7 +159,10 @@ class Recorder(Machine):
     happen in overrides, not by swapping attributes after the fact."""
 
     def __init__(self, rom: bytes) -> None:
-        self.p43, self.p42, self.p61, self.raw = [], [], [], []
+        self.p43: list[int] = []
+        self.p42: list[int] = []
+        self.p61: list[int] = []
+        self.raw: list[tuple[int, int]] = []
         self.p46e8: list[int] = []               # Video Subsystem Enable writes (AH=12h BL=32h)
         self.p3c3: list[int] = []                # 3C3h writes (vga_enable, AH=12h BL=32h; issue #58)
         self.wake: list[tuple[int, int]] = []    # 46E8h, 102h, 3C3h writes before the chip is used
@@ -299,6 +303,7 @@ def t_signon(c: Ctx) -> None:
     want = re.compile(r'S3 Trio64 86C764 rev ([0-9A-F]{2}), [124]MB( EDO| FPM)? (\d+\.\d)MHz$')
     mm = want.match(chip)
     check(mm is not None, 'chip line %r, expected S3 Trio64 86C764 rev nn, <size> <type> <MHz>' % chip)
+    assert mm is not None                    # check raised otherwise
     sr10, sr11 = m.r['seq'][0x10], m.r['seq'][0x11]
     n, r, mv = sr10 & 0x1F, (sr10 >> 5) & 3, sr11 & 0x7F
     mhz = 14.31818 * (mv + 2) / ((n + 2) << r)
@@ -322,7 +327,7 @@ def t_memsize(c: Ctx) -> None:
         Machine.vram, Machine.fast_page = mb, fpm  # the card's memory, on a machine of its own
         try:
             m = Recorder(c.rom)
-            sra = []
+            sra: list[Any] = []
             m.wlog = sra                         # every SR/CR write with its old value
             m.post()
         finally:
@@ -906,9 +911,9 @@ def mode12(m: Recorder) -> None:
     m.far_call(b'\xBA\xC4\x03\xB8\x02\x05\xEF\xB0\x04\xEE\xBA\xCE\x03\xB8\x03\x08\xEF'
                b'\xB8\x08\x0F\xEF\xB0\x06\xEE' + bl(0x01) + i10x(0x09, al=0x42, cx=1) + b'\xF4')
     sr, gc = m.r['seq'], m.r['gc']
-    got = (sr.get(2, 0), gc.get(3, 0), gc.get(5, 0), gc.get(8, 0), m.r['si'], m.r['gi'])
-    check(got == (0x05, 0x08, 0x00, 0x0F, 0x04, 0x06), 'AH=09h left SR02, GR03, GR05, GR08 and the '
-          'indexes %s, expected 05 08 00 0F 04 06' % ' '.join('%02X' % v for v in got))
+    left = (sr.get(2, 0), gc.get(3, 0), gc.get(5, 0), gc.get(8, 0), m.r['si'], m.r['gi'])
+    check(left == (0x05, 0x08, 0x00, 0x0F, 0x04, 0x06), 'AH=09h left SR02, GR03, GR05, GR08 and the '
+          'indexes %s, expected 05 08 00 0F 04 06' % ' '.join('%02X' % v for v in left))
     # the mode's values again: SR02 = 0Fh, GR03 = 00h, GR08 = FFh
     m.far_call(b'\xBA\xC4\x03\xB8\x02\x0F\xEF\xBA\xCE\x03\xB8\x03\x00\xEF\xB8\x08\xFF\xEF\xF4')
     # AH=0Eh: 'H' in 0Fh at row 5 column 0, CR, LF, 'i' in 0Ch; the cursor follows
@@ -960,18 +965,21 @@ def t_int10_fonts(c: Ctx) -> None:
         m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mode 03h again: font, rows and CRTC as POST left them
 
 
+def font_call(m: Recorder, ax: int, bx: int = 0, cx: int = 0, dx: int = 0, es: int = 0,
+              bp: int = 0) -> list[int]:
+    """INT 10h with these registers; AX, BX, CX, DX, BP, ES as returned."""
+    def w(v: int) -> bytes:
+        return struct.pack('<H', v)
+    m.far_call(b'\xB8' + w(es) + b'\x8E\xC0\xBD' + w(bp) + b'\xBB' + w(bx) + b'\xB9' + w(cx)
+               + b'\xBA' + w(dx) + b'\xB8' + w(ax) + b'\xCD\x10\xF4')
+    return [m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,
+                                                 UC_X86_REG_EDX, UC_X86_REG_EBP, UC_X86_REG_ES)]
+
+
 def fonts(m: Recorder) -> None:
     """The checks of t_int10_fonts (its entry in the module docstring)."""
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
-    regs = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBP, UC_X86_REG_ES)
-
-    def call(ax: int, bx: int = 0, cx: int = 0, dx: int = 0, es: int = 0, bp: int = 0) -> list[int]:
-        """INT 10h with these registers; AX, BX, CX, DX, BP, ES as returned."""
-        def w(v: int) -> bytes:
-            return struct.pack('<H', v)
-        m.far_call(b'\xB8' + w(es) + b'\x8E\xC0\xBD' + w(bp) + b'\xBB' + w(bx) + b'\xB9' + w(cx)
-                   + b'\xBA' + w(dx) + b'\xB8' + w(ax) + b'\xCD\x10\xF4')
-        return [m.mu.reg_read(r) & 0xFFFF for r in regs]
+    call = functools.partial(font_call, m)
 
     def bda(a: int, n: int = 1) -> int:
         """The BIOS data at 0040:a, n bytes."""
@@ -1046,9 +1054,9 @@ def fonts(m: Recorder) -> None:
         end = rows * h - 1
         what = 'AX=%04Xh' % ax
         check(plane2(0x41 * 32, h) == font[0x41 * h:0x42 * h], '%s: glyph 41h is not the ROM font\'s' % what)
-        got = (bda(0x85, 2), bda(0x84), bda(0x4C, 2))
-        check(got == (h, rows - 1, rows * 160), '%s: height, rows - 1, page length %s, expected %s'
-              % (what, got, (h, rows - 1, rows * 160)))
+        sizes = (bda(0x85, 2), bda(0x84), bda(0x4C, 2))
+        check(sizes == (h, rows - 1, rows * 160), '%s: height, rows - 1, page length %s, expected %s'
+              % (what, sizes, (h, rows - 1, rows * 160)))
         vde = cr.get(0x12, 0) | (cr.get(0x07, 0) >> 1 & 1) << 8 | (cr.get(0x07, 0) >> 6 & 1) << 9
         check(cr.get(0x09, 0) & 0x1F == h - 1 and vde == end and cr.get(0x11, 0) & 0x80,
               '%s: CR09 %02Xh, vertical display end %d (expected %d), CR11 %02Xh'
@@ -1202,37 +1210,45 @@ def t_int10_palette(c: Ctx) -> None:
         m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 
-def palette(m: Recorder) -> None:
-    atc, regs = m.r['atc'], m.r
-    buf = 0x0600                                 # 0000:0600h, the buffer for ES:DX
+PAL_BUF = 0x0600                                 # 0000:0600h, the buffer for ES:DX of palette()
 
-    def call(ax: int, bx: int = 0, cx: int = 0, dx: int = 0,
+
+def pal_call(m: Recorder, ax: int, bx: int = 0, cx: int = 0, dx: int = 0,
              data: bool = False) -> tuple[int, int, int, int]:
-        """INT 10h with AX, BX, CX, DX and ES = 0 (the attribute flip-flop left at "data" when
-        data); the returned AX, BX, CX, DX. SI, DI, BP and ES must come back as given, and the
-        attribute index with PAS = 1 (B10-2, B10-3)."""
-        code = b''
-        if data:                                 # flip-flop to "index", then an index write
-            code += b'\xBA\xDA\x03\xEC\xBA\xC0\x03\xB0\x20\xEE'
-        code += (b'\x31\xC0\x8E\xC0'             # xor ax,ax ; mov es,ax
-                 b'\xBE\x5A\xA5\xBF\xC3\x3C\xBD\x96\x69'    # SI = A55Ah, DI = 3CC3h, BP = 6996h
-                 + b'\xB8' + struct.pack('<H', ax) + b'\xBB' + struct.pack('<H', bx)
-                 + b'\xB9' + struct.pack('<H', cx) + b'\xBA' + struct.pack('<H', dx)
-                 + b'\xCD\x10\xF4')
-        m.far_call(code)
-        got = tuple(m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_EAX, UC_X86_REG_EBX,
-                                                         UC_X86_REG_ECX, UC_X86_REG_EDX))
-        kept = [m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_ESI, UC_X86_REG_EDI,
-                                                     UC_X86_REG_EBP, UC_X86_REG_ES)]
-        check(kept == [0xA55A, 0x3CC3, 0x6996, 0], 'AX=%04Xh changed SI, DI, BP or ES: %s'
-              % (ax, ' '.join('%04X' % v for v in kept)))
-        check(regs['ai'] & 0x20, 'AX=%04Xh left PAS = 0 (attribute index %02Xh): no picture (B10-3)'
-              % (ax, regs['ai']))
-        return got                               # type: ignore[return-value]
+    """INT 10h with AX, BX, CX, DX and ES = 0 (the attribute flip-flop left at "data" when
+    data); the returned AX, BX, CX, DX. SI, DI, BP and ES must come back as given, and the
+    attribute index with PAS = 1 (B10-2, B10-3)."""
+    code = b''
+    if data:                                     # flip-flop to "index", then an index write
+        code += b'\xBA\xDA\x03\xEC\xBA\xC0\x03\xB0\x20\xEE'
+    code += (b'\x31\xC0\x8E\xC0'                 # xor ax,ax ; mov es,ax
+             b'\xBE\x5A\xA5\xBF\xC3\x3C\xBD\x96\x69'    # SI = A55Ah, DI = 3CC3h, BP = 6996h
+             + b'\xB8' + struct.pack('<H', ax) + b'\xBB' + struct.pack('<H', bx)
+             + b'\xB9' + struct.pack('<H', cx) + b'\xBA' + struct.pack('<H', dx)
+             + b'\xCD\x10\xF4')
+    m.far_call(code)
+    ret = [m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_EAX, UC_X86_REG_EBX,
+                                                UC_X86_REG_ECX, UC_X86_REG_EDX)]
+    kept = [m.mu.reg_read(r) & 0xFFFF for r in (UC_X86_REG_ESI, UC_X86_REG_EDI,
+                                                 UC_X86_REG_EBP, UC_X86_REG_ES)]
+    check(kept == [0xA55A, 0x3CC3, 0x6996, 0], 'AX=%04Xh changed SI, DI, BP or ES: %s'
+          % (ax, ' '.join('%04X' % v for v in kept)))
+    check(m.r['ai'] & 0x20, 'AX=%04Xh left PAS = 0 (attribute index %02Xh): no picture (B10-3)'
+          % (ax, m.r['ai']))
+    return ret[0], ret[1], ret[2], ret[3]
 
-    def same(ax: int, got: tuple[int, ...], want: tuple[int, ...]) -> None:
-        check(got == want, 'AX=%04Xh returned AX BX CX DX %s, expected %s'
-              % (ax, ' '.join('%04X' % v for v in got), ' '.join('%04X' % v for v in want)))
+
+def same(ax: int, got: tuple[int, ...], want: tuple[int, ...]) -> None:
+    """The registers AX=ax returned are want."""
+    check(got == want, 'AX=%04Xh returned AX BX CX DX %s, expected %s'
+          % (ax, ' '.join('%04X' % v for v in got), ' '.join('%04X' % v for v in want)))
+
+
+def palette(m: Recorder) -> None:
+    """The checks of t_int10_palette: the attribute controller calls here, the DAC ones and the
+    rest in palette_dac."""
+    atc, buf = m.r['atc'], PAL_BUF
+    call = functools.partial(pal_call, m)
 
     # AX=1000h/1007h (B1000-1, B1007-1, B10-2), with the flip-flop at "data" (B10-4)
     same(0x1000, call(0x1000, 0x3B03, 0x1111, 0x2222, data=True), (0x1000, 0x3B03, 0x1111, 0x2222))
@@ -1262,6 +1278,13 @@ def palette(m: Recorder) -> None:
     check(atc.get(0x10) == ar10 | 0x08 and m.mem(0x465, 1)[0] & 0x20,
           'AX=1003h BL=01h: AR10 %02Xh (was %02Xh), 0040:0065h %02Xh'
           % (atc.get(0x10, 0), ar10, m.mem(0x465, 1)[0]))
+    palette_dac(m)
+
+
+def palette_dac(m: Recorder) -> None:
+    """The checks of t_int10_palette from AX=1010h on (palette)."""
+    atc, regs, buf = m.r['atc'], m.r, PAL_BUF
+    call = functools.partial(pal_call, m)
     # AX=1010h/1015h (B1010-1, B1015-1)
     same(0x1010, call(0x1010, 0x0005, 0x0203, 0x0100), (0x1010, 0x0005, 0x0203, 0x0100))
     check(m.dac[5] == [1, 2, 3], 'AX=1010h: DAC entry 5 = %s, expected 1, 2, 3' % m.dac[5])

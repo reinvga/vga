@@ -143,7 +143,7 @@ def rom_commit(repo: str, commit: str) -> str:
     return git(repo, 'log', '-1', '--format=%H', commit, '--', 'src/rom') or commit
 
 
-def build_rom(a, tree: str, export: str, commit: str, rom_name: str) -> None:
+def build_rom(a: argparse.Namespace, tree: str, export: str, commit: str, rom_name: str) -> None:
     """RX-5, RX-6, RX-7, RX-15: the image as given, BUILD.txt, and the fresh build compared."""
     source = rom_commit(a.repo, commit)
     out_rel = os.path.join('build', 'video', 'rein', rom_name) if a.build_cmd is None \
@@ -193,7 +193,7 @@ def build_rom(a, tree: str, export: str, commit: str, rom_name: str) -> None:
         f.write('\n'.join(lines) + '\n')
 
 
-def emu_tests(a, tree: str, export: str) -> list[str]:
+def emu_tests(a: argparse.Namespace, tree: str, export: str) -> list[str]:
     """RX-9: run the emulator tests on the image; their output and the files they write."""
     rom = os.path.join(tree, 'build', 'return-export', os.path.basename(a.rom_name))
     os.makedirs(os.path.dirname(rom), exist_ok=True)
@@ -216,7 +216,7 @@ def emu_tests(a, tree: str, export: str) -> list[str]:
     return summary
 
 
-def card_logs(a, export: str, rom_sha: str) -> None:
+def card_logs(a: argparse.Namespace, export: str, rom_sha: str) -> None:
     """RX-8: each run folder as the DOS tools wrote it, with a RUN.txt naming this image."""
     src = a.cardlogs
     runs = [src] if os.path.isfile(os.path.join(src, 'RUN.txt')) else \
@@ -343,8 +343,8 @@ def check_questions(path: str, export: str) -> None:
     errors = []
     if '```' in text or '~~~' in text:
         errors.append('a code block')
-    for m in ASM.finditer(text):
-        errors.append('an instruction: %r' % m.group(0).strip())
+    for hit in ASM.finditer(text):
+        errors.append('an instruction: %r' % hit.group(0).strip())
     sections = re.split(r'^(?=## )', text, flags=re.M)
     questions = [s for s in sections if s.startswith('## ')]
     if not questions:
