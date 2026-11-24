@@ -2313,6 +2313,12 @@ def t_mono(c: Ctx) -> str:
             m.mem(0x48A, 1)[0], 'AX=1A01h BX=%04X: read back %04X, index %d (expected %d)'
             % ((b << 8) | a, r2['bx'], m.mem(0x48A, 1)[0], k))
     m.int10(0x1A01, bx=0x0008)
+    #    a pair no entry holds (MDA and CGA, 01h/02h) changes nothing and AL stays as given (project
+    #    choice, src/rom/info/info.inc; Ferraro 11.15.1: AL other than 1Ah, the call was invalid)
+    idx = m.mem(0x48A, 1)[0]
+    r1 = m.int10(0x1A01, bx=0x0201)
+    chk('dcc_unknown', r1['ax'] == 0x1A01 and m.mem(0x48A, 1)[0] == idx and m.int10(0x1A00)['bx'] == 0x0008,
+        'AX=1A01h BX=0201h: AX %04X, index %d (was %d)' % (r1['ax'], m.mem(0x48A, 1)[0], idx))
     # 6. mono and colour modes in turn: every switch leaves the BIOS data and MISC consistent
     for mode in (0x07, 0x12, 0x0F, 0x03, 0x07, 0x07, 0x01, 0x0F, 0x13, 0x07):
         m.int10(mode)
@@ -3982,7 +3988,6 @@ EXPECTED_FAIL = {
     # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
-    'mono.dcc': 'AX=1A01h (past milestone 1: AH=1Ah beyond AL=00h)',
     # the tests that need VBE as a whole
     # VBE: milestone 4 has 4F00h-4F02h and 4F05h (spec C VBE-3); the rest is refused by design
     'validate_vbe': '4F04h and 4F08h (spec C VBE-3: not in milestones 1-4)',
@@ -3993,7 +3998,6 @@ EXPECTED_FAIL = {
     'vgatest.16': 'AH=01h CX=2000h with cursor emulation on in mode 03h: VGATEST wants CR0Ah/CR0Bh = 1Eh/00h, '
                   'B01-5 and B01-7 give 20h/00h (question Q-2026-11-23-4 to the dirty side)',
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
-    'validate*.vga.ah_1a_*': 'past milestone 1 (AH=1Ah beyond AL=00h)',
     # the graphics modes (VALIDATE runs no 4F06h, 4F07h, 4F09h test in the text modes 108h-10Ch)
     'validate*.vbe.vesa_010[0-7]_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in this ROM)',
     'validate*.vbe.vesa_010[d-f]_*': 'fail bits 40h/80h: 4F06h, 4F07h, 4F09h (spec C VBE-3: not in this ROM)',
