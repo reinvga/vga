@@ -1,0 +1,76 @@
+# Changelog
+
+The progress of reinVGA, the clean-room VGA BIOS for the S3 Trio64 family, from the git history
+of main. Pull request numbers are in brackets. The ROM version is the one in
+[src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
+the ROM supports today.
+
+## ROM 0.1.7 to 0.1.15 (2026-11-24)
+
+VBE 1.2 completed, apart from 4F08h.
+
+- Every VBE 1.2 mode the Trio64 can show at a VESA DMT or IBM timing: 100h-105h, 107h-117h, with
+  the register values computed by [src/rom/vesaparm.py](src/rom/vesaparm.py) (#67). All 23 pass
+  X-VESA in 86Box.
+- 4F03h current mode (#82), 4F04h save/restore state with an S3 register class (#84), 4F06h
+  logical scan line and 4F07h display start (#93).
+- AX=1A01h, set the display combination code (#83).
+- The choices settled by the cleanroom export of 24 November cited as rules and tested (#92, #95);
+  parameter table GR07 and CR0F values by the rules (#96, fixes #87).
+- VBE/PM (4F10h) held off to keep space in the 32 KB image (#68).
+- Source reorganised into topic folders with shared routines; about 6 KB of the image free (#78).
+- Python code type-checked with mypy and a 120-line function limit in CI (#80); CI skips the build
+  for Markdown-only changes (#69).
+
+## ROM 0.1.1 to 0.1.6 (2026-11-23)
+
+VBE 1.2 with mode 101h (milestone 4), and the first fixes found on cards.
+
+- VBE 1.2: 4F00h, 4F01h, 4F02h, 4F05h with the far window function, and mode 101h, 640x480 in
+  256 colours (#42). Milestone 4, confirmed on the 764-P card.
+- Version numbers a.b.c with `make rom-bump`; the sign-on names the last src/rom commit (#35, #46).
+- INT 10h keeps FS and GS; X-VESA hung without it (#48).
+- 101h: the horizontal blank ends at HT - 2, removing a black strip at the left edge (#51).
+- Modes 07h and 0Fh: monochrome palette from the video and intensify bits, as CT770R checks (#55).
+- POST wakes a Trio64 whose setup register is 3C3h; the DSP-3364P showed a black picture (#60).
+- The memory clock is a build option, `make MCLK=50..70` (#61).
+- AH=1Ch save/restore video state and AH=12h BL=35h display switch (#64).
+- VBESHOW `/O` fix for CR11 bit 7 (#53, fixes #52).
+- Card baseline 2026-11-23 on the 764-P with ROM 0.1.2: VALIDATE 113 PASS / 13 FAIL, line for line
+  equal to the emulator.
+
+## Standard VGA complete (2026-11-22 to 2026-11-23)
+
+Milestones 2 and 3: DOS programs and 3D Bench run on the card.
+
+- Mode 12h with the text calls drawing characters as pixels (#9), so the Award POST logo shows.
+- AH=11h fonts (#10), AH=10h palette registers and DAC (#16), mode 13h (#11).
+- AH=12h BL=20h print screen (#21); AH=1Bh functionality/state block (#38).
+- Every standard VGA mode: 04h-06h, 0Dh-11h, and 00h-03h at 200 lines (#25).
+- Dynamic save area, character set overrides and palette profile at mode set (#28).
+- Text calls in every graphics mode, AH=0Bh CGA palette, AH=0Ch/0Dh pixels (#41).
+- POST tries 4 MB first on fast page memory (#45).
+- Video parameter table built from VGATEST and Ferraro Table 9.6 (#37).
+- Superscape 3D Bench call test; milestone 3 met in 86Box and on the card (#24).
+- VALIDATE test groups (`/G`), run in parallel emulator processes in CI (#23, #29, #56, #57).
+- The ROM source split into one topic per file with clean-room citations (#8, #32); the
+  repository rules split next to their code (#36).
+
+## First ROM (2026-11-21 to 2026-11-22)
+
+Milestone 1: text mode on the card.
+
+- The ROM made a PCI option ROM for the Trio64, built as `86c764p.vbi`, with 86Box and emulator
+  support for running it (#7).
+- POST: wake, unlock and identify the chip; PCI, MCLK, memory size, engine and S3 state; BIOS data
+  area, vectors and tables; mode 03h at boot; sign-on with chip, memory and clock; re-run on warm
+  reset.
+- ROM fonts 8x8, 8x14, 8x16 from Joseph Gil's FNTCOL16, with 9x14 and 9x16 alternates (#6).
+- INT 10h text set: AH=00h for modes 00h-03h and 07h, AH=01h-03h, 05h-0Ah, 0Eh, 0Fh, 13h; AH=04h
+  (no light pen); AH=12h BL=10h and 30h-36h; AX=1A00h.
+- Fixes from the first card runs: SR02 during text writes (Award POST font corruption), the font
+  load restoring GR01, GR03 and GR08, mode 07h at 350 lines.
+- Emulator test suite (`make check`) on Unicorn with a VGA register model (#19).
+- The DOS tools (VALIDATE, VBESHOW, VGASHOW, VGALOG, VGAREGS, VGAREGSW, DACDUMP) and the docs
+  merged into this repository; tools version 1.0.0.
+- Clean-room process: return export to the dirty side and a list of questions (#12, #15).
