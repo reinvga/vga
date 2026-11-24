@@ -146,11 +146,11 @@ milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts), AH=12h
 switch), AH=1Bh (the state block), AH=1Ch (save/restore video state, [src/rom/state/state.inc](src/rom/state/state.inc)),
 the mode set of every standard VGA mode (00h-07h, 0Dh-13h) and, in every graphics mode, the text calls
 AH=06h-0Ah, 0Eh and 13h drawing characters as pixels, AH=0Bh (the CGA palette) and AH=0Ch/0Dh (pixels),
-and the VBE 1.2 calls 4F00h, 4F01h, 4F02h, 4F04h (save/restore state, the AH=1Ch classes and the
+and the VBE 1.2 calls 4F00h, 4F01h, 4F02h, 4F03h, 4F04h (save/restore state, the AH=1Ch classes and the
 S3 registers, [src/rom/state/svga.inc](src/rom/state/svga.inc)) and 4F05h with its far window function
 ([src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)) for every VBE 1.2 mode the chip can show at a VESA DMT or IBM
 timing (below, "VESA modes"). The tests and checks that need more (AX=1A01h, the VBE functions not
-in the ROM yet: 4F03h, 4F06h-4F09h) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
+in the ROM yet: 4F06h-4F09h) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
 and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
 remove its entry). An entry for VALIDATE's line of a VESA mode names the fail bits it covers
 (`EXPECTED_BITS`, 40h and 80h: 4F06h, 4F07h, 4F09h; 08h for the 4F04h round trip, which reads
