@@ -133,7 +133,10 @@ CHIPS: dict[str, dict[str, Any]] = {
 # The command-line aliases for the Trio64 select the same register model (T64-ID-1).
 CHIP_CODES = {'775': 'v2', '765': 'vplus', '764': 'trio64', '764x': 'trio64', '764p': 'trio64',
               '767': 'uvplus', '732': 'trio32'}
-CHIP_CR2F: dict[str, int] = {}  # Optional fixture overrides; the default chip IDs above come from the data books.
+# CR2F of the chip codes whose cards we have read (CHIPS' ids come from the data books, which give no
+# per-part Trio64 values, T64-ID-1): 20h on the 86C764X (ExpertColor DSP-3364P) and 02h on the two
+# 86C764-P cards, card runs of 25 November 2026 (issue #109). '764' keeps the data book's 00h.
+CHIP_CR2F: dict[str, int] = {'764x': 0x20, '764p': 0x02}
 
 
 def chip_ids() -> tuple[int, int, int, int]:
