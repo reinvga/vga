@@ -232,11 +232,12 @@ pcir:   db "PCIR"               ; 00h: signature
 ; the sign-on can be read before the system BIOS goes on.
 ;
 ; Once per machine, not once per call: a BIOS may call the entry twice (the old PCI BIOS
-; convention) or find a second copy of the image while scanning for 55h AAh, so a done flag in
-; the BIOS data area (0040:00FFh), shared by every copy, makes later calls return at once. The
-; entry does not test CF, because not every system BIOS sets it for the first call (project
-; choice; PCI 2.3 6.3.3.1.2). The flag survives a warm reset but the vectors do not, so a set
-; flag counts only while INT 10h still points at an int10 of ours in the ROM area.
+; convention) or find a second copy of the image while scanning for 55h AAh, so a later call
+; returns at once while INT 10h already points at an int10 of ours in the ROM area (init_once).
+; The entry does not test CF, because not every system BIOS sets it for the first call (project
+; choice; PCI 2.3 6.3.3.1.2). A warm reset puts the system BIOS's INT 10h vector back, so the
+; init runs again then. No flag in RAM: the BIOS data area outside the video fields is not ours
+; (BDA-20, issue #86).
 ; The image is never written (ROM-6): all state lives in RAM or on the stack.
 ; ---------------------------------------------------------------------------
 INIT_AX equ 18                  ; [bp+INIT_AX] = AX at entry: PUSHA (8 words), DS, ES
@@ -283,21 +284,16 @@ init:   pusha
         clc                     ; CF = 0: success
         retf
 
-; init_once: CF = 1 if this ROM's POST already ran since the last reset; otherwise CF = 0 and the
-; done flag 0040:00FFh is set. Our use of the inter-application area (RBIL #M0024) is a project
-; choice: it is RAM every image copy can see. Clobbers: AX, BX.
+; init_once: CF = 1 if this ROM's POST already ran since the last reset, that is if INT 10h points
+; at int10 in some copy of the image (C000h-EFFFh); otherwise CF = 0. The vector is the only
+; mark: it is ours once hook_int10 has run, and the system BIOS sets its own at every reset (BDA-20
+; leaves us no byte of RAM for a flag, issue #86). Clobbers: AX.
 init_once:
         push ds
-        mov ax, BDA_SEG
-        mov ds, ax
-        mov al, [BDA_INIT_DONE]
-        mov byte [BDA_INIT_DONE], 1
-        xor bx, bx
-        mov ds, bx              ; DS = 0000h: the interrupt vectors
-        or al, al
-        jz .first               ; the flag was clear: the first call
-        cmp word [VEC_INT10], int10     ; set, and INT 10h is still an int10 of ours in
-        jne .first                      ; some copy of the image (C000h-EFFFh): ran already
+        xor ax, ax
+        mov ds, ax              ; DS = 0000h: the interrupt vectors
+        cmp word [VEC_INT10], int10
+        jne .first
         cmp word [VEC_INT10+2], 0xC000
         jb .first
         cmp word [VEC_INT10+2], 0xF000
@@ -310,13 +306,11 @@ init_once:
         ret
 
 ; hook_int10: INT 42h = the system BIOS's INT 10h handler that we replace (TAB-30), INT 10h = our
-; handler in the copy the system BIOS runs (CS), and the call count 0040:00F8h = 0 (int10.inc).
-; Clobbers: EAX.
+; handler in the copy the system BIOS runs (CS). Clobbers: EAX.
 hook_int10:
         push ds
         xor ax, ax
         mov ds, ax
-        mov dword [BDA_SEG*16 + BDA_I10_COUNT], 0
         pushf
         cli                     ; no INT 10h through a half-written vector
         mov eax, [VEC_INT10]

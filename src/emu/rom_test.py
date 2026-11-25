@@ -40,15 +40,16 @@ Tests
                channel 2) before it returns
   image        the image sum is still 00h after POST (the ROM is not written,
                ROM-6)
-  once         the done flag is at 0040:00FFh (not in the IVT) and a second
-               init call does nothing (no new text); after a warm reset (the
-               flag kept, INT 10h the system BIOS's again) the init runs again
+  once         a second init call does nothing (no new text, no PIT use);
+               after a warm reset (INT 10h the system BIOS's again) the init
+               runs again
+  ipc_area     POST and the INT 10h calls AH=0Fh, 03h, 0Eh, 00h, AX=1A00h,
+               4F00h leave the inter-applications area 0040:00F0h-00FFh as
+               they found it (BDA-20, issue #86)
   int10_hook   INT 10h hooked into C000h (SKIP while the ROM has no INT 10h
                handler)
-  int10_count  the handler counts its calls in the doubleword at 0040:00F8h:
-               the count equals the INT 10h calls POST made, one more call
-               adds 1, and every register (all 32 bits) and the flags come
-               back as given
+  int10_regs   one INT 10h call with an unused AH gives every register (all
+               32 bits) and the flags back as given
   int10_segs   FS, GS, DS, ES and bits 31-16 of EAX-EBP come back as given
                from the calls that load FS or GS inside (AH=00h, 10h, 11h,
                13h in a graphics mode, 1Bh, 4Fh), CONV-4 and spec C's
@@ -437,19 +438,15 @@ def t_image(c: Ctx) -> None:
 
 def t_once(c: Ctx) -> None:
     m, _ = c.posted()
-    # 0040:00FFh (linear 4FFh), not 0000:00FFh (linear FFh), the top byte of INT 3Fh's vector,
-    # which is nonzero on a real machine and made the init return before doing anything
-    check(m.mem(0x4FF, 1)[0] == 1, 'the done flag is not set at 0040:00FFh')
-    check(m.mem(0xFF, 1)[0] == 0, 'the init wrote into the IVT at 0000:00FFh')
     p43, g61, tty = len(m.p43), len(m.p61), len(m.tty)
     m.far_call(b'\x9A\x03\x00\x00\xC0\xF4')      # call far C000:0003 ; hlt
     check(len(m.p43) == p43 and len(m.p61) == g61,
           'a second init call used the PIT or port 61h again (43h %d -> %d, 61h %d -> %d)'
           % (p43, len(m.p43), g61, len(m.p61)))
     check(len(m.tty) == tty, 'a second init call printed again')
-    # a warm reset (Ctrl+Alt+Del): RAM and the done flag survive, the system BIOS puts its own
-    # INT 10h vector back; the init must run again. On a machine of its own: the shared one
-    # keeps POST's INT 10h calls for int10_count
+    # a warm reset (Ctrl+Alt+Del): RAM survives, the system BIOS puts its own INT 10h vector
+    # back; the init must run again. On a machine of its own, so the shared one stays as POST
+    # left it
     m = Recorder(c.rom)
     m.post()
     tty = len(m.tty)
@@ -468,13 +465,26 @@ def t_int10_hook(c: Ctx) -> None:
     check(vec[0] == 0xC000, 'INT 10h vector %04X:%04X' % vec)
 
 
-COUNT = 0x4F8                                    # 0040:00F8h, the INT 10h call count
+IPC = 0x4F0                                      # 0040:00F0h-00FFh, the inter-applications area
 
 
-def t_int10_count(c: Ctx) -> None:
+def t_ipc_area(c: Ctx) -> None:
+    # BDA-20: the area belongs to programs; a pattern there before POST must still be there after
+    # POST and after the calls of the dirty side's finding (findings.md, BDA-20)
+    m = Recorder(c.rom)
+    pat = bytes(range(0xA0, 0xB0))
+    m.mu.mem_write(IPC, pat)
+    m.post()
+    check(m.mem(IPC, 16) == pat, 'POST changed 0040:00F0h-00FFh: %s' % m.mem(IPC, 16).hex(' '))
+    for name, code in (('AH=0Fh', i10x(0x0F)), ('AH=03h', i10x(0x03)), ('AX=1A00h', i10x(0x1A)),
+                       ('AH=0Eh', i10x(0x0E, al=ord('A'))), ('AH=00h', i10x(0x00, al=0x03)),
+                       ('AX=4F00h', b'\x31\xFF\x8E\xC7\xBF\x00\x80' + i10x(0x4F))):
+        m.far_call(code + b'\xF4')
+        check(m.mem(IPC, 16) == pat, '%s changed 0040:00F0h-00FFh: %s' % (name, m.mem(IPC, 16).hex(' ')))
+
+
+def t_int10_regs(c: Ctx) -> None:
     m, _ = c.hooked()
-    n = struct.unpack('<I', m.mem(COUNT, 4))[0]
-    check(n == len(m.i10), 'count %d after POST, but POST made %d INT 10h calls' % (n, len(m.i10)))
     # one INT 10h with every 32-bit register and DS/ES set to known values, the flags with CF
     # and ZF set: everything must come back as given (the skeleton carries out no function)
     regs = {UC_X86_REG_EAX: 0x1234AB55, UC_X86_REG_EBX: 0x89ABCDEF, UC_X86_REG_ECX: 0x13579BDF,
@@ -493,9 +503,6 @@ def t_int10_count(c: Ctx) -> None:
     check(not bad, 'registers changed by INT 10h: %s' % ', '.join(bad))
     check(got[UC_X86_REG_EAX] >> 8 & 0xFF == 0x55, 'AH changed by INT 10h')
     check(fl & 0x41 == 0x41, 'CF or ZF changed by INT 10h (flags %04X)' % fl)
-    n2 = struct.unpack('<I', m.mem(COUNT, 4))[0]
-    check(n2 == n + 1, 'count %d after one more call, expected %d' % (n2, n + 1))
-    c.note('%d calls during POST' % n)
 
 
 def t_int10_segs(c: Ctx) -> None:
@@ -1404,8 +1411,8 @@ def palette_dac(m: Recorder) -> None:
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
-    ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
-    ('int10_count', t_int10_count), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
+    ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
+    ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),

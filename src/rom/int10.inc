@@ -34,9 +34,6 @@
 ; and writes its outputs into, the saved copies ([bp+CALLER_xx], defs.inc), so it may use any
 ; register freely. Functions run with DS = 0040h (the BIOS data area) and DF = 0, and end with
 ; "jmp int10_return", which drops what a function left on the stack below the frame (its locals).
-;
-; The handler also counts its calls in 0040:00F8h (a project choice, for tests and debugging:
-; the count shows whether a program reached the ROM; 86Box: memr 0x4F8 4).
 
 int10:  push fs                 ; FS and GS first: the CALLER_xx offsets (defs.inc) stay
         push gs                 ; as they are
@@ -46,7 +43,6 @@ int10:  push fs                 ; FS and GS first: the CALLER_xx offsets (defs.i
         mov bp, sp              ; BP = the caller frame
         push word BDA_SEG
         pop ds
-        inc dword [BDA_I10_COUNT]
         cld
 %ifdef DIAG
         call diag
