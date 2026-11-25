@@ -204,8 +204,9 @@ Tests
                    palette and the 8x8 font in plane 2, one check per mode; AX=1112h/1111h there
                    (display end rows x H x 2 - 1); AL=02h gives 400 lines again, and 07h has no
                    200-line form
-  display_switch   (emulator only) AH=12h BL=35h: AL=02h saves at most 128 bytes at ES:DX and AL=03h
-                   restores mode 03h after a mode 13h set; AL=12h; AL=01h, 04h and 80h change nothing
+  display_switch   AH=12h BL=35h: AL=02h saves at most 128 bytes at ES:DX and AL=03h restores mode 03h
+                   after a mode 13h set; AL=12h; AL=01h, 04h and 80h change nothing (VALIDATE checks
+                   the same on the card; the 3C3h board case is in rom_test wake3c3, issue #143)
   video_state      AH=1Ch: the sizes per class, a save and a restore for every CX 1-7 (only the classes
                    chosen come back; nothing written past BX x 64 bytes; the save changes nothing; video
                    memory, the timer and the keyboard pointers kept), latches and indexes, MISC and the
@@ -2979,10 +2980,10 @@ def t_sense(c: Ctx) -> str:
 
 
 def t_display_switch(c: Ctx) -> str:
-    """AH=12h BL=35h display switch (emulator only: on the card AL=02h turns the video off). B12.35-1:
+    """AH=12h BL=35h display switch (VALIDATE's 'AH=12 BL=35 display switch' on the card). B12.35-1:
     AL=02h switches the active video off and saves its state in the 128-byte buffer at ES:DX, AL=03h
     switches it on again from there, AL = 12h when supported; B12.35-2: no more than 128 bytes written.
-    B12.35-4: 46E8h bit 3 off and on around them; the state is the AH=1Ch hardware and BIOS data
+    B12.35-4: the decoders off and on around them, as BL=32h does (46E8h and 3C3h); the state is the AH=1Ch hardware and BIOS data
     blocks (so mode 13h set while switched off is undone by AL=03h, a valid choice); AL=01h (planar video
     on) and 80h have nothing to switch and return as they came, as AL=04h does (B12-1)."""
     m = c.machine()

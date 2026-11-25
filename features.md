@@ -83,9 +83,9 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 10h | Palette registers and DAC | Yes | Card | |
 | 11h | Fonts | Yes | Card | |
 | 12h | Alternate select, BL=10h, 20h, 30h-34h, 36h | Yes | Card | |
-| 12h | BL=35h display switch | Yes | Emu | |
+| 12h | BL=35h display switch | Yes | Emu | Decoders off and on through 46E8h and 3C3h, as BL=32h (#143); VALIDATE tests it, card run pending |
 | 1Ah | Display combination, get | Yes | Card | |
-| 1Ah | Display combination, set (AL=01h) | Yes | Emu | |
+| 1Ah | Display combination, set (AL=01h) | Yes | Emu | VALIDATE sets every DCC table entry and reads it back; card run pending |
 | 1Bh | Functionality and state block | Yes | Card | |
 | 1Ch | Save and restore video state | Yes | Card | |
 | 14h-19h | none on a VGA | N/A | Emu | Not applicable to a VGA: 14h and 15h are PC Convertible LCD calls, 16h-19h are not defined; they return unchanged, as VALIDATE checks (#126) |

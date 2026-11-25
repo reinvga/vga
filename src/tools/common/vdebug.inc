@@ -36,6 +36,9 @@
 ;                                     p at offset a in the plane (bank * 10000h + window offset)
 ;   D:PPG bank= exp= got= CR6A=       VALIDATE planar pages past 256 KB/plane: every bank's dword read
 ;                                     back and CR6A after the 4F05
+;   D:DSW a2= off= a3= on=            VALIDATE AH=12h BL=35h display switch: AL after AX=1202h, the
+;                                     SR index read back while off (01h: still decoding), AL after
+;                                     AX=1203h, the SR index read back after it
 ;   D:CUR emu= CX= CR0A= CR0B=        VALIDATE cursor test, one per AH=01h shape of curtab: emulation
 ;                                     (00 on, 01 off), the shape and CR0A bits 5-0, CR0B bits 4-0 (#89)
 ;   D:HPL ppc= ht= ha= hbs= hbe= hss= hse= dmt=   VALIDATE VESA mode, the horizontal pulses: pixels a

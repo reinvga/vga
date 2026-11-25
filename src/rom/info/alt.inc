@@ -103,14 +103,15 @@ alt_palette_loading:
 alt_video_enable:
         cmp ah, 0x01
         ja int10_return
-        jb .on
+        je alt_video_off
+        call vga_enable
+        jmp alt_done
+alt_video_off:                  ; BL=35h comes here too
         xor al, al
         mov dx, S3_SUBSYS_ENABLE
         out dx, al
         mov dx, VGA_ENABLE
         out dx, al
-        jmp alt_done
-.on:    call vga_enable
         jmp alt_done
 
 ; BL=33h (B12.33-1; Ferraro 11.13.6): AL = 00h, 01h: grey summing on, off for the next mode set;
@@ -137,8 +138,10 @@ alt_cursor_emulation:
 ; for a system with two video systems at the same addresses (a planar video and an adapter), of
 ; which one at a time may decode them. AL = 00h (initial adapter video off) and 02h (switch the
 ; active video off): this card's state into the 128 bytes at ES:DX, then its address decoders
-; off through 46E8h bit 3 (B12.35-4), as BL=32h does; AL = 03h (switch the inactive video on): the
-; decoders on and the state back from ES:DX, the BIOS data included (B12.35-4 allows it). The state
+; off with the code of BL=32h, 46E8h and 3C3h (B12.35-4); AL = 03h (switch the inactive video on):
+; the decoders on through vga_enable, as BL=32h does, and the state back from ES:DX, the BIOS data
+; included (B12.35-4 allows it). A board whose setup register is 3C3h (CR65 bit 2 = 1, the
+; DSP-3364P) ignores 46E8h, so both ports are needed (T32/64 14.6; issue #143). The state
 ; is the hardware and BIOS data blocks of AH=1Ch (state/state.inc), 78h bytes (B12.35-2: no more
 ; than 128). AL = 01h (initial planar video on) and 80h return as they came, as this card has no
 ; planar video to switch (B12.35-4); any other AL too (B12-1). In: AH = the caller's AL.
@@ -150,16 +153,11 @@ alt_display_switch:
         mov es, [bp+CALLER_ES]
         mov di, [bp+CALLER_DX]
         mov cl, STATE_HW | STATE_BDA
-        mov dx, S3_SUBSYS_ENABLE
         cmp ah, 0x03
         je .on
         call state_save
-        mov dx, S3_SUBSYS_ENABLE
-        xor al, al              ; the decoders off (T32/64 14.6)
-        out dx, al
-        jmp alt_done
-.on:    mov al, 0x08            ; the decoders on
-        out dx, al
+        jmp alt_video_off
+.on:    call vga_enable
         call state_restore
         jmp alt_done
 %if HS_BYTES + BS_BYTES > 128
