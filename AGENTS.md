@@ -69,6 +69,9 @@ before opening a file in it (an agent that reads a file there loads it automatic
 - A functional change is verified on the real card: VALIDATE logs from the test machine are
   the final word. Compare with the previous log: the pass, fail and warn counts and every changed line
   should be explained.
+- The card results are on the share: each RUNTESTS.BAT run on the test machine is a zip in
+  `/srv/dosshare/rein/results/`, named `<chip>_<counter>.zip`. The highest counter for a chip is its
+  latest run, and the one below it is the previous log to compare with.
 - The ROM version is a.b.c, `VERSION` in [src/rom/build.py](src/rom/build.py); its sign-on shows
   it with the short SHA of the last src/rom commit (`reinVGA-0.1.0-a76af67e`). The owner sets a and
   b; c goes up by one in each pull request that changes src/rom, its Markdown files apart (`make rom-bump`,
