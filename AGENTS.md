@@ -13,13 +13,13 @@ You are restricted in what information you can use in your code.
 ## Project context
 
 - Hardware: the project covers four members of the S3 Trio64 family, each with its ROM and its test
-  cards (README, the chip table and "Chip codes"). The Trio32 (86C732) and the Trio64UV+ (86C767) are
+  cards ([features.md](features.md), "Chips and cards"). The Trio32 (86C732) and the Trio64UV+ (86C767) are
   found by the tools but get no ROM of ours because we don't have any physical devices to test on. 
 
   | Chip | Test cards |
   | --- | --- | --- |
-  | 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB fast page |
-  | 86C764-P, Trio64 | two plain 86C764-P cards, 1 MB fast page |
+  | 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB fast page, runs a 70 MHz memory clock (CR2F = 20h) |
+  | 86C764-P, Trio64 | two ECS VI-940, 1 MB fast page (an early chip revision), and the ECS VI-941B, 2 MB fast page (a late revision); both read CR2F = 02h. The VI-941B leaves the strapping pins floating: CR36 bit 4, CR37 and the DRAM timing in CR68 bits 3-0 change from boot to boot (a fault of that board) |
   | 86C765, Trio64V+ | STB Powergraph 64 and Hercules Terminator 64, 2 MB |
   | 86C775, Trio64V2/DX (and the 86C785 GX) | Gainward GW503A (board ICUVGA-GW503A, 2 MB EDO 40 ns, PCI 5333:8901) and ST775C rev C (1 MB EDO) |
 
@@ -69,6 +69,9 @@ before opening a file in it (an agent that reads a file there loads it automatic
 - A functional change is verified on the real card: VALIDATE logs from the test machine are
   the final word. Compare with the previous log: the pass, fail and warn counts and every changed line
   should be explained.
+- The card results are on the share: each RUNTESTS.BAT run on the test machine is a zip in
+  `/srv/dosshare/rein/results/`, named `<chip>_<counter>.zip`. The highest counter for a chip is its
+  latest run, and the one below it is the previous log to compare with.
 - The ROM version is a.b.c, `VERSION` in [src/rom/build.py](src/rom/build.py); its sign-on shows
   it with the short SHA of the last src/rom commit (`reinVGA-0.1.0-a76af67e`). The owner sets a and
   b; c goes up by one in each pull request that changes src/rom, its Markdown files apart (`make rom-bump`,

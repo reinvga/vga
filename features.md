@@ -7,8 +7,9 @@ What the reinVGA ROM supports, at ROM 0.1.15. [CHANGELOG.md](CHANGELOG.md) shows
 - One ROM image, `86c764p.vbi`, a 32 KB PCI option ROM for the S3 Trio64 (PCI 5333:8811). Other
   PCI IDs can be written into it at build time. `86c764p-hi.vbi` holds the same image in the upper
   half of the EEPROM, for a board that maps that half (the DSP-3364P).
-- It has been run on one card type, the plain 86C764-P with 1 MB. The other test cards have not
-  been run with the current ROM.
+- ROM 0.1.19 has been run on every 764 test card: the two ECS VI-940 (86C764-P, 1 MB), the ECS
+  VI-941B (86C764-P, 2 MB) and the ExpertColor DSP-3364P (86C764X, 2 MB). The 765 and 775 cards have
+  not been run with the current ROM.
 - All standard VGA modes (00h-13h) and the standard INT 10h functions AH=00h-13h, 1Ah, 1Bh and 1Ch
   are in.
 - VBE 1.2 is in: 23 VESA modes up to 1280x1024 in 256 colours and 1024x768 in 64K colours, and
@@ -17,20 +18,20 @@ What the reinVGA ROM supports, at ROM 0.1.15. [CHANGELOG.md](CHANGELOG.md) shows
   no power management.
 - The graphics engine is not used. In VESA graphics modes other than 102h, the BIOS text and pixel
   calls draw nothing.
-- Every feature is tested in the emulator. Card results are from ROM 0.1.2 (2026-11-23); what came
-  later is checked in the emulator and, for the VESA modes, in 86Box.
+- Every feature is tested in the emulator. Card results on the 764 cards are from ROM 0.1.19 (2026-11-25); the
+  765 and 775 are checked in the emulator and, for the VESA modes, in 86Box.
 
 ## Legend
 
 - Yes: in the ROM. Partial: in the ROM with a limit given in the notes. No: not in the ROM.
-- Checked on: Card (a real card, 86C764-P), 86Box, Emu (the emulator suite, `make check`).
+- Checked on: Card (a real card, 86C764-P or 86C764X), 86Box, Emu (the emulator suite, `make check`).
 
 ## Chips and cards
 
 | Chip | Test cards | ROM | Checked on | Notes |
 | --- | --- | --- | --- | --- |
-| 86C764-P, Trio64 | two plain cards, 1 MB | Yes | Card | The card baseline |
-| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Emu | Black picture fixed by the 3C3h wake (#60), card run pending |
+| 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline; ROM 0.1.19 passes all but 4F08 on a VI-940 and the VI-941B (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
+| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.19 passes all but 4F08 (2026-11-25). The card runs a 70 MHz memory clock (`make MCLK=70`); its VRAM test passed at 70 MHz |
 | 86C765, Trio64V+ | STB Powergraph 64, Hercules Terminator 64 | Partial | none | Same image; not run on these cards |
 | 86C775, Trio64V2/DX | Gainward GW503A, ST775C | Partial | none | Needs `DEVICE=0x8901` at build; not run |
 | 86C732 Trio32, 86C767 Trio64UV+ | none | No | none | Found by the tools only |
