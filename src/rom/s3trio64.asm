@@ -43,6 +43,8 @@
 ;   DMT                           VESA Display Monitor Timing 1.0 rev. 13 (standards/vesa/
 ;                                 VESA-DMT-1.13.pdf; public copy at glenwing.github.io/docs)
 ;   VGATEST                       PC Tech Journal's VGA Compatibility Test, November 1988
+;   VGADOC xx.TXT                 Finn Thoegersen's VGADOC 4b (standards/vgadoc4b.zip), the chip's
+;                                 file (S3.TXT), as spec B cites it (MODE-131)
 ;   V53C16256H                    the card's DRAM data sheet (datasheets/dram/)
 ;   i486 PRM                      Intel486 Microprocessor Family Programmer's Reference Manual,
 ;                                 the instruction timing appendix and the real-address mode

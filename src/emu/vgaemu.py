@@ -49,6 +49,9 @@ What is emulated
     interleaved bytes of the same memory (plane p, address a is vram[4a + p], so a mode 13h byte at A
     is plane A AND 3 at address A / 4) and the window's plane address starts at page x 16 KB, with the
     plane logic: map mask, read map, bit mask, set/reset, latches, write modes 0-2, read modes 0 and 1.
+    With the IBM VGA mapping (CR31 bit 3 = 0) the plane address wraps at 64 KB, so the window
+    reaches only the first 256 KB whatever the page (VGADOC S3.TXT CR31 bit 3: "Set to enable access
+    to video memory above 256k"; the card runs of issue #99, where every planar bank aliased).
     With linear addressing on at another base (CR58 bit 4) the window at A0000 is off: writes are
     lost and reads give FFh, as on the chip. It is off the same way while GR06 bits 3-2 map only
     B0000h or B8000h (the text modes; T32/64 GR6), unless CR31 bit 3 forces the 64 KB map at A0000h
@@ -609,6 +612,12 @@ class Machine:
 
     WINDOW_CR = (0x31, 0x35, 0x51, 0x58, 0x59, 0x5A, 0x6A)
 
+    def _plane_size(self) -> int:
+        """The plane addresses the planar window reaches: the whole plane with the enhanced mapping
+        (CR31 bit 3 = 1), else 64 KB of it, 256 KB of memory (module docstring, issue #99)."""
+        n = len(self.vram) // 4
+        return n if self.r['crtc'].get(0x31, 0) & 0x08 else min(n, 0x10000)
+
     def _wkey(self) -> tuple[str, int]:
         """What the window at A0000h should show now: ('off' | 'planar' | 'packed', page base)."""
         """What the window A0000-AFFFF shows (module docstring): ('packed', byte offset), ('planar', plane
@@ -717,7 +726,7 @@ class Machine:
         ecx, edi = uc.reg_read(UC_X86_REG_ECX), uc.reg_read(UC_X86_REG_EDI)
         n = ecx & 0xFFFF
         data = (uc.reg_read(UC_X86_REG_EAX) & (1 << (8 * osize)) - 1).to_bytes(osize, 'little') * n
-        base, psize, vm = self.win[1], len(self.vram) // 4, self.vram
+        base, psize, vm = self.win[1], self._plane_size(), self.vram
         total, b = n * osize, 0
         while b < total:
             w = (edi + b) & 0xFFFF
@@ -785,7 +794,7 @@ class Machine:
         if addr >= 0xB0000 or self.win[0] != 'planar':
             return
         mode, mask, sr_en, sr_val, mapmask, rot, fn = self._wcfg()
-        base, psize, vm = self.win[1], len(self.vram) // 4, self.vram
+        base, psize, vm = self.win[1], self._plane_size(), self.vram
         if mode == 0 and fn == 0 and rot == 0 and mask == 0xFF and not sr_en:
             # the common case (the mode set clears, plane writes): every mapped plane gets the CPU byte
             for k in range(size):
@@ -836,7 +845,7 @@ class Machine:
             return
         gc = self.r['gc']
         plane = gc.get(4, 0) & 3
-        base, psize, vm = self.win[1], len(self.vram) // 4, self.vram
+        base, psize, vm = self.win[1], self._plane_size(), self.vram
         cmode = gc.get(5, 0) & 0x08                     # read mode 1: colour compare
         ccol, cdc = gc.get(2, 0), gc.get(7, 0x0F)
         data = bytearray()

@@ -3980,7 +3980,8 @@ def t_vbe_modes(c: Ctx) -> str:
     MODE-112, MODE-113), all of video memory cleared (VBE-43; the 32 KB text buffer to 0720h in a
     text mode), the BIOS data (VBE-45: AH=0Fh, columns, rows, cell), AH=00h with AH=0Fh's number
     setting the same state (VBE12 3; 6Ah for 102h, VBE12 4; 40h for 101h, VBE-45), 4F05h on every
-    bank (CR6A = the bank, 4 x the bank in a planar mode) and its refusals (VBE-50 to VBE-55; text
+    bank (CR6A = the bank, 4 x the bank in a planar mode; each bank its own memory, a tag written
+    and read through the window, issue #99) and its refusals (VBE-50 to VBE-55; text
     modes refuse, VBE-57), the text calls in the text modes and 102h, none in the other graphics
     modes (VBE-31 D2); a mode that does not fit: 4F02h and AH=00h refuse it and change nothing
     (VBE-2, VBE-12). After each, AH=00h 03h gives the registers of a fresh mode 03h (MODE-144).
@@ -4102,6 +4103,8 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
                 chk(False, '4F05h bank %d: AX %04X, get %X, CR6A %02X' % (bank, r['ax'], g['dx'], m.r['crtc'].get(0x6A, 0)))
                 break
         chk(m.int10(0x4F05, bx=0, dx=banks)['ax'] == 0x014F, '4F05h bank %d (one past the memory) not refused' % banks)
+        aliased = vbe_bank_aliases(m, banks)
+        chk(not aliased, '4F05h banks %s do not reach their own memory (issue #99)' % ' '.join(map(str, aliased[:8])))
         m.int10(0x4F05, bx=0, dx=0)
     vbe_line_start_check(m, mode, mb, chk)
     # the BIOS output: the text calls in the text modes and 102h (D2 = 1), nothing in the others
@@ -4124,6 +4127,34 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
     now = vga_fresh(m)
     chk(now == fresh, 'mode 03h after it is not a fresh mode 03h (MODE-144): %s' % ', '.join(
         '%s %s (%s)' % (k, now[k], fresh.get(k)) for k in sorted(now) if now[k] != fresh.get(k))[:200])
+
+
+def vbe_bank_aliases(m: Machine, banks: int) -> list[int]:
+    """The banks of the current VESA graphics mode that do not hold their own memory: through 4F05h,
+    a CPU byte write of a tag at A000:0000h in every bank, then a CPU read of each, which puts 00h
+    back (as VALIDATE's planar pages test, issue #99; in a planar mode the write reaches all four
+    planes and the read gives plane 0)."""
+    mu = m.mu
+    # mov ax,0A000h / mov es,ax / mov [es:0],bl / hlt; the read: mov bl,[es:0] / mov [es:0],bh
+    write = bytes.fromhex('b800a08ec026881e0000f4')
+    read = bytes.fromhex('b800a08ec0268a1e000026883e0000f4')
+
+    def run(code: bytes, bx: int) -> int:
+        mu.mem_write(0x7D80, code)
+        mu.reg_write(UC_X86_REG_BX, bx)
+        mu.reg_write(UC_X86_REG_CS, 0)
+        mu.reg_write(UC_X86_REG_EFLAGS, 0x202)
+        mu.emu_start(0x7D80, 0x7D80 + len(code) - 1, count=100)
+        return mu.reg_read(UC_X86_REG_BX) & 0xFF
+    for bank in range(banks):
+        m.int10(0x4F05, bx=0, dx=bank)
+        run(write, 0x80 | bank)
+    bad = []
+    for bank in range(banks):
+        m.int10(0x4F05, bx=0, dx=bank)
+        if run(read, 0) != 0x80 | bank:
+            bad.append(bank)
+    return bad
 
 
 def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, str], None]) -> None:
