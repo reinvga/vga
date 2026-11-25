@@ -18,7 +18,7 @@ You are restricted in what information you can use in your code.
 
   | Chip | Test cards |
   | --- | --- | --- |
-  | 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB fast page, runs a 70 MHz memory clock (CR2F = 20h) |
+  | 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB fast page, runs a 70 MHz memory clock (CR2F = 20h). CR36 bit 4 (a strapping bit) changes from boot to boot on this board too (8Eh or 9Eh, runs 764x_001 to 764x_004), a fault of that board |
   | 86C764-P, Trio64 | two ECS VI-940, 1 MB fast page (an early chip revision), and the ECS VI-941B, 2 MB fast page (a late revision); both read CR2F = 02h. The VI-941B leaves the strapping pins floating: CR36 bit 4, CR37 and the DRAM timing in CR68 bits 3-0 change from boot to boot (a fault of that board) |
   | 86C765, Trio64V+ | STB Powergraph 64 and Hercules Terminator 64, 2 MB |
   | 86C775, Trio64V2/DX (and the 86C785 GX) | Gainward GW503A (board ICUVGA-GW503A, 2 MB EDO 40 ns, PCI 5333:8901) and ST775C rev C (1 MB EDO) |
