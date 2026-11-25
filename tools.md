@@ -181,14 +181,16 @@ Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`
 The test run for a real card. It runs VALIDATE, `VBESHOW /R` and `VGASHOW /R`, each
 with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
 and packs the logs into `RESULTS.ZIP` with `ZIP.EXE` (Info-ZIP for DOS). Copy `TOOLS.ZIP`'s files
-to one folder on the DOS machine and run it there, with a label naming the card (up to nine words):
+to one folder on the DOS machine and run it there, with a label naming the card (up to nine words,
+required):
 
 ```
 RUNTESTS 764X 2MB 70MHz
 ```
 
-The label goes to `CARD.TXT`. Without one, a `CARD.TXT` already in the folder is used, and a run
-with neither has no label. `RESULTS.ZIP` holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
+The label goes to `CARD.TXT`, so every results archive says which card it came from. Without a
+label RUNTESTS says how to give one and stops before any test; it makes no `RESULTS.ZIP`.
+`RESULTS.ZIP` holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
 `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
 `VGALOG3.BIN` (VGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
 `CRC=` of the `D:ENV ... VROM=` record, [src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).
