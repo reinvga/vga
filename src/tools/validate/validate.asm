@@ -6011,8 +6011,12 @@ vesa_one:
         cmp byte [mibuf+0x1B],3
         jne .pk
         call planchk                    ; 16-colour modes: every plane, every bank
-        jc .mf
-        jmp .g6
+        jnc .g6
+        mov ax,[banks]                  ; /V: which registers move the planar window (#99); the
+        shr ax,2                        ; 1 MB cards have no planar pages test, so 104h probes too
+        mov [ppbanks],ax
+        call ppprobe
+        jmp .mf
 .pk:    xor ebx,ebx                     ; first and last visible bytes via window A
         call bankrw
         jc .mf
@@ -6103,7 +6107,8 @@ vesa_one:
 ; with read map select. Catches bank or plane mixups. Fail bit 20 of vesa_one; the line names the
 ; first wrong plane and offset. Every byte is read back even after a wrong one: /V logs each wrong
 ; byte (D:PLN; the value read tells which plane and offset it came from, pval and pbank), with a
-; register dump at the first, while its bank is still selected (issue #99).
+; register dump at the first, while its bank is still selected, and after a fail the planar window
+; probe (ppprobe, D:PPV) in the mode (issue #99).
 
 planchk:                                ; CF on error
         movzx eax,word [mibuf+0x10]
@@ -9367,16 +9372,21 @@ planar_pages:
         call tend
         ret
 
-; /V, after a planar pages fail or warn, still in 102h: which registers move the planar window on
-; this card. Issue #99: CR6A held bank x 4 after every 4F05 (T32/64 CR6A, CR31 bit 0; VGADOC
-; SUPERVGA.PAS banks the same way), yet every bank reached the same memory. Raw values, no verdict
-; and no change to the result line. Each variant of pptab sets its registers, writes the tag
+; /V, after a planar pages fail or warn (still in 102h) or a planchk fail (still in the 16-colour
+; mode, 102h or 104h; on a 1 MB card the planar pages test SKIPs, so this is its only probe):
+; which registers move the planar window on this card. Issue #99: CR6A held bank x 4 after every
+; 4F05 (T32/64 CR6A, CR31 bit 0; VGADOC SUPERVGA.PAS banks the same way), yet every bank reached
+; the same memory. On the late 764-P only CR31 = 01h (variant 8) reached every bank; variant 9 adds
+; CR31 bit 6, as the ROM before #105 had it, to tell that bit from a card difference. Raw values,
+; no verdict and no change to the result line. Each variant of pptab sets its registers, writes
+; the tag
 ; 5A5A0000h + variant x 100h + bank at offset 0 of every bank, then reads each bank back. A
 ; variant whose banks all show their own tag reaches distinct memory; one where every bank shows
 ; the last tag does not move the window. D:PPV v= CR31= CR3A= CR40= CR35= CR51= CR6A= SR04= (as
-; read after the last bank was set) got= (the dword of each bank). The registers are put back
-; as the mode set left them after each variant.
-; In: 102h set, [ppbanks]. Out: nothing; AX, BX, SI, EAX changed.
+; read after the last bank was set) got= (the dword of each bank) after: and the same registers
+; read again after the reads (only the bank field may differ; anything else changed under the
+; test). The registers are put back as the mode set left them after each variant.
+; In: a 16-colour VESA mode set, [ppbanks]. Out: nothing; AX, BX, SI, EAX changed.
 ppprobe:
         cmp byte [vflag],1
         jne .ret
@@ -9436,18 +9446,7 @@ ppprobe:
         mov al,[ppv]
         inc al
         call vhex2
-        mov bx,ppregs
-.lr:    call vsp
-        mov al,[bx]
-        call vhex2r                     ; 'CRxx=' and the value
-        inc bx
-        cmp bx,ppregs+6
-        jb .lr
-        VS ' SR04='
-        mov al,4
-        call rdsr
-        mov al,ah
-        call vhex2
+        call ppregl
         VS ' got='
         xor si,si
 .r:     call ppbank
@@ -9461,6 +9460,8 @@ ppprobe:
         inc si
         cmp si,[ppbanks]
         jb .r
+        VS ' after:'                    ; the same registers after the reads: did any change?
+        call ppregl
         call vnl
         mov si,ppsave                   ; put the registers back: CR6A last, so CR35/CR51 count again
         mov bx,ppregs
@@ -9481,6 +9482,21 @@ ppprobe:
         cmp byte [ppv],PPVN
         jb .v
 .ret:   ret
+
+; ppregl: /V, ' CR31=xx CR3A=xx CR40=xx CR35=xx CR51=xx CR6A=xx SR04=xx' as read now. Kept: all but
+; AX, BX.
+ppregl: mov bx,ppregs
+.l:     call vsp
+        mov al,[bx]
+        call vhex2r                     ; 'CRxx=' and the value
+        inc bx
+        cmp bx,ppregs+6
+        jb .l
+        VS ' SR04='
+        mov al,4
+        call rdsr
+        mov al,ah
+        jmp vhex2
 
 ; vhex2r: /V, 'CRxx=yy' for the CRTC register AL (no leading space). Kept: everything.
 vhex2r: push ax
@@ -9559,8 +9575,10 @@ pptab   db 0,0xFF,0,0,0,0               ; 1: CR6A = bank x 4, the ROM's 4F05 (a 
         db 0,0xFF,0,1,0,0               ; 5: CR6A = bank x 4, CR40 bit 0 (enhanced register access)
         db 0,0xFF,0,0,0x10,0            ; 6: CR6A = bank x 4, CR3A bit 4 (enhanced 256-colour mode)
         db 1,0xFF,8,0,0,0               ; 7: CR6A = bank, SR04 bit 3 (chain 4: the packed path of 101h)
-        db 0,0x01,0,0,0,0               ; 8: CR6A = bank x 4, CR31 = 01h (IBM mapping, the ROM before #105)
-PPVN    equ 8
+        db 0,0x01,0,0,0,0               ; 8: CR6A = bank x 4, CR31 = 01h (IBM mapping)
+        db 0,0x41,0,0,0,0               ; 9: as 8 with CR31 bit 6 (high speed font fetch, set by the
+                                        ;    DCLK > 40 MHz rule): the ROM before #105, which aliased
+PPVN    equ 9
 ppregs  db 0x31,0x3A,0x40,0x35,0x51,0x6A ; saved, logged and put back in this order (CR6A last)
 
 bufphys:                                ; EAX = physical address of cmpbuf

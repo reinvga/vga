@@ -125,7 +125,8 @@ Tests
                    once WARN 04; no other line reports a DAC entry, /V has the D:DAC records
   validate_vlog    VALIDATE /V /G vesamodes,vesafn,bench: the ROM named (D:ENV VROMID=, CRC=), each result
                    line whole in D:RES, D:TEST VESA with the mode, the VRAM test's D:VRS and the planar
-                   D:PLN/D:PPG/D:PPV records, clean and with the card faults of 25 November 2026 (planar banks
+                   D:PLN/D:PPG/D:PPV records (the probe after each planar check fail and after the planar
+                   pages fail), clean and with the card faults of 25 November 2026 (planar banks
                    aliased, VRAM bit 15 of the upper dword): D:VRS names lane 5 bit 15, register dumps
                    follow; on the console the same output and D:RES records (issue #106)
   validate_vbe     VALIDATE's extra VBE function tests alone (4F00 capabilities vs 4F08, 4F04 per state mask,
@@ -1659,27 +1660,34 @@ def vlog_faulty(out: str, dl: list[str]) -> None:
         last = '5A5A%04X' % (len(pg) - 1)
         check(all(dl[i].split()[3] == 'got=' + last for i in pg), 'D:PPG: not every bank shows %s' % last)
         check(dl[pg[-1] + 1].startswith('D:REG'), 'no register dump after the planar pages: %r' % dl[pg[-1] + 1])
-        vlog_ppv(dl, len(pg))
+    probes = len(re.findall(r'VESA 010[24] .*plane [0-9A-F]{2} @[0-9A-F]{8} .*FAIL', out)) + (Machine.vram >= 2)
+    vlog_ppv(dl, Machine.vram * 4, probes)
 
 
-def vlog_ppv(dl: list[str], banks: int) -> None:
-    """The planar window probe after the planar pages fail (D:PPV, issue #99): 8 variants, each with
-    its registers and every bank's dword. The model's planar window stays on bank 0 (vlog_faults), so
-    every planar variant shows its last tag in every bank; variant 7 (chain 4, CR6A = bank) is the
-    packed path, where each bank shows its own tag."""
+def vlog_ppv(dl: list[str], banks: int, probes: int) -> None:
+    """The planar window probe (D:PPV, issue #99), once after each planar check fail (102h, 104h) and
+    once after the planar pages fail: 9 variants each, with their registers, every bank's dword and
+    the registers again after the reads (the same in the model: the last bank is set again).
+    The model's planar window stays on bank 0 (vlog_faults), so every planar variant shows its last
+    tag in every bank; variant 7 (chain 4, CR6A = bank) is the packed path, where each bank shows
+    its own tag."""
     pv = [re.fullmatch(r'D:PPV v=([0-9A-F]{2}) CR31=([0-9A-F]{2}) CR3A=[0-9A-F]{2} CR40=[0-9A-F]{2} '
-                       r'CR35=[0-9A-F]{2} CR51=[0-9A-F]{2} CR6A=[0-9A-F]{2} SR04=([0-9A-F]{2}) got=((?: [0-9A-F]{8})+)', l)
+                       r'CR35=[0-9A-F]{2} CR51=[0-9A-F]{2} CR6A=[0-9A-F]{2} SR04=([0-9A-F]{2}) got=((?: [0-9A-F]{8})+) after: (CR31=.*)', l)
           for l in dl if l.startswith('D:PPV')]
-    check(len(pv) == 8 and all(pv), 'D:PPV records: %r' % [l for l in dl if l.startswith('D:PPV')])
-    for m in pv:
+    check(probes > 0 and len(pv) == 9 * probes and all(pv),
+          '%d probes expected, D:PPV records: %r' % (probes, [l for l in dl if l.startswith('D:PPV')]))
+    for i, m in enumerate(pv):
         assert m is not None
         v = int(m.group(1), 16)
+        check(v == i % 9 + 1, 'D:PPV v=%d out of order' % v)
         got = m.group(4).split()
         own = ['5A5A%02X%02X' % (v, b) for b in range(banks)]
         want = own if v == 7 else [own[-1]] * banks
         check(got == want, 'D:PPV v=%d: %s, expected %s' % (v, got, want))
         check((int(m.group(3), 16) & 8) == (8 if v == 7 else 0), 'D:PPV v=%d: SR04=%s' % (v, m.group(3)))
-        check(m.group(2) == ('01' if v == 8 else '49'), 'D:PPV v=%d: CR31=%s' % (v, m.group(2)))
+        check(m.group(2) == {8: '01', 9: '41'}.get(v, '49'), 'D:PPV v=%d: CR31=%s' % (v, m.group(2)))
+        before = m.group(0)[m.group(0).index('CR31='):m.group(0).index(' got=')]
+        check(m.group(5) == before, 'D:PPV v=%d: registers changed by the reads: %s, after: %s' % (v, before, m.group(5)))
 
 
 def t_validate_vlog(c: Ctx) -> str:
@@ -1687,7 +1695,7 @@ def t_validate_vlog(c: Ctx) -> str:
     each result line whole in a D:RES record, the VESA tests named with their mode; the VRAM test's
     D:VRS summary, the planar check's D:PLN and the planar pages' D:PPG records with a register dump
     in the mode and the planar window probe (D:PPV), on a clean model and on one with the faults of the 25 November card runs
-    (vlog_faults). The same run with stdout on the console prints the same and logs the same D:RES
+    (vlog_faults), that one also at 1 MB, where the probe comes only after the 104h planar check. The same run with stdout on the console prints the same and logs the same D:RES
     records (issue #106: the console output is held outside the program's segment)."""
     com = c.tool('VALIDATE.COM')
     r0 = c.machine().run_com(com, VLOG_GROUPS)
@@ -1707,6 +1715,19 @@ def t_validate_vlog(c: Ctx) -> str:
     c.save('VALVLOGF', r2)
     check(r2.exit and r2.exit[0] == 'exit', 'VALIDATE did not end with the faults: %s' % (r2.exit,))
     vlog_faulty(r2.stdout.decode('latin1'), check_dbg(r2.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (faults)'))
+    saved = Machine.vram                        # the 1 MB cards: no planar pages test, the probe after 104h
+    Machine.vram = 1
+    try:
+        m = c.machine()
+        vlog_faults(m)
+        r3 = m.run_com(com, VLOG_GROUPS)
+        c.save('VALVLOGF1', r3)
+        check(r3.exit and r3.exit[0] == 'exit', 'VALIDATE did not end with the faults at 1 MB: %s' % (r3.exit,))
+        out3 = r3.stdout.decode('latin1')
+        check(re.search(r'VESA 0104 .*plane 00 @00000000 .*FAIL 0020', out3) is not None, '1 MB: 0104 does not fail')
+        vlog_faulty(out3, check_dbg(r3.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (faults, 1 MB)'))
+    finally:
+        Machine.vram = saved
     return '%d D:RES records' % sum(1 for l in d0 if l.startswith('D:RES'))
 
 
