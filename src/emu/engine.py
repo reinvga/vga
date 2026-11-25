@@ -21,8 +21,8 @@ What is modelled
     A pixel (x, y) is the byte (y x width + x) x pixel bytes of video memory, the width CR50's, so
     a fill reaches past the first MB by its lines (y up to 4095): at 1024 wide, 1024 lines a MB.
     The destination MB fields, MULT_MISC2 bits 2-0 and MULT_MISC bits 1-0 (T32/64 18), are not
-    modelled: on the 2 MB 86C764-P card, the ECS VI-941B (ENGMB, 25 November 2026; a second 2 MB
-    card run gave the same lines), a fill at 0,0 with either set to 1
+    modelled: on both 2 MB cards, the ECS VI-941B (86C764-P) and the ExpertColor DSP-3364P
+    (86C764X) (ENGMB, 25 November 2026, the same lines on both), a fill at 0,0 with either set to 1
     landed at offset 0, not in the 2nd MB, while a fill at y = 1024 with both 0 landed at 100000h
     and one 1024 x 2048 fill cleared both MBs. A fill with either field not 0 is an EngineError.
   - GP_STAT: bit 9 (busy) is 1 from a command until the virtual clock has passed its run time;
