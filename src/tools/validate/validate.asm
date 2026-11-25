@@ -1,5 +1,4 @@
-; VALIDATE.COM - the clean compatibility and conformance tests for Trio64-family video BIOSes
-; (the clean half of the old S3TEST and S3COMPAT, merged into one tool): 386+
+; VALIDATE.COM - the clean compatibility and conformance tests for Trio64-family video BIOSes: 386+
 ;
 ; EVERY expectation in this tool comes from a public source or is pure observation: the IBM VGA
 ; standard (VGATEST's published tables, vgaref.inc), the VESA VBE 2.0 specification, VESA DMT, the
@@ -9,18 +8,16 @@
 ; or DMT rate, a measured refresh within 2 % (at least 1 Hz) of the rate the CRTC and clock registers
 ; predict, a factor 2 either way a WARN (a doubled or halved scan), and the DAC tolerance per component
 ; that each DAC check states. This tool IS
-; allowed for the clean-room implementation team (reinvga/docs cleanroom-facts/s3/cleanroom/allowlist.md); the dirty ROM-of-ours
-; tests are in S3ROM.COM, which is NOT allowed there. It runs on any ROM - a stock BIOS, a clean ROM
+; allowed for the clean-room implementation team (reinvga/docs cleanroom-facts/s3/cleanroom/allowlist.md). It runs on any ROM - a stock BIOS, a clean ROM
 ; or ours - and on every chip of the family.
 ;
 ; What runs (one run, two phases):
-;   Phase 1 (from S3TEST): the 8-bit checksum of C000:0000-7FFF, the chip ID (INFO; the S3 part number and the CR2F
-;     variant line are driver-derived and stay with S3ROM), MCLK vs the datasheet PLL rules and the
+;   Phase 1: the 8-bit checksum of C000:0000-7FFF, the chip ID (INFO), MCLK vs the datasheet PLL rules and the
 ;     memory type (INFO; an MCLK above the data book maximum is WARN, not FAIL - stock BIOSes and
 ;     cards run higher, see t_post; on the 86C764X, up to 70 MHz is INFO, see mclkbrd; on a chip chipfind does not classify the MCLK line is INFO and
 ;     the phase-2 MCLK test a SKIP, no chip limit is judged), the VGA mode-set clear, font load, mode 13h/text/planar
 ;     scrolls, AH=09h, and the INFO timing lines.
-;   Phase 2 (from S3COMPAT): the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
+;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
 ;     blocks per mode, the DAC), the BIOS function tests, every listed VESA mode banked and linear,
 ;     the VBE 2.0 functions, the datasheet register/clock/memory-mapping rules, the #200 bench
 ;     observation section, and pass 2 (VGA modes right after a VESA mode: the one prevesa asks for
@@ -39,17 +36,16 @@
 ;     biosfn     the VGA BIOS function tests
 ;     vesamodes  4F00h information, every listed VESA mode banked and linear, the S3 SVGA modes
 ;     vesafn     the VBE function tests
-;     bench      the #200 bench observations (/U, /N and /B switch parts of them on)
+;     bench      the #200 bench observations (4F07 display start near the end, planar 102h pages)
 ;     pass2      pass 2: the VGA modes set right after a VESA mode
 ;   Without /G every group runs. A group left out prints one SKIP line at the start ("Group <tag>:
 ;   ...  SKIP: not selected (/G)"), so the summary counts it.
 ;
 ; Usage
-;   VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] [/G tag[,tag...]] > VALIDATE.LOG
+;   VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 ;   /H (or /?) prints the parameters and the monitor note.
 ;   /S  silent: no start notice and monitor warning on stderr, no key press (for batch runs).
-;   /Q  skip the 2 MB VRAM test.  /B  CR31 bit 2 for the whole run.  /N s  retention check (1-60 s).
-;   /U  SR18 bit 6 stress.  /V  debug log in VALIDATE.DBG (records: src/tools/common/vdebug.inc).
+;   /Q  skip the 2 MB VRAM test.  /V  debug log in VALIDATE.DBG (records: src/tools/common/vdebug.inc).
 ;   /G tag[,tag...]  run only these test groups (above); /G may be given more than once, an unknown
 ;   tag is a bad argument.
 ;   When stdout is a file, every test line is written and committed (INT 21h AH=40h then AH=68h)
@@ -158,16 +154,8 @@ start:  cld
         jne .o4
         mov byte [vreq],1
         jmp .op
-.o4:    cmp al,'B'
-        jne .o5
-        mov byte [busbit],1
-        jmp .op
-.o5:    cmp al,'U'
-        jne .o6
-        mov byte [lutsw],1
-        jmp .op
-.o6:    cmp al,'G'
-        jne .o7
+.o4:    cmp al,'G'
+        jne .op
 .g1:    lodsb                           ; the tags, after any spaces or a colon
         cmp al,' '
         je .g1
@@ -182,37 +170,6 @@ start:  cld
         cmp al,','
         je .g2
         dec si
-        jmp .op
-.o7:    cmp al,'N'
-        jne .op
-        mov byte [retsw],1
-.ns:    lodsb                           ; the number, after any spaces
-        cmp al,' '
-        je .ns
-        dec si
-        xor bx,bx
-        xor cx,cx
-.nd:    lodsb
-        cmp al,'0'
-        jb .ne
-        cmp al,'9'
-        ja .ne
-        imul bx,bx,10
-        sub al,'0'
-        movzx ax,al
-        add bx,ax
-        inc cx
-        cmp cx,2
-        ja .nbad
-        jmp .nd
-.ne:    dec si
-        or cl,cl
-        jz .nbad
-        or bx,bx
-        jz .nbad
-        cmp bx,60
-        ja .nbad
-        mov [retsec],bx
         jmp .op
 .nbad:  mov dx,s_badarg
         mov ah,9
@@ -285,11 +242,11 @@ start:  cld
         PS 13,10
         PS 'Category column: ROM (image), MDA CGA EGA VGA (IBM BIOS standards), VBE (VESA), S3 (chip).',13,10
         PS 'Values in detail lines: REG=actual(expected), masked to the bits under test.',13,10
-        PS 'This tool holds only public-source checks; the ROM-of-ours tests are in S3ROM.COM.',13,10
+        PS 'This tool holds only public-source checks.',13,10
         call gskips                     ; /G: a SKIP line per group left out
-        ; phase1: the S3TEST-derived clean tests
+        ; phase1: the POST and core tests
         call phase1
-        call compat_run                 ; the S3COMPAT-derived clean sequence
+        call compat_run                 ; phase 2
         cmp byte [vflag],1              ; /V keeps PIT mode 2 for its call timing (vdone restores)
         je .pv
         pushf
@@ -336,7 +293,7 @@ start:  cld
         mov al,1
 .x:     int 0x21
 
-; Phase 1: the clean tests of the old S3TEST.
+; Phase 1: the POST and core BIOS tests.
 phase1: test byte [groups],G_POST
         jz .core
         call t_rom
@@ -353,17 +310,12 @@ phase1: test byte [groups],G_POST
         call t_time
 .r:     ret
 
-; Phase 2: the clean sequence of the old S3COMPAT, as one run; each part runs when /G selects its
+; Phase 2: the rest of the tests, as one run; each part runs when /G selects its
 ; group (the header), setup and cleanup always. The cut-down emulator builds (src/emu/tests.py,
 ; build_validate_*) cut this file at the same call lines.
 compat_run:
         call setup
         GCALL G_POST,post_tests
-        cmp byte [busbit],1              ; /B: CR31 bit 2 for the whole run, restored by cleanup
-        jne .nb
-        call cr31_bset
-        PS 'CR31 bit 2 (16-bit VGA bus) set for this run (/B); cleanup restores it.',13,10
-.nb:
         mov byte [pass],1
         test byte [groups],G_VGAMODES
         jz .nv
@@ -1593,7 +1545,7 @@ tm_pcl: mov ax,0x0600
 ; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-4).
 
 ; ======================================================================
-; Phase 2: the routines moved from S3COMPAT
+; Phase 2: the routines
 post_tests:
         call unlock
 ; MCLK PLL check: FAIL 01 for a VCO outside [vcodsmin] to [mvcomax] (PLL-1, PLL-2).
@@ -2016,7 +1968,6 @@ zero_vram:                              ; all banks to 0 through the 64K window,
 ; zeroed again (fail 1) and mode 03 set.
 
 cleanup:
-        call cr31_brestore              ; /B: CR31 back before the mode 03 comparison (state list)
         PS 13,10,'--- Final state ---',13,10
         TB C_VGA,'Mode 03 after all tests vs baseline'
         call flush
@@ -2614,7 +2565,7 @@ dac_ega:
 ; Modes 07h/0Fh: the mono palette, a formula: entry i grey (R=G=B) = 2Ah if bit 3 + 15h if bit 4. In
 ; these modes the palette registers put out bit 3 video and bit 4 intensify (Ferraro Tables 6.4, 8.3,
 ; 11.8: AR 08h normal, 18h intense), at the two levels of the EGA palette (Ferraro 8.2.11). VGATEST's
-; DAC.MON (dac_mon) is a ramp for the 16-colour values 00h-0Fh, whose entries 08h/18h (0Eh/1Ch) make
+; DAC.MON is a ramp for the 16-colour values 00h-0Fh, whose entries 08h/18h (0Eh/1Ch) make
 ; MDA text dark, so it is not the reference. IBM's mode 07h DAC is not published: another palette is
 ; WARN 1, not FAIL (vga_one). Entries 0-63, as dac_ega does.
 
@@ -3030,8 +2981,6 @@ mxtab:  db 0x63
         dw 0x0000
         db 'Mode X 360x480$'
         db 0
-
-mxtext: db 'Text 80x50 (AX=1112)$'
 
 ; Mode X family (unchained 256-colour modes made from 13h by register writes, as games do) and
 ; 80x50 text (AX=1112h). Fail bits: 1 font height (CR09) wrong in 80x50, 2 BIOS data rows/height
@@ -5899,7 +5848,7 @@ vesa_global:
         call phex4
         call sp1
         cmp byte [chip],CHIP_T64V2      ; VBE requires no mode: a BIOS lists the modes it implements, so a
-        je .mf                          ; missing one is WARN, not FAIL (S3ROM checks our ROM's list)
+        je .mf                          ; missing one is WARN, not FAIL
         mov byte [infoflag],1
         jmp .fnd
 .mf:    WARNB 1
@@ -6068,8 +6017,7 @@ presmode:                               ; print WxHxBPP
 ; BIOS may shorten them and monitors accept it; our ROM's 113h-117h before 0.1.20 had sync 31 for
 ; 32 and 116h/117h blank 63 for 64, #90). A graphics mode's line ends with HS and HB, the sync and
 ; blank in character clocks, the expected value in brackets where it differs. The default refresh rate
-; of a mode is the BIOS's choice: VALIDATE measures it but does not judge it (S3ROM checks the rates
-; of our patched BIOS). INFO for modes the BIOS marks unsupported.
+; of a mode is the BIOS's choice: VALIDATE measures it but does not judge it. INFO for modes the BIOS marks unsupported.
 ; Expect PASS (106h WARN 02).
 
 ; tbvesa: start the test line of a VESA mode with the mode number in its name, so the D:TEST record
@@ -6173,10 +6121,6 @@ vesa_one:
         jne .pk
         call planchk                    ; 16-colour modes: every plane, every bank
         jnc .g6
-        mov ax,[banks]                  ; /V: which registers move the planar window (#99); the
-        shr ax,2                        ; 1 MB cards have no planar pages test, so 104h probes too
-        mov [ppbanks],ax
-        call ppprobe
         jmp .mf
 .pk:    xor ebx,ebx                     ; first and last visible bytes via window A
         call bankrw
@@ -6271,8 +6215,7 @@ vesa_one:
 ; with read map select. Catches bank or plane mixups. Fail bit 20 of vesa_one; the line names the
 ; first wrong plane and offset. Every byte is read back even after a wrong one: /V logs each wrong
 ; byte (D:PLN; the value read tells which plane and offset it came from, pval and pbank), with a
-; register dump at the first, while its bank is still selected, and after a fail the planar window
-; probe (ppprobe, D:PPV) in the mode (issue #99).
+; register dump at the first, while its bank is still selected.
 
 planchk:                                ; CF on error
         movzx eax,word [mibuf+0x10]
@@ -9370,207 +9313,15 @@ lfb_cross:
         ret
 
 ; ======================================================================
-; Bench observations for the card questions (#200). The 4F07 wrap and the planar CR6A pages
-; always run (plain BIOS behaviour, quick); the SR18 bit 6 stress needs /U and the retention check
-; /N, a SKIP line without them.
+; Bench observations for the card questions (#200): the 4F07 wrap and the planar CR6A pages (plain
+; BIOS behaviour, quick).
 
 bench_more:
         PS 13,10,'--- Bench observations (#200) ---',13,10
-        call lut_stress
-        call retention
         call start_wrap
         call planar_pages
         mov ax,3
         int 0x10
-        ret
-
-; /B: CR31 bit 2 (the 16-bit VGA bus, spec-b MQ-8 of #200) set for the run; cleanup puts it back
-; before the mode 03 comparison (CR31 is in the state list).
-
-cr31_bset:
-        call unlock
-        mov dx,0x3D4
-        mov al,0x31
-        out dx,al
-        inc dx
-        in al,dx
-        mov [cr31_0],al
-        or al,4
-        out dx,al
-        ret
-
-cr31_brestore:
-        cmp byte [busbit],1
-        jne .x
-        call unlock
-        mov dx,0x3D4
-        mov al,0x31
-        out dx,al
-        inc dx
-        mov al,[cr31_0]
-        out dx,al
-.x:     ret
-
-; The VRAM pattern of lut_pat (address XOR 5AA5C33Ch, as the VRAM test) written once and verified
-; with [vrerr] counting the mismatches. Shared by the SR18 stress and the retention check.
-
-lut_pat:
-        xor si,si
-.wb:    call setbank
-        push es
-        mov ax,0xA000
-        mov es,ax
-        xor di,di
-        movzx ebx,si
-        shl ebx,16
-.w:     mov eax,ebx
-        or ax,di
-        xor eax,0x5AA5C33C
-        mov [es:di],eax
-        add di,4
-        jnz .w
-        pop es
-        inc si
-        cmp si,[banks]
-        jb .wb
-        ret
-
-lut_chk:
-        mov dword [vrerr],0
-        xor si,si
-.rb:    call setbank
-        push es
-        mov ax,0xA000
-        mov es,ax
-        xor di,di
-        movzx ebx,si
-        shl ebx,16
-.r:     mov eax,ebx
-        or ax,di
-        xor eax,0x5AA5C33C
-        cmp [es:di],eax
-        je .n
-        inc dword [vrerr]
-.n:     add di,4
-        jnz .r
-        pop es
-        inc si
-        cmp si,[banks]
-        jb .rb
-        ret
-
-; SR18 bit 6 (the 1-DCLK LUT write cycle, spec-a Q7 of #200): in 101h the VRAM pattern is written
-; once, then for SR18 bit 6 cleared and set a burst of 64 palette loads runs (256 entries each, as
-; fast as the DAC takes them) and the pattern is verified. Fail bit 1 with the error count per
-; value; SR18 is put back as found. Without /U a SKIP line.
-
-lut_stress:
-        cmp byte [lutsw],1
-        je .go
-        SKIPL C_S3,'SR18 bit 6 palette load stress','option /U'
-        ret
-.go:    TB C_S3,'SR18 bit 6 palette load stress (LUT writes vs VRAM)'
-        call tdots
-        mov bx,0x101
-        call setm
-        call unlock
-        mov dx,0x3C4
-        mov al,0x18
-        out dx,al
-        inc dx
-        in al,dx
-        mov [sr18_0],al
-        call lut_pat
-        mov byte [lutv],0
-.l:     call lut_sr18                     ; SR18 bit 6 = [lutv]
-        mov cx,64                         ; the burst: 64 palette loads
-.p:     push cx
-        mov dx,0x3C8
-        xor al,al
-        out dx,al
-        inc dx
-        mov cx,768
-        mov al,0x5A
-.q:     out dx,al
-        loop .q
-        pop cx
-        loop .p
-        call lut_chk
-        PS 'bit 6='
-        movzx eax,byte [lutv]
-        call pdec
-        PS ': '
-        mov eax,[vrerr]
-        call pdec
-        PS ' errors'
-        call sp1
-        or eax,eax
-        jz .ok
-        FAILB 1
-.ok:    cmp byte [lutv],1
-        je .done
-        mov byte [lutv],1
-        jmp .l
-.done:  mov dx,0x3C4                     ; SR18 back as found
-        mov al,0x18
-        out dx,al
-        inc dx
-        mov al,[sr18_0]
-        out dx,al
-        call tend
-        ret
-
-lut_sr18:
-        mov dx,0x3C4
-        mov al,0x18
-        out dx,al
-        inc dx
-        in al,dx
-        and al,0xBF
-        cmp byte [lutv],0
-        je .w
-        or al,0x40
-.w:     out dx,al
-        ret
-
-; Retention under a sustained mode (spec-b MQ-5 of #200): the pattern is written in 101h, the card
-; is left alone for [retsec] seconds (the mode stays up, the wait is on the BIOS tick), then the
-; pattern is verified. Fail bit 1 with the error count. Without /N a SKIP line.
-
-retention:
-        cmp byte [retsw],1
-        je .go
-        SKIPL C_S3,'VRAM retention after the wait','option /N'
-        ret
-.go:    TB C_S3,'VRAM retention (pattern written, waited, verified)'
-        call tdots
-        mov bx,0x101
-        call setm
-        call lut_pat
-        PS 'waiting '
-        movzx eax,word [retsec]
-        call pdec
-        PS ' s'
-        call sp1
-        push es
-        xor ax,ax
-        mov es,ax
-        mov ax,[es:0x46C]
-        mov bx,[retsec]
-        imul bx,bx,18                    ; 18.2 ticks per second is close enough for a wait
-        add bx,ax
-.w:     cmp bx,[es:0x46C]
-        jne .w
-        pop es
-        call lut_chk
-        mov eax,[vrerr]
-        call pdec
-        PS ' errors'
-        call sp1
-        or eax,eax
-        jz .ok
-        FAILB 1
-.ok:    call tend
         ret
 
 ; The display start near the end of memory (spec-c 11 of #200): 4F07 sets the start at three
@@ -9661,13 +9412,12 @@ start_wrap:
         ret
 
 ; The planar window pages past 256 KB per plane (spec-c 4 of #200): in 102h 4F05 selects the page
-; in all four planes at once and CR6A holds bank*4 (S3ROM's 4F05 test; the window's plane page
+; in all four planes at once and CR6A holds bank*4 (the window's plane page
 ; starts at bank x 16 KB). Every bank gets a distinct dword at offset 0, then each is read back:
 ; a bank not showing its own dword is an alias (fail 1), CR6A not holding bank*4 is WARN 01 (masked
 ; to bits 4-0; the reserved bits 7-6 read 1 on the card). With no page past 256 KB/plane (1 MB or
 ; less) a SKIP line. /V: every bank's dword and CR6A (D:PPG; an alias shows the dword of the bank it
-; reached) and, after a fail or warn, a register dump while 102h is still set and the window probe
-; (ppprobe, D:PPV: which registers move the planar window; issue #99).
+; reached) and, after a fail or warn, a register dump while 102h is still set.
 
 planar_pages:
         mov ax,[banks]
@@ -9758,222 +9508,12 @@ planar_pages:
         or eax,[ppcr]
         jz .pr
         call vregs                      ; /V: the registers while 102h is still set
-        call ppprobe                    ; /V: which registers move the planar window (#99)
 .pr:    xor si,si                       ; bank 0 and text mode, as vesa_func leaves it
         call setbank
         mov ax,3
         int 0x10
         call tend
         ret
-
-; /V, after a planar pages fail or warn (still in 102h) or a planchk fail (still in the 16-colour
-; mode, 102h or 104h; on a 1 MB card the planar pages test SKIPs, so this is its only probe):
-; which registers move the planar window on this card. Issue #99: CR6A held bank x 4 after every
-; 4F05 (T32/64 CR6A, CR31 bit 0; VGADOC SUPERVGA.PAS banks the same way), yet every bank reached
-; the same memory. On the late 764-P only CR31 = 01h (variant 8) reached every bank; variant 9 adds
-; CR31 bit 6, as the ROM before #105 had it, to tell that bit from a card difference. Raw values,
-; no verdict and no change to the result line. Each variant of pptab sets its registers, writes
-; the tag
-; 5A5A0000h + variant x 100h + bank at offset 0 of every bank, then reads each bank back. A
-; variant whose banks all show their own tag reaches distinct memory; one where every bank shows
-; the last tag does not move the window. D:PPV v= CR31= CR3A= CR40= CR35= CR51= CR6A= SR04= (as
-; read after the last bank was set) got= (the dword of each bank) after: and the same registers
-; read again after the reads (only the bank field may differ; anything else changed under the
-; test). The registers are put back as the mode set left them after each variant.
-; In: a 16-colour VESA mode set, [ppbanks]. Out: nothing; AX, BX, SI, EAX changed.
-ppprobe:
-        cmp byte [vflag],1
-        jne .ret
-        call unlock
-        mov si,ppsave                   ; CR31, CR35, CR51, CR6A, CR40, CR3A as the mode set left them
-        mov bx,ppregs
-.sv:    mov al,[bx]
-        call rdcr
-        mov [si],ah
-        inc si
-        inc bx
-        cmp bx,ppregs+6
-        jb .sv
-        mov al,4
-        call rdsr
-        mov [si],ah                     ; SR04
-        mov byte [ppv],0
-.v:     movzx bx,byte [ppv]
-        mov ax,bx
-        add bx,bx
-        add bx,ax
-        add bx,bx                       ; 6 bytes an entry
-        add bx,pptab
-        mov [ppent],bx
-        mov ah,[bx+1]                   ; CR31, FFh: as the mode set left it
-        cmp ah,0xFF
-        je .s4
-        mov al,0x31
-        call ppwcr
-.s4:    mov ah,[ppsave+6]
-        or ah,[bx+2]
-        mov al,4
-        push dx
-        mov dx,0x3C4
-        out dx,ax
-        pop dx
-        mov ah,[ppsave+2]               ; CR40
-        or ah,[bx+3]
-        mov al,0x40
-        call ppwcr
-        mov ah,[ppsave+1]               ; CR3A
-        or ah,[bx+4]
-        mov al,0x3A
-        call ppwcr
-        xor si,si
-.w:     call ppbank
-        call pptag
-        push es
-        push word 0xA000
-        pop es
-        mov [es:0],eax
-        pop es
-        inc si
-        cmp si,[ppbanks]
-        jb .w
-        VS 'D:PPV v='
-        mov al,[ppv]
-        inc al
-        call vhex2
-        call ppregl
-        VS ' got='
-        xor si,si
-.r:     call ppbank
-        push es
-        push word 0xA000
-        pop es
-        mov eax,[es:0]
-        pop es
-        call vsp
-        call vhex8
-        inc si
-        cmp si,[ppbanks]
-        jb .r
-        VS ' after:'                    ; the same registers after the reads: did any change?
-        call ppregl
-        call vnl
-        mov si,ppsave                   ; put the registers back: CR6A last, so CR35/CR51 count again
-        mov bx,ppregs
-.rs:    mov al,[bx]
-        mov ah,[si]
-        call ppwcr
-        inc si
-        inc bx
-        cmp bx,ppregs+6
-        jb .rs
-        mov al,4
-        mov ah,[si]
-        push dx
-        mov dx,0x3C4
-        out dx,ax
-        pop dx
-        inc byte [ppv]
-        cmp byte [ppv],PPVN
-        jb .v
-.ret:   ret
-
-; ppregl: /V, ' CR31=xx CR3A=xx CR40=xx CR35=xx CR51=xx CR6A=xx SR04=xx' as read now. Kept: all but
-; AX, BX.
-ppregl: mov bx,ppregs
-.l:     call vsp
-        mov al,[bx]
-        call vhex2r                     ; 'CRxx=' and the value
-        inc bx
-        cmp bx,ppregs+6
-        jb .l
-        VS ' SR04='
-        mov al,4
-        call rdsr
-        mov al,ah
-        jmp vhex2
-
-; vhex2r: /V, 'CRxx=yy' for the CRTC register AL (no leading space). Kept: everything.
-vhex2r: push ax
-        VS 'CR'
-        call vhex2
-        VS '='
-        call rdcr
-        mov al,ah
-        call vhex2
-        pop ax
-        ret
-
-; ppbank: set bank SI the way the current pptab entry ([ppent]) says. Kept: everything.
-; Field 0: CR6A = bank x 4; 1: CR6A = bank; 2: CR6A = 0 and the old fields CR35 bits 3-0 and CR51
-; bits 3-2 = bank x 4 (T32/64 CR35, CR51: they count while CR6A is 0); 3: the same with the bank.
-ppbank: push ax
-        push bx
-        mov bx,[ppent]
-        mov bl,[bx]                     ; the bank field
-        mov ax,si
-        test bl,1
-        jnz .u
-        shl al,2                        ; fields 0 and 2: bank x 4
-.u:     cmp bl,2
-        jae .old
-        mov ah,al
-        mov al,0x6A
-        call ppwcr
-        jmp .x
-.old:   mov bh,al                       ; BH = the page
-        mov ax,0x006A
-        call ppwcr
-        mov al,0x35
-        call rdcr
-        and ah,0xF0
-        mov al,bh
-        and al,0x0F
-        or ah,al
-        mov al,0x35
-        call ppwcr
-        mov al,0x51
-        call rdcr
-        and ah,0xF3
-        mov al,bh
-        shr al,2
-        and al,0x0C
-        or ah,al
-        mov al,0x51
-        call ppwcr
-.x:     pop bx
-        pop ax
-        ret
-
-; pptag: EAX = 5A5A0000h + (variant + 1) x 100h + bank SI. Kept: everything else.
-pptag:  movzx eax,byte [ppv]
-        inc ax
-        shl ax,8
-        or ax,si
-        or eax,0x5A5A0000
-        ret
-
-; ppwcr: CRTC register AL = AH (102h is a colour mode: 3D4h). Kept: everything.
-ppwcr:  push dx
-        mov dx,0x3D4
-        out dx,ax
-        pop dx
-        ret
-
-; The planar window variants (ppprobe): the bank field (ppbank), CR31 (FFh: as the mode set left
-; it) and the bits ORed into SR04, CR40 and CR3A, and a 0. Sources: T32/64 CR31 bits 0 and 3,
-; CR35, CR51, CR6A, CR40 bit 0, CR3A bit 4, SR04 bit 3; VGADOC S3.TXT CR31 bit 3.
-pptab   db 0,0xFF,0,0,0,0               ; 1: CR6A = bank x 4, the ROM's 4F05 (a control)
-        db 1,0xFF,0,0,0,0               ; 2: CR6A = bank
-        db 2,0xFF,0,0,0,0               ; 3: CR6A = 0, CR35/CR51 = bank x 4
-        db 3,0xFF,0,0,0,0               ; 4: CR6A = 0, CR35/CR51 = bank
-        db 0,0xFF,0,1,0,0               ; 5: CR6A = bank x 4, CR40 bit 0 (enhanced register access)
-        db 0,0xFF,0,0,0x10,0            ; 6: CR6A = bank x 4, CR3A bit 4 (enhanced 256-colour mode)
-        db 1,0xFF,8,0,0,0               ; 7: CR6A = bank, SR04 bit 3 (chain 4: the packed path of 101h)
-        db 0,0x01,0,0,0,0               ; 8: CR6A = bank x 4, CR31 = 01h (IBM mapping)
-        db 0,0x41,0,0,0,0               ; 9: as 8 with CR31 bit 6 (high speed font fetch, set by the
-                                        ;    DCLK > 40 MHz rule): the ROM before #105, which aliased
-PPVN    equ 9
-ppregs  db 0x31,0x3A,0x40,0x35,0x51,0x6A ; saved, logged and put back in this order (CR6A last)
 
 bufphys:                                ; EAX = physical address of cmpbuf
         movzx eax,word [cs:segds]
@@ -10673,13 +10213,10 @@ s_start db 'VALIDATE ',VERSION,': the test takes about 3 minutes. The screen wil
         db 'Press any key to continue, Esc to cancel.',13,10
 s_start_len equ $-s_start
 s_help  db 'VALIDATE ',VERSION,' - VGA / SVGA / VESA conformance test for Trio64-family video BIOSes',13,10
-        db '  VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] [/G tag[,tag...]] > VALIDATE.LOG',13,10
+        db '  VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG',13,10
         db '  /Q                  skip the 2 MB VRAM test',13,10
         db '  /S                  silent: no start notice and monitor warning, no key press',13,10
         db '  /V                  debug log in VALIDATE.DBG (BIOS calls, registers, timing)',13,10
-        db '  /B                  set CR31 bit 2 (16-bit VGA bus) for the run; cleanup restores it',13,10
-        db '  /N s                retention check: pattern written, s seconds waited, verified (1-60)',13,10
-        db '  /U                  SR18 bit 6 stress: palette load bursts vs the VRAM pattern',13,10
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
         db '                      biosfn vesamodes vesafn bench pass2',13,10
         db '  /H, /?              this help',13,10
@@ -10737,26 +10274,6 @@ extlist: db 0,0, 2,1, 2,2, 2,3, 2,4
         db 2,0x12, 2,0x13, 2,0x15, 2,0x18, 5,5, 5,6, 4,0x10
 EXTN    equ ($-extlist)/2
 
-        db 'constantly. Wait for the DOS prompt to come back.',13,10
-        db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
-        db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10
-        db 'fixed-frequency or low-end CRT can be damaged by a line frequency above its range:',13,10
-        db 'do not use one.',13,10
-        db 'Press any key to continue, Esc to cancel.',13,10
-        db '  VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG',13,10
-        db '  /Q                  skip the 2 MB VRAM test',13,10
-        db '  /S                  silent: no start notice and monitor warning, no key press',13,10
-        db '  /V                  debug log in VALIDATE.DBG (BIOS calls, registers, timing)',13,10
-        db '  /B                  set CR31 bit 2 (16-bit VGA bus) for the run; cleanup restores it',13,10
-        db '  /N s                retention check: pattern written, s seconds waited, verified (1-60)',13,10
-        db '  /U                  SR18 bit 6 stress: palette load bursts vs the VRAM pattern',13,10
-        db '  /H, /?              this help',13,10
-        db 'About 3 minutes; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
-        db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
-        db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10
-        db 'fixed-frequency or low-end CRT can be damaged by a line frequency above its range:',13,10
-        db 'do not use one.',13,10,'$'
-
 align 4
 scrseg  dw 0
 segds   dw 0
@@ -10769,15 +10286,8 @@ ostart  dw 0
 tofile  db 0
 quick   db 0
 vreq    db 0                            ; /V given
-busbit  db 0                            ; /B given
-cr31_0  db 0                            ; CR31 as found before /B
-retsw   db 0                            ; /N given
 groups  db 0xFF                         ; the test groups that run (G_*): all, or those /G names
 gsel    db 0                            ; the groups /G names
-retsec  dw 0                            ; /N: the wait in seconds
-lutsw   db 0                            ; /U given
-lutv    db 0                            ; the SR18 bit 6 value under test
-sr18_0  db 0                            ; SR18 as found
 wrapi   db 0                            ; the 4F07 wrap offset under test
 align 4
 wrapofs times 3 dd 0                    ; the 4F07 wrap start offsets
@@ -10786,9 +10296,6 @@ ppbanks dw 0                            ; the planar bank count (window pages pe
 ppmask  db 0                            ; the CR6A bank field mask (5 bits up to 2 MB, 6 with 4 MB)
 pperr   dd 0                            ; planar pages: aliased banks
 ppcr    dd 0                            ; planar pages: banks with CR6A not bank*4
-ppv     db 0                            ; ppprobe: the variant (0-based)
-ppent   dw 0                            ; ppprobe: its pptab entry
-ppsave  times 7 db 0                    ; ppprobe: CR31 CR3A CR40 CR35 CR51 CR6A SR04 as found
 pass    db 0
 fails   dw 0
 warns   dw 0
@@ -10927,7 +10434,6 @@ vbeinfo times 768 db 0
 vbe2buf times 768 db 0
 mibuf   times 512 db 0
 mlist   times 256 db 0
-endprog:
 s_vname db 'VALIDATE.DBG',0
 s_tbv   db 'VESA 0000 linear',0         ; tbvesa's name
 

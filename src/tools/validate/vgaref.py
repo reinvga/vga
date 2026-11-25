@@ -9,7 +9,7 @@ DAC.COL/.MON).
 
 What the tables establish, and so what VALIDATE compares, per mode: MISC and FEAT (GENERAL, bytes 0-1),
 CR00-CR18 (CRTC, 25 bytes), the AH=1Bh state block from offset 04h (DSTATE, 47 bytes) and the default
-DAC (DAC.COL, DAC.MON). VGATEST ships no sequencer, attribute or graphics controller values and no
+DAC (DAC.COL; DAC.MON is not emitted, see dac_mono in validate.asm). VGATEST ships no sequencer, attribute or graphics controller values and no
 350-line text variants. The register array reserves five sequencer, 21 attribute and nine graphics
 positions, fills them with zero and excludes them from comparison through vgamask.
 
@@ -61,7 +61,7 @@ STATE_FROM, STATE_LEN = 4, 47
 def tables() -> dict[str, bytes]:
     z = zipfile.ZipFile(ZIP)
     return {n: z.read(n) for n in ('CRTC.COL', 'CRTC.MON', 'GENERAL.COL', 'GENERAL.MON',
-                                   'DSTATE.COL', 'DSTATE.MON', 'DAC.COL', 'DAC.MON')}
+                                   'DSTATE.COL', 'DSTATE.MON', 'DAC.COL')}
 
 
 def entry(t: dict[str, bytes], mode: int) -> tuple[bytes, bytes]:
@@ -115,12 +115,6 @@ def generate() -> str:
     d = t['DAC.COL']
     for k in range(0, 768, 24):
         w('  db %s\n' % hexrow(d[k:k + 24]))
-    w('; dac_mon - the mono default DAC palette, VGATEST DAC.MON, 256 entries RGB; a grayscale ramp\n')
-    w('; (R=G=B); a mono display takes the green output (the data book mono signal).\n')
-    w('dac_mon:\n')
-    d = t['DAC.MON']
-    for k in range(0, 768, 16):
-        w('  db %s\n' % hexrow(d[k:k + 16]))
     return out.getvalue()
 
 
