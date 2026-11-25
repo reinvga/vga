@@ -48,6 +48,9 @@ before opening a file in it (an agent that reads a file there loads it automatic
 - [python.md](python.md): the Python conventions for all our Python code (type hints on every
   signature, mypy, at most 120 lines a function); `make typecheck` checks them and CI runs it.
 
+Builds require NASM. 
+The NASM 3.0.2 version we use is available from ../nasm/ from the repo.
+
 ## Documentation
 
 - Documentation is part of the change, not an afterthought. Each source file starts with a header
