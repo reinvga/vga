@@ -252,3 +252,21 @@ header names the rule of each value. The choices the questions ask about:
 
 **Card run wanted:** VBESHOW /R and VALIDATE on the 764-P (1 MB) and DSP-3364P (2 MB) cards, which
 see 107h, 112h and 115h-117h, and the 132-column text modes on both monitors.
+
+### Q-2026-11-25-3 to Q-2026-11-25-5: the Trio64V+ (86C765) (open, 25 November 2026)
+
+**Background:** the owner asked on 25 November 2026 what supporting the Trio64V+ takes. A first
+look: the V+ has the Trio64's PCI IDs, so `post_pci` already accepts it, and `make check CHIP=765`
+passes but for `rom.memsize`, a model gap (the V+ model offers no fast page memory, though V+ table
+5-1 has it). What blocks a V+ image is the specification: POST-6 leaves the V+ outside the target,
+and the POST and FIFO rules the ROM cites are T32/T64-only. The questions:
+
+- Q-2026-11-25-3: the target and the identification. Issue #109 (the sign-on names the 764-P,
+  764X and V+) waits on it and on Q-2026-11-25-2. V+ 13.3 tests CR2F bit 6 alone, which takes
+  the Hercules card's 54h as well; the 764X (20h) and 764-P (02h) have bit 6 = 0.
+- Q-2026-11-25-4: which POST rules hold on the V+, and the V+-only registers (SR1A-SR1C, the
+  Streams Processor in CR67 bits 3-2, the LPB, CR54 bit 2). POST already writes CR67 = 00h.
+- Q-2026-11-25-5: the display FIFO values per mode on the V+ (1-cycle EDO), and T64-CLK-2.
+
+**Card run wanted:** none possible yet; the STB Powergraph 64 and Hercules Terminator 64 need a V+
+image first.

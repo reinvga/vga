@@ -64,6 +64,9 @@ DEFAULT_QUESTIONS = os.path.join('return', 'dirty-side-questions.md')
 TEXT_EXT = ('.txt', '.log', '.dbg', '.md')
 RUN_KEYS = ('Date', 'Card', 'Monitor', 'ROM SHA-256', 'Command')
 Q_FIELDS = ('Milestone', 'Rules', 'Question', 'Observed', 'Tried', 'Wanted')
+# a rule ID in the Rules field: a prefix, any further hyphenated parts and dotted numbers, then -n
+# (MODE-135, B12.35-4, T64-ID-1, V2-PCI-1; issue #108)
+RULE_ID = r'[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*(?:\.[A-Z0-9]+)*-\d+'
 MIN_LINE = 20                     # RX-16: lines this long or longer are compared
 # RX-18: an instruction with a register or memory first operand ("mov al, 3", "out dx, al")
 ASM = re.compile(r'\b(?:mov|movzx|movsx|out|in|push|pop|xor|and|or|add|adc|sub|sbb|cmp|test|shl|shr'
@@ -372,7 +375,7 @@ def check_questions(path: str, export: str) -> None:
             errors.append('%s: Milestone is %r, not 1-4 or later' % (head, ms))
         rules = values.get('Rules', '')
         if rules and rules.lower() != 'none' and not re.fullmatch(
-                r'[A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*-\d+(?:\s*,\s*[A-Z][A-Z0-9]*(?:\.[A-Z0-9]+)*-\d+)*', rules):
+                r'%s(?:\s*,\s*%s)*' % (RULE_ID, RULE_ID), rules):
             errors.append('%s: Rules is %r, not rule IDs or none' % (head, rules))
         cites = re.findall(r'((?:logs|rom)/[\w./-]+):\d+', values.get('Observed', ''))
         if values.get('Observed') and not any(c in exported for c in cites):
