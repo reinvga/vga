@@ -12,6 +12,8 @@
 @rem and go to CARD.TXT, which is packed too. The label is required: without it RUNTESTS stops
 @rem before any test, so no archive is made without the card's name in it. RUNTESTS also stops
 @rem before any test when NEXTNAME finds no name (RESULTS holds the chip's 999).
+@rem Echo stays on, so the screen shows each step of the run; the messages are @echo lines, so
+@rem each is printed once, without its echo command in front of it.
 if "%1"=="" goto nolabel
 if not exist results\nul md results
 nextname
@@ -49,17 +51,17 @@ vgalog /U
 zip -q %ZIPNAME% validate.log vbeshow.log vgashow.log validate.dbg vbeshow.dbg vgashow.dbg
 zip -q %ZIPNAME% vgaregs.txt vgalog.bin vgalog1.bin vgalog2.bin vgalog3.bin
 zip -q %ZIPNAME% card.txt
-echo RUNTESTS: the results are in %ZIPNAME%
-echo 
+@echo RUNTESTS: the results are in %ZIPNAME%
+@echo 
 goto end
 
 :noname
-echo RUNTESTS: NEXTNAME found no name for the results archive.
-echo No test was run.
+@echo RUNTESTS: NEXTNAME found no name for the results archive.
+@echo No test was run.
 goto end
 
 :nolabel
-echo RUNTESTS: name the card first, for example: RUNTESTS 764-P early 1MB 50MHz
-echo No test was run.
+@echo RUNTESTS: name the card first, for example: RUNTESTS 764-P early 1MB 50MHz
+@echo No test was run.
 :end
 set ZIPNAME=
