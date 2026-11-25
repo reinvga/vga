@@ -67,10 +67,11 @@ What the cards showed that the data book and the emulators do not; each comes wi
   mapping) and bit 6 (high speed text font fetch) off, with the bank in CR6A = bank x 4. With bit
   3 on (ROM 0.1.17, after reading VGADOC S3.TXT CR31 bit 3 "Set to enable access to video memory
   above 256k") the window wrapped at 256 KB of memory whatever the bank register; CR31 = 01h
-  reached every bank (VALIDATE /V D:PPV, late 764-P). With CR31 = 41h (the ROM before 0.1.17, bit
-  6 from the 40 MHz rule) every bank aliased on the early 764-P and the 764X; whether bit 6 or the
-  card was the cause is open (D:PPV variants 8 and 9 on the early cards). The data book says none
-  of this. The emulator wraps the planar window at 256 KB while bit 3 is 1. Issue #99.
+  reached every bank (VALIDATE /V D:PPV, late and early 764-P). Bit 6 does the same: with CR31 =
+  41h (the ROM before 0.1.17, bit 6 from the 40 MHz rule) every bank aliased on the early 764-P and
+  the 764X, and on the early 764-P the probe's 41h aliased where 01h reached every bank. The data
+  book says none of this. The emulator wraps the planar window at 256 KB while bit 3 or bit 6 is
+  1. Issue #99.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`

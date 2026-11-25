@@ -65,10 +65,11 @@ The rules each value follows (spec B unless named):
   in CR6A reaches past the first 64 KB of each plane, bit 3 = 0 (the IBM mapping) and bit 6 = 0.
   Issue #99, from the cards, not the data book: with bit 3 = 1 (the enhanced mapping, ROM 0.1.17)
   the planar window wrapped at 256 KB of memory whatever the bank register, while CR31 = 01h with
-  CR6A = bank x 4 reached every bank (VALIDATE /V D:PPV, late 764-P, 25 November 2026). The ROM
-  before 0.1.17 had CR31 = 41h, bit 6 from the 40 MHz rule below, and every bank aliased on the
-  early 764-P and the 764X; bit 6 (high speed text font fetch) is for text (T64-CLK-2), so the
-  planar modes leave it off (project choice) until a card run tells whether it was the cause.
+  CR6A = bank x 4 reached every bank (VALIDATE /V D:PPV, late and early 764-P, 25 November 2026).
+  CR31 bit 6 (high speed text font fetch, from the 40 MHz rule below) does the same as bit 3: with
+  CR31 = 41h, the ROM before 0.1.17, every bank aliased on the early 764-P and the 764X, and the
+  probe's CR31 = 41h variant aliased on the early 764-P where 01h reached every bank. Bit 6 is for
+  text (T64-CLK-2), so the planar modes leave it off at every clock.
 - Text modes: 8-dot characters, the registers of mode 03h at 200 lines (Ferraro Table 9.6) but
   the palette (the EGA values, B00-11) and the timing; the 16-line cell's cursor and underline of
   mode 03h at 400 lines (VGATEST). TEXT132: the 132-column line is the 640-pixel line of DMT
