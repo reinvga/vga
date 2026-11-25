@@ -1626,9 +1626,10 @@ def t_validate_vbe(c: Ctx) -> str:
     count = {n: sum(1 for l in tests if l.startswith(n)) for n in names}
     wrong = ['%s x%d' % (n, k) for n, k in count.items() if k != 1]
     check(not wrong, 'VBE lines not there exactly once: %s; lines %s' % (', '.join(wrong), tests))
-    # PASS or INFO: the model has no DDC lines (4F15 says so, INFO), and a BIOS may lack the VBE 2.0
-    # functions or the S3 OEM 4F14h (INFO); a FAIL or WARN is an error on every ROM. The 4F15 line is
-    # its own check (validate_vbe.4f15), so that EXPECTED_FAIL can name it alone
+    # PASS or INFO: the model has no DDC lines and the ROM's 4F15h fails every read (INFO "DDC2 not
+    # offered"), and a BIOS may lack the VBE 2.0 functions or the S3 OEM 4F14h (INFO); a FAIL or WARN
+    # is an error on every ROM. The 4F15 line is its own check (validate_vbe.4f15), so that
+    # EXPECTED_FAIL can name it alone
     ddc = [l.strip() for l in tests if l.startswith('4F15 DDC')]
     ok = ('PASS', 'INFO')
     c.sub('validate_vbe.4f15', 'PASS' if all(l.endswith(ok) for l in ddc) else 'FAIL', '; '.join(ddc))
@@ -4241,10 +4242,20 @@ def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
     # VBE-1, VBE-3: functions outside 00h-08h (4F03h, 4F04h, 4F06h and 4F07h by the owner's decisions
     # of 24 November 2026, 4F08h by that of 25 November 2026)
     before = vga_state(m)
-    for ax in (0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F15, 0x4F4F, 0x4FFF):
+    for ax in (0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F16, 0x4F4F, 0x4FFF):
         r = m.int10(ax, bx=0x0101, cx=0, dx=0)
         check(r['ax'] & 0xFF != 0x4F, 'VBE-3: AX=%04Xh returned AX %04X (AL 4Fh: supported)' % (ax, r['ax']))
     check(vga_state(m) == before, 'VBE-3: an unsupported function changed the video state')
+    # VBE-1, VBE-2: 4F15h (VBE/DDC, the owner's decision of 25 November 2026) is supported and fails
+    # every subfunction, so no EDID is read (RBIL AX=4F15h AH=01h); the EDID buffer stays as it was
+    for bl in (0x00, 0x01, 0x02, 0xFF):
+        m.mu.mem_write(0x9000, b'\xEE' * 0x80)
+        r = m.int10(0x4F15, bx=bl, cx=0, dx=0, es=0x0900, di=0)
+        check((r['ax'], r['bx'], r['cx'], r['dx'], r['es']) == (0x014F, bl, 0, 0, 0x0900),
+              'VBE-1: 4F15h BL=%02X returned AX %04X BX %04X CX %04X DX %04X ES %04X'
+              % (bl, r['ax'], r['bx'], r['cx'], r['dx'], r['es']))
+        check(m.mem(0x9000, 0x80) == b'\xEE' * 0x80, 'VBE-2: 4F15h BL=%02X wrote the EDID buffer' % bl)
+    check(vga_state(m) == before, 'VBE-2: 4F15h changed the video state')
     # VBE-41, VBE-2: refused numbers change nothing
     for bx in (0x0106, 0x8106, 0x0118, 0x011A, 0x017F, 0x01FF, 0x0200, 0x4101, 0x4100, 0x0013, 0x0003, 0x0000):
         r = m.int10(0x4F02, bx=bx, cx=0x1234, dx=0x5678)
@@ -5072,8 +5083,6 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # out the milestone 1 text set (modes 00h-03h and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=10h, AH=11h,
 # AH=1Bh, and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
 EXPECTED_FAIL = {
-    # VBE/DDC: no 4F15h in the ROM (VBE 1.2 scope), so VALIDATE's '4F15 DDC EDID' line is WARN 02
-    'validate_vbe.4f15': '4F15h DDC (VBE/DDC is not in the ROM: VALIDATE WARN 02)',
     # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
