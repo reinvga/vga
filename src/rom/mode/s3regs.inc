@@ -85,6 +85,10 @@ mode_vga_cr:
                                 ;   power-on (MODE-144)
         db 0x54, 0xFF, 0xF8     ; CR54 = F8h: M = 31 (MODE-148, screen off)
         db 0x60, 0xFF, 0xFF     ; CR60 = FFh (MODE-148)
+        db 0x45, 0xFF, 0x00     ; CR45 = 00h: hardware cursor off, as POST leaves it (project
+                                ;   choice: a driver's cursor must not outlive our mode set; the
+                                ;   whole byte is written, as reading CR45 moves the cursor stack,
+                                ;   T32/64 CR45; issue #149)
         db 0xFF
 mode_vga_sr:
         db 0x15, 0x71, 0x02     ; SR15 bits 6, 5, 4, 0 = 0, bit 1 = 1 (MODE-145)
@@ -111,6 +115,8 @@ mode_enh_cr:
         db 0x3C, 0xFF, 0x00     ; CR3C = 00h (MODE-105)
         db 0x34, 0x10, 0x10     ; CR34 bit 4 = 1: the FIFO fetch start of CR3B on (MODE-134)
         db 0x60, 0xFF, 0xFF     ; CR60 = FFh: N (MODE-135)
+        db 0x45, 0xFF, 0x00     ; CR45 = 00h: hardware cursor off, as in the VGA table above
+                                ;   (project choice; issue #149)
         db 0xFF
 mode_enh_sr:
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-122; 107h sets it again)
