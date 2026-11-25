@@ -125,7 +125,7 @@ Tests
                    once WARN 04; no other line reports a DAC entry, /V has the D:DAC records
   validate_vlog    VALIDATE /V /G vesamodes,vesafn,bench: the ROM named (D:ENV VROMID=, CRC=), each result
                    line whole in D:RES, D:TEST VESA with the mode, the VRAM test's D:VRS and the planar
-                   D:PLN/D:PPG records, clean and with the card faults of 25 November 2026 (planar banks
+                   D:PLN/D:PPG/D:PPV records, clean and with the card faults of 25 November 2026 (planar banks
                    aliased, VRAM bit 15 of the upper dword): D:VRS names lane 5 bit 15, register dumps
                    follow; on the console the same output and D:RES records (issue #106)
   validate_vbe     VALIDATE's extra VBE function tests alone (4F00 capabilities vs 4F08, 4F04 per state mask,
@@ -1630,6 +1630,7 @@ def vlog_clean(c: Ctx, out: str, dl: list[str]) -> None:
     check([l.split()[1] for l in vrs] == ['pat=00000000', 'pat=FFFFFFFF'], 'D:VRS records: %r' % vrs)
     check(all(' err=0 or=00000000:00000000 lanes=0 0 0 0 0 0 0 0' in l for l in vrs), 'D:VRS errors: %r' % vrs)
     check(not [l for l in dl if l.startswith('D:PLN')], 'D:PLN without a planar error')
+    check(not [l for l in dl if l.startswith('D:PPV')], 'D:PPV without a planar pages error')
     for l in dl:
         if l.startswith('D:PPG'):
             m = re.fullmatch(r'D:PPG bank=([0-9A-F]{2}) exp=([0-9A-F]{8}) got=([0-9A-F]{8}) CR6A=[0-9A-F]{2}', l)
@@ -1658,13 +1659,34 @@ def vlog_faulty(out: str, dl: list[str]) -> None:
         last = '5A5A%04X' % (len(pg) - 1)
         check(all(dl[i].split()[3] == 'got=' + last for i in pg), 'D:PPG: not every bank shows %s' % last)
         check(dl[pg[-1] + 1].startswith('D:REG'), 'no register dump after the planar pages: %r' % dl[pg[-1] + 1])
+        vlog_ppv(dl, len(pg))
+
+
+def vlog_ppv(dl: list[str], banks: int) -> None:
+    """The planar window probe after the planar pages fail (D:PPV, issue #99): 8 variants, each with
+    its registers and every bank's dword. The model's planar window stays on bank 0 (vlog_faults), so
+    every planar variant shows its last tag in every bank; variant 7 (chain 4, CR6A = bank) is the
+    packed path, where each bank shows its own tag."""
+    pv = [re.fullmatch(r'D:PPV v=([0-9A-F]{2}) CR31=([0-9A-F]{2}) CR3A=[0-9A-F]{2} CR40=[0-9A-F]{2} '
+                       r'CR35=[0-9A-F]{2} CR51=[0-9A-F]{2} CR6A=[0-9A-F]{2} SR04=([0-9A-F]{2}) got=((?: [0-9A-F]{8})+)', l)
+          for l in dl if l.startswith('D:PPV')]
+    check(len(pv) == 8 and all(pv), 'D:PPV records: %r' % [l for l in dl if l.startswith('D:PPV')])
+    for m in pv:
+        assert m is not None
+        v = int(m.group(1), 16)
+        got = m.group(4).split()
+        own = ['5A5A%02X%02X' % (v, b) for b in range(banks)]
+        want = own if v == 7 else [own[-1]] * banks
+        check(got == want, 'D:PPV v=%d: %s, expected %s' % (v, got, want))
+        check((int(m.group(3), 16) & 8) == (8 if v == 7 else 0), 'D:PPV v=%d: SR04=%s' % (v, m.group(3)))
+        check(m.group(2) == ('01' if v == 8 else '49'), 'D:PPV v=%d: CR31=%s' % (v, m.group(2)))
 
 
 def t_validate_vlog(c: Ctx) -> str:
     """VALIDATE /V, the records that diagnose a card run (VLOG_GROUPS): the ROM (D:ENV VROMID=, CRC=),
     each result line whole in a D:RES record, the VESA tests named with their mode; the VRAM test's
     D:VRS summary, the planar check's D:PLN and the planar pages' D:PPG records with a register dump
-    in the mode, on a clean model and on one with the faults of the 25 November card runs
+    in the mode and the planar window probe (D:PPV), on a clean model and on one with the faults of the 25 November card runs
     (vlog_faults). The same run with stdout on the console prints the same and logs the same D:RES
     records (issue #106: the console output is held outside the program's segment)."""
     com = c.tool('VALIDATE.COM')

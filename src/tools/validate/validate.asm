@@ -9267,7 +9267,8 @@ start_wrap:
 ; a bank not showing its own dword is an alias (fail 1), CR6A not holding bank*4 is WARN 01 (masked
 ; to bits 4-0; the reserved bits 7-6 read 1 on the card). With no page past 256 KB/plane (1 MB or
 ; less) a SKIP line. /V: every bank's dword and CR6A (D:PPG; an alias shows the dword of the bank it
-; reached) and, after a fail or warn, a register dump while 102h is still set (issue #99).
+; reached) and, after a fail or warn, a register dump while 102h is still set and the window probe
+; (ppprobe, D:PPV: which registers move the planar window; issue #99).
 
 planar_pages:
         mov ax,[banks]
@@ -9358,12 +9359,209 @@ planar_pages:
         or eax,[ppcr]
         jz .pr
         call vregs                      ; /V: the registers while 102h is still set
+        call ppprobe                    ; /V: which registers move the planar window (#99)
 .pr:    xor si,si                       ; bank 0 and text mode, as vesa_func leaves it
         call setbank
         mov ax,3
         int 0x10
         call tend
         ret
+
+; /V, after a planar pages fail or warn, still in 102h: which registers move the planar window on
+; this card. Issue #99: CR6A held bank x 4 after every 4F05 (T32/64 CR6A, CR31 bit 0; VGADOC
+; SUPERVGA.PAS banks the same way), yet every bank reached the same memory. Raw values, no verdict
+; and no change to the result line. Each variant of pptab sets its registers, writes the tag
+; 5A5A0000h + variant x 100h + bank at offset 0 of every bank, then reads each bank back. A
+; variant whose banks all show their own tag reaches distinct memory; one where every bank shows
+; the last tag does not move the window. D:PPV v= CR31= CR3A= CR40= CR35= CR51= CR6A= SR04= (as
+; read after the last bank was set) got= (the dword of each bank). The registers are put back
+; as the mode set left them after each variant.
+; In: 102h set, [ppbanks]. Out: nothing; AX, BX, SI, EAX changed.
+ppprobe:
+        cmp byte [vflag],1
+        jne .ret
+        call unlock
+        mov si,ppsave                   ; CR31, CR35, CR51, CR6A, CR40, CR3A as the mode set left them
+        mov bx,ppregs
+.sv:    mov al,[bx]
+        call rdcr
+        mov [si],ah
+        inc si
+        inc bx
+        cmp bx,ppregs+6
+        jb .sv
+        mov al,4
+        call rdsr
+        mov [si],ah                     ; SR04
+        mov byte [ppv],0
+.v:     movzx bx,byte [ppv]
+        mov ax,bx
+        add bx,bx
+        add bx,ax
+        add bx,bx                       ; 6 bytes an entry
+        add bx,pptab
+        mov [ppent],bx
+        mov ah,[bx+1]                   ; CR31, FFh: as the mode set left it
+        cmp ah,0xFF
+        je .s4
+        mov al,0x31
+        call ppwcr
+.s4:    mov ah,[ppsave+6]
+        or ah,[bx+2]
+        mov al,4
+        push dx
+        mov dx,0x3C4
+        out dx,ax
+        pop dx
+        mov ah,[ppsave+2]               ; CR40
+        or ah,[bx+3]
+        mov al,0x40
+        call ppwcr
+        mov ah,[ppsave+1]               ; CR3A
+        or ah,[bx+4]
+        mov al,0x3A
+        call ppwcr
+        xor si,si
+.w:     call ppbank
+        call pptag
+        push es
+        push word 0xA000
+        pop es
+        mov [es:0],eax
+        pop es
+        inc si
+        cmp si,[ppbanks]
+        jb .w
+        VS 'D:PPV v='
+        mov al,[ppv]
+        inc al
+        call vhex2
+        mov bx,ppregs
+.lr:    call vsp
+        mov al,[bx]
+        call vhex2r                     ; 'CRxx=' and the value
+        inc bx
+        cmp bx,ppregs+6
+        jb .lr
+        VS ' SR04='
+        mov al,4
+        call rdsr
+        mov al,ah
+        call vhex2
+        VS ' got='
+        xor si,si
+.r:     call ppbank
+        push es
+        push word 0xA000
+        pop es
+        mov eax,[es:0]
+        pop es
+        call vsp
+        call vhex8
+        inc si
+        cmp si,[ppbanks]
+        jb .r
+        call vnl
+        mov si,ppsave                   ; put the registers back: CR6A last, so CR35/CR51 count again
+        mov bx,ppregs
+.rs:    mov al,[bx]
+        mov ah,[si]
+        call ppwcr
+        inc si
+        inc bx
+        cmp bx,ppregs+6
+        jb .rs
+        mov al,4
+        mov ah,[si]
+        push dx
+        mov dx,0x3C4
+        out dx,ax
+        pop dx
+        inc byte [ppv]
+        cmp byte [ppv],PPVN
+        jb .v
+.ret:   ret
+
+; vhex2r: /V, 'CRxx=yy' for the CRTC register AL (no leading space). Kept: everything.
+vhex2r: push ax
+        VS 'CR'
+        call vhex2
+        VS '='
+        call rdcr
+        mov al,ah
+        call vhex2
+        pop ax
+        ret
+
+; ppbank: set bank SI the way the current pptab entry ([ppent]) says. Kept: everything.
+; Field 0: CR6A = bank x 4; 1: CR6A = bank; 2: CR6A = 0 and the old fields CR35 bits 3-0 and CR51
+; bits 3-2 = bank x 4 (T32/64 CR35, CR51: they count while CR6A is 0); 3: the same with the bank.
+ppbank: push ax
+        push bx
+        mov bx,[ppent]
+        mov bl,[bx]                     ; the bank field
+        mov ax,si
+        test bl,1
+        jnz .u
+        shl al,2                        ; fields 0 and 2: bank x 4
+.u:     cmp bl,2
+        jae .old
+        mov ah,al
+        mov al,0x6A
+        call ppwcr
+        jmp .x
+.old:   mov bh,al                       ; BH = the page
+        mov ax,0x006A
+        call ppwcr
+        mov al,0x35
+        call rdcr
+        and ah,0xF0
+        mov al,bh
+        and al,0x0F
+        or ah,al
+        mov al,0x35
+        call ppwcr
+        mov al,0x51
+        call rdcr
+        and ah,0xF3
+        mov al,bh
+        shr al,2
+        and al,0x0C
+        or ah,al
+        mov al,0x51
+        call ppwcr
+.x:     pop bx
+        pop ax
+        ret
+
+; pptag: EAX = 5A5A0000h + (variant + 1) x 100h + bank SI. Kept: everything else.
+pptag:  movzx eax,byte [ppv]
+        inc ax
+        shl ax,8
+        or ax,si
+        or eax,0x5A5A0000
+        ret
+
+; ppwcr: CRTC register AL = AH (102h is a colour mode: 3D4h). Kept: everything.
+ppwcr:  push dx
+        mov dx,0x3D4
+        out dx,ax
+        pop dx
+        ret
+
+; The planar window variants (ppprobe): the bank field (ppbank), CR31 (FFh: as the mode set left
+; it) and the bits ORed into SR04, CR40 and CR3A, and a 0. Sources: T32/64 CR31 bits 0 and 3,
+; CR35, CR51, CR6A, CR40 bit 0, CR3A bit 4, SR04 bit 3; VGADOC S3.TXT CR31 bit 3.
+pptab   db 0,0xFF,0,0,0,0               ; 1: CR6A = bank x 4, the ROM's 4F05 (a control)
+        db 1,0xFF,0,0,0,0               ; 2: CR6A = bank
+        db 2,0xFF,0,0,0,0               ; 3: CR6A = 0, CR35/CR51 = bank x 4
+        db 3,0xFF,0,0,0,0               ; 4: CR6A = 0, CR35/CR51 = bank
+        db 0,0xFF,0,1,0,0               ; 5: CR6A = bank x 4, CR40 bit 0 (enhanced register access)
+        db 0,0xFF,0,0,0x10,0            ; 6: CR6A = bank x 4, CR3A bit 4 (enhanced 256-colour mode)
+        db 1,0xFF,8,0,0,0               ; 7: CR6A = bank, SR04 bit 3 (chain 4: the packed path of 101h)
+        db 0,0x01,0,0,0,0               ; 8: CR6A = bank x 4, CR31 = 01h (IBM mapping, the ROM before #105)
+PPVN    equ 8
+ppregs  db 0x31,0x3A,0x40,0x35,0x51,0x6A ; saved, logged and put back in this order (CR6A last)
 
 bufphys:                                ; EAX = physical address of cmpbuf
         movzx eax,word [cs:segds]
@@ -10176,6 +10374,9 @@ ppbanks dw 0                            ; the planar bank count (window pages pe
 ppmask  db 0                            ; the CR6A bank field mask (5 bits up to 2 MB, 6 with 4 MB)
 pperr   dd 0                            ; planar pages: aliased banks
 ppcr    dd 0                            ; planar pages: banks with CR6A not bank*4
+ppv     db 0                            ; ppprobe: the variant (0-based)
+ppent   dw 0                            ; ppprobe: its pptab entry
+ppsave  times 7 db 0                    ; ppprobe: CR31 CR3A CR40 CR35 CR51 CR6A SR04 as found
 pass    db 0
 fails   dw 0
 warns   dw 0
