@@ -12,35 +12,38 @@
 @rem and go to CARD.TXT, which is packed too. The label is required: without it RUNTESTS stops
 @rem before any test, so no archive is made without the card's name in it. RUNTESTS also stops
 @rem before any test when NEXTNAME finds no name (RESULTS holds the chip's 999).
-if "%1"=="" goto nolabel
-if not exist results\nul md results
-nextname
-if errorlevel 1 goto noname
-if not exist zipname.bat goto noname
-call zipname
-echo %1 %2 %3 %4 %5 %6 %7 %8 %9 > card.txt
+@rem Echo stays on, so the screen shows each tool as it runs (VGALOG, VGAREGS, the tests, ZIP). The
+@rem rest (the IF, CALL, GOTO and SET lines, the file shuffling) starts with @ and is not shown,
+@rem and the messages are @echo lines, so each is printed once without its echo command.
+@if "%1"=="" goto nolabel
+@if not exist results\nul md results
+@nextname
+@if errorlevel 1 goto noname
+@if not exist zipname.bat goto noname
+@call zipname
+@echo %1 %2 %3 %4 %5 %6 %7 %8 %9 > card.txt
 vgalog /M /XL
-if exist vgaregs.txt del vgaregs.txt
+@if exist vgaregs.txt del vgaregs.txt
 vgaregs before tests
 vgaregs before VALIDATE
 VALIDATE /V /S > VALIDATE.LOG
 vgalog /D
-if exist vgalog1.bin del vgalog1.bin
-if exist vgalog.bin ren vgalog.bin vgalog1.bin
+@if exist vgalog1.bin del vgalog1.bin
+@if exist vgalog.bin ren vgalog.bin vgalog1.bin
 vgalog /U
 vgalog /M /XL
 vgaregs before VBESHOW
 VBESHOW /R /V /S > VBESHOW.LOG
 vgalog /D
-if exist vgalog2.bin del vgalog2.bin
-if exist vgalog.bin ren vgalog.bin vgalog2.bin
+@if exist vgalog2.bin del vgalog2.bin
+@if exist vgalog.bin ren vgalog.bin vgalog2.bin
 vgalog /U
 vgalog /M /XL
 vgaregs before VGASHOW
 VGASHOW /R /V /S > VGASHOW.LOG
 vgalog /D
-if exist vgalog3.bin del vgalog3.bin
-if exist vgalog.bin ren vgalog.bin vgalog3.bin
+@if exist vgalog3.bin del vgalog3.bin
+@if exist vgalog.bin ren vgalog.bin vgalog3.bin
 vgalog /U
 vgalog /M /XL
 vgaregs after tests
@@ -49,17 +52,17 @@ vgalog /U
 zip -q %ZIPNAME% validate.log vbeshow.log vgashow.log validate.dbg vbeshow.dbg vgashow.dbg
 zip -q %ZIPNAME% vgaregs.txt vgalog.bin vgalog1.bin vgalog2.bin vgalog3.bin
 zip -q %ZIPNAME% card.txt
-echo RUNTESTS: the results are in %ZIPNAME%
-echo 
-goto end
+@echo RUNTESTS: the results are in %ZIPNAME%
+@echo 
+@goto end
 
 :noname
-echo RUNTESTS: NEXTNAME found no name for the results archive.
-echo No test was run.
-goto end
+@echo RUNTESTS: NEXTNAME found no name for the results archive.
+@echo No test was run.
+@goto end
 
 :nolabel
-echo RUNTESTS: name the card first, for example: RUNTESTS 764-P early 1MB 50MHz
-echo No test was run.
+@echo RUNTESTS: name the card first, for example: RUNTESTS 764-P early 1MB 50MHz
+@echo No test was run.
 :end
-set ZIPNAME=
+@set ZIPNAME=
