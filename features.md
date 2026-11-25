@@ -139,7 +139,7 @@ the VI-941B and the DSP-3364P (2 MB).
 | Feature | Status | Notes |
 | --- | --- | --- |
 | BIOS text and pixel calls in VESA text modes and 102h | Yes | |
-| AH=0Eh (teletype, DOS output) in the direct colour modes 10Dh-117h | Yes | #77; ModeAttributes D2 stays 0. Emulator only, card run pending |
+| AH=0Eh (teletype, DOS output) in the direct colour modes 10Dh-117h | Yes | #77; ModeAttributes D2 stays 0. Checked by VALIDATE (`AH=0Eh text in mode` lines) and shown by VBESHOW; card run pending |
 | BIOS text and pixel calls in other VESA graphics modes | No | #74, #75 |
 | Graphics engine (fills, BitBLT) | Partial | The clear at a VESA mode set, and the AH=0Eh scroll in the direct colour modes (one BitBLT and one fill, #77); colour expansion modelled in the emulator and checked on a card, not used yet (#71, #74, #76) |
 | Clearing memory at a VESA mode set | Yes | One graphics engine fill of all memory, the CPU if the engine does not finish (#72); the standard modes by the CPU. Checked on the VI-941B and the DSP-3364P with ROM 0.1.23: the last 64 KB of 2 MB reads zero |

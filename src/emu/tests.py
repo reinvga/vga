@@ -1103,6 +1103,52 @@ def t_vbeshow_text(c: Ctx) -> str:
     return '%d text modes' % len(VBESHOW_TEXT)
 
 
+def t_vbeshow_tty(c: Ctx) -> str:
+    """VBESHOW's AH=0Eh line (issue #77): in direct colour mode 111h it prints 'INT 10h AH=0Eh text'
+    through INT 10h AH=0Eh with BX=000Fh, from the row (YRes / 2 + 32) / cell rounded up and the
+    column (columns - 19) / 2, and at its next INT 10h call every cell holds the glyph in colour 0Fh
+    (direct_cell); in 101h (8 bits a pixel) it makes no AH=0Eh call."""
+    com = c.tool('VBESHOW.COM')
+    text = b'INT 10h AH=0Eh text'
+    mp = c.machine()
+    mp.int10(0x4F02, bx=0x111)
+    white = direct_pixel(mp, 0x0F, 16)
+    err: list[str] = []
+    for mode in (0x111, 0x101):
+        calls: list[tuple[int, int]] = []
+        at: list[int] = []
+        cells: list[str] = []
+        def hook(m: Machine, regs: dict[str, int]) -> None:
+            if regs['ax'] >> 8 == 0x0E:
+                if not calls:
+                    at.append(bda(m, 0x50, 2))
+                calls.append((regs['ax'] & 0xFF, regs['bx']))
+            elif calls and not cells:
+                row, col = at[0] >> 8, at[0] & 0xFF
+                cells.append('; '.join(e for e in (direct_cell(m, 0x111, row, col + k, ch, white)
+                                                   for k, ch in enumerate(text)) if e) or 'ok')
+        m = c.machine()
+        vbe_fixture(m, hook)
+        r = m.run_com(com, '%X /S' % mode)
+        c.save('VBESHOW-TTY-%X' % mode, r)
+        if r.exit != ('exit', 0):
+            err.append('%03Xh: VBESHOW ended with %s' % (mode, r.exit))
+        elif mode == 0x101:
+            if calls:
+                err.append('101h: %d AH=0Eh calls' % len(calls))
+        else:
+            cell = 16
+            want = ((240 + 32 + cell - 1) // cell) << 8 | (80 - len(text)) // 2
+            if [ch for ch, _ in calls] != list(text) or any(bx != 0x0F for _, bx in calls):
+                err.append('111h: AH=0Eh calls %r' % calls[:4])
+            if at != [want]:
+                err.append('111h: the line from cursor %s, not %04X' % (['%04X' % k for k in at], want))
+            if cells != ['ok']:
+                err.append('111h: cells %s' % cells)
+    check(not err, '; '.join(err))
+    return 'the AH=0Eh line in 111h, none in 101h'
+
+
 # The standard mode viewers (src/tools/common/stdshow.inc): each tool's modes with the result line
 # its /R run must print (IBM resolution and colour depth), the refresh in Hz and the CRTC total
 # lines of the IBM VGA timing, and its AH=12h BL=30h scan line choice with the character height
@@ -1631,7 +1677,61 @@ def t_validate_vbe(c: Ctx) -> str:
     bad = [l.strip() for l in tests if not l.startswith('4F15 DDC') and not l.rstrip().endswith(ok)]
     check(not bad, '%d tests not PASS or INFO:\n    ' % len(bad) + '\n    '.join(bad))
     vendor_checks(c, 'validate_vbe', tests=tests)
-    return '%d tests' % len(tests)
+    direct = direct_text_lines(lines, 'validate_vbe')
+    want = [mode for mode in vesa_supported(c.machine()) if mode in DIRECT_MODES]
+    check(sorted(direct) == want, 'AH=0Eh text lines for %s, not the direct colour modes %s'
+          % (['%03Xh' % k for k in sorted(direct)], ['%03Xh' % k for k in want]))
+    bad = [l for l in direct.values() if not l.endswith('PASS')]
+    check(not bad, '%d AH=0Eh text lines not PASS:\n    ' % len(bad) + '\n    '.join(bad))
+    return '%d tests, AH=0Eh text in %d modes' % (len(tests), len(direct))
+
+
+def direct_text_lines(lines: list[str], what: str) -> dict[int, str]:
+    """VALIDATE's 'AH=0Eh text in mode xxxx' result lines (dtext, issue #77) by mode, each mode once."""
+    out: dict[int, str] = {}
+    for l in lines:
+        mm = re.match(r'AH=0Eh text in mode ([0-9A-F]{4}) .*  (PASS|FAIL [0-9A-F]+|WARN [0-9A-F]+|INFO)$', l)
+        if mm:
+            k = int(mm.group(1), 16)
+            check(k not in out, '%s: AH=0Eh text in mode %04X twice' % (what, k))
+            out[k] = l.strip()
+    return out
+
+
+def t_validate_direct_text(c: Ctx) -> str:
+    """Negative controls of VALIDATE's AH=0Eh text test (dtext, issue #77; the run with the ROM intact is
+    validate_vbe): with AH=0Eh a no-op (Machine.noop, POST run fresh) every line is WARN 1, nothing
+    drawn with ModeAttributes D2 = 0; with the engine stuck from the 'Q' that wraps below the last row
+    (a fixture on the INT 10h entry) the scroll does not happen and every line fails with bit 8."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_validate_vbe(tmp)
+    old_noop = Machine.noop
+    try:
+        Machine.noop = [{'ah': 0x0E}]
+        Machine.noop_hits = 0
+        m = Machine(c.rom, keys=[])
+        m.post()
+        r = m.run_com(com, '/S')
+    finally:
+        Machine.noop = old_noop
+    c.save('VALDTX-NOOP', r)
+    check(r.exit and r.exit[0] == 'exit', 'AH=0Eh no-op: VALIDATE did not end: %s' % (r.exit,))
+    text = r.stdout.decode('latin1')
+    warn = direct_text_lines([l for _, l in tagged(text, 'VALIDATE')], 'AH=0Eh no-op')
+    bad = [l for l in warn.values() if not l.endswith('nothing drawn (D2 = 0)  WARN 01')]
+    check(bool(warn) and not bad, 'AH=0Eh no-op: lines not WARN 01 (%d lines):\n    ' % len(warn) + '\n    '.join(bad))
+    m = c.machine()
+    def stick(mm: Machine, regs: dict[str, int]) -> None:
+        if regs['ax'] == 0x0E51:
+            mm.engine.stuck = True
+    vbe_fixture(m, stick)
+    r = m.run_com(com, '/S')
+    c.save('VALDTX-STUCK', r)
+    check(r.exit and r.exit[0] == 'exit', 'stuck engine: VALIDATE did not end: %s' % (r.exit,))
+    fail = direct_text_lines([l for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE')], 'stuck engine')
+    bad = [l for l in fail.values() if not re.search(r'  FAIL ([0-9A-F]+)$', l) or not int(l.split()[-1], 16) & 8]
+    check(bool(fail) and not bad, 'stuck engine: lines without fail bit 8 (%d lines):\n    ' % len(fail) + '\n    '.join(bad))
+    return '%d modes: WARN without AH=0Eh, FAIL 8 without the scroll' % len(warn)
 
 
 def t_validate_vga(c: Ctx) -> str:
@@ -5288,7 +5388,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -5342,8 +5442,9 @@ TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
-    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean',
+    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
+    'validate_direct_text': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
     'validate_mclk_board': 's3 card cleanroom clean',
