@@ -9,7 +9,7 @@
 ;   VBESHOW mode [/L]      set one mode (hex: 106, 0x106 or 106h) and draw the test picture
 ;   VBESHOW /I [/L]        interactive: list of the modes VBESHOW can show, arrows select, Enter shows,
 ;                        any key returns to the list, L toggles the line pattern, Esc quits
-;   VBESHOW /A [/L]        every graphics mode in turn: picture and info per mode, a beep when the mode
+;   VBESHOW /A [/L]        every mode in turn (text modes too): picture and info per mode, a beep when the mode
 ;                        is up, any key for the next mode, Esc stops; a summary is printed at the end
 ;   VBESHOW /R [/L]        robot: as /A, but each mode stays about 0.5 s (9 BIOS ticks) and no key is
 ;                        needed (Esc still stops), no beep; for logs of every mode switch:
@@ -28,7 +28,8 @@
 ;   /L                   alternating 1-pixel vertical lines over the whole screen instead of the bars
 ;   /V                   debug log in VBESHOW.DBG (see src/tools/common/vdebug.inc): the NASM version
 ;                        that assembled this tool (D:ENV NASM=), the ROM version (D:ENV ROM=), every INT 10h call, 4F00/4F01
-;                        blocks, registers and per-frame timer counts of each mode shown
+;                        blocks, the three info box lines (D:INF), registers and per-frame timer counts of
+;                        each mode shown
 ;   /S                   silent: no monitor warning and no key press before the modes (batch runs)
 ;
 ; Cleanroom rule (AGENTS.md): VBESHOW stays cleanroom permissible. It observes (measures, dumps,
@@ -41,6 +42,15 @@
 ;   single-pixel checkers    bottom half: a sharp, even grey texture; smearing or moire = wrong LCD
 ;                            clock/phase or a monitor scaler
 ;   1-pixel white frame      all four edges visible and straight: the visible area is exactly XRes x YRes
+;   text modes (108h-10Ch)   the same picture in character cells (textpic): a frame of full blocks (DBh,
+;                            white) on every edge cell, 16 bars of full blocks in the top half and of
+;                            the 50 % shade (B1h) in the bottom half, the info box in the middle of the
+;                            text screen, the cursor hidden; /L: columns of white blocks and spaces.
+;                            The result line says "text": "Mode 0108  80x60x4 text, 59.9 Hz  31.4 kHz
+;                            525 lines total". Expected on the current ROM: 108h at 59.9 Hz, 31.4 kHz,
+;                            525 lines (VESA 640x480 timing); 109h-10Ch are held back (issue #98), 4F01h
+;                            refuses them ("mode info (4F01) failed, BIOS status 014F"). The emulator
+;                            test vbeshow_text checks each, with 109h-10Ch as expected failures
 ;   /L line pattern          sharp vertical lines everywhere when the LCD clock (total pixels per line)
 ;                            and phase are right; beats or vertical bands when the clock is wrong
 ;   info box                 mode number and size, measured refresh in Hz, line frequency in kHz and the
@@ -52,12 +62,13 @@
 ;   waits for a key (Esc cancels); /I shows it on the screen once, before the mode list. /S skips the
 ;   warning and the key. The /H help says so too.
 ;   Errors are printed as "VBESHOW <version>: mode XXXX: <reason>[, BIOS status XXXX]", for example when 4F01
-;   or 4F02 fail or the mode is a text mode or uses a memory model VBESHOW cannot draw. /A and /R list a
+;   or 4F02 fail or the mode uses a memory model VBESHOW cannot draw. /A and /R list a
 ;   mode they leave out as "Mode XXXX: <reason>, skipped"; a mode 4F01 marks unsupported because it
 ;   needs more memory than 4F00 reports says so: "not supported: needs 2560 KB, the card has 1024 KB
 ;   (4F00)" (bytes per line times lines, four planes in a planar mode).
 ;
-; Supported: 4 bpp planar, 8 bpp packed and 15/16/24/32 bpp direct colour modes, banked access through
+; Supported: text modes (memory model 0, in the text buffer at window A's segment, B800h when 4F01
+; gives 0), 4 bpp planar, 8 bpp packed and 15/16/24/32 bpp direct colour modes, banked access through
 ; window A or B with the BIOS window granularity (no LFB use, so it also works without one).
 bits 16
 cpu 386
@@ -313,7 +324,6 @@ show:   call showone
         int 0x10
         mov dx,s_ver
         call dputs
-        mov si,s_info1
         call fmt1
         mov dx,tbuf
         call dputz
@@ -602,6 +612,7 @@ ovapply:
 ; draws the picture and measures the timing. Expect the mode set to return 004Fh.
 showone:
         mov word [st],0
+        mov byte [istext],0
         VS 'D:TEST mode '               ; /V: which mode, flushed before anything is set
         push ax
         mov ax,[mode]
@@ -625,8 +636,15 @@ showone:
         jmp sfail
 .i2:    test byte [mi],0x10
         jnz .i3
-        mov dx,s_etext
-        jmp sfail
+        cmp byte [mi+0x1B],0            ; a text mode: memory model 0 (VBE12 6.3), drawn by textpic
+        jne .munk
+        mov byte [istext],1
+        mov ax,[mi+8]                   ; the text buffer: window A's segment, B800h when 4F01 gives 0
+        or ax,ax
+        jnz .t1
+        mov ax,0xB800
+.t1:    mov [wseg],ax
+        jmp .w
 .i3:    mov al,[mi+0x1B]                ; memory model
         mov bl,[mi+0x19]
         cmp al,3
@@ -692,27 +710,26 @@ showone:
         jmp sfail
 .set:   mov dword [curbank],0xFFFFFFFF
         call ovapply                    ; /O: the overrides, before the picture and the measurement
-        cmp byte [mi+0x1B],3
+        cmp byte [istext],1
+        jne .gf
+        call textpic
+        jmp .txt
+.gf:    cmp byte [mi+0x1B],3
         jne .pk
         call planar
         jmp .txt
 .pk:    call packed
 .txt:   ; info box in the middle
-        mov si,s_info1
         call fmt1
-        mov ax,[yres]
-        shr ax,1
-        sub ax,24
-        mov [ty],ax
-        call drawline
+        mov byte [ln],0
+        call oline
         call measure
-        mov si,s_info2
         call fmt2
-        add word [ty],16
-        call drawline
+        mov byte [ln],1
+        call oline
         call fmt3
-        add word [ty],16
-        call drawline
+        mov byte [ln],2
+        call oline
         call beep
         call vframes                    ; /V: raw timing, registers of the mode as shown
         call vregs
@@ -1029,8 +1046,11 @@ modeok: ; mode info in mi: CF if VBESHOW cannot show it (same rules as showone);
 .chk:   test byte [mi],1
         jz .no
         test byte [mi],0x10
-        jz .no
-        mov al,[mi+0x1B]
+        jnz .g
+        cmp byte [mi+0x1B],0            ; a text mode: memory model 0
+        je .yes
+        jmp .no
+.g:     mov al,[mi+0x1B]
         mov bl,[mi+0x19]
         cmp al,3
         jne .m4
@@ -1549,6 +1569,124 @@ putpl:  ; one planar pixel: colour AL at CX,BP (write mode 2 with bit mask)
         pop cx
         ret
 
+; Text modes: the test picture in the text buffer [wseg], [xres] columns by [yres] rows, [pitch] bytes
+; a row, the cursor hidden (AH=01h CX=2000h). The edge cells are a white frame (DBh, attribute 0Fh);
+; inside, 16 bars with the foreground colours 0-15 from left to right: full blocks (DBh) in the top
+; half, the 50 % shade (B1h, a pixel checker in every cell) in the bottom half. /L: columns of full
+; white blocks and spaces in turn. Expect a straight frame on all four edges, 16 distinct bars and an
+; even shade texture; a missing edge row or column means the CRTC shows fewer rows or columns.
+textpic:
+        mov ah,1
+        mov cx,0x2000
+        int 0x10
+        push es
+        mov es,[wseg]
+        xor bp,bp                       ; row
+.y:     mov ax,bp
+        mul word [pitch]
+        mov di,ax
+        xor cx,cx                       ; column
+.x:     mov ax,0x0FDB                   ; the frame: a white full block
+        or bp,bp
+        jz .st
+        or cx,cx
+        jz .st
+        mov bx,bp
+        inc bx
+        cmp bx,[yres]
+        je .st
+        mov bx,cx
+        inc bx
+        cmp bx,[xres]
+        je .st
+        cmp byte [lines],1
+        jne .bar
+        test cl,1                       ; /L: white blocks in the even columns, spaces in the odd
+        jz .st
+        mov ax,0x0720
+        jmp .st
+.bar:   mov ax,cx
+        shl ax,4
+        xor dx,dx
+        div word [xres]                 ; AL = the bar, 0-15
+        mov ah,al
+        mov al,0xDB
+        mov bx,bp
+        shl bx,1
+        cmp bx,[yres]
+        jb .st
+        mov al,0xB1                     ; the bottom half: the shade
+.st:    stosw
+        inc cx
+        cmp cx,[xres]
+        jb .x
+        inc bp
+        cmp bp,[yres]
+        jb .y
+        pop es
+        ret
+
+; One line of the info box: tbuf as line [ln] (0-2) of the box in the middle of the screen. /V: the
+; line as a D:INF record. Graphics modes: drawline at pixel row YRes / 2 - 24 + 16 x line; text modes:
+; tline.
+oline:  VS 'D:INF '
+        push si
+        mov si,tbuf
+        call vstrz
+        pop si
+        call vnl
+        cmp byte [istext],1
+        je tline
+        movzx ax,byte [ln]
+        shl ax,4
+        mov bx,[yres]
+        shr bx,1
+        sub bx,24
+        add ax,bx
+        mov [ty],ax
+        jmp drawline
+
+; One info line in a text mode: tbuf centred at character row (rows - 3) / 2 + [ln] of the text buffer
+; [wseg] ([pitch] bytes a row), in a box of len + 2 spaces with attribute 00h, the text in 0Fh (bright
+; white), as VGASHOW's info box.
+tline:  push es
+        mov es,[wseg]
+        xor bx,bx                       ; the length of the line
+.ln:    cmp byte [tbuf+bx],0
+        je .le
+        inc bx
+        jmp .ln
+.le:    mov cx,[xres]                   ; the column of the box: (columns - (len + 2)) / 2, at least 0
+        lea dx,[bx+2]
+        sub cx,dx
+        jnc .c1
+        xor cx,cx
+.c1:    shr cx,1
+        mov ax,[yres]
+        sub ax,3
+        shr ax,1
+        movzx dx,byte [ln]
+        add ax,dx
+        mul word [pitch]                ; the row's offset
+        add cx,cx
+        add ax,cx
+        mov di,ax                       ; ES:DI = the first cell of the box
+        lea cx,[bx+2]
+        mov ax,0x0020                   ; the box: spaces, attribute 00h
+        rep stosw
+        lea ax,[bx+1]
+        add ax,ax
+        sub di,ax                       ; the text starts one cell into the box
+        mov si,tbuf
+        mov ah,0x0F
+.tx:    lodsb
+        or al,al
+        jz .dn
+        stosw
+        jmp .tx
+.dn:    pop es
+        ret
+
 ; Info text drawn with the ROM 8x16 font (AX=1130h BH=6) inside a black box.
 drawline:                               ; tbuf centred at row [ty], black box behind it
         push es
@@ -1636,7 +1774,7 @@ drawline:                               ; tbuf centred at row [ty], black box be
 .done:  ret
 
 ; ---------------------------------------------------------------- text formatting into tbuf
-fmt1:   ; "Mode 0106  1280x1024x4"
+fmt1:   ; "Mode 0106  1280x1024x4", a text mode "Mode 0108  80x60x4 text"
         mov di,tbuf
         mov si,s_m
         call cpy
@@ -1655,7 +1793,11 @@ fmt1:   ; "Mode 0106  1280x1024x4"
         stosb
         movzx eax,byte [mi+0x19]
         call bdec
-        xor al,al
+        cmp byte [istext],1
+        jne .z
+        mov si,s_txt
+        call cpy
+.z:     xor al,al
         stosb
         ret
 fmt2:   ; "60.2 Hz  64.0 kHz  1066 lines total"
@@ -1993,7 +2135,7 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '  VBESHOW mode [/L]     show one mode; mode in hex: 106, 0x106 or 106h',13,10
         db '  VBESHOW /I [/L]       interactive: arrows select a mode, Enter shows it,',13,10
         db '                      any key returns to the list, L toggles the pattern, Esc quits',13,10
-        db '  VBESHOW /A [/L]       every graphics mode in turn: beep when shown,',13,10
+        db '  VBESHOW /A [/L]       every mode in turn (text modes too): beep when shown,',13,10
         db '                      any key = next mode, Esc = stop, summary at the end',13,10
         db '  VBESHOW /R [/L]       robot: as /A, each mode about 0.5 s, no keys (Esc stops); for',13,10
         db '                      logs of every mode switch, e.g. VBESHOW /R /V /S > VBESHOW.LOG',13,10
@@ -2043,7 +2185,6 @@ s_esup  db 'not supported with this memory/monitor$'
 s_need1 db 'not supported: needs $'
 s_need2 db ' KB, the card has $'
 s_need3 db ' KB (4F00)$'
-s_etext db 'is a text mode$'
 s_emodel db 'memory model / colour depth not supported by VBESHOW$'
 s_ewin  db 'no readable+writable window$'
 s_e4f02 db 'mode set (4F02) failed$'
@@ -2054,16 +2195,15 @@ s_ovr   db 'VBESHOW ',VERSION,': override',0
 s_hz    db ' Hz  ',0
 s_khz   db ' kHz  ',0
 s_lines db ' lines total',0
-s_info1 db 0
-s_info2 db 0
+s_txt   db ' text',0
 s_info3 db 'Press any key',0
 s_back  db 'Any key: back to the list',0
 s_last  db 'Last: ',0
-s_mt1   db 'VBESHOW ',VERSION,' - supported graphics modes',0
+s_mt1   db 'VBESHOW ',VERSION,' - supported modes',0
 s_mt2   db 'Up/Down/PgUp/PgDn select, Enter show, L line pattern, Esc quit',0
 s_pon   db '  [pattern: lines] ',0
 s_poff  db '  [pattern: bars]  ',0
-s_none  db 'VBESHOW ',VERSION,': no graphics mode VBESHOW can show.',13,10,'$'
+s_none  db 'VBESHOW ',VERSION,': no mode VBESHOW can show.',13,10,'$'
 s_of    db ' of ',0
 s_next  db ': any key = next mode, Esc = stop',0
 s_sep2  db ', ',0
@@ -2075,6 +2215,8 @@ s_res   db 'VBESHOW ',VERSION,' /A results:',13,10,'$'
 s_resr  db 'VBESHOW ',VERSION,' /R results:',13,10,'$'
 
 lines   db 0
+istext  db 0                            ; the mode shown is a text mode (memory model 0)
+ln      db 0                            ; oline: the info box line, 0-2
 ocnt    db 0                            ; /O: the override count (entries in otab)
 otab    times 24 db 0                   ; /O: kind, index, value per entry
 ov_sri  db 0
