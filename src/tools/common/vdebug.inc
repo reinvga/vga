@@ -45,6 +45,12 @@
 ;                                     9 lines each time): variant v (pptab) with its registers and
 ;                                     every bank's dword, then the registers again after the reads;
 ;                                     tag 5A5A0000h + v x 100h + bank (#99)
+;   D:CUR emu= CX= CR0A= CR0B=        VALIDATE cursor test, one per AH=01h shape of curtab: emulation
+;                                     (00 on, 01 off), the shape and CR0A bits 5-0, CR0B bits 4-0 (#89)
+;   D:HPL ppc= ht= ha= hbs= hbe= hss= hse= dmt=   VALIDATE VESA mode, the horizontal pulses: pixels a
+;                                     character clock, HT, active, blank start and end, sync start and
+;                                     end (character clocks, decimal), the DMT entry matched (dmttab
+;                                     index, FF none) (#90)
 ;   D:DAC try=n ok | i= got= exp=     VALIDATE DAC check, read n (1, 2, or 3 after the BIOS call
 ;                                     again): all entries right, or the first wrong entry with its R G B
 ;   D:END lost=                       end of the log; lost = bytes dropped because the buffer was full

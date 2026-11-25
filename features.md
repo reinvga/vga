@@ -63,11 +63,11 @@ What the reinVGA ROM supports, at ROM 0.1.15. [CHANGELOG.md](CHANGELOG.md) shows
 | AH | Function | Status | Checked on | Notes |
 | --- | --- | --- | --- | --- |
 | 00h, 0Fh | Set and get mode | Yes | Card | |
-| 01h-03h | Cursor shape and position | Yes | Card | Cursor-off value open (#89) |
+| 01h-03h | Cursor shape and position | Yes | Card | Cursor-off value fixed in ROM 0.1.20 (#89), its card run pending |
 | 04h | Light pen | Partial | Card | Returns "no light pen" |
 | 05h | Active page | Yes | Card | |
 | 06h, 07h | Scroll window | Yes | Card | Text and graphics modes |
-| 08h-0Ah | Read and write character | Yes | Card | Colour 0 in modes 06h and 11h not drawn (#88) |
+| 08h-0Ah | Read and write character | Yes | Card | |
 | 0Bh | CGA palette | Yes | Card | |
 | 0Ch, 0Dh | Write and read pixel | Yes | Card | |
 | 0Eh, 13h | Teletype, write string | Yes | Card | |
@@ -116,9 +116,9 @@ What the reinVGA ROM supports, at ROM 0.1.15. [CHANGELOG.md](CHANGELOG.md) shows
 | 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | 1 MB | Yes | Emu (86Box shows them at 140 Hz, an 86Box fault) |
 | 110h, 111h | 640x480 | 32K, 64K | 1 MB | Yes | 86Box, Emu |
 | 112h | 640x480 | 16.8M | 2 MB | Yes | 86Box, Emu |
-| 113h, 114h | 800x600 | 32K, 64K | 1 MB | Partial | 86Box, Emu; sync 31 for 32 (#90) |
+| 113h, 114h | 800x600 | 32K, 64K | 1 MB | Yes | 86Box, Emu; sync 32 since ROM 0.1.20 (#90), its card run pending |
 | 115h | 800x600 | 16.8M | 2 MB | Yes | 86Box, Emu |
-| 116h, 117h | 1024x768 | 32K, 64K | 2 MB | Partial | 86Box, Emu; blank 63 for 64, sync 31 for 32 (#90) |
+| 116h, 117h | 1024x768 | 32K, 64K | 2 MB | Yes | 86Box, Emu; blank 64 and sync 32 since ROM 0.1.20 (#90), its card run pending |
 | 118h-11Bh | 1024x768 16.8M, 1280x1024 high colour | | | No | Pixel clock above the chip's limit |
 
 All modes use 60 Hz DMT timings or the IBM 70 Hz 400-line timing. A mode that needs 2 MB is listed
@@ -137,7 +137,5 @@ on a 1 MB card but cannot be set.
 
 | Issue | What |
 | --- | --- |
-| #86 | The ROM writes the inter-applications area 0040:00F0h-00FFh: fixed in ROM 0.1.20, which has not run on a card yet |
-| #88 | AH=09h/0Ah in modes 06h and 11h: colour 0 not drawn |
-| #89 | AH=01h: cursor-off register values |
-| #90 | VESA 113h, 114h, 116h, 117h: sync and blank one clock short |
+| #89 | AH=01h: cursor-off register values: fixed in ROM 0.1.20, VALIDATE's cursor test checks it, card run pending |
+| #90 | VESA 113h, 114h, 116h, 117h: sync and blank one clock short: fixed in ROM 0.1.20, VALIDATE's VESA lines check it (HS, HB), card run pending |
