@@ -37,8 +37,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 
 | Chip | Test cards | ROM | Checked on | Notes |
 | --- | --- | --- | --- | --- |
-| 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. The VI-941B passes every VALIDATE test with ROM 0.1.23, the VI-940 all but 4F08h with 0.1.19 (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
-| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.23 passes every VALIDATE test at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. Its strapping pins float, a fault of that board: CR36, CR37 and CR68 read 9Eh 7Fh FDh or 8Eh 0Eh 8Dh from boot to boot. Only VL-Bus and monitor ID bits change (T32/64 Table 5-2); the DRAM timing (CR68 bits 3-0) stays fixed, and VALIDATE gives the same result in both states |
+| 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. The VI-941B passes every VALIDATE test with ROM 0.1.24, the VI-940 all but 4F08h with 0.1.19 (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
+| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.24 passes every VALIDATE test at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. Its strapping pins float, a fault of that board: CR36, CR37 and CR68 read 9Eh 7Fh FDh or 8Eh 0Eh 8Dh from boot to boot. Only VL-Bus and monitor ID bits change (T32/64 Table 5-2); the DRAM timing (CR68 bits 3-0) stays fixed, and VALIDATE gives the same result in both states |
 | 86C765, Trio64V+ | STB Powergraph 64, Hercules Terminator 64 | Partial | none | Same image; not run on these cards. The sign-on shows the plain Trio64 name (#118) |
 | 86C775, Trio64V2/DX | Gainward GW503A, ST775C | Partial | none | Needs `DEVICE=0x8901` at build; not run |
 | 86C732 Trio32, 86C767 Trio64UV+ | none | No | none | Found by the tools only |
@@ -82,9 +82,9 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 10h | Palette registers and DAC | Yes | Card | |
 | 11h | Fonts | Yes | Card | |
 | 12h | Alternate select, BL=10h, 20h, 30h-34h, 36h | Yes | Card | |
-| 12h | BL=35h display switch | Yes | Emu | Decoders off and on through 46E8h and 3C3h, as BL=32h (#143); VALIDATE tests it, card run pending |
+| 12h | BL=35h display switch | Yes | Card | Decoders off and on through 46E8h and 3C3h, as BL=32h (#143); VALIDATE passes on both 764 cards (764p_006, 764x_006) |
 | 1Ah | Display combination, get | Yes | Card | |
-| 1Ah | Display combination, set (AL=01h) | Yes | Emu | VALIDATE sets every DCC table entry and reads it back; card run pending |
+| 1Ah | Display combination, set (AL=01h) | Yes | Card | VALIDATE sets every DCC table entry and reads it back; passes on both 764 cards (764p_006, 764x_006) |
 | 1Bh | Functionality and state block | Yes | Card | |
 | 1Ch | Save and restore video state | Yes | Card | |
 | 14h-19h | none on a VGA | N/A | Emu | Not applicable to a VGA: 14h and 15h are PC Convertible LCD calls, 16h-19h are not defined; they return unchanged, as VALIDATE checks (#126) |
