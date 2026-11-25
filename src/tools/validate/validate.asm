@@ -5563,6 +5563,14 @@ altsel: TB C_VGA,'AH=12 BL=30 350 / 400 scan lines'
 ; Fail bit 1 per test: AH=1Ah display combination not 08h (VGA colour) or set not accepted;
 ; AH=12h BL=10h not 'colour, 256 KB' (BX=0003h); AH=1Bh static table not the IBM modes mask
 ; (FFh E0h 0Fh) and 7 scan line flags.
+;   AH=14h-19h no action  in mode 03h, each AH from 14h to 19h called with AL=FFh and a pattern in
+;                         BX, CX, DX, SI, DI and BP: 1 a register came back changed (AX, BX, CX,
+;                         DX, SI, DI, BP, DS or ES), 2 the video BIOS data 0040:0049h-0066h changed.
+;                         The AH values that failed are printed. IBM PS/2 and PC BIOS Interface
+;                         Technical Reference (1987), INT 10H pp. 2-10, 2-37, 2-38: 14h (LCD font)
+;                         and 15h (physical display parameters) are PC Convertible functions, "for
+;                         all others no action is performed"; 16h-19h are reserved. AL=FFh is a no
+;                         operation even for the Convertible's 14h.
 
 misc_bios:
         mov ax,3
@@ -5618,6 +5626,77 @@ misc_bios:
         je .e
 .d:     FAILB 1
 .e:     call tend
+        TB C_VGA,'AH=14-19 no action, registers kept'
+        call tdots
+        push ds                         ; snapshot of the video BIOS data
+        push 0x40
+        pop ds
+        mov si,0x49
+        mov di,dsbuf
+        mov cx,0x66-0x49+1
+        rep movsb
+        pop ds
+        mov byte [tmpb],0x14
+.u:     mov ah,[tmpb]
+        mov al,0xFF
+        mov [u10ax],ax
+        push bp
+        mov bx,0x1234
+        mov cx,0x5678
+        mov dx,0x9ABC
+        mov si,0x1357
+        mov di,0x2468
+        mov bp,0x0ACE
+        int 0x10
+        mov [cs:u10ds],ds
+        push cs
+        pop ds
+        mov [u10es],es
+        push cs
+        pop es
+        mov byte [tmpb2],0
+        cmp ax,[u10ax]
+        jne .ur
+        cmp bx,0x1234
+        jne .ur
+        cmp cx,0x5678
+        jne .ur
+        cmp dx,0x9ABC
+        jne .ur
+        cmp si,0x1357
+        jne .ur
+        cmp di,0x2468
+        jne .ur
+        cmp bp,0x0ACE
+        jne .ur
+        mov ax,cs
+        cmp [u10ds],ax
+        jne .ur
+        cmp [u10es],ax
+        je .ub
+.ur:    FAILB 1
+        mov byte [tmpb2],1
+.ub:    pop bp
+        push ds
+        push 0x40
+        pop ds
+        mov si,0x49
+        mov di,dsbuf
+        mov cx,0x66-0x49+1
+        repe cmpsb
+        pop ds
+        je .uc
+        FAILB 2
+        mov byte [tmpb2],1
+.uc:    cmp byte [tmpb2],0
+        je .un
+        mov al,[tmpb]
+        call phex2
+        call sp1
+.un:    inc byte [tmpb]
+        cmp byte [tmpb],0x19
+        jbe .u
+        call tend
         ret
 
 ; Vertical display end from CR12, CR07 bits 1/6 and CR5E bit 1, plus 1.
@@ -10739,6 +10818,9 @@ tmpb2   db 0
 tmpw    dw 0
 tmpw2   dw 0
 tmpw3   dw 0
+u10ax   dw 0                            ; misc_bios AH=14h-19h: AX sent, DS and ES returned
+u10ds   dw 0
+u10es   dw 0
 istext  db 0
 lfbav   db 0
 lfbmode db 0

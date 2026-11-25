@@ -165,8 +165,8 @@ jobs:
   # milestone 1 text set, AH=10h, AH=11h and modes 12h and 13h, so the tests and checks that need more
   # (the other graphics modes, AH=1Bh, VBE) fail; they are listed in tests.py EXPECTED_FAIL and
   # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. src/emu/suite.py splits the
-  # tests over 12 emulator processes (each VALIDATE test group, tests.py validate.<tag>, VALIDATE /G;
-  # three parts of the slow tests outside them; the rest), cores + 1 of them at a time (suite.py's
+  # tests over 20 emulator processes (each VALIDATE test group, tests.py validate.<tag>, VALIDATE /G;
+  # the slow tests outside them, the longest alone; the rest), cores + 1 of them at a time (suite.py's
   # default; 3 on a 2-core runner), the slowest first, each with its
   # own output and logs (emu-logs/<name>.txt, emu-logs/<name>/); it then prints the outputs and one
   # summary line that adds them up, and fails when any process found a FAIL or an XPASS or ended
