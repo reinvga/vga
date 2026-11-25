@@ -6011,8 +6011,12 @@ vesa_one:
         cmp byte [mibuf+0x1B],3
         jne .pk
         call planchk                    ; 16-colour modes: every plane, every bank
-        jc .mf
-        jmp .g6
+        jnc .g6
+        mov ax,[banks]                  ; /V: which registers move the planar window (#99); the
+        shr ax,2                        ; 1 MB cards have no planar pages test, so 104h probes too
+        mov [ppbanks],ax
+        call ppprobe
+        jmp .mf
 .pk:    xor ebx,ebx                     ; first and last visible bytes via window A
         call bankrw
         jc .mf
@@ -6103,7 +6107,8 @@ vesa_one:
 ; with read map select. Catches bank or plane mixups. Fail bit 20 of vesa_one; the line names the
 ; first wrong plane and offset. Every byte is read back even after a wrong one: /V logs each wrong
 ; byte (D:PLN; the value read tells which plane and offset it came from, pval and pbank), with a
-; register dump at the first, while its bank is still selected (issue #99).
+; register dump at the first, while its bank is still selected, and after a fail the planar window
+; probe (ppprobe, D:PPV) in the mode (issue #99).
 
 planchk:                                ; CF on error
         movzx eax,word [mibuf+0x10]
@@ -9367,8 +9372,9 @@ planar_pages:
         call tend
         ret
 
-; /V, after a planar pages fail or warn, still in 102h: which registers move the planar window on
-; this card. Issue #99: CR6A held bank x 4 after every 4F05 (T32/64 CR6A, CR31 bit 0; VGADOC
+; /V, after a planar pages fail or warn (still in 102h) or a planchk fail (still in the 16-colour
+; mode, 102h or 104h; on a 1 MB card the planar pages test SKIPs, so this is its only probe):
+; which registers move the planar window on this card. Issue #99: CR6A held bank x 4 after every 4F05 (T32/64 CR6A, CR31 bit 0; VGADOC
 ; SUPERVGA.PAS banks the same way), yet every bank reached the same memory. Raw values, no verdict
 ; and no change to the result line. Each variant of pptab sets its registers, writes the tag
 ; 5A5A0000h + variant x 100h + bank at offset 0 of every bank, then reads each bank back. A
@@ -9376,7 +9382,7 @@ planar_pages:
 ; the last tag does not move the window. D:PPV v= CR31= CR3A= CR40= CR35= CR51= CR6A= SR04= (as
 ; read after the last bank was set) got= (the dword of each bank). The registers are put back
 ; as the mode set left them after each variant.
-; In: 102h set, [ppbanks]. Out: nothing; AX, BX, SI, EAX changed.
+; In: a 16-colour VESA mode set, [ppbanks]. Out: nothing; AX, BX, SI, EAX changed.
 ppprobe:
         cmp byte [vflag],1
         jne .ret
