@@ -34,7 +34,8 @@ Tests
   wake3c3      a board whose setup register is 3C3h (CR65 = 04h, the chip
                asleep until 3C3h bit 0 = 1; DSP-3364P, issue #58): POST adds
                3C3h = 01h after the 46E8h sequence and reaches the sign-on, and
-               AH=12h BL=32h AL=01h, 00h turn the chip off and on again
+               AH=12h BL=32h AL=01h, 00h and BL=35h AL=02h, 03h turn the chip
+               off and on again (issue #143)
   quiet        POST makes no sound: no 61h write with the speaker data bit set
   hold         POST holds the sign-on about 2 s (36 x 65536 PIT clocks on
                channel 2) before it returns
@@ -409,7 +410,15 @@ def t_wake3c3(c: Ctx) -> None:
 
     check(alt(1) == 0x12 and m.r['asleep'], 'BL=32h AL=01h: the chip is still on')
     check(alt(0) == 0x12 and not m.r['asleep'], 'BL=32h AL=00h: the chip did not wake')
-    c.note('3C3h board: POST and BL=32h wake the chip')
+
+    def switch(al: int) -> int:                         # AH=12h BL=35h, the state buffer at 3000:0000
+        m.far_call(bytes([0xB8, 0x00, 0x30, 0x8E, 0xC0, 0x31, 0xD2, 0xB3, 0x35, 0xB8, al, 0x12, 0xCD, 0x10, 0xF4]))
+        return m.mu.reg_read(UC_X86_REG_AX) & 0xFF
+
+    # BL=35h turns the decoders off and on with BL=32h's code, so through 3C3h as well (issue #143)
+    check(switch(2) == 0x12 and m.r['asleep'], 'BL=35h AL=02h: the chip is still on')
+    check(switch(3) == 0x12 and not m.r['asleep'], 'BL=35h AL=03h: the chip did not wake')
+    c.note('3C3h board: POST, BL=32h and BL=35h wake the chip')
 
 
 def t_quiet(c: Ctx) -> None:
