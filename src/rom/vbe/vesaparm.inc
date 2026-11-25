@@ -65,30 +65,28 @@
 ;   memory 1228800 bytes (needs 2 MB), refresh 3 a line, FIFO M 27
 ; 113h: 800x600 pixels, 15 bpp direct colour; AH=00h 51h
 ;   timing DMT: 40.000 MHz, H 800/40/128/88 +, V 600/1/4/23 +
-;   DCLK 40.091 MHz (M 54 N 3 R 2): 37.96 kHz, 60.45 Hz; HT 264, active 200, sync 210-241, blank 200-262 character clocks
+;   DCLK 40.091 MHz (M 54 N 3 R 2): 37.96 kHz, 60.45 Hz; HT 264, active 200, sync 210-242, blank 200-262 character clocks
 ;   memory 960000 bytes (fits 1 MB), refresh 2 a line, FIFO M 15
-;   sync clipped to 31 character clocks (from 32)
 ; 114h: 800x600 pixels, 16 bpp direct colour; AH=00h 52h
 ;   timing DMT: 40.000 MHz, H 800/40/128/88 +, V 600/1/4/23 +
-;   DCLK 40.091 MHz (M 54 N 3 R 2): 37.96 kHz, 60.45 Hz; HT 264, active 200, sync 210-241, blank 200-262 character clocks
+;   DCLK 40.091 MHz (M 54 N 3 R 2): 37.96 kHz, 60.45 Hz; HT 264, active 200, sync 210-242, blank 200-262 character clocks
 ;   memory 960000 bytes (fits 1 MB), refresh 2 a line, FIFO M 15
-;   sync clipped to 31 character clocks (from 32)
 ; 115h: 800x600 pixels, 32 bpp direct colour; AH=00h 53h
 ;   timing DMT: 40.000 MHz, H 800/40/128/88 +, V 600/1/4/23 +
 ;   DCLK 40.091 MHz (M 54 N 3 R 2): 37.96 kHz, 60.45 Hz; HT 132, active 100, sync 105-121, blank 100-130 character clocks
 ;   memory 1920000 bytes (needs 2 MB), refresh 2 a line, FIFO M 15
 ; 116h: 1024x768 pixels, 15 bpp direct colour; AH=00h 54h
 ;   timing DMT: 65.000 MHz, H 1024/24/136/160 -, V 768/3/6/29 -
-;   DCLK 65.148 MHz (M 89 N 3 R 2): 48.47 kHz, 60.14 Hz; HT 336, active 256, sync 262-293, blank 256-319 character clocks
+;   DCLK 65.148 MHz (M 89 N 3 R 2): 48.47 kHz, 60.14 Hz; HT 336, active 256, sync 262-294, blank 256-320 character clocks
 ;   memory 1572864 bytes (needs 2 MB), refresh 2 a line, FIFO M 20
-;   blank clipped to 63 character clocks (from 78)
-;   sync clipped to 31 character clocks (from 34)
+;   blank limited to 64 character clocks (from 78)
+;   sync limited to 32 character clocks (from 34)
 ; 117h: 1024x768 pixels, 16 bpp direct colour; AH=00h 55h
 ;   timing DMT: 65.000 MHz, H 1024/24/136/160 -, V 768/3/6/29 -
-;   DCLK 65.148 MHz (M 89 N 3 R 2): 48.47 kHz, 60.14 Hz; HT 336, active 256, sync 262-293, blank 256-319 character clocks
+;   DCLK 65.148 MHz (M 89 N 3 R 2): 48.47 kHz, 60.14 Hz; HT 336, active 256, sync 262-294, blank 256-320 character clocks
 ;   memory 1572864 bytes (needs 2 MB), refresh 2 a line, FIFO M 20
-;   blank clipped to 63 character clocks (from 78)
-;   sync clipped to 31 character clocks (from 34)
+;   blank limited to 64 character clocks (from 78)
+;   sync limited to 32 character clocks (from 34)
 
 vesa_mode_list:
         dw 0x0100, 0x0101, 0x0102, 0x0103, 0x0104, 0x0105, 0x0107, 0x0108, 0x010D, 0x010E, 0x010F, 0x0110, 0x0111, 0x0112, 0x0113, 0x0114, 0x0115, 0x0116, 0x0117, VBE_LIST_END
@@ -508,7 +506,7 @@ vesa_info_14:                ; ModeInfoBlock 00h-27h of 113h
         db 8, 16, 1, 15, 1, 0x06, 0, 0, 1
         db 5, 10, 5, 5, 5, 0, 1, 15, 0
 vesa_parms_12:                ; parameter table entry of 113h, 114h
-        db 0x64,0x24,0x10,0x00,0x00,0x01,0x0F,0x00,0x0E,0x2F,0x03,0xC7,0xC8,0x86,0xD2,0x11
+        db 0x64,0x24,0x10,0x00,0x00,0x01,0x0F,0x00,0x0E,0x2F,0x03,0xC7,0xC8,0x86,0xD2,0x12
         db 0x72,0xF0,0x00,0x60,0x00,0x00,0x00,0x00,0x00,0x00,0x59,0x8D,0x57,0xC8,0x00,0x57
         db 0x73,0xE3,0xFF,0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0A,0x0B,0x0C
         db 0x0D,0x0E,0x0F,0x41,0x00,0x0F,0x00,0x00,0x00,0x00,0x00,0x00,0x40,0x05,0x0F,0xFF
@@ -575,7 +573,7 @@ vesa_info_17:                ; ModeInfoBlock 00h-27h of 116h
         db 8, 16, 1, 15, 1, 0x06, 0, 0, 1
         db 5, 10, 5, 5, 5, 0, 1, 15, 0
 vesa_parms_14:                ; parameter table entry of 116h, 117h
-        db 0x80,0x2F,0x10,0x00,0x00,0x01,0x0F,0x00,0x0E,0xEF,0x4B,0xFF,0x00,0x9F,0x06,0x85
+        db 0x80,0x2F,0x10,0x00,0x00,0x01,0x0F,0x00,0x0E,0xEF,0x4B,0xFF,0x00,0x80,0x06,0x06
         db 0x24,0xF5,0x00,0x60,0x00,0x00,0x00,0x00,0x00,0x00,0x03,0x89,0xFF,0x00,0x00,0xFF
         db 0x25,0xE3,0xFF,0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0A,0x0B,0x0C
         db 0x0D,0x0E,0x0F,0x41,0x00,0x0F,0x00,0x00,0x00,0x00,0x00,0x00,0x40,0x05,0x0F,0xFF
