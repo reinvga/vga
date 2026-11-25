@@ -74,7 +74,8 @@ statement about the model, not about a card)
 What is not emulated (results that depend on it are meaningless here)
   - The linear frame buffer at the CR59/CR5A base (INT 15h AH=87h reports "not supported"), so memory
     tests through the LFB fail. Video memory itself is modelled (below).
-  - The graphics engine beyond what engine.py models (the rectangle fill and GP_STAT, see there): a
+  - The graphics engine beyond what engine.py models (the rectangle fill, BitBLT, colour expansion
+    through PIX_TRANS and GP_STAT, see there): a
     ROM that uses more of it stops with EngineError, or with Machine.engine_strict = False has the
     command dropped and listed in engine.skipped. Commands written to 9AE8h are also counted
     (ge_cmds). A word written to 4AE8h (advanced function control) while CR40 bit 0 is 1 is kept in
@@ -670,6 +671,15 @@ class Machine:
         if self.win[0] == 'packed':
             base = self.win[1] % len(self.vram)
             self.mu.mem_write(0xA0000, bytes(self.vram[base:base + 0x10000]).ljust(0x10000, b'\0'))
+
+    def window_byte(self, a: int, data: bytes | bytearray) -> None:
+        """After the graphics engine wrote data at vram offset a: a packed window that shows it shows the
+        new bytes too (one pixel, cheaper than reload_window)."""
+        kind, base = self.win
+        if kind == 'packed':
+            base %= len(self.vram)
+            if base <= a and a + len(data) <= base + 0x10000:
+                self.mu.mem_write(0xA0000 + a - base, bytes(data))
 
     def _vhooks(self, kind: str) -> None:
         """The A0000-BFFFF access hooks for the window kind ('packed', 'planar', 'off'). Planar: both

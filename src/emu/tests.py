@@ -224,7 +224,11 @@ Tests
                    would: one rectangle fill of all lines clears every MB of video memory and the
                    packed window shows it, GP_STAT busy then idle, scissors, the -X/-Y directions, XOR
                    through the write mask, 16 bits a pixel, CR40 bit 0 closing the ports, a stuck engine
-                   and its reset, and an EngineError for what the model does not cover
+                   and its reset, and an EngineError for what the model does not cover; BitBLT in
+                   the four directions over overlapping rectangles (a direction against the overlap
+                   smears, as on the chip), with XOR through the write mask; colour expansion through
+                   PIX_TRANS in 8 and 16-bit transfers, byte swap on and off, a transparent background,
+                   the scissors, GP_STAT busy until the last write, and the errors around a transfer
   engine_clear     (emulator only) 4F02h in every VESA graphics mode that fits, with 1, 2 and 4 MB, A5h in
                    memory first: all of video memory cleared by one graphics engine fill (MODE-151, issue
                    #72), CR50, 4AE8h and CR40 bit 0 afterwards as a set with bit 15 (no clear) leaves
@@ -3322,6 +3326,7 @@ def engine_io(m: Machine, writes: list[tuple[int, int]], reads: int = 0) -> list
         code += b'\xBA' + struct.pack('<H', port) + b'\xB8' + struct.pack('<H', val) + b'\xEF'
     code += b'\xBA\xE8\x9A' + b'\xED\xAB' * reads + b'\xF4'     # IN AX, DX; STOSW to 0000:7F00
     m.mu.mem_write(0x7E00 - len(code), code)
+    m.mu.ctl_remove_cache(0x7E00 - len(code), 0x7E00)  # Unicorn would run the last code translated there
     m.mu.reg_write(UC_X86_REG_EDI, 0x7F00)
     m.mu.mem_write(0x400 * 0 + 0x7F00, b'\0' * 2 * reads)
     m._start(0, 0x7E00 - len(code), 0x7E00 - 1, 100000)
@@ -3351,7 +3356,9 @@ def t_engine_model(c: Ctx) -> str:
     engine_16bpp(m)
     engine_stuck(m)
     engine_errors(m)
-    return '%d fills, %d MB' % (len(m.engine.done), Machine.vram)
+    engine_bitblt(m)
+    engine_expand(m)
+    return '%d commands, %d MB' % (len(m.engine.done), Machine.vram)
 
 
 def engine_clear_all(m: Machine) -> None:
@@ -3422,7 +3429,7 @@ def engine_stuck(m: Machine) -> None:
 
 def engine_errors(m: Machine) -> None:
     """CR40 bit 0 = 0 closes the ports (writes dropped, 9AE8h FFFFh); what engine.py does not model
-    raises EngineError: CMD bit 0 = 0 (T64-ENG-1), a byte write, a BitBLT, 4AE8h bit 0 = 0, and on
+    raises EngineError: CMD bit 0 = 0 (T64-ENG-1), a byte write, a line draw, 4AE8h bit 0 = 0, and on
     the Trio64V+ family a command before BEE8h index D is written (ENG-1)."""
     n = len(m.engine.done)
     engine_io(m, [(0x3D4, 0x2040)])                     # CR40 = 20h: closed
@@ -3431,7 +3438,7 @@ def engine_errors(m: Machine) -> None:
           'CR40 bit 0 = 0: GP_STAT %04Xh, %d fills ran' % (st[0], len(m.engine.done) - n))
     engine_io(m, [(0x3D4, 0x2140)])
     bad = [('CMD bit 0 = 0', engine_rect(0, 0, 4, 1, cmd=0x40B0)),
-           ('a BitBLT', engine_rect(0, 0, 4, 1, cmd=0xC0B1)),
+           ('a line draw', engine_rect(0, 0, 4, 1, cmd=0x20B1)),
            ('4AE8h = 0', [(0x4AE8, 0)] + engine_rect(0, 0, 4, 1))]
     for what, w in bad:
         try:
@@ -3442,6 +3449,7 @@ def engine_errors(m: Machine) -> None:
         engine_io(m, [(0x4AE8, 1)])
     try:
         m.mu.mem_write(0x7D00, b'\xBA\xE8\x9A\xB0\x01\xEE\xF4')       # OUT DX, AL to 9AE8h
+        m.mu.ctl_remove_cache(0x7D00, 0x7D07)
         m._start(0, 0x7D00, 0x7D06, 1000)
         check(False, 'a byte write to 9AE8h: no EngineError')
     except EngineError:
@@ -3454,6 +3462,95 @@ def engine_errors(m: Machine) -> None:
         check(False, 'Trio64V+ model: a command with BEE8h index D unset ran (ENG-1)')
     except EngineError:
         pass
+
+
+def engine_pattern(m: Machine, lines: int, w: int = 640) -> bytearray:
+    """The first lines x w bytes of video memory to a pattern of distinct rows; returns a copy."""
+    m.sync()
+    for y in range(lines):
+        m.vram[y * w:(y + 1) * w] = bytes(((x * 7 + y * 13) ^ (y >> 3)) & 0xFF for x in range(w))
+    m.reload_window()
+    return bytearray(m.vram[:lines * w])
+
+
+def blt_ref(mem: bytearray, w: int, sx: int, sy: int, dx: int, dy: int, n: int, h: int, cmd: int) -> None:
+    """What the chip's BitBLT does to mem (8 bits a pixel, NEW, no clipping), pixel by pixel in the
+    order CMD bits 5 and 7 give, from the left/right and top/bottom edges (T32/64 13.3.3.6)."""
+    xs = range(n) if cmd & 0x20 else range(0, -n, -1)
+    ys = range(h) if cmd & 0x80 else range(0, -h, -1)
+    for j in ys:
+        for i in xs:
+            mem[(dy + j) * w + dx + i] = mem[(sy + j) * w + sx + i]
+
+
+def engine_bitblt(m: Machine) -> None:
+    """BitBLT at 640 wide (CR50 = 40h), 8 bits a pixel, against blt_ref: up 16 lines (+Y), down 16 lines
+    from the bottom edge (-Y), right 5 pixels on the same lines from the right edge (-X), and down 16
+    lines with +Y, against the overlap, which smears; then XOR through write mask 0Fh."""
+    cases = [(0, 16, 0, 0, 640, 100, 0xC0B1), (0, 99, 0, 115, 640, 100, 0xC031),
+             (300, 30, 305, 30, 200, 10, 0xC091), (0, 0, 0, 16, 64, 40, 0xC0B1)]
+    for sx, sy, dx, dy, n, h, cmd in cases:
+        want = engine_pattern(m, 140)
+        blt_ref(want, 640, sx, sy, dx, dy, n, h, cmd)
+        w = [(0x3D4, 0x4050)] + engine_setup(mix=0x0067) + [(0x8EE8, dx), (0x8AE8, dy)]
+        engine_io(m, w + engine_rect(sx, sy, n, h, cmd=cmd), reads=3000)
+        bad = [i for i in range(len(want)) if m.vram[i] != want[i]]
+        check(not bad, 'BitBLT %d,%d -> %d,%d %dx%d CMD %04Xh: %d bytes differ, the first at line %d'
+              % (sx, sy, dx, dy, n, h, cmd, len(bad), bad[0] // 640 if bad else 0))
+        check(m.mu.mem_read(0xA0000, 640 * 100) == m.vram[:640 * 100], 'BitBLT: the window not updated')
+    old = engine_pattern(m, 20)
+    engine_io(m, engine_setup(mix=0x0065, wmask=0x0F) + [(0x8EE8, 0), (0x8AE8, 10)]
+              + engine_rect(0, 0, 640, 5, cmd=0xC0B1), reads=3000)
+    got = m.vram[10 * 640:15 * 640]
+    xor = bytes(d ^ (s & 0x0F) for d, s in zip(old[10 * 640:15 * 640], old[:5 * 640]))
+    check(got == xor, 'BitBLT XOR through write mask 0Fh: wrong bytes')
+    engine_io(m, engine_setup() + engine_rect(0, 0, 640, 140), reads=3000)
+
+
+def engine_expand(m: Machine) -> None:
+    """Colour expansion (T32/64 13.3.3.5) at 640 wide: an 8x2 glyph in 8-bit transfers, a 12x2 one in
+    16-bit transfers with byte swap on and off (the bits past 12 dropped), BKGD_MIX 'leave current'
+    (transparent), the scissors cutting the right edge; GP_STAT busy until the last write; a register
+    write during the transfer and a PIX_TRANS with nothing waiting raise EngineError."""
+    base = [(0x3D4, 0x4050)] + engine_setup(colour=0x0F) + [(0xA2E8, 0x01), (0xB6E8, 0x0007), (0xBEE8, 0xA080)]
+    st = engine_io(m, base + engine_rect(10, 20, 8, 2, cmd=0x41B3), reads=1)
+    check(st == [0xFAFF], 'colour expansion waiting for data: GP_STAT %04Xh, not busy' % st[0])
+    engine_pix_bytes(m, [0xA5, 0x3C])
+    st = engine_io(m, [], reads=3000)
+    check(st[-1] == 0x0400, 'after the last PIX_TRANS write: GP_STAT %04Xh, not idle' % st[-1])
+    got = [m.vram[(20 + y) * 640 + 10 + x] for y in range(2) for x in range(8)]
+    want = [0x0F if (b >> (7 - x)) & 1 else 0x01 for b in (0xA5, 0x3C) for x in range(8)]
+    check(got == want, '8-bit expansion: %s' % ' '.join('%02X' % v for v in got))
+    for swap, words in ((0x1000, [0xF0AB, 0x0FCD]), (0, [0xABF0, 0xCD0F])):
+        engine_io(m, base + [(0xB6E8, 0x0003), (0xBEE8, 0x4000 | 18)]
+                  + engine_rect(10, 30, 12, 2, cmd=0x43B3 | swap) + [(0xE2E8, v) for v in words], reads=3000)
+        got = [m.vram[(30 + y) * 640 + 10 + x] for y in range(2) for x in range(12)]
+        bits = [(b >> (7 - i)) & 1 for b in (0xAB, 0xF0, 0xCD, 0x0F) for i in range(8)]
+        # a 1 bit left of the right scissors (x 18) is 0Fh, the rest keeps the 0 a fill left there
+        want = [0x0F if bits[16 * y + x] and 10 + x <= 18 else 0 for y in range(2) for x in range(12)]
+        check(got == want, '16-bit expansion, swap %d: %s' % (bool(swap), ' '.join('%02X' % v for v in got)))
+        engine_io(m, engine_setup() + [(0xBEE8, 0x4FFF)] + engine_rect(0, 30, 40, 2), reads=3000)
+    engine_expand_errors(m, base)
+
+
+def engine_pix_bytes(m: Machine, data: list[int]) -> None:
+    """OUT DX, AL to PIX_TRANS (E2E8h) for each byte, through the CPU."""
+    code = b''.join(b'\xBA\xE8\xE2\xB0' + bytes((v,)) + b'\xEE' for v in data) + b'\xF4'
+    m.mu.mem_write(0x7D00, code)
+    m.mu.ctl_remove_cache(0x7D00, 0x7D00 + len(code))
+    m._start(0, 0x7D00, 0x7D00 + len(code) - 1, 10000)
+
+
+def engine_expand_errors(m: Machine, base: list[tuple[int, int]]) -> None:
+    """A register write while a colour expansion waits for data, and PIX_TRANS with nothing waiting."""
+    for what, w in (('a register write during the transfer', base + engine_rect(0, 0, 8, 2, cmd=0x41B3)
+                     + [(0xA6E8, 1)]), ('PIX_TRANS with no transfer', [(0xE2E8, 0)])):
+        try:
+            engine_io(m, w)
+            check(False, '%s: no EngineError' % what)
+        except EngineError:
+            pass
+        engine_io(m, [(0x42E8, 0x800F), (0x42E8, 0x400F)])
 
 
 def vram_a5(m: Machine) -> None:

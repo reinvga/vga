@@ -7,9 +7,9 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 - One ROM image, `86c764p.vbi`, a 32 KB PCI option ROM for the S3 Trio64 (PCI 5333:8811). Other
   PCI IDs can be written into it at build time. `86c764p-hi.vbi` holds the same image in the upper
   half of the EEPROM, for a board that maps that half (the DSP-3364P).
-- The current ROM has been run on the 764 test cards: the ECS VI-941B (86C764-P, 2 MB) with 0.1.20,
-  whose code is that of 0.1.21, and the ExpertColor DSP-3364P (86C764X, 2 MB) with 0.1.21. The ECS
-  VI-940 (86C764-P, 1 MB) last ran 0.1.19. The 765 and 775 cards have not been run with the
+- The current ROM has been run on the 764 test cards: the ECS VI-941B (86C764-P, 2 MB) and the
+  ExpertColor DSP-3364P (86C764X, 2 MB) with 0.1.23. The ECS VI-940 (86C764-P, 1 MB) last ran
+  0.1.19. The 765 and 775 cards have not been run with the
   current ROM.
 - All standard VGA modes (00h-13h) and the standard INT 10h functions AH=00h-13h, 1Ah, 1Bh and 1Ch
   are in.
@@ -18,24 +18,27 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 - Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no power
   management. 4F15h (VBE/DDC) answers but reads no EDID: every call fails with AX=014Fh.
 - The graphics engine clears video memory at a VESA graphics mode set (#72), and is used nowhere
-  else. In VESA graphics modes other than 102h, the BIOS text and pixel calls draw nothing.
+  else yet. The emulator models its fill, BitBLT and colour expansion (#71), and a card showed the
+  details the model assumes (#138), ready for the text output of #74. In VESA graphics modes other
+  than 102h, the BIOS text and pixel calls draw nothing.
 - Every feature is tested in the emulator. On the VI-941B and the DSP-3364P (2026-11-25, ROM
-  0.1.22) VALIDATE gives 146 PASS, 0 FAIL and 1 WARN (4F15h not supported), and every VESA mode runs
-  at its expected refresh rate. With the 4F15h stub that WARN becomes an INFO ("DDC2 not offered");
-  card run pending. The 765 and 775 are checked in the emulator and, for the VESA modes, in
+  0.1.23) VALIDATE gives 146 PASS, 0 FAIL and 0 WARN (4F15h is an INFO, "DDC2 not offered"), and
+  every VESA mode runs at its expected refresh rate. The engine clear takes the 101h mode set with
+  clear from 21.4 to 11.8 ms on the VI-941B and from 19.9 to 11.6 ms on the DSP-3364P. The 765 and 775 are checked in the emulator and, for the VESA modes, in
   86Box.
 
 ## Legend
 
-- Yes: in the ROM. Partial: in the ROM with a limit given in the notes. No: not in the ROM.
+- Yes: in the ROM. Partial: in the ROM with a limit given in the notes. No: not in the ROM. N/A:
+  not applicable to a VGA BIOS (the call belongs to other hardware).
 - Checked on: Card (a real card, 86C764-P or 86C764X), 86Box, Emu (the emulator suite, `make check`).
 
 ## Chips and cards
 
 | Chip | Test cards | ROM | Checked on | Notes |
 | --- | --- | --- | --- | --- |
-| 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. The VI-941B passes all but 4F08h with ROM 0.1.20 (code of 0.1.21), the VI-940 with 0.1.19 (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
-| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.21 passes all but 4F08h at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. CR36 bit 4, a strapping bit, changes from boot to boot (8Eh or 9Eh), a fault of that board |
+| 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. The VI-941B passes every VALIDATE test with ROM 0.1.23, the VI-940 all but 4F08h with 0.1.19 (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
+| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.23 passes every VALIDATE test at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. CR36 bit 4, a strapping bit, changes from boot to boot (8Eh or 9Eh), a fault of that board |
 | 86C765, Trio64V+ | STB Powergraph 64, Hercules Terminator 64 | Partial | none | Same image; not run on these cards. The sign-on shows the plain Trio64 name (#118) |
 | 86C775, Trio64V2/DX | Gainward GW503A, ST775C | Partial | none | Needs `DEVICE=0x8901` at build; not run |
 | 86C732 Trio32, 86C767 Trio64UV+ | none | No | none | Found by the tools only |
@@ -84,7 +87,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 1Ah | Display combination, set (AL=01h) | Yes | Emu | |
 | 1Bh | Functionality and state block | Yes | Card | |
 | 1Ch | Save and restore video state | Yes | Card | |
-| 14h-19h | none on a VGA | No | | 14h and 15h are PC Convertible LCD calls, 16h-19h are not defined; return unchanged |
+| 14h-19h | none on a VGA | N/A | Emu | Not applicable to a VGA: 14h and 15h are PC Convertible LCD calls, 16h-19h are not defined; they return unchanged, as VALIDATE checks (#126) |
 
 ## VESA BIOS Extension
 
@@ -98,7 +101,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 4F05h window control, far window function | Yes | Card | |
 | 4F06h logical scan line | Yes | Card | |
 | 4F07h display start | Yes | Card | Start above 256 KB through CR69 |
-| 4F08h DAC palette width | Yes | Emu | Always 6 bits, the Trio64's DAC. The one VALIDATE FAIL on the cards up to ROM 0.1.21 |
+| 4F08h DAC palette width | Yes | Card, Emu | Always 6 bits, the Trio64's DAC. The one VALIDATE FAIL on the cards up to ROM 0.1.21; passes on the VI-941B and the DSP-3364P from 0.1.22 |
 | 4F09h-4F0Ah (VBE 2.0) | No | | Out of scope: VBE 1.2 only |
 | 4F10h power management (VBE/PM) | No | | Held off for ROM space (#68) |
 | 4F15h DDC, EDID | Stub | Emu | Every subfunction fails (AX=014Fh, no EDID); VALIDATE gives an INFO, before it a WARN |
@@ -136,8 +139,8 @@ the VI-941B and the DSP-3364P (2 MB).
 | --- | --- | --- |
 | BIOS text and pixel calls in VESA text modes and 102h | Yes | |
 | BIOS text and pixel calls in other VESA graphics modes | No | #74, #75, #77 |
-| Graphics engine (fills, BitBLT) | Partly | The clear at a VESA mode set only; BitBLT not used (#71, #74, #76) |
-| Clearing memory at a VESA mode set | Yes | One graphics engine fill of all memory, the CPU if the engine does not finish (#72); the standard modes by the CPU |
+| Graphics engine (fills, BitBLT) | Partial | The clear at a VESA mode set only; BitBLT and colour expansion modelled in the emulator and checked on a card, not used yet (#71, #74, #76) |
+| Clearing memory at a VESA mode set | Yes | One graphics engine fill of all memory, the CPU if the engine does not finish (#72); the standard modes by the CPU. Checked on the VI-941B and the DSP-3364P with ROM 0.1.23: the last 64 KB of 2 MB reads zero |
 
 ## Known open bugs
 
