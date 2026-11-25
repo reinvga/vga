@@ -440,3 +440,27 @@ combination right after the mode set, on the card.
 **Wanted:** the registers and values, with their order against the clock change and the font
 load, that a 132-column text mode above 40 MHz needs on the Trio64; or the statement that these
 modes run at 40 MHz or below, with the timing a monitor must see.
+
+## Q-2026-11-25-1
+
+**Milestone:** later
+
+**Rules:** ROM-4
+
+**Question:** May ROM-4 ask for one 32 KB image per EEPROM file, at the block the board maps,
+instead of the image twice? The clean side now builds two 64 KB files: one with the image at
+0000h-7FFFh and FFh above it, and one with FFh below and the image at 8000h-FFFFh, for a board
+that maps the upper half of its part.
+
+**Observed:** With the image written twice (both halves byte for byte the same, indicator 80h,
+last image, in both PCIR structures), a system BIOS that scans the whole ROM window for 55h AAh
+ran both copies at POST: the init ran twice and the machine beeped twice. With one image at the
+mapped block and FFh in the other half, the init runs once on that machine and the picture comes
+up on the board that maps the upper half.
+
+**Tried:** PCI 2.3 6.3.1 (the image chain: the indicator bit 7 marks the last image, so a
+compliant POST stops after the first); T32/64 10.1.4 and 19 (the chip decodes a 64 KB ROM range);
+both layouts on the card.
+
+**Wanted:** ROM-4 revised to one image per file at the mapped block (with the file for each
+mapping), or the reason the image must be in both halves of one file despite the double run.

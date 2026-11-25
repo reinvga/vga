@@ -5,7 +5,8 @@ What the reinVGA ROM supports, at ROM 0.1.15. [CHANGELOG.md](CHANGELOG.md) shows
 ## Summary
 
 - One ROM image, `86c764p.vbi`, a 32 KB PCI option ROM for the S3 Trio64 (PCI 5333:8811). Other
-  PCI IDs can be written into it at build time.
+  PCI IDs can be written into it at build time. `86c764p-hi.vbi` holds the same image in the upper
+  half of the EEPROM, for a board that maps that half (the DSP-3364P).
 - It has been run on one card type, the plain 86C764-P with 1 MB. The other test cards have not
   been run with the current ROM.
 - All standard VGA modes (00h-13h) and the standard INT 10h functions AH=00h-13h, 1Ah, 1Bh and 1Ch
