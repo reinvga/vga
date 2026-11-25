@@ -17,8 +17,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
   functions 4F00h-4F08h. 4F08h (ROM 0.1.22) reports the Trio64's fixed 6-bit DAC.
 - Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no DDC/EDID,
   no power management.
-- The graphics engine is not used. In VESA graphics modes other than 102h, the BIOS text and pixel
-  calls draw nothing.
+- The graphics engine clears video memory at a VESA graphics mode set (#72), and is used nowhere
+  else. In VESA graphics modes other than 102h, the BIOS text and pixel calls draw nothing.
 - Every feature is tested in the emulator. On the VI-941B and the DSP-3364P (2026-11-25) VALIDATE
   gives 144 PASS, 1 FAIL (4F08h) and 1 WARN (4F15h, no DDC), and every VESA mode runs at its
   expected refresh rate. The 765 and 775 are checked in the emulator and, for the VESA modes, in
@@ -135,8 +135,8 @@ the VI-941B and the DSP-3364P (2 MB).
 | --- | --- | --- |
 | BIOS text and pixel calls in VESA text modes and 102h | Yes | |
 | BIOS text and pixel calls in other VESA graphics modes | No | #74, #75, #77 |
-| Graphics engine (fills, BitBLT) | No | #71, #72, #76 |
-| Clearing memory at a VESA mode set | Yes | By the CPU, not the engine |
+| Graphics engine (fills, BitBLT) | Partly | The clear at a VESA mode set only; BitBLT not used (#71, #74, #76) |
+| Clearing memory at a VESA mode set | Yes | One graphics engine fill of all memory, the CPU if the engine does not finish (#72); the standard modes by the CPU |
 
 ## Known open bugs
 
