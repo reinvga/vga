@@ -33,7 +33,7 @@ titles as the record of what was asked.
 | Q-2026-11-23-5 | B1C-1 to B1C-5, B1C00-2 | meets them; citations and tests in issue #91 |
 | Q-2026-11-23-6 | B12.35-4 | meets it; citations and tests in issue #91 |
 | Q-2026-11-24-1 | MODE-109 (all modes) | meets it |
-| Q-2026-11-24-2 | MODE-113 (all modes) | to change: sync 32 CC in 113h-114h and 116h-117h, blank 64 in 116h-117h (issue #90) |
+| Q-2026-11-24-2 | MODE-113 (all modes) | meets it: sync 32 CC in 113h-114h and 116h-117h, blank 64 in 116h-117h; emu test vbe_modes (issue #90) |
 | Q-2026-11-24-4 | MODE-102 (all modes) | meets it (106h not listed) |
 
 findings.md also flags BDA-20, which no question asked: the ROM writes 0040:00F8h (one higher after
@@ -244,7 +244,8 @@ header names the rule of each value. The choices the questions ask about:
 - Q-2026-11-24-1: `Mode.__init__`, PPC 4 in colour modes 9 and 10 (VALIDATE's predict and the
   emulator's `frame()` count the same way, so only a card run can contradict it). If the answer is
   8 pixels, the 16-bit modes' horizontal values halve and CR13 stays.
-- Q-2026-11-24-2: the clips in `Mode.__init__` (CLIP notes in vesaparm.inc's summary). If CR5D bit
+- Q-2026-11-24-2 (answered by MODE-113 (all modes): the blank up to 64 and the sync up to 32 with
+  CR5D bits 3 and 5 at 0, done in issue #90): the clips in `Mode.__init__`. If CR5D bit
   5 adds 32 character clocks, 116h and 117h can have DMT's sync of 34; if bit 3 is safe after all,
   the blank of 78.
 - Q-2026-11-24-3: TEXT132 in `modes()`. An answer with another timing changes only those four rows.

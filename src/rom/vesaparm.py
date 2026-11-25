@@ -25,7 +25,7 @@ The modes (VBE12 4) and why some are not listed:
   10Dh-10Fh 320x200 in 15, 16, 32 bpp: IBM 400 lines, double-scanned, the pixel at DCLK / 2 (CLK-7)
   110h-117h 640x480, 800x600, 1024x768 in 15, 16, 32 bpp (no 1024x768x32)
   not listed: 106h (1280x1024x4 needs 108 MHz; a planar mode runs in colour mode 0, 80 MHz at most,
-  T32/64 table 8-1, CLK-1), 118h (65 MHz above the 50 MHz of 32 bpp, colour mode 13), 119h-11Bh
+  T32/64 table 8-1, CLK-1; MODE-102 (all modes), answering Q-2026-11-24-4), 118h (65 MHz above the 50 MHz of 32 bpp, colour mode 13), 119h-11Bh
   (108 MHz above 80 MHz in 15/16 bpp and 50 MHz in 32 bpp; 11Bh needs more than 4 MB as well). The
   data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
   interlaced, which these modes may not be (MODE-105).
@@ -37,15 +37,17 @@ The modes (VBE12 4) and why some are not listed:
 The rules each value follows (spec B unless named):
 
 - Pixels per character clock (PPC): 8 (MODE-108), but 4 in colour modes 9 and 10 (15/16 bpp): one
-  pixel of two bytes each VCLK (T32/64 8.1.3) with the horizontal values in units of 8 bytes, the
-  rule of VALIDATE's predict (src/tools/validate/validate.asm), which the card runs of 110h-117h
-  matched (MODE-109 "checked by"); asked as Q-2026-11-24-1. Colour mode 8 halves DCLK (SR15 bit 4)
-  and takes two pixels a VCLK, so a character clock stays 8 pixels.
+  pixel of two bytes each VCLK (T32/64 8.1.3) with the horizontal values in units of 8 bytes
+  (MODE-109 (all modes), answering Q-2026-11-24-1; the card runs of 110h-117h matched it). Colour
+  mode 8 halves DCLK (SR15 bit 4) and takes two pixels a VCLK, so a character clock stays 8 pixels.
 - The horizontal values (MODE-111) in character clocks; the blank from the end of the active line
-  to HT - 2 (MODE-112, from the card runs of issue #50), but at most 63 character clocks after its
-  start: the blank end is a 6-bit compare and CR5D bit 3 (blank + 64) stays 0 (issue #50); the
-  sync pulse at most 31 character clocks for the same reason, CR5D bit 5 stays 0 (Q-2026-11-24-2).
-  CLIP_BLANK and CLIP_SYNC name the modes where the clips act.
+  to HT - 2 (MODE-112, from the card runs of issue #50), but at most 64 character clocks and the
+  sync pulse DMT's width but at most 32, with CR5D bits 3 and 5 at 0 (MODE-113 (all modes),
+  answering Q-2026-11-24-2; issue #90). The end compare ends a pulse at the first character clock
+  after its start whose low 6 (blank) or 5 (sync) bits equal the field, so a field equal to the low
+  bits of the start gives the full 64 or 32. Only 116h and 117h reach the limits: blank 64 for 78
+  (the rest up to HT - 2 shows the overscan colour), sync 32 for DMT's 34; the summary notes name
+  them.
 - The vertical values (MODE-115), line compare 7FFh (MODE-116).
 - DCLK by MODE-119 (the first N within 0.5 %), the PLL at the pixel rate, twice it where SR15 bit 4
   halves DCLK (10Dh-10Fh, CLK-7; 107h, colour mode 8); the limits of T32/64 table 8-1 (CLK-1).
@@ -219,14 +221,13 @@ class Mode:
         self.hss = (ha + hfp) // ppc
         self.hse = (ha + hfp + hs) // ppc
         self.hbe = self.ht - 2                              # MODE-112: HT - 2, not HT - 1
-        if self.hbe - self.ha > 63:
-            self.notes.append('blank clipped to 63 character clocks (from %d)' % (self.hbe - self.ha))
-            self.hbe = self.ha + 63
-        if self.hse - self.hss > 31:
-            self.notes.append('sync clipped to 31 character clocks (from %d)' % (self.hse - self.hss))
-            self.hse = self.hss + 31
-        if self.hse - self.hss == 32 or self.hse - self.hss == 0:
-            raise ValueError('sync width 0 mod 32')
+        if self.hbe - self.ha > 64:                         # MODE-113 (all modes)
+            self.notes.append('blank limited to 64 character clocks (from %d)' % (self.hbe - self.ha))
+            self.hbe = self.ha + 64
+        if self.hse - self.hss > 32:
+            self.notes.append('sync limited to 32 character clocks (from %d)' % (self.hse - self.hss))
+            self.hse = self.hss + 32
+        assert self.hse > self.hss, hex(number)
         # vertical (MODE-115, MODE-116)
         self.vt, self.vde, self.vss = va + vfp + vs + vbp, va - 1, va + vfp
         self.vse = va + vfp + vs

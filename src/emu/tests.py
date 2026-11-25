@@ -4165,6 +4165,18 @@ VBE12_LISTED = sorted(set(VBE12_MODES) - set(VBE12_HELD))
 VBE12_MASKS = {15: (5, 10, 5, 5, 5, 0, 1, 15), 16: (5, 11, 6, 5, 5, 0, 0, 0), 32: (8, 16, 8, 8, 8, 0, 8, 24)}
 
 
+# The horizontal values of spec B's "Later milestones" table (MODE-109 to MODE-114, MODE-112 and
+# MODE-113 (all modes), issue #90), in character clocks: HT, active, sync start, sync end, blank width.
+# 116h and 117h reach MODE-113's limits: the blank 64 for 78, the sync 32 for DMT's 34.
+VBE12_HPULSE = {
+    0x100: (100, 80, 82, 94, 18), 0x101: (100, 80, 82, 94, 18), 0x103: (132, 100, 105, 121, 30),
+    0x105: (168, 128, 131, 148, 38), 0x107: (211, 160, 166, 180, 49),
+    0x110: (200, 160, 164, 188, 38), 0x111: (200, 160, 164, 188, 38), 0x112: (100, 80, 82, 94, 18),
+    0x113: (264, 200, 210, 242, 62), 0x114: (264, 200, 210, 242, 62), 0x115: (132, 100, 105, 121, 30),
+    0x116: (336, 256, 262, 294, 64), 0x117: (336, 256, 262, 294, 64),
+}
+
+
 def vbe12_info(mode: int, mb: int) -> tuple[int | None, ...]:
     """The 40 bytes 00h-27h of mode's ModeInfoBlock with mb MB, as VBE12_MODES and VBE12 6.3 give
     them (the text modes after VBE 2.0's examples of text modes: window B800h of 32 KB with D0 = 0,
@@ -4192,9 +4204,11 @@ def t_vbe_modes(c: Ctx) -> str:
     (vbe_modes.<mode>): the list itself (VBE-10); 4F01h's block against vbe12_info (VBE-30 to VBE-37,
     D0 from the memory: VBE-11, VBE-12; the pages: VBE-34; D2 in the text modes and 102h); a mode
     that fits: 4F02h sets it, its rate within 0.5 % of the timing's (MODE-107) with its pixels and
-    lines a frame and the sync polarities in MISC (MODE-106), the blank end not at HT - 1 and the
-    blank and sync within 63 and 31 character clocks with CR5D bits 3 and 5 clear (issue #50,
-    MODE-112, MODE-113), all of video memory cleared (VBE-43; the 32 KB text buffer to 0720h in a
+    lines a frame and the sync polarities in MISC (MODE-106), the blank end not at HT - 1 nor past
+    HT - 2, CR5D bits 3 and 5 clear (issue #50, MODE-112, MODE-113) and, in the modes of spec B's
+    table (VBE12_HPULSE), HT, the active line, the sync and the blank as it gives them: the blank
+    at most 64 and the sync at most 32 character clocks (MODE-113 (all modes), issue #90), all of
+    video memory cleared (VBE-43; the 32 KB text buffer to 0720h in a
     text mode), the BIOS data (VBE-45: AH=0Fh, columns, rows, cell), AH=00h with AH=0Fh's number
     setting the same state (VBE12 3; 6Ah for 102h, VBE12 4; 40h for 101h, VBE-45), 4F05h on every
     bank (CR6A = the bank, 4 x the bank in a planar mode; each bank its own memory, a tag written
@@ -4246,6 +4260,13 @@ def t_vbe_modes(c: Ctx) -> str:
     return '%d modes with 1, 2 and 4 MB' % len(VBE12_LISTED)
 
 
+def hpulse(start: int, field: int, mask: int) -> int:
+    """The width of a horizontal pulse in character clocks: it ends at the first character clock
+    after its start whose low bits (mask 3Fh for the blank, 1Fh for the sync) equal field, so a field
+    equal to the start's low bits gives the full 64 or 32 (MODE-113 (all modes))."""
+    return ((field - start - 1) & mask) + 1
+
+
 def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: list[str]) -> None:
     """The checks of t_vbe_modes for one mode on machine m (in mode 03h), problems appended to err."""
     def chk(cond: object, msg: str) -> None:
@@ -4292,10 +4313,13 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
     ha = cr.get(2, 0) + ((cr.get(0x5D, 0) >> 2 & 1) << 8)
     hss = cr.get(4, 0) + ((cr.get(0x5D, 0) >> 4 & 1) << 8)
     ebl = (cr.get(3, 0) & 0x1F) | (cr.get(5, 0) & 0x80) >> 2
-    blank = (ebl - ha) & 0x3F
-    sync = ((cr.get(5, 0) & 0x1F) - hss) & 0x1F
-    chk(ebl != (ht - 1) & 0x3F and 0 < blank and ha + blank <= ht - 2 and 0 < sync and not cr.get(0x5D, 0) & 0x28,
+    blank, sync = hpulse(ha, ebl, 0x3F), hpulse(hss, cr.get(5, 0) & 0x1F, 0x1F)
+    chk(ebl != (ht - 1) & 0x3F and ha + blank <= ht - 2 and not cr.get(0x5D, 0) & 0x28,
         'horizontal blank %d (end %02Xh, HT %d) or sync %d, CR5D %02X' % (blank, ebl, ht, sync, cr.get(0x5D, 0)))
+    if mode in VBE12_HPULSE:
+        got = (ht, ha, hss, hss + sync, blank)
+        chk(got == VBE12_HPULSE[mode], 'HT, active, sync start-end, blank %s, expected %s (MODE-113, issue #90)'
+            % (got, VBE12_HPULSE[mode]))
     f = m.int10(0x0F00)
     num = f['ax'] & 0x7F
     chk(f['ax'] >> 8 == (x if text else x // 8) and bda(m, 0x4A, 2) == f['ax'] >> 8, 'AH=0Fh columns %d' % (f['ax'] >> 8))
