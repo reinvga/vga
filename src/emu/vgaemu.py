@@ -512,6 +512,9 @@ class Machine:
         if r.get('setup_3c3') and port == 0x3C3 and size == 1:
             r['asleep'] = not val & 1                   # 3C3h bit 0: video subsystem enabled
             return
+        if not r.get('setup_3c3') and port == 0x46E8 and size == 1:
+            r['asleep'] = not val & 0x08 or bool(val & 0x10)    # bit 3 the decoders on, bit 4 setup mode:
+            return                                      # then only 102h answers (T32/64 14.6, issue #143)
         if r.get('asleep') and 0x3B0 <= port <= 0x3DF:
             return
         if port == 0x9AE8:                              # a graphics engine command: not modelled (a BIOS

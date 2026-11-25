@@ -5321,6 +5321,17 @@ fcmp:   ; DX:AX font, BX = bytes/char, SI = expected glyph 1, CX = len -> ZF
 ;                     BDA-12, BDA-13; MODE-14)
 ;   BL=31 palette     1 not supported, 2 palette reloaded although disabled, 4 not reloaded when enabled
 ;   BL=32 video       1 not supported or CR01 changed
+;   BL=35 switch      mode 03h, a 160-byte buffer of 55h at ES:DX, AX=1202h (active video off,
+;                     state saved), AH=02h (cursor to row 10, column 5) while off, AX=1203h (on
+;                     again, state back) (IBM PS/2 BIOS reference INT 10H AH=12H BL=35H; Ferraro
+;                     11.13.8): 1 AL not 12h after 02h or 03h, 2 nothing written in the first 128
+;                     bytes, 4 a byte past 128 written (the state is at most 128 bytes), 8 the chip
+;                     does not answer after 03h (SR index 01h does not read back), 10h a register of
+;                     the 62 not back, 20h the BIOS data 0040:0049h-0066h not back, 40h AX=1201h or
+;                     AX=1280h (nothing to switch) did not return AL as given or wrote the buffer;
+;                     WARN 1 the chip still answered between 02h and 03h (its decoders stayed on:
+;                     a board that decodes 3C3h, CR65 bit 2 = 1, gets the switch through 3C3h,
+;                     issue #143). /V: D:DSW
 ;   BL=33 grey        1 not supported, 2 grey summing not applied in 13h, 4 still applied after off
 ;   BL=36 screen      1 SR01 bit 5 not set/cleared
 
@@ -5443,6 +5454,7 @@ altsel: TB C_VGA,'AH=12 BL=30 350 / 400 scan lines'
         je .k
 .j:     FAILB 1
 .k:     call tend
+        call dswitch
         TB C_VGA,'AH=12 BL=33 grey summing on mode set'
         call tdots
         mov ax,0x1200
@@ -5509,7 +5521,178 @@ altsel: TB C_VGA,'AH=12 BL=30 350 / 400 scan lines'
 .p:     call tend
         ret
 
+; AH=12h BL=35h display switch (bits: the altsel legend above). The calls between AX=1202h and
+; AX=1203h print nothing: the card may decode nothing then.
+dswitch:
+        mov ax,3
+        int 0x10
+        TB C_VGA,'AH=12 BL=35 display switch'
+        call tdots
+        call unlock
+        mov si,vgalist                  ; the state before the switch: what AX=1203h must give back
+        mov cx,62
+        mov di,snapB
+        call snap
+        call bdasnap
+        push ds
+        pop es
+        mov di,cmpbuf
+        mov al,0x55
+        mov cx,160
+        rep stosb
+        mov ax,0x1202
+        mov bl,0x35
+        mov dx,cmpbuf
+        int 0x10
+        mov [tmpb],al
+        call seqans
+        mov [tmpb2],al                  ; SR index read back while off
+        mov ah,2
+        xor bh,bh
+        mov dx,0x0A05
+        int 0x10
+        push ds
+        pop es
+        mov ax,0x1203
+        mov bl,0x35
+        mov dx,cmpbuf
+        int 0x10
+        mov [tmpw],ax
+        call seqans
+        mov [tmpw2],ax
+        VS 'D:DSW a2='
+        mov al,[tmpb]
+        call vhex2
+        VS ' off='
+        mov al,[tmpb2]
+        call vhex2
+        VS ' a3='
+        mov al,[tmpw]
+        call vhex2
+        VS ' on='
+        mov al,[tmpw2]
+        call vhex2
+        call vnl
+        cmp byte [tmpb],0x12
+        jne .f1
+        cmp byte [tmpw],0x12
+        je .s
+.f1:    FAILB 1
+.s:     mov si,cmpbuf
+        mov cx,128
+.s1:    cmp byte [si],0x55
+        jne .g
+        inc si
+        loop .s1
+        FAILB 2
+.g:     mov si,cmpbuf+128
+        mov cx,32
+.g1:    cmp byte [si],0x55
+        je .g2
+        FAILB 4
+        jmp .on
+.g2:    inc si
+        loop .g1
+.on:    mov al,[tmpw2]
+        and al,0x1F
+        cmp al,1
+        je .off
+        FAILB 8
+.off:   mov al,[tmpb2]
+        and al,0x1F
+        cmp al,1
+        jne .r
+        WARNB 1
+.r:     call unlock
+        mov si,vgalist
+        mov cx,62
+        mov di,snapA
+        call snap
+        mov si,vgalist
+        mov cx,62
+        mov bx,snapA
+        mov di,snapB
+        mov dx,0x10
+        call cmpsnap
+        call bdacmp
+        je .n
+        FAILB 0x20
+.n:     mov si,cmpbuf                   ; AL=01h and 80h: nothing to switch, AL back as given
+        mov di,palbuf
+        mov cx,160
+        rep movsb
+        mov byte [tmpb],0x01
+.n1:    push ds
+        pop es
+        mov al,[tmpb]
+        mov ah,0x12
+        mov bl,0x35
+        mov dx,cmpbuf
+        int 0x10
+        cmp al,[tmpb]
+        jne .nf
+        push ds
+        pop es
+        mov si,cmpbuf
+        mov di,palbuf
+        mov cx,160
+        repe cmpsb
+        je .nn
+.nf:    FAILB 0x40
+.nn:    cmp byte [tmpb],0x80
+        je .x
+        mov byte [tmpb],0x80
+        jmp .n1
+.x:     call tend
+        mov ax,3
+        int 0x10
+        ret
+
+; seqans: AL = the sequencer index read back after writing 01h to 3C4h: 01h in bits 4-0 when the
+; chip decodes its ports, FFh from an empty bus when it does not (the test of the ROM's vga_enable).
+seqans: mov dx,0x3C4
+        mov al,1
+        out dx,al
+        in al,dx
+        ret
+
+; bdasnap / bdacmp: the video BIOS data 0040:0049h-0066h into dsbuf / compared with it (ZF = 1:
+; equal). Change: AX, CX, SI, DI.
+bdasnap:
+        push ds
+        push es
+        push ds
+        pop es
+        push 0x40
+        pop ds
+        mov si,0x49
+        mov di,dsbuf
+        mov cx,0x66-0x49+1
+        rep movsb
+        pop es
+        pop ds
+        ret
+bdacmp: push ds
+        push es
+        push ds
+        pop es
+        push 0x40
+        pop ds
+        mov si,0x49
+        mov di,dsbuf
+        mov cx,0x66-0x49+1
+        repe cmpsb
+        pop es
+        pop ds
+        ret
+
 ; Fail bit 1 per test: AH=1Ah display combination not 08h (VGA colour) or set not accepted;
+; AH=1Ah also: 2 an entry of the DCC table (0040:00A8h -> save pointer table +10h -> secondary
+; table +02h; IBM PS/2 BIOS reference, TAB-22) set with AX=1A01h, 0040:008Ah spoiled to FFh first,
+; did not give AL = 1Ah, 0040:008Ah = the entry's number and AX=1A00h the pair (either order), or
+; no table was found; WARN 1 the pair 0Bh/0Ch (two MCGA displays, no table holds it) was accepted
+; or changed 0040:008Ah or AX=1A00h (project choice of this ROM: a pair no entry holds changes
+; nothing, src/rom/info/info.inc); 0040:008Ah is put back as found;
 ; AH=12h BL=10h not 'colour, 256 KB' (BX=0003h); AH=1Bh static table not the IBM modes mask
 ; (FFh E0h 0Fh) and 7 scan line flags.
 ;   AH=14h-19h no action  in mode 03h, each AH from 14h to 19h called with AL=FFh and a pattern in
@@ -5520,6 +5703,89 @@ altsel: TB C_VGA,'AH=12 BL=30 350 / 400 scan lines'
 ;                         and 15h (physical display parameters) are PC Convertible functions, "for
 ;                         all others no action is performed"; 16h-19h are reserved. AL=FFh is a no
 ;                         operation even for the Convertible's 14h.
+
+; dccset: fail bit 2 and warn bit 1 of the AH=1Ah test (above).
+dccset: xor ax,ax
+        mov fs,ax
+        mov al,[fs:0x48A]
+        mov [tmpb2],al                  ; the index as found
+        les si,[fs:0x4A8]               ; the save pointer table
+        les si,[es:si+0x10]             ; the secondary save pointer table
+        mov ax,es
+        or ax,si
+        jz .none
+        les si,[es:si+2]                ; the DCC table
+        mov ax,es
+        or ax,si
+        jz .none
+        movzx cx,byte [es:si]
+        jcxz .none
+        cmp cx,16
+        jbe .k
+        mov cx,16
+.k:     xor dx,dx                       ; DL = the entry's number
+.l:     mov bx,[es:si+4]
+        mov [tmpw],bx
+        mov byte [fs:0x48A],0xFF
+        push cx
+        push dx
+        push si
+        push es
+        mov ax,0x1A01
+        int 0x10
+        mov [tmpb],al
+        mov ax,0x1A00
+        int 0x10
+        pop es
+        pop si
+        pop dx
+        pop cx
+        xor ax,ax
+        mov fs,ax
+        cmp byte [tmpb],0x1A
+        jne .f
+        cmp [fs:0x48A],dl
+        jne .f
+        cmp bx,[tmpw]
+        je .ok
+        xchg bl,bh
+        cmp bx,[tmpw]
+        je .ok
+.f:     FAILB 2
+.ok:    add si,2
+        inc dx
+        loop .l
+        jmp .u
+.none:  FAILB 2
+.u:     push ds
+        pop es
+        mov ax,0x1A01                   ; the VGA's pair again, then one no table holds
+        mov bx,0x0008
+        int 0x10
+        xor ax,ax
+        mov fs,ax
+        mov al,[fs:0x48A]
+        mov [tmpb],al
+        mov ax,0x1A01
+        mov bx,0x0C0B
+        int 0x10
+        cmp al,0x1A
+        je .w
+        xor ax,ax
+        mov fs,ax
+        mov al,[fs:0x48A]
+        cmp al,[tmpb]
+        jne .w
+        mov ax,0x1A00
+        int 0x10
+        cmp bx,0x0008
+        je .x
+.w:     WARNB 1
+.x:     xor ax,ax
+        mov fs,ax
+        mov al,[tmpb2]
+        mov [fs:0x48A],al
+        ret
 
 misc_bios:
         mov ax,3
@@ -5538,7 +5804,8 @@ misc_bios:
         cmp al,0x1A
         je .b
 .a:     FAILB 1
-.b:     call tend
+.b:     call dccset
+        call tend
         TB C_EGA,'AH=12 BL=10 EGA info'
         call tdots
         mov ah,0x12
