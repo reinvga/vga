@@ -144,6 +144,10 @@ Tests
                    n/a, the phase-2 MCLK test a SKIP and no result (no chip limit is judged); classified:
                    one phase-2 MCLK result and no SKIP. SKIP on a model that
                    is no 8811h chip (the Trio64V2, the Trio64UV+)
+  validate_mclk_board  VALIDATE's POST and phase-2 MCLK lines on a Trio64 with CR2F 20h (86C764X): 70 MHz
+                   is INFO with 'board max 70000' (T64-MEM-7, the owner's decision of 25 November
+                   2026), 72.4 MHz and 70 MHz with CR2F 02h (86C764-P) WARN 02, 50 MHz PASS. SKIP on
+                   the other chip models
   validate_pass2   VALIDATE's pass 2 alone, each VGA and Mode X line exactly once, with 4F02h a no-op
                    (every line names the refused call and fails with bit 80h), with 4F01h a no-op
                    (every line says no VESA mode was offered, pass 2 makes no 4F02h call and no line
@@ -820,17 +824,29 @@ VALIDATE_GROUPS = ('post', 'core', 'vgamodes', 'biosfn', 'vesamodes', 'vesafn', 
 GROUP_SKIP = re.compile(r'^\S+ +Group (\w+): .*  SKIP: not selected \(/G\)\r?$', re.M)
 
 
-def t_validate_group(c: Ctx, group: str) -> str:
+def t_validate_group(c: Ctx, group: str, mb: int = 0) -> str:
     """VALIDATE, the merged clean tool (from the split of S3TEST/S3COMPAT), test group group alone
     (/G), on every ROM and chip (a stock BIOS, a clean ROM, ours): every other group is a SKIP line,
     the ROM checksum line is there in post alone, and every check from a public source passes, one
     check each (validate.<group>.<category>.<check>); the ROM-of-ours tests of S3ROM do not run
     here. VALIDATE reads no version text (spec A ROM-8: the identification string is the ROM's own
-    choice)."""
+    choice). mb: the video memory size for this run (validate.<group>_<mb>mb, VALIDATE_MB), else
+    --vram's."""
+    saved = Machine.vram
+    if mb:
+        Machine.vram = mb
+    try:
+        return validate_group_run(c, group, '%s_%dmb' % (group, mb) if mb else group)
+    finally:
+        Machine.vram = saved
+
+
+def validate_group_run(c: Ctx, group: str, name: str) -> str:
+    """t_validate_group at the current Machine.vram; name: the test's name after validate."""
     com = c.tool('VALIDATE.COM')
     m = c.machine()
     r = m.run_com(com, '/S /G %s' % group, max_insn=6_000_000_000)
-    c.save('VALIDATE-%s' % group.upper(), r)
+    c.save('VALIDATE-%s' % name.upper(), r)
     check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
     out = r.stdout.decode('latin1')
     check('Passed:' in out, 'no summary line')
@@ -849,7 +865,7 @@ def t_validate_group(c: Ctx, group: str) -> str:
             return True
         return not status.startswith('FAIL')
     # the SKIP lines of the groups left out are no checks of this test
-    bad = validate_subs(c, 'validate.' + group, GROUP_SKIP.sub('', out), ok)
+    bad = validate_subs(c, 'validate.' + name, GROUP_SKIP.sub('', out), ok)
     check(r.exit == ('exit', 0) or (r.exit == ('exit', 1) and (bad or limit)),
           'VALIDATE ended with %s, with %d checks FAIL' % (r.exit, bad))
     skips = skips_counted(out, 'VALIDATE')
@@ -873,12 +889,16 @@ def t_validate_group(c: Ctx, group: str) -> str:
     return '%d results, %d SKIP%s' % (len(results), len(skips) - len(left), ', 1 model limit' if limit else '')
 
 
-def _group_test(group: str) -> TestFn:
-    """validate.<group>: t_validate_group for one group."""
-    return lambda c: t_validate_group(c, group)
+def _group_test(group: str, mb: int = 0) -> TestFn:
+    """validate.<group>: t_validate_group for one group (at mb MB of video memory when not 0)."""
+    return lambda c: t_validate_group(c, group, mb)
 
 
-VALIDATE_TESTS: list[tuple[str, TestFn]] = [('validate.' + g, _group_test(g)) for g in VALIDATE_GROUPS]
+# the groups whose results depend on the memory size, run again at 1 MB whatever --vram is: the
+# 1 MB cards (the 764-P, the ST775C) fail what the 2 MB default does not show (issue #102)
+VALIDATE_MB = (('vesamodes', 1), ('vesafn', 1), ('bench', 1))
+VALIDATE_TESTS: list[tuple[str, TestFn]] = [('validate.' + g, _group_test(g)) for g in VALIDATE_GROUPS] + [
+    ('validate.%s_%dmb' % (g, mb), _group_test(g, mb)) for g, mb in VALIDATE_MB]
 
 # the section heading each group prints (validate.asm compat_run); post and core have none
 GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS functions ---',
@@ -1196,6 +1216,43 @@ def t_validate_nochip(c: Ctx) -> str:
                 check(len(pll) == 1 and 'SKIP: no chip classified' in pll[0],
                       '%s: no SKIP line for the phase-2 MCLK test: %s' % (what, skips))
                 check(not pllr, '%s: the phase-2 MCLK test is judged next to its SKIP: %s' % (what, pllr))
+    finally:
+        chip['ids'], Machine.cr2f = ids, old_cr2f
+    return '%d cases' % len(cases)
+
+
+def t_validate_mclk_board(c: Ctx) -> str:
+    """VALIDATE's two MCLK lines against the 86C764X board policy (mclkbrd: T64-MEM-7 and the owner's
+    decision of 25 November 2026): on a Trio64 with CR2F 20h, the 86C764X of the card runs, an MCLK
+    above the data book's 60 MHz (MEM-1) up to 70 MHz is INFO with ' board max 70000', not WARN 02;
+    above 70 MHz, and with CR2F 02h (the 86C764-P cards) at 70 MHz, it stays WARN 02; 50 MHz is a
+    PASS. SR10/SR11 are set after POST to the POST-23 values. Only on the Trio64 model."""
+    if Machine.chip != 'trio64':
+        raise Skip('the board policy is for the Trio64 (--chip 764, 764x or 764p)')
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_validate_post(tmp)
+    chip = CHIPS[Machine.chip]
+    ids, old_cr2f = chip['ids'], Machine.cr2f
+    # CR2F, SR10, SR11 (MCLK kHz), the verdict of both lines
+    cases = ((0x20, 0x27, 0x56, 'INFO'),        # 70.0 MHz on the 86C764X: the board policy
+             (0x02, 0x27, 0x56, 'WARN 02'),     # 70.0 MHz on the 86C764-P: above MEM-1
+             (0x20, 0x27, 0x59, 'WARN 02'),     # 72.4 MHz on the 86C764X: above the policy
+             (0x20, 0x41, 0x28, 'PASS'))        # 50.1 MHz
+    try:
+        for cr2f, sr10, sr11, verdict in cases:
+            chip['ids'], Machine.cr2f = (ids[0], 0x11, cr2f, ids[3]), cr2f
+            m = c.machine()
+            m.r['seq'][0x10], m.r['seq'][0x11] = sr10, sr11
+            r = m.run_com(com, '/S')
+            what = 'CR2F %02X SR10/SR11 %02X/%02X' % (cr2f, sr10, sr11)
+            c.save('VALMCLK%02X%02X%02X' % (cr2f, sr10, sr11), r)
+            check(r.exit == ('exit', 0), '%s: VALIDATE did not end cleanly: %s' % (what, r.exit))
+            lines = [l.rstrip() for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE')]
+            got = [l for l in lines if 'MCLK SR10 SR11' in l or l.startswith('MCLK PLL (SR10/SR11)')]
+            check(len(got) == 2, '%s: not two MCLK lines: %s' % (what, lines))
+            for l in got:
+                check(l.endswith('  ' + verdict), '%s: expected %s: %r' % (what, verdict, l))
+                check(('board max 70000' in l) == (verdict == 'INFO'), '%s: board note: %r' % (what, l))
     finally:
         chip['ids'], Machine.cr2f = ids, old_cr2f
     return '%d cases' % len(cases)
@@ -4484,7 +4541,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
@@ -4500,7 +4557,8 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # tools (our DOS tools, not the BIOS), and where it runs: card = a tool that also runs on the card,
 # whose hardware log decides; emu = only in the emulator. vram: the result depends on the video
 # memory size (the VESA mode list, 4F06 maximum, the mode set clear of the whole memory, the
-# LFB window size in CR58); a run with --vram 4 checks these again. The others (VGA modes and
+# LFB window size in CR58); a run with --vram 4 checks these again, and VALIDATE's groups among them
+# run at 1 MB as well in every run (VALIDATE_MB). The others (VGA modes and
 # functions, the tools) give the same output with 2 and 4 MB. sense: the monitor-sense test of
 # milestone 5 (docs/cleanroom/spec-d-sense.md, t_sense with each display kind).
 # cleanroom / clean: every expected value comes from a public source (IBM, VESA, the data book, the
@@ -4547,6 +4605,7 @@ TAGS = {
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
+    'validate_mclk_board': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
     'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
@@ -4565,11 +4624,12 @@ TAGS.update(CALL_TAGS)
 TAGS.update({'validate.' + g: tags + ' card cleanroom clean' for g, tags in (
     ('post', 'rom s3'), ('core', 'cga ega vga s3'), ('vgamodes', 'mda cga ega vga'), ('biosfn', 'cga ega vga'),
     ('vesamodes', 'vbe s3 vram'), ('vesafn', 'vbe s3 vram'), ('bench', 'vbe s3 vram'), ('pass2', 'vga vbe'))})
+TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VALIDATE_MB})
 
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
-            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'validate_vga': 30,
+            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'validate_vga': 30,
             'sense': 15, 'vgatest': 40}
 
 

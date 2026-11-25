@@ -40,7 +40,8 @@ REST_PARTS = {
 # of a CI run when they shift.
 SECONDS = {'rest': 321, 'validate_runs': 282, 'validate_pass2': 213, 'vgatest': 161,
            'validate.vgamodes': 99, 'validate.pass2': 92, 'validate.core': 65, 'validate.biosfn': 20,
-           'validate.vesafn': 16, 'validate.bench': 12, 'validate.vesamodes': 11, 'validate.post': 8}
+           'validate.vesafn': 16, 'validate.bench': 12, 'validate.vesamodes': 11, 'validate.post': 8,
+           'validate.vesafn_1mb': 16, 'validate.bench_1mb': 12, 'validate.vesamodes_1mb': 11}  # 1 MB: as 2 MB, not measured
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
