@@ -15,13 +15,14 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
   are in.
 - VBE 1.2 is in: 23 VESA modes up to 1280x1024 in 256 colours and 1024x768 in 64K colours, and
   functions 4F00h-4F08h. 4F08h (ROM 0.1.22) reports the Trio64's fixed 6-bit DAC.
-- Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no DDC/EDID,
-  no power management.
+- Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no power
+  management. 4F15h (VBE/DDC) answers but reads no EDID: every call fails with AX=014Fh.
 - The graphics engine clears video memory at a VESA graphics mode set (#72), and is used nowhere
   else. In VESA graphics modes other than 102h, the BIOS text and pixel calls draw nothing.
-- Every feature is tested in the emulator. On the VI-941B and the DSP-3364P (2026-11-25) VALIDATE
-  gives 144 PASS, 1 FAIL (4F08h) and 1 WARN (4F15h, no DDC), and every VESA mode runs at its
-  expected refresh rate. The 765 and 775 are checked in the emulator and, for the VESA modes, in
+- Every feature is tested in the emulator. On the VI-941B and the DSP-3364P (2026-11-25, ROM
+  0.1.22) VALIDATE gives 146 PASS, 0 FAIL and 1 WARN (4F15h not supported), and every VESA mode runs
+  at its expected refresh rate. With the 4F15h stub that WARN becomes an INFO ("DDC2 not offered");
+  card run pending. The 765 and 775 are checked in the emulator and, for the VESA modes, in
   86Box.
 
 ## Legend
@@ -100,7 +101,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 4F08h DAC palette width | Yes | Emu | Always 6 bits, the Trio64's DAC. The one VALIDATE FAIL on the cards up to ROM 0.1.21 |
 | 4F09h-4F0Ah (VBE 2.0) | No | | Out of scope: VBE 1.2 only |
 | 4F10h power management (VBE/PM) | No | | Held off for ROM space (#68) |
-| 4F15h DDC, EDID | No | | VALIDATE gives a WARN |
+| 4F15h DDC, EDID | Stub | Emu | Every subfunction fails (AX=014Fh, no EDID); VALIDATE gives an INFO, before it a WARN |
 | Linear frame buffer | No | | VBE 2.0 feature |
 
 ## VESA modes
