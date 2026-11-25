@@ -53,7 +53,7 @@ VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG
 | --- | --- |
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
-| `/V` | debug log in `VALIDATE.DBG`: the BIOS calls, registers and timing |
+| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back |
 | `/B` | set CR31 bit 2 (16-bit VGA bus) for the run; the cleanup puts it back |
 | `/N s` | memory retention check: a pattern is written, `s` seconds waited (1-60), then verified |
 | `/U` | SR18 bit 6 stress: bursts of palette loads against the video memory pattern |
@@ -178,18 +178,20 @@ Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`
 
 ### RUNTESTS.BAT
 
-The test run for a real card, no options. It runs VALIDATE, `VBESHOW /R` and `VGASHOW /R`, each
+The test run for a real card. It runs VALIDATE, `VBESHOW /R` and `VGASHOW /R`, each
 with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
 and packs the logs into `RESULTS.ZIP` with `ZIP.EXE` (Info-ZIP for DOS). Copy `TOOLS.ZIP`'s files
-to one folder on the DOS machine and run it there:
+to one folder on the DOS machine and run it there, with a label naming the card (up to nine words):
 
 ```
-RUNTESTS
+RUNTESTS 764X 2MB 70MHz
 ```
 
-`RESULTS.ZIP` holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their `.DBG` files,
-`VGAREGS.TXT` and `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW) and
-`VGALOG3.BIN` (VGASHOW).
+The label goes to `CARD.TXT`. Without one, a `CARD.TXT` already in the folder is used, and a run
+with neither has no label. `RESULTS.ZIP` holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
+`.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
+`VGALOG3.BIN` (VGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
+`CRC=` of the `D:ENV ... VROM=` record, [src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).
 
 ## Requirements
 

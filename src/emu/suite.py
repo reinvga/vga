@@ -31,7 +31,7 @@ SUMMARY = re.compile(r'^(\d+) passed, (\d+) failed, (\d+) expected failures, (\d
 REST_PARTS = {
     'validate_pass2': ('validate_pass2',),                         # one whole VALIDATE run, the slowest test
     'validate_runs': ('validate_dac_retry', 'validate_vga', 'validate_groups', 'validate_vbe',
-                      'validate_bench', 'validate_nochip'),        # the other whole VALIDATE runs
+                      'validate_bench', 'validate_nochip', 'validate_vlog'),  # the other VALIDATE runs
     'vgatest': ('vgatest',),                                       # IBM's VGATEST, one slow test
 }
 # Seconds each process took in CI (PR #55, run 45268132139: a 2-core runner, 5 VALIDATE groups at a

@@ -49,7 +49,7 @@
 ;   /H (or /?) prints the parameters and the monitor note.
 ;   /S  silent: no start notice and monitor warning on stderr, no key press (for batch runs).
 ;   /Q  skip the 2 MB VRAM test.  /B  CR31 bit 2 for the whole run.  /N s  retention check (1-60 s).
-;   /U  SR18 bit 6 stress.  /V  debug log in VALIDATE.DBG.
+;   /U  SR18 bit 6 stress.  /V  debug log in VALIDATE.DBG (records: src/tools/common/vdebug.inc).
 ;   /G tag[,tag...]  run only these test groups (above); /G may be given more than once, an unknown
 ;   tag is a bad argument.
 ;   When stdout is a file, every test line is written and committed (INT 21h AH=40h then AH=68h)
@@ -246,7 +246,10 @@ start:  cld
         int 0x21
         mov ax,0x4C02
         int 0x21
-.mok:   cmp byte [silent],1             ; /S: no notice, no key
+.mok:   mov ax,cs                       ; console: flush holds the output at cs+1000h (toolbox.inc)
+        add ax,0x1000
+        mov [hseg],ax
+        cmp byte [silent],1             ; /S: no notice, no key
         je .go
         mov dx,s_start                  ; notice and monitor warning on stderr (not redirected by >)
         mov cx,s_start_len
@@ -320,9 +323,10 @@ start:  cld
         PS 'Time spent: '         ; run time (own line, so logs compare without it)
         call runtime
         PS ' s',13,10
-        mov byte [tofile],1             ; console: buffer is printed now, in text mode
         call restore_screen             ; before the console write, so the summary lands below the old screen
-        call flush                      ; writes the buffer, commits the log when stdout is a file
+        call hout                       ; console: the lines held by flush are printed now, in text mode
+        mov byte [tofile],1
+        call flush                      ; writes the rest, commits the log when stdout is a file
         call vdone
         mov ah,0x0D                     ; SMARTDRV: the log and VALIDATE.DBG
         int 0x21
@@ -496,14 +500,7 @@ resultw: cmp al,2
         PS 13,10
         cmp byte [vflag],1              ; /V: copy the result line, register dump, flush
         jne .nv
-        pusha
-        mov si,[vls]
-        mov cx,[bp_]
-        sub cx,si
-        call vcopy
-        mov ax,[bp_]
-        mov [vls],ax
-        popa
+        call vres
         call vregs
         call vflush
 .nv:    pop ax
@@ -5866,11 +5863,37 @@ presmode:                               ; print WxHxBPP
 ; of our patched BIOS). INFO for modes the BIOS marks unsupported.
 ; Expect PASS (106h WARN 02).
 
+; tbvesa: start the test line of a VESA mode with the mode number in its name, so the D:TEST record
+; names the mode too. AX = the mode as printed, DL = 0 for 'VESA mmmm', ' ' for 'VESA mmmm linear'.
+
+tbvesa: push si
+        push cx
+        mov si,s_tbv+5
+        mov cx,4
+.d:     rol ax,4
+        push ax
+        and al,0x0F
+        add al,'0'
+        cmp al,'9'
+        jbe .s
+        add al,7
+.s:     mov [si],al
+        inc si
+        pop ax
+        loop .d
+        mov [si],dl
+        mov byte [tcat],C_VBE
+        mov si,s_tbv
+        call tbegins
+        pop cx
+        pop si
+        ret
+
 vesa_one:
         mov byte [lfbav],0
-        TB C_VBE,'VESA '
         mov ax,[vm]
-        call phex4
+        mov dl,0                        ; 'VESA mmmm'
+        call tbvesa
         call getinfo
         jnc .i1
         call tdots
@@ -6029,7 +6052,10 @@ vesa_one:
         ret
 
 ; 16-colour modes: a different byte per plane at the start and end of every 64 KB bank, read back
-; with read map select. Catches bank or plane mixups. Fail bit 20 of vesa_one.
+; with read map select. Catches bank or plane mixups. Fail bit 20 of vesa_one; the line names the
+; first wrong plane and offset. Every byte is read back even after a wrong one: /V logs each wrong
+; byte (D:PLN; the value read tells which plane and offset it came from, pval and pbank), with a
+; register dump at the first, while its bank is still selected (issue #99).
 
 planchk:                                ; CF on error
         movzx eax,word [mibuf+0x10]
@@ -6089,6 +6115,7 @@ planchk:                                ; CF on error
 .r0:    mov dx,0x3C4
         mov ax,0x0F02
         out dx,ax
+        mov byte [plbad],0
         mov word [cur],offl
 .r:     mov si,[cur]
         cmp si,[offend]
@@ -6107,8 +6134,9 @@ planchk:                                ; CF on error
         mov al,[es:di]
         pop es
         cmp al,ah
-        jne .bad
-        inc cx
+        je .rn
+        call plwrong
+.rn:    inc cx
         cmp cx,4
         jb .rp
         add word [cur],4
@@ -6116,24 +6144,53 @@ planchk:                                ; CF on error
 .ok:    mov dx,0x3CE
         mov ax,0x0004
         out dx,ax
+        cmp byte [plbad],0
+        jne .bad
         clc
         ret
-.bad:   mov dx,0x3CE
-        mov ax,0x0004
-        out dx,ax
-        PS 'plane '
-        mov al,cl
+.bad:   PS 'plane '
+        mov al,[plcl]
         call phex2
         PS ' @'
-        mov si,[cur]
+        mov si,[plcur]
         mov ax,[si+2]
         call phex4
-        mov si,[cur]
         mov ax,[si]
         call phex4
         call sp1
         stc
         ret
+
+plwrong:                                ; planchk: AH expected, AL read, CL plane, [cur] the offset
+        VS 'D:PLN p='
+        push ax
+        mov al,cl
+        call vhex2
+        VS ' a='
+        push eax
+        push si
+        mov si,[cur]
+        mov eax,[si]
+        call vhex8
+        pop si
+        pop eax
+        VS ' exp='
+        mov al,ah
+        call vhex2
+        pop ax
+        VS ' got='
+        call vhex2
+        call vnl
+        cmp byte [plbad],0
+        jne .r
+        mov byte [plbad],1              ; the first: the line names it
+        mov [plcl],cl
+        push si
+        mov si,[cur]
+        mov [plcur],si
+        pop si
+        call vregs                      ; /V: the registers with the mode and this bank still set
+.r:     ret
 
 pval:   ; BL base, CL plane -> AL = BL + CL*47h
         mov al,0x47
@@ -6240,11 +6297,10 @@ lastoff:                                ; EBX = offset of last dword of visible 
 ; Warn 20: INT 15h AH=87h not available (LFB not testable).
 
 vesa_lfb:
-        TB C_VBE,'VESA '
         mov ax,[vm]
         or ax,0x4000
-        call phex4
-        PS ' linear'
+        mov dl,' '                      ; 'VESA mmmm linear'
+        call tbvesa
         call flush
         call tdots
         mov ax,0x4F02
@@ -8591,7 +8647,8 @@ markchk:                                ; -> EAX, EDX
 ; All VRAM through the banks with two patterns (address XOR 5AA5C33Ch, then inverted), written fully
 ; before reading: catches MCLK too fast for the RAM and bank aliasing. Fail bit 1, the error count and
 ; the first bad address are printed. Expect 0 errors at the MCLK POST set (within the datasheet range
-; for the memory type).
+; for the memory type). /V: the first 16 mismatches (D:MEM) and per pattern a D:VRS summary (vrsum),
+; which shows a bad data line as one bit in one byte lane.
 
 vram_test:
         cmp word [banks],0              ; no VESA BIOS (4F00): no banked window to walk
@@ -8608,6 +8665,7 @@ vram_test:
         call tdots
         mov dword [vrerr],0
         mov dword [vpat],0
+        call vrclr
 .pat:   xor si,si                       ; write
 .wb:    call setbank
         push es
@@ -8651,7 +8709,23 @@ vram_test:
         mov ax,di
         call vmem
         popad
-.v1:    cmp dword [vrerr],0
+.v1:    pushad                          ; the wrong bits by dword and byte lane (vrsum)
+        mov ecx,[es:di]
+        xor ecx,eax
+        mov bx,di
+        and bx,4                        ; address bit 2: the lower or upper dword
+        or [vrx+bx],ecx
+        shl bx,2                        ; lane counters 0-3 or 4-7
+        mov dx,4
+.lc:    test cl,cl
+        jz .ln
+        inc dword [vrl+bx]
+.ln:    add bx,4
+        shr ecx,8
+        dec dx
+        jnz .lc
+        popad
+        cmp dword [vrerr],0
         jne .n2
         mov ecx,ebx
         or cx,di
@@ -8663,6 +8737,7 @@ vram_test:
         inc si
         cmp si,[banks]
         jb .rb
+        call vrsum
         cmp dword [vpat],0
         jne .done
         mov dword [vpat],0xFFFFFFFF
@@ -8683,6 +8758,54 @@ vram_test:
         mov eax,[vfirst]
         call phex4
 .ok:    call tend
+        ret
+
+; /V: D:VRS, the VRAM test's summary of one pattern: its errors, the OR of the wrong bits of the
+; upper:lower dword (address bit 2) and the errors per byte lane (address mod 8, decimal). Then the
+; sums start again for the next pattern (vrclr).
+
+vrsum:  pushad
+        VS 'D:VRS pat='
+        mov eax,[vpat]
+        call vhex8
+        VS ' err='
+        mov eax,[vrerr]
+        sub eax,[vre0]
+        call vdec
+        VS ' or='
+        mov eax,[vrx+4]
+        call vhex8
+        VS ':'
+        mov eax,[vrx]
+        call vhex8
+        VS ' lanes='
+        xor si,si
+.l:     or si,si
+        jz .c
+        call vsp
+.c:     mov eax,[vrl+si]
+        call vdec
+        add si,4
+        cmp si,32
+        jb .l
+        call vnl
+        popad
+vrclr:  push eax                        ; the sums to 0, the next pattern's errors start at [vrerr]
+        push di
+        push cx
+        push es
+        push ds
+        pop es
+        mov eax,[vrerr]
+        mov [vre0],eax
+        xor eax,eax
+        mov di,vrx
+        mov cx,2+8
+        rep stosd
+        pop es
+        pop cx
+        pop di
+        pop eax
         ret
 
 ; banked write at bank 5 visible through the LFB, LFB write at the end visible through banks. A SKIP
@@ -9076,7 +9199,8 @@ start_wrap:
 ; starts at bank x 16 KB). Every bank gets a distinct dword at offset 0, then each is read back:
 ; a bank not showing its own dword is an alias (fail 1), CR6A not holding bank*4 is WARN 01 (masked
 ; to bits 4-0; the reserved bits 7-6 read 1 on the card). With no page past 256 KB/plane (1 MB or
-; less) a SKIP line.
+; less) a SKIP line. /V: every bank's dword and CR6A (D:PPG; an alias shows the dword of the bank it
+; reached) and, after a fail or warn, a register dump while 102h is still set (issue #99).
 
 planar_pages:
         mov ax,[banks]
@@ -9115,13 +9239,27 @@ planar_pages:
         mov ax,0xA000
         mov es,ax
         movzx ebx,si
-        mov eax,0x5A5A0000
-        or eax,ebx
-        cmp [es:0],eax
+        or ebx,0x5A5A0000               ; the dword written to this bank
+        mov edx,[es:0]
         pop es
+        cmp edx,ebx
         je .cr
         inc dword [pperr]
 .cr:    RC 0x6A
+        VS 'D:PPG bank='
+        push ax
+        mov ax,si
+        call vhex2
+        VS ' exp='
+        mov eax,ebx
+        call vhex8
+        VS ' got='
+        mov eax,edx
+        call vhex8
+        VS ' CR6A='
+        pop ax
+        call vhex2
+        call vnl
         and al,[ppmask]
         movzx eax,al
         mov bx,si
@@ -9149,7 +9287,11 @@ planar_pages:
         call pdec
         PS ' banks with CR6A not bank*4'
         call sp1
-.pc:    xor si,si                       ; bank 0 and text mode, as vesa_func leaves it
+.pc:    mov eax,[pperr]
+        or eax,[ppcr]
+        jz .pr
+        call vregs                      ; /V: the registers while 102h is still set
+.pr:    xor si,si                       ; bank 0 and text mode, as vesa_func leaves it
         call setbank
         mov ax,3
         int 0x10
@@ -9517,17 +9659,22 @@ waitvr: ; wait for the start of vertical retrace, CF on timeout (~0.25 s)
 
 ; Test line framework: tbegin prints the name and flushes the log, so a freeze leaves the name of
 ; the test that hung as the last line; tend prints PASS/FAIL/WARN/INFO with the bit mask and details.
+; /V: the line's D:RES record starts at the category column (tvstart); what a flush writes to stdout
+; before the verdict is kept for it (vkeep, toolbox.inc).
 
-tbegin: mov word [fails],0
-        mov word [warns],0
-        mov byte [mm_n],0
-        mov byte [infoflag],0
-        push bp
+tbegin: push bp                         ; the name follows the call, zero-terminated
         mov bp,sp
         push si
-        push ax
         mov si,[bp+2]
-        mov [vname],si
+        call tbegins
+        mov [bp+2],si
+        pop si
+        pop bp
+        ret
+
+tbegins:                                ; the name at DS:SI (built at run time); SI -> past its zero
+        call tvstart
+        push ax
         VS 'D:TEST '                    ; /V: test name and a flushed debug log
         call vstrz
         call vnl
@@ -9537,32 +9684,29 @@ tbegin: mov word [fails],0
         jz .e
         call putc
         jmp .l
-.e:     mov [bp+2],si
-        pop ax
-        pop si
-        pop bp
+.e:     pop ax
         call flush                      ; the test that started last is on disk
-        push ax
-        mov ax,[bp_]                   ; start of this test's lines in the log buffer
-        mov [vls],ax
-        pop ax
         call vflush
         ret
 
 tbeginx:
+        call tvstart
+        mov byte [tcat],C_VGA           ; Mode X / Mode Y
+        call pcat
+        VS 'D:TEST (mode X)',13,10
+        call vflush
+        ret
+
+tvstart:                                ; a test starts: no bits, its line (and D:RES) start here
         mov word [fails],0
         mov word [warns],0
         mov byte [mm_n],0
         mov byte [infoflag],0
-        mov byte [tcat],C_VGA           ; Mode X / Mode Y
-        call pcat
-        VS 'D:TEST (mode X)',13,10
-        mov word [vname],0
         push ax
         mov ax,[bp_]
         mov [vls],ax
+        mov word [vpn],0
         pop ax
-        call vflush
         ret
 
 ; write the buffered text to stdout and commit it, so a freeze loses nothing
@@ -9651,19 +9795,7 @@ tend:   push ax
         call mm_flush
         cmp byte [vflag],1              ; /V: copy the result line(s), then a register dump
         jne .nv
-        pusha
-        push ds
-        VS 'D:RES '
-        mov si,[vname]
-        or si,si
-        jz .nn
-        call vstrz                      ; the test name went to the log before the test ran
-.nn:    mov si,[vls]
-        mov cx,[bp_]
-        sub cx,si
-        call vcopy
-        pop ds
-        popa
+        call vres
         call vregs
 .nv:    call flush
         pop ax
@@ -9975,7 +10107,6 @@ ppbanks dw 0                            ; the planar bank count (window pages pe
 ppmask  db 0                            ; the CR6A bank field mask (5 bits up to 2 MB, 6 with 4 MB)
 pperr   dd 0                            ; planar pages: aliased banks
 ppcr    dd 0                            ; planar pages: banks with CR6A not bank*4
-vname   dw 0                            ; its name (TB text), 0 = none
 pass    db 0
 fails   dw 0
 warns   dw 0
@@ -10025,6 +10156,9 @@ psize   dd 0
 offl    times 40 dd 0
 offend  dw 0
 cur     dw 0
+plbad   db 0                            ; planchk: a wrong byte seen
+plcl    db 0                            ; planchk: the first wrong byte's plane
+plcur   dw 0                            ; planchk: and its offl entry
 li_x    dw 0
 li_h    dw 0
 li_v    dw 0
@@ -10038,6 +10172,9 @@ winfn   dd 0
 vrerr    dd 0
 vfirst  dd 0
 vpat    dd 0
+vre0    dd 0                            ; /V: [vrerr] at the start of this pattern
+vrx     dd 0,0                          ; /V: OR of the wrong bits, lower and upper dword
+vrl     times 8 dd 0                    ; /V: errors per byte lane (address mod 8)
 lfbsrc  dd 0
 lfbpat  dd 0
 f8      dd 0
@@ -10097,5 +10234,6 @@ mibuf   times 512 db 0
 mlist   times 256 db 0
 endprog:
 s_vname db 'VALIDATE.DBG',0
+s_tbv   db 'VESA 0000 linear',0         ; tbvesa's name
 
 obuf:   ; the output buffer: last, so it can grow to the top of the segment

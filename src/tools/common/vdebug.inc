@@ -12,11 +12,17 @@
 ; Line format (one record per line, fields separated by spaces, all numbers hex unless noted)
 ;   D:ENV NASM=version                NASM that assembled this tool (__NASM_VER__), first line
 ;   D:ENV ...                         environment, once at the start
+;   D:ENV SYSBIOS= MODEL= VROM= SIZE= SUM= CRC=   system BIOS date, model byte, video ROM header,
+;                                     size, byte sum and CRC-32 (IEEE, as zip) over that size
+;   D:ENV VROMID=text                 the first run of 12 or more printable characters in the video
+;                                     ROM (a sign-on or copyright string): which ROM ran
 ;   D:ENV ...                         a tool may add its own D:ENV records (VD_ENVHOOK below)
 ;   D:PCI ...                         PCI configuration of the display controller
 ;   D:HEX tag oooo: xx xx ...          16 bytes of a memory block (tag says which block)
 ;   D:TEST name                       a test starts (VALIDATE, S3ROM) or a mode is shown (VBESHOW)
-;   D:RES text                        the normal result line(s) of the test, copied
+;   D:RES text                        the normal result line(s) of the test, copied whole (name,
+;                                     details and verdict; since 25 November 2026, before that the
+;                                     part written before a flush was missing)
 ;   D:I10> AX= BX= CX= DX= SI= DI= BP= DS= ES= FL=    INT 10h call, before (I10>2 = nested call)
 ;   D:I10< AX= BX= CX= DX= SI= DI= BP= DS= ES= FL= T= after; T = duration in PIT counts (decimal,
 ;                                     1 count = 0.838 us)
@@ -26,6 +32,13 @@
 ;                                     after unlocking (#237)
 ;   D:FRM n=  c c c ...               PIT counts per frame of a refresh measurement (decimal)
 ;   D:MEM a= exp= got=                a memory mismatch (address, expected, read)
+;   D:VRS pat= err= or= lanes=        VALIDATE VRAM test, one per pattern: errors (decimal), the OR of
+;                                     every wrong bit as upper:lower dword of the 64-bit memory word
+;                                     (address bit 2 set: upper), errors per byte lane 0-7 (decimal)
+;   D:PLN p= a= exp= got=             VALIDATE planar check (16-colour VESA modes): a wrong byte, plane
+;                                     p at offset a in the plane (bank * 10000h + window offset)
+;   D:PPG bank= exp= got= CR6A=       VALIDATE planar pages past 256 KB/plane: every bank's dword read
+;                                     back and CR6A after the 4F05
 ;   D:DAC try=n ok | i= got= exp=     VALIDATE DAC check, read n (1, 2, or 3 after the BIOS call
 ;                                     again): all entries right, or the first wrong entry with its R G B
 ;   D:END lost=                       end of the log; lost = bytes dropped because the buffer was full
@@ -45,12 +58,15 @@
 ; The VS macro is in vdebug.mac, which the tool includes near its top.
 
 ; ---------------------------------------------------------------- output primitives
+VPEND   equ 0xFC00                      ; the log buffer ends here; VALIDATE keeps the start of a
+                                        ; result line that went to stdout early above it (vkeep)
+
 vput:   ; AL -> buffer (drops and counts when full)
         push di
         push es
         mov es,[cs:vseg]
         mov di,[cs:vptr]
-        cmp di,0xFFF0
+        cmp di,VPEND
         jae .lost
         mov [es:di],al
         inc word [cs:vptr]
@@ -564,7 +580,11 @@ venv:   pushad
         VS ' SUM='
         mov al,bl
         call vhex2
+        VS ' CRC='
+        call vcrc
+        call vhex8
         call vnl
+        call vromid
 %ifdef VD_ENVHOOK
         call VD_ENVHOOK                 ; the tool's own D:ENV records (a %define before the include)
 %endif
@@ -634,6 +654,77 @@ venv:   pushad
 .pe:    pop es
         pop ds
         popad
+        ret
+
+; CRC-32 (IEEE 802.3, reflected, as zip and Python's zlib.crc32) of the video ROM, DS = C000h, over
+; the size in its header: EAX = the CRC. Compare it with the CRC of a ROM image to know which ran.
+vcrc:   push ecx
+        push edx
+        push si
+        movzx ecx,byte [2]
+        shl ecx,9
+        xor si,si
+        mov eax,0xFFFFFFFF
+        jecxz .d
+.b:     xor al,[si]
+        inc si
+        mov dl,8
+.k:     shr eax,1
+        jnc .n
+        xor eax,0xEDB88320
+.n:     dec dl
+        jnz .k
+        dec ecx
+        jnz .b
+.d:     not eax
+        pop si
+        pop edx
+        pop ecx
+        ret
+
+; D:ENV VROMID=: the first run of 12 or more printable characters (20h-7Eh) in the video ROM, DS =
+; C000h, at most 64 of them, trailing spaces dropped. A sign-on or copyright string names the ROM.
+; Raw text for the reader of the log, like the VROM block: no tool checks it, and no wording or place
+; is expected (spec A ROM-8: the identification is the ROM's own choice).
+vromid: movzx cx,byte [2]
+        shl cx,9
+        dec cx                          ; the last byte (FFFFh for a 64 KB ROM)
+        xor si,si
+.s:     xor bx,bx                       ; length of the run at SI
+        xor di,di                       ; the same without its trailing spaces
+.l:     mov dx,si
+        add dx,bx
+        jc .e
+        cmp dx,cx
+        ja .e                           ; the run ends with the ROM
+        mov al,[si+bx]
+        cmp al,0x20
+        jb .e
+        cmp al,0x7E
+        ja .e
+        inc bx
+        cmp al,' '
+        je .sp
+        mov di,bx
+.sp:    cmp bx,64
+        jb .l
+.e:     cmp di,12
+        jae .f
+        add si,bx                       ; past the run and the byte that ended it
+        add si,1
+        jc .no
+        cmp si,cx
+        ja .no
+        jmp .s
+.f:     VS 'D:ENV VROMID='
+.p:     lodsb
+        call vput
+        dec di
+        jnz .p
+        call vnl
+        ret
+.no:    VS 'D:ENV VROMID=none'
+        call vnl
         ret
 
 ; ---------------------------------------------------------------- register dump
