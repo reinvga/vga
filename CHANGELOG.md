@@ -5,6 +5,28 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.1.22 to 0.1.23 (2026-11-25)
+
+VBE 1.2 complete; the graphics engine clears video memory at a VESA mode set.
+
+- 4F08h set/get DAC width, always 6 bits, the Trio64's DAC (#128). That was the cards' last
+  VALIDATE FAIL: 146 PASS / 0 FAIL / 1 WARN on the VI-941B and the DSP-3364P with ROM 0.1.22.
+- 4F15h (VBE/DDC) answers and fails every call, no EDID (#135).
+- A VESA graphics mode set clears video memory with one graphics engine fill instead of the CPU's
+  bank loop: about 10 ms for 2 MB against 151 ms on both 764 cards (ENGPOC). The CPU clears as
+  before if the engine does not finish (#134, for #72). Card run of ROM 0.1.23 pending.
+- Card findings for the engine:
+  - the MB base registers (MULT_MISC2, MULT_MISC) are ignored on both 764 cards; a fill reaches past 1 MB by its lines (ENGMB);
+  - the colour expansion bit order and the BitBLT directions are as modelled (ENGXP).
+- Emulator: a graphics engine model with the rectangle fill, BitBLT and colour expansion. Anything
+  it does not cover stops the test (#133, #138, for #71). A test helper that replayed stale code is
+  fixed (#138, fixes #137).
+- VALIDATE checks the cursor-off shapes (#89) and the VESA sync and blank (#90) (#127), and that
+  AH=14h-19h do nothing (#126). VBESHOW shows the VESA text modes (#129). VGASHOW is split into
+  VGASHOW, EGASHOW and CGASHOW (#130).
+- Text output in the VESA 256-colour modes (#74) waits on a question to the dirty side
+  (Q-2026-11-25-6, #140).
+
 ## ROM 0.1.16 to 0.1.21 (2026-11-24 to 2026-11-25)
 
 Every 764 test card runs the ROM; all VESA modes measured on the card.

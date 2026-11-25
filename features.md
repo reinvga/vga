@@ -18,7 +18,9 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 - Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no power
   management. 4F15h (VBE/DDC) answers but reads no EDID: every call fails with AX=014Fh.
 - The graphics engine clears video memory at a VESA graphics mode set (#72), and is used nowhere
-  else. In VESA graphics modes other than 102h, the BIOS text and pixel calls draw nothing.
+  else yet. The emulator models its fill, BitBLT and colour expansion (#71), and a card showed the
+  details the model assumes (#138), ready for the text output of #74. In VESA graphics modes other
+  than 102h, the BIOS text and pixel calls draw nothing.
 - Every feature is tested in the emulator. On the VI-941B and the DSP-3364P (2026-11-25, ROM
   0.1.22) VALIDATE gives 146 PASS, 0 FAIL and 1 WARN (4F15h not supported), and every VESA mode runs
   at its expected refresh rate. With the 4F15h stub that WARN becomes an INFO ("DDC2 not offered");
@@ -27,7 +29,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 
 ## Legend
 
-- Yes: in the ROM. Partial: in the ROM with a limit given in the notes. No: not in the ROM.
+- Yes: in the ROM. Partial: in the ROM with a limit given in the notes. No: not in the ROM. N/A:
+  not applicable to a VGA BIOS (the call belongs to other hardware).
 - Checked on: Card (a real card, 86C764-P or 86C764X), 86Box, Emu (the emulator suite, `make check`).
 
 ## Chips and cards
@@ -84,7 +87,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 1Ah | Display combination, set (AL=01h) | Yes | Emu | |
 | 1Bh | Functionality and state block | Yes | Card | |
 | 1Ch | Save and restore video state | Yes | Card | |
-| 14h-19h | none on a VGA | No | | 14h and 15h are PC Convertible LCD calls, 16h-19h are not defined; return unchanged |
+| 14h-19h | none on a VGA | N/A | Emu | Not applicable to a VGA: 14h and 15h are PC Convertible LCD calls, 16h-19h are not defined; they return unchanged, as VALIDATE checks (#126) |
 
 ## VESA BIOS Extension
 
@@ -136,7 +139,7 @@ the VI-941B and the DSP-3364P (2 MB).
 | --- | --- | --- |
 | BIOS text and pixel calls in VESA text modes and 102h | Yes | |
 | BIOS text and pixel calls in other VESA graphics modes | No | #74, #75, #77 |
-| Graphics engine (fills, BitBLT) | Partly | The clear at a VESA mode set only; BitBLT not used (#71, #74, #76) |
+| Graphics engine (fills, BitBLT) | Partial | The clear at a VESA mode set only; BitBLT and colour expansion modelled in the emulator and checked on a card, not used yet (#71, #74, #76) |
 | Clearing memory at a VESA mode set | Yes | One graphics engine fill of all memory, the CPU if the engine does not finish (#72); the standard modes by the CPU |
 
 ## Known open bugs
