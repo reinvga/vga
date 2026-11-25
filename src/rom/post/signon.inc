@@ -3,7 +3,7 @@
 ;
 ; The sign-on is two lines, every value read from the chip while the S3 registers are unlocked:
 ;   reinVGA-0.1.0-a76af67e
-;   S3 Trio64 86C764 rev 00, 2MB EDO 50.1MHz
+;   S3 Trio64 86C764-P rev 02, 2MB EDO 50.1MHz
 ; Line 1 is the ROM's own name and version a.b.c with the commit of its source (build.py: the short
 ; SHA of the last commit that changed src/rom, "+" when src/rom had changes not committed; ROM-8),
 ; padded with trailing spaces to a fixed width so its length never changes (build.py VERSION_FIELD). Line 2 names the chip maker and
@@ -30,7 +30,12 @@ signon:
 ; signon_chip: the chip and its revision (POST-5; T64-ID-1; T32/64 11.3 "Testing for the
 ; Presence of a Trio32/64", CR2D-CR30). CR30 bits 7-4 = Eh says CR2D-CR2F hold an ID; then
 ; CR2E = 11h is the Trio64 (86C764), 10h the Trio32 (86C732). Any other chip shows "chip ID" and
-; CR2D/CR2E. " rev nn" is CR2F. No register tells 86C764 from 86C764X (POST-6), so no suffix.
+; CR2D/CR2E. " rev nn" is CR2F.
+; The Trio64 part from CR2F: 20h the 86C764X, 02h the 86C764-P, as our card runs of 25 November
+; 2026 read them (ExpertColor DSP-3364P; two plain 86C764-P cards). The data book gives no
+; per-part values (T64-ID-1) and the ROM need not tell them apart (POST-6): this is a project
+; choice (owner, 25 November 2026, issue #109), so a card run log names its part, until
+; Q-2026-11-25-2 is answered. Any other CR2F shows the plain "86C764".
 signon_chip:
         mov al, 0x30
         call cr_get
@@ -39,12 +44,22 @@ signon_chip:
         jne .other
         mov al, 0x2E
         call cr_get
-        mov si, s_trio64
-        cmp ah, 0x11
-        je .name
         mov si, s_trio32
         cmp ah, 0x10
         je .name
+        cmp ah, 0x11
+        jne .other
+        mov si, s_trio64
+        call puts
+        mov al, 0x2F
+        call cr_get
+        mov si, s_764x          ; the part's suffix
+        cmp ah, 0x20
+        je .name
+        mov si, s_764p
+        cmp ah, 0x02
+        je .name
+        jmp .rev                ; no known part: "86C764" alone
 .other: mov si, s_chip_id
         call puts
         mov al, 0x2D
@@ -201,6 +216,8 @@ puthex: mov cx, 4
 s_banner:     db "reinVGA-", REIN_VERSION, 0x0D, 0x0A, 0
 s_s3:         db "S3 ", 0
 s_trio64:     db "Trio64 86C764", 0
+s_764x:       db "X", 0
+s_764p:       db "-P", 0
 s_trio32:     db "Trio32 86C732", 0
 s_chip_id:    db "chip ID ", 0
 s_rev:        db " rev ", 0

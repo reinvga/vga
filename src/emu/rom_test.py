@@ -25,6 +25,9 @@ Tests
                on the INT 10h teletype (AH=0Eh): a title, then the chip, its
                memory size and type and the MCLK read from the chip
                line, then "Card vvvv:dddd" with the PCIR vendor:device IDs
+  signon_chips the chip line names the 86C764X (CR2F 20h) and 86C764-P (02h) of the
+               card runs, "86C764" for any other Trio64 CR2F, the Trio32, and "chip ID"
+               with CR2D:CR2E for an unknown chip (issue #109)
   memsize      1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the
                size (110b, 100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA
                bit 6 is set only on fast page while 4 MB is tried, and stays 1 only with 4 MB
@@ -138,7 +141,7 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,   # 
                                UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_DS,
                                UC_X86_REG_FS, UC_X86_REG_GS,
                                UC_X86_REG_ES)
-from vgaemu import Machine, CHIP_CODES, CHIPS    # noqa: E402
+from vgaemu import Machine, CHIP_CODES, CHIP_CR2F, CHIPS, chip_ids    # noqa: E402
 
 IMAGE = 32 * 1024
 CALL = 0x7D00                                    # where the extra far calls are placed
@@ -297,12 +300,13 @@ def t_signon(c: Ctx) -> None:
           'title line %r is %d characters, expected %d (padded with spaces)'
           % (title, len(title), len('reinVGA-') + 24))
     # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
-    # (CR2E = 11h, CR2F = 00h) strapped for PCI, sized 1, 2 or 4 MB (--vram), with the MCLK POST
-    # loaded into SR10/SR11: a build input of 50 to 70 MHz (build.py --mclk, POST-22, POST-23; the
-    # default 50.11 MHz), shown to 0.1 MHz (PLL-1)
-    want = re.compile(r'S3 Trio64 86C764 rev ([0-9A-F]{2}), [124]MB( EDO| FPM)? (\d+\.\d)MHz$')
+    # (CR2E = 11h; CR2F 02h for --chip 764p, 20h for 764x, 00h for 764: signon_name) strapped for
+    # PCI, sized 1, 2 or 4 MB (--vram), with the MCLK POST loaded into SR10/SR11: a build input of
+    # 50 to 70 MHz (build.py --mclk, POST-22, POST-23; the default 50.11 MHz), shown to 0.1 MHz (PLL-1)
+    name = signon_name(chip_ids())
+    want = re.compile(r'S3 %s rev ([0-9A-F]{2}), [124]MB( EDO| FPM)? (\d+\.\d)MHz$' % re.escape(name))
     mm = want.match(chip)
-    check(mm is not None, 'chip line %r, expected S3 Trio64 86C764 rev nn, <size> <type> <MHz>' % chip)
+    check(mm is not None, 'chip line %r, expected S3 %s rev nn, <size> <type> <MHz>' % (chip, name))
     assert mm is not None                    # check raised otherwise
     sr10, sr11 = m.r['seq'][0x10], m.r['seq'][0x11]
     n, r, mv = sr10 & 0x1F, (sr10 >> 5) & 3, sr11 & 0x7F
@@ -313,9 +317,45 @@ def t_signon(c: Ctx) -> None:
           % (sr10, sr11, mhz))
     check(mm.group(3) == '%d.%d' % divmod(tenths, 10), 'MCLK %s MHz, expected %d.%d (SR10/SR11 ='
           ' %02Xh/%02Xh)' % ((mm.group(3),) + divmod(tenths, 10) + (sr10, sr11)))
-    check(mm.group(1) == '%02X' % CHIPS[Machine.chip]['ids'][2], 'revision %s, but CR2F is %02Xh'
-          % (mm.group(1), CHIPS[Machine.chip]['ids'][2]))
+    check(mm.group(1) == '%02X' % chip_ids()[2], 'revision %s, but CR2F is %02Xh'
+          % (mm.group(1), chip_ids()[2]))
     c.note('%r / %r' % (title, chip))
+
+
+def signon_name(ids: tuple[int, int, int, int]) -> str:
+    """The chip the sign-on names from CR2D, CR2E, CR2F and CR30 (signon_chip, post/signon.inc):
+    CR30 bits 7-4 = Eh and CR2E 10h the Trio32, 11h the Trio64 (T64-ID-1), with the part from
+    CR2F as the card runs read it (20h 86C764X, 02h 86C764-P; issue #109); else "chip ID" and CR2D:CR2E."""
+    cr2d, cr2e, cr2f, cr30 = ids
+    if cr30 & 0xF0 == 0xE0 and cr2e == 0x10:
+        return 'Trio32 86C732'
+    if cr30 & 0xF0 == 0xE0 and cr2e == 0x11:
+        return 'Trio64 86C764' + {0x20: 'X', 0x02: '-P'}.get(cr2f, '')
+    return 'chip ID %02X%02X' % (cr2d, cr2e)
+
+
+def t_signon_chips(c: Ctx) -> None:
+    # the chip line for each ID the sign-on tells apart (signon_chip; issue #109): the 86C764X
+    # (CR2F 20h) and 86C764-P (02h) of the card runs, a Trio64 with another CR2F (00h, and the
+    # Trio64V+'s 40h, which is no 86C764X or -P), the Trio32, an unknown CR2E and a CR30 without an ID
+    chip = CHIPS[Machine.chip]
+    ids, old_cr2f = chip['ids'], Machine.cr2f
+    cases = ((0x88, 0x11, 0x20, 0xE1), (0x88, 0x11, 0x02, 0xE1), (0x88, 0x11, 0x00, 0xE1),
+             (0x88, 0x11, 0x40, 0xE1), (0x88, 0x10, 0x00, 0xE1), (0x88, 0x12, 0x00, 0xE1),
+             (0x88, 0x11, 0x20, 0x00))
+    try:
+        for case in cases:
+            chip['ids'], Machine.cr2f = case, case[2]
+            m = Recorder(c.rom)
+            m.post()
+            lines = m.tty.decode('ascii', 'replace').split('\r\n')
+            want = 'S3 %s rev %02X, ' % (signon_name(case), case[2])
+            check(len(lines) == 3 and lines[1].startswith(want),
+                  'CR2D-CR30 %s: chip line %r, expected %r...' % (' '.join('%02X' % v for v in case),
+                                                                   lines[1:2], want))
+    finally:
+        chip['ids'], Machine.cr2f = ids, old_cr2f
+    c.note('%d chip IDs named' % len(cases))
 
 
 def t_memsize(c: Ctx) -> None:
@@ -1363,7 +1403,7 @@ def palette_dac(m: Recorder) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('int10_hook', t_int10_hook),
     ('int10_count', t_int10_count), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
@@ -1384,6 +1424,7 @@ def main() -> int:
     ap.add_argument('-v', action='store_true', help='print the traceback of a failure')
     a = ap.parse_args()
     Machine.chip = CHIP_CODES[a.chip]
+    Machine.cr2f = CHIP_CR2F.get(a.chip)
     with open(a.rom, 'rb') as f:
         c = Ctx(f.read())
     tests = [(n, fn) for n, fn in TESTS if not a.k or n in a.k]

@@ -42,7 +42,7 @@ What the reinVGA ROM supports, at ROM 0.1.15. [CHANGELOG.md](CHANGELOG.md) shows
 | Wake, unlock and identify the chip | Yes | Card | 3C3h wake for the DSP-3364P: Emu only |
 | Memory size, 1, 2 or 4 MB | Yes | Card | 4 MB tried first on fast page memory |
 | Memory clock | Yes | Card | 50 MHz default, `make MCLK=50..70` |
-| Sign-on with chip, memory, clock, version | Yes | Card | |
+| Sign-on with chip, memory, clock, version | Yes | Card | Names the 86C764X and 86C764-P by CR2F (#109): Emu, card run pending |
 | Mode 03h at boot, re-run on warm reset | Yes | Card | |
 
 ## Standard VGA modes
