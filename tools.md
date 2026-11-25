@@ -57,11 +57,20 @@ VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 | --- | --- |
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
-| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode |
+| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode, the geometry and colours of each AH=0Eh text test and its first wrong pixel |
 | `/G tag[,tag...]` | run only these test groups (below) |
 | `/H`, `/?` | the help |
 
 Example, the run RUNTESTS.BAT makes: `VALIDATE /V /S > VALIDATE.LOG`
+
+AH=0Eh text in the direct colour modes (issue #77): one line `AH=0Eh text in mode xxxx` for each
+direct colour mode the BIOS lists and supports. The test prints with AH=0Eh, reads the cells back
+through the bank window and compares every pixel with the INT 43h glyph in the DAC colour packed by
+the mode's masks. It covers a cell across a window boundary, the scroll below the last row, the
+cursor, and the caller's bank (4F05h). A BIOS that draws nothing gets WARN 1 when ModeAttributes
+D2 = 0 (VBE 1.2 allows it) and FAIL 40h when D2 = 1. The fail bits are in the comment of `dtext` in
+[src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM every line
+passes, in the emulator (`validate_vbe`, negative controls in `validate_direct_text`); card run pending.
 
 ### VBESHOW
 
@@ -70,7 +79,10 @@ measures its refresh, line frequency and total lines. The VESA text modes (108h-
 picture in character cells: a frame of white full blocks, 16 colour bars of full blocks above and of
 the 50 % shade below, and the info box in the middle; their result line says `text`. On the current
 ROM 108h shows at 59.9 Hz; 109h-10Ch are held back (issue #98) and refused by 4F01h. The emulator test
-`vbeshow_text` checks all five, with 109h-10Ch as expected failures.
+`vbeshow_text` checks all five, with 109h-10Ch as expected failures. In the direct colour modes VBESHOW also prints
+`INT 10h AH=0Eh text` through the BIOS teletype, one text row below the info box, white on black
+(issue #77): on the current ROM the line is there in every direct colour mode; a BIOS without it
+leaves the place empty, which VBE 1.2 allows. The emulator test `vbeshow_tty` checks it.
 
 ```
 VBESHOW                 list the VESA modes the BIOS reports

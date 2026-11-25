@@ -19,7 +19,8 @@
 ;     scrolls, AH=09h, and the INFO timing lines.
 ;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
 ;     blocks per mode, the DAC), the BIOS function tests, every listed VESA mode banked and linear,
-;     the VBE 2.0 functions, the datasheet register/clock/memory-mapping rules, the #200 bench
+;     the VBE 2.0 functions, AH=0Eh text in every direct colour mode (issue #77, dtext: all PASS on
+;     the current ROM, WARN 1 on a BIOS that draws nothing there), the datasheet register/clock/memory-mapping rules, the #200 bench
 ;     observation section, and pass 2 (VGA modes right after a VESA mode: the one prevesa asks for
 ;     when 4F01h offers it, else the same mode banked, else 0101h; the line names the mode it set,
 ;     and a 4F02h refusal of a mode 4F01h offered is named on the line and fails with bit 80h, also
@@ -8314,6 +8315,493 @@ vesa_more:
 .de:    call tend
         call t4f14
         call tvco
+        call dtext
+        ret
+
+; AH=0Eh text in the direct colour modes (issue #77): DOS prints its console output through INT 10h
+; AH=0Eh, and VBE 1.2 makes the BIOS output functions optional in a VESA mode (VBE12 6.3,
+; ModeAttributes D2). Our ROM draws AH=0Eh alone in these modes (D2 stays 0; the project's choice on
+; issue #77, gfx/direct.inc): the glyph of INT 43h, its 1 bits in the colour of DAC entry BL packed
+; by the mode's masks, its 0 bits 0, and below the last row the text rows move up one row. One line
+; per direct colour mode (memory model 6, 15 to 32 bits a pixel) in the 4F00h list that 4F01h marks
+; supported, read back through window A (B when A cannot be read):
+;   "Hi" at row 0 in colour 0Fh with the caller's bank 1 set (4F05h); a cell in the last column of
+;   the row whose lines cross the first window boundary (granularity), in colour 07h; then "X" at
+;   row last, column 5, "Q" in the last column and "R", which wraps below the last row: the scroll.
+; The expected pixel: the DAC entry's 6-bit red, green and blue (AX=1015h) widened to 8 bits with
+; their top bits repeated below, the top MaskSize bits of each at its FieldPosition (4F01h, VBE12
+; 6.3); the glyph from the INT 43h vector and 0040:0085h, the cell from 0040:004Ah and 0040:0084h.
+; Fail bits:
+;   1 a pixel of "Hi" not the glyph in colour 0Fh (something was drawn), 2 the cursor not after "Hi"
+;   (0002h) or not at the start of the next row after the last column, 4 the cell across the window
+;   boundary wrong, 8 after the scroll a cell not one row up ("Z", "X", "Q"), "R" not on the last
+;   row, or row 0 column 0 and the last row column 5 not blank, 10h the cursor after the scroll not
+;   at the last row, column 1, 20h the caller's bank (4F05h BH=1) changed by AH=0Eh, 40h nothing drawn
+;   although D2 = 1 (the BIOS says its output functions work), 80h 4F02h refused the mode
+; Warn bits: 1 nothing drawn and D2 = 0: VBE 1.2 allows it, a stock BIOS does so ("nothing drawn")
+; SKIP when the 4F00h list has no direct colour mode or the mode has no readable window.
+; /V: D:DTX records (vdebug.inc), the geometry and colours of each mode and the first wrong pixel
+; of each cell.
+
+dtext:  push cs
+        pop es
+        mov di,palbuf2
+        mov dword [di],'VBE2'
+        mov ax,0x4F00
+        int 0x10
+        mov di,dtlist                   ; the mode list, copied: 4F01h may reuse the block
+        cmp ax,0x004F
+        jne .ce
+        push ds
+        lds si,[palbuf2+0x0E]
+        mov cx,63
+.cp:    lodsw
+        cmp ax,0xFFFF
+        je .cd
+        stosw
+        dec cx
+        jnz .cp
+.cd:    pop ds
+.ce:    mov word [di],0xFFFF
+        mov word [dtn],0
+        mov si,dtlist
+.m:     lodsw
+        cmp ax,0xFFFF
+        je .end
+        push si
+        mov [vm],ax
+        call getinfo
+        jc .nx
+        mov al,[mibuf]                  ; supported, graphics
+        and al,0x11
+        cmp al,0x11
+        jne .nx
+        cmp byte [mibuf+0x1B],6         ; direct colour
+        jne .nx
+        mov al,[mibuf+0x19]
+        cmp al,15
+        jb .nx
+        cmp al,32
+        ja .nx
+        inc word [dtn]
+        call dtone
+.nx:    pop si
+        jmp .m
+.end:   cmp word [dtn],0
+        jne .r
+        SKIPL C_VBE,'AH=0Eh text in direct colour modes','no direct colour mode in the 4F00 list'
+.r:     mov ax,0x0003
+        int 0x10
+        ret
+
+; One direct colour mode, [vm] with its 4F01h block in mibuf.
+dtone:  mov byte [dtwin],0              ; the window to read through: A, else B
+        mov ax,[mibuf+8]
+        mov dl,[mibuf+2]
+        and dl,3
+        cmp dl,3
+        je .w
+        mov byte [dtwin],1
+        mov ax,[mibuf+0x0A]
+        mov dl,[mibuf+3]
+        and dl,3
+        cmp dl,3
+        je .w
+        SKIPL C_VBE,'AH=0Eh text in a direct colour mode','no readable window (4F01)'
+        ret
+.w:     mov [dtseg],ax
+        TB C_VBE,'AH=0Eh text in mode '
+        mov ax,[vm]
+        call phex4
+        call tdots
+        mov bx,[vm]
+        call setm
+        cmp ax,0x004F
+        je .set
+        PS 'set '
+        call phex4
+        FAILB 0x80
+        jmp tend
+.set:   movzx eax,word [mibuf+4]        ; granularity KB, 0 taken as 64
+        or ax,ax
+        jnz .g
+        mov ax,64
+.g:     shl eax,10
+        mov [dtgran],eax
+        movzx eax,word [mibuf+0x10]
+        mov [dtbpl],eax
+        movzx ax,byte [mibuf+0x19]
+        add ax,7
+        shr ax,3
+        mov [dtpb],ax
+        push es
+        xor ax,ax
+        mov es,ax
+        mov ax,[es:0x44A]
+        mov [dtcols],ax
+        movzx ax,byte [es:0x484]
+        mov [dtlast],ax
+        movzx ax,byte [es:0x485]
+        mov [dtch],ax
+        mov eax,[es:0x43*4]
+        mov [dtfont],eax
+        pop es
+        mov al,0x0F
+        call dtcolour
+        mov [dtwhite],edx
+        mov al,0x07
+        call dtcolour
+        mov [dtgrey],edx
+        VS 'D:DTX mode='
+        mov ax,[vm]
+        call vhex4
+        VS ' cols='
+        mov ax,[dtcols]
+        call vhex4
+        VS ' last='
+        mov ax,[dtlast]
+        call vhex4
+        VS ' cell='
+        mov ax,[dtch]
+        call vhex4
+        VS ' bpl='
+        mov eax,[dtbpl]
+        call vhex8
+        VS ' gran='
+        mov eax,[dtgran]
+        call vhex8
+        VS ' win='
+        mov al,[dtwin]
+        call vhex2
+        VS ' fg='
+        mov eax,[dtwhite]
+        call vhex8
+        VS ' grey='
+        mov eax,[dtgrey]
+        call vhex8
+        VS ' font='
+        mov eax,[dtfont]
+        call vhex8
+        call vnl
+        ; "Hi" at the top left, the caller's bank 1
+        call dtbank1
+        xor dx,dx
+        call dtcur
+        mov ax,0x0E48
+        call dtput
+        mov ax,0x0E69
+        call dtput
+        call dtbchk
+        xor ax,ax
+        mov [dtr],ax
+        mov [dtc],ax
+        mov al,'H'
+        mov edx,[dtwhite]
+        call dtcell
+        jnc .h1
+        cmp byte [dtany],0
+        jne .hf
+        test byte [mibuf],4             ; nothing drawn: D2 says whether the BIOS should have
+        jz .nd2
+        PS 'nothing drawn, D2 = 1'
+        FAILB 0x40
+        jmp tend
+.nd2:   PS 'nothing drawn (D2 = 0)'     ; the cursor and the bank are not judged then
+        mov word [fails],0
+        WARNB 1
+        jmp tend
+.hf:    FAILB 1
+.h1:    mov word [dtc],1
+        mov al,'i'
+        mov edx,[dtwhite]
+        call dtcell
+        jnc .h2
+        FAILB 1
+.h2:    call dtpos
+        cmp ax,0x0002
+        je .h3
+        FAILB 2
+.h3:    ; the cell in the last column of the row that crosses the first window boundary
+        mov eax,[dtgran]
+        xor edx,edx
+        movzx ebx,word [dtch]
+        imul ebx,[dtbpl]
+        div ebx
+        mov [dtrow],ax
+        or ax,ax
+        jz .sc
+        cmp ax,[dtlast]
+        jae .sc
+        call dtbank1
+        mov dh,al
+        mov dl,[dtcols]
+        dec dl
+        call dtcur
+        mov ax,0x0E5A
+        mov bl,0x07
+        call dtputc
+        call dtbchk
+        call dtpos
+        mov dx,[dtrow]
+        inc dx
+        shl dx,8
+        cmp ax,dx
+        je .z1
+        FAILB 2
+.z1:    mov ax,[dtrow]
+        mov [dtr],ax
+        mov ax,[dtcols]
+        dec ax
+        mov [dtc],ax
+        mov al,'Z'
+        mov edx,[dtgrey]
+        call dtcell
+        jnc .sc
+        FAILB 4
+.sc:    ; the scroll: "X" on the last row, "Q" in its last column, "R" wraps below it
+        call dtbank1
+        mov dh,[dtlast]
+        mov dl,5
+        call dtcur
+        mov ax,0x0E58
+        call dtput
+        mov dh,[dtlast]
+        mov dl,[dtcols]
+        dec dl
+        call dtcur
+        mov ax,0x0E51
+        call dtput
+        mov ax,0x0E52
+        call dtput
+        call dtbchk
+        call dtpos
+        mov dh,[dtlast]
+        mov dl,1
+        cmp ax,dx
+        je .s1
+        FAILB 0x10
+.s1:    mov ax,[dtrow]                  ; "Z" one row up, when it was drawn
+        or ax,ax
+        jz .s2
+        cmp ax,[dtlast]
+        jae .s2
+        dec ax
+        mov [dtr],ax
+        mov ax,[dtcols]
+        dec ax
+        mov [dtc],ax
+        mov al,'Z'
+        mov edx,[dtgrey]
+        call dtcell8
+.s2:    mov ax,[dtlast]
+        dec ax
+        mov [dtr],ax
+        mov word [dtc],5
+        mov al,'X'
+        mov edx,[dtwhite]
+        call dtcell8
+        mov ax,[dtcols]
+        dec ax
+        mov [dtc],ax
+        mov al,'Q'
+        call dtcell8
+        inc word [dtr]
+        mov word [dtc],0
+        mov al,'R'
+        call dtcell8
+        mov word [dtc],5
+        mov al,' '
+        call dtcell8
+        mov word [dtr],0
+        mov word [dtc],0
+        call dtcell8
+        jmp tend
+
+dtput:  mov bl,0x0F                     ; AL the character in colour 0Fh
+dtputc: xor bh,bh                       ; AL the character in colour BL
+        int 0x10
+        ret
+
+dtcur:  mov ah,2                        ; the cursor of page 0 to DX
+        xor bh,bh
+        int 0x10
+        ret
+
+dtpos:  push es                         ; AX = the cursor of page 0 (0040:0050h)
+        xor ax,ax
+        mov es,ax
+        mov ax,[es:0x450]
+        pop es
+        ret
+
+dtbank1:                                ; the caller's bank: 1 in the read window
+        pusha
+        mov ax,0x4F05
+        xor bh,bh
+        mov bl,[dtwin]
+        mov dx,1
+        mov [dtcurb],dx
+        int 0x10
+        popa
+        ret
+
+dtbchk: pusha                           ; fail 20h when the window's bank is no longer 1
+        mov ax,0x4F05
+        mov bh,1
+        mov bl,[dtwin]
+        int 0x10
+        cmp dx,1
+        je .o
+        FAILB 0x20
+.o:     popa
+        ret
+
+dtcell8:                                ; dtcell, fail 8 when wrong; keeps AL and EDX
+        call dtcell
+        jnc .o
+        FAILB 8
+.o:     ret
+
+; AL = DAC entry -> EDX = its pixel in the mode of mibuf (the header above). Clobbers EAX, EBX, ECX, SI.
+dtcolour:
+        movzx bx,al
+        mov ax,0x1015
+        int 0x10
+        mov [dtrgb],dh
+        mov [dtrgb+1],ch
+        mov [dtrgb+2],cl
+        xor edx,edx
+        xor si,si
+.c:     mov al,[dtrgb+si]
+        and al,0x3F
+        mov ah,al
+        shl al,2
+        shr ah,4
+        or al,ah                        ; the 6 bits as 8
+        mov bx,si
+        add bx,bx
+        mov cl,8
+        sub cl,[mibuf+0x1F+bx]          ; RedMaskSize, then green, then blue
+        shr al,cl
+        movzx eax,al
+        mov cl,[mibuf+0x20+bx]          ; RedFieldPosition
+        shl eax,cl
+        or edx,eax
+        inc si
+        cmp si,3
+        jb .c
+        ret
+
+; The cell at row [dtr], column [dtc]: CF when a pixel is not the glyph of AL from the INT 43h font,
+; its 1 bits EDX and its 0 bits 0; [dtany] = 1 when any pixel of the cell is not 0. The first wrong
+; pixel goes to /V as D:DTX r= c= l= x= got= exp=. Keeps every register.
+dtcell: pushad
+        push fs
+        mov [dtwant],edx
+        mov byte [dtany],0
+        mov byte [dtbad],0
+        movzx ax,al
+        mul word [dtch]
+        add ax,[dtfont]
+        mov si,ax
+        mov fs,[dtfont+2]
+        mov word [dtl],0
+.l:     movzx eax,word [dtr]            ; EDI = the cell's first pixel on line [dtl]
+        movzx ecx,word [dtch]
+        imul eax,ecx
+        movzx ecx,word [dtl]
+        add eax,ecx
+        imul eax,[dtbpl]
+        movzx ecx,word [dtc]
+        shl ecx,3
+        movzx edx,word [dtpb]
+        imul ecx,edx
+        add eax,ecx
+        mov edi,eax
+        mov bx,[dtl]
+        mov bl,[fs:si+bx]
+        mov [dtg],bl
+        mov word [dtx],0
+.p:     movzx ecx,word [dtpb]           ; EDX = the pixel, its bytes little-endian
+        xor edx,edx
+.b:     dec ecx
+        lea eax,[edi+ecx]
+        call rdvb
+        shl edx,8
+        mov dl,al
+        or ecx,ecx
+        jnz .b
+        or edx,edx
+        jz .z
+        mov byte [dtany],1
+.z:     xor ebx,ebx
+        shl byte [dtg],1
+        jnc .e
+        mov ebx,[dtwant]
+.e:     cmp edx,ebx
+        je .ok
+        cmp byte [dtbad],0
+        jne .ok
+        mov byte [dtbad],1
+        VS 'D:DTX r='
+        mov ax,[dtr]
+        call vhex4
+        VS ' c='
+        mov ax,[dtc]
+        call vhex4
+        VS ' l='
+        mov ax,[dtl]
+        call vhex4
+        VS ' x='
+        mov ax,[dtx]
+        call vhex4
+        VS ' got='
+        mov eax,edx
+        call vhex8
+        VS ' exp='
+        mov eax,ebx
+        call vhex8
+        call vnl
+.ok:    movzx eax,word [dtpb]
+        add edi,eax
+        inc word [dtx]
+        cmp word [dtx],8
+        jb .p
+        inc word [dtl]
+        mov ax,[dtl]
+        cmp ax,[dtch]
+        jb .l
+        pop fs
+        popad
+        cmp byte [dtbad],1              ; CF = [dtbad]
+        cmc
+        ret
+
+; EAX = offset in video memory -> AL = the byte there, read through the window [dtwin] at [dtseg]
+; (the bank set by 4F05h when it changes). Keeps every other register but the top of EAX.
+rdvb:   push edx
+        push bx
+        push si
+        xor edx,edx
+        div dword [dtgran]
+        cmp ax,[dtcurb]
+        je .s
+        mov [dtcurb],ax
+        push dx
+        mov dx,ax
+        mov ax,0x4F05
+        xor bh,bh
+        mov bl,[dtwin]
+        int 0x10
+        pop dx
+.s:     push es
+        mov es,[dtseg]
+        mov si,dx
+        mov al,[es:si]
+        pop es
+        pop si
+        pop bx
+        pop edx
         ret
 
 ; DCLK VCO at every refresh rate (the mode tests check it at the default rates only). For every mode
@@ -10701,6 +11189,30 @@ vbeinfo times 768 db 0
 vbe2buf times 768 db 0
 mibuf   times 512 db 0
 mlist   times 256 db 0
+dtlist  times 64 dw 0                   ; dtext: the 4F00h mode list
+dtgran  dd 0                            ; dtext, dtone, dtcell: the window granularity in bytes,
+dtbpl   dd 0                            ; the bytes of a scan line, the font (INT 43h),
+dtfont  dd 0                            ; the pixels of 0Fh and 07h, the expected 1 bits
+dtwhite dd 0
+dtgrey  dd 0
+dtwant  dd 0
+dtseg   dw 0                            ; the read window's segment and its bank now
+dtcurb  dw 0
+dtpb    dw 0                            ; bytes a pixel
+dtcols  dw 0                            ; 0040:004Ah, 0084h, 0085h
+dtlast  dw 0
+dtch    dw 0
+dtrow   dw 0                            ; the row across the first window boundary
+dtr     dw 0                            ; the cell checked, its line and pixel
+dtc     dw 0
+dtl     dw 0
+dtx     dw 0
+dtn     dw 0                            ; the modes tested
+dtwin   db 0
+dtany   db 0
+dtbad   db 0
+dtg     db 0
+dtrgb   times 3 db 0
 s_vname db 'VALIDATE.DBG',0
 s_tbv   db 'VESA 0000 linear',0         ; tbvesa's name
 
