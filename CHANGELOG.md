@@ -5,6 +5,31 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.1.16 to 0.1.21 (2026-11-24 to 2026-11-25)
+
+Every 764 test card runs the ROM; all VESA modes measured on the card.
+
+- Card runs: the VI-941B with ROM 0.1.19 and 0.1.20 (the code of 0.1.21), the DSP-3364P with
+  0.1.21: VALIDATE 144 PASS / 1 FAIL (4F08h) / 1 WARN (4F15h, no DDC) on both, every VESA mode at
+  its expected refresh rate.
+- Planar VESA modes 102h and 104h: 4F05h banks aliased at 256 KB on the 764-P cards. The cause was
+  CR31 bit 6 (and bit 3); back to the IBM mapping with CR31 = 01h (#105, #114, fixes #99). VALIDATE
+  `/V` probes which register moves the planar window (#111, #113).
+- 132-column text modes 109h-10Ch held back: they lock up or garble the picture on the DSP-3364P
+  (#100, #98 open).
+- 113h, 114h, 116h, 117h: horizontal sync 32 character clocks and blank 64, as the DMT timing
+  (#119, fixes #90).
+- AH=09h/0Ah in modes 06h and 11h draw colour 0; AH=01h cursor off writes CR0Ah/CR0Bh = 1Eh/00h
+  (#121, fixes #88 and #89).
+- The ROM leaves the inter-applications area 0040:00F0h-00FFh alone (#120, fixes #86).
+- Sign-on names the 86C764X and the 86C764-P by CR2F (#112, fixes #109); the Trio64V+ is #118.
+- `86c764p-hi.vbi`: the image in the upper half of the EEPROM, for the DSP-3364P (#101).
+- VALIDATE: 4F07h start line from the memory size (#103, fixes #102); MCLK up to 70 MHz on the
+  86C764X is INFO (#104); `/V` logs for reading card results (#107, fixes #106).
+- RUNTESTS.BAT: a required card label, numbered result archives named by chip with NEXTNAME.COM,
+  quieter output (#115, #116, #123). Card results go to `/srv/dosshare/rein/results/` (#117).
+- Questions on the Trio64V+ to the dirty side (#110, fixes #108).
+
 ## ROM 0.1.7 to 0.1.15 (2026-11-24)
 
 VBE 1.2 completed, apart from 4F08h.
