@@ -486,3 +486,82 @@ part); MEM-1 (60 MHz on the Trio32/64); T64-MEM-7 (70 MHz on the DSP-3364P as a 
 
 **Wanted:** a rule naming the CR2F values (or another readable register) of the 86C764X and the
 86C764-P, and whether T64-MEM-7's 70 MHz may be cited for every 86C764X card.
+
+## Q-2026-11-25-3
+
+**Milestone:** later
+
+**Rules:** POST-6, VP-ID-1, T64-ID-1
+
+**Question:** Is the Trio64V+ (86C765) now inside the target of spec A, so that one clean ROM
+image is built for it (PCI 5333h:8811h, the same IDs as the Trio64)? If so, which values of
+CR2D-CR30 must a program read to call the chip a Trio64V+, and does that test take every 5xh
+revision (the Hercules Terminator 64 reads 54h) as well as 4xh?
+
+**Observed:** No card run of the clean ROM on a Trio64V+ yet; the two test cards are an STB
+Powergraph 64 and a Hercules Terminator 64, both 2 MB. In the emulator's Trio64V+ model
+(CR2D-CR30 = 88h 11h 40h E1h) the clean ROM's POST and INT 10h calls run, and its sign-on names
+the chip "Trio64 86C764 rev 40", because it tells the chips apart by CR2E alone.
+
+**Tried:** V+ 13.3 ("Testing for the Presence of a Trio64V+ Chip": CR2E = 11h, then CR2F masked
+with 40h, so bit 6 alone; the note that CR2F may differ from 4xh); V+ CR2F ("differentiated from
+the Trio64 by a 4 in the upper nibble"); V+ CR30 ("should use CR2D, CR2E and CR2F"); T32/64 11.3
+and T64-ID-1 (CR2E only); VP-ID-1 (54h observed, other 5xh codes not established);
+Q-2026-11-25-2 (the 86C764X reads CR2F = 20h, the 86C764-P 02h: bit 6 is 0 on both).
+
+**Wanted:** POST-6 revised to name the Trio64V+ as a target, or the statement that it stays
+outside; and a rule giving the CR2E/CR2F test that identifies a Trio64V+ (upper nibble 4h, bit 6,
+or a list of revisions), with what a program must do with a revision the rule does not list.
+
+## Q-2026-11-25-4
+
+**Milestone:** later
+
+**Rules:** POST-2, POST-3, POST-9, POST-11, POST-14, POST-15, POST-16, POST-17, POST-21, POST-22,
+POST-23, POST-24, POST-25, POST-26, POST-27, POST-36, T64-PCI-1, T64-REG-1, T64-CLK-1, T64-PLL-1, T64-MEM-3, T64-MEM-5, T64-ENG-1
+
+**Question:** Which of the POST rules that rest on T32/T64-only chip rules hold unchanged on a
+Trio64V+, and what must a program read after POST where they differ? In particular: (1) the
+power-on MCLK and DCLK and the MCLK load sequence; (2) the unlock keys (CR38, CR39, SR08) and the
+PCI command and CR66 bit 7 order; (3) the memory type codes of CR36 bits 3-2 (00b 1-cycle EDO,
+10b 2-cycle EDO, 11b fast page on the V+, where 00b is reserved on the Trio64) and the sizing
+with SRA bit 6 for 4 MB; (4) the values POST must leave in the registers the Trio64 does not have
+or uses differently: SR1A-SR1C, CR67 bits 3-2 (Streams Processor mode), the LPB enable (MMFF00
+bit 0), CR54 bit 2 (the high bit of the 6-bit M parameter) and CR65.
+
+**Observed:** No card run on a Trio64V+ yet. In the emulator's Trio64V+ model the clean ROM's
+POST runs the Trio64 rules unchanged, leaves CR67 = 00h (POST-36), finds 2 MB, and its sign-on
+shows no memory type for CR36 bits 3-2 = 00b, which it reads as the Trio64's reserved code.
+
+**Tried:** V+ 13.1 (Chip Wakeup), 13.3, table 5-1 (CR36 strapping: bits 3-2 00b 1-cycle EDO,
+10b 2-cycle EDO, 11b fast page), section 7 (memory configurations, SRA bit 6 and pin 50), CR54,
+CR67, SR1C and the LPB register; chip-rules REG-1, REG-4, MEM-1, CLK-1, CLK-3, CLK-7 (which name
+the V+ already); spec A POST-6.
+
+**Wanted:** for each POST rule listed, "holds on the V+" or the V+ form of it, and the values a
+program must read after POST in SR1A-SR1C, CR67, CR54, CR65 and the LPB enable on a Trio64V+.
+
+## Q-2026-11-25-5
+
+**Milestone:** later
+
+**Rules:** MODE-135, MODE-148, T64-MEM-1, T64-MEM-2, T64-CLK-2, MEM-1, CLK-1
+
+**Question:** On a Trio64V+ with 2 MB of 1-cycle EDO (and of fast page) memory at the MCLK of
+POST-23 (50.11 MHz), what must a program read in the display FIFO and memory control registers
+(CR54 with its 6-bit M, CR60, CR3B, CR5D bit 6, CR34 bit 4) after setting each VESA mode of the
+clean ROM's list? Do T64-MEM-1 and T64-MEM-2 (the FIFO must not underrun; CR3B inside horizontal
+blanking, typically CR00 - 5) hold on the V+? Does T64-CLK-2 (CR31 bit 6 and CR3A bit 5 above a
+40 MHz DCLK in text modes) hold on the V+, or is a different limit given?
+
+**Observed:** No card run on a Trio64V+ yet. The clean ROM sets the FIFO values of MODE-135 and
+MODE-148 on every chip; the emulator does not model a FIFO underrun, so it cannot judge them.
+
+**Tried:** V+ section 7.5 (the M and N parameters), CR54 (bits 7-3 and bit 2: "maximum number of
+MCLKs that the LPB, CPU and Graphics Engine can use"), CR60 (N parameter), CR3B, CR5D; chip-rules
+CLK-1 (maximum DCLK per colour mode, V+ included) and MEM-1 (60 MHz MCLK, 50 MHz EDO in the V+
+feature list).
+
+**Wanted:** a rule with the V+ values (or the formula and its limits) for CR54, CR60 and CR3B per
+colour mode and memory type, or the statement that MODE-135 and MODE-148 hold unchanged; and the
+V+ form of T64-MEM-1, T64-MEM-2 and T64-CLK-2.

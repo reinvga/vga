@@ -166,6 +166,10 @@ class ReturnExport(unittest.TestCase):
         with open(bad, 'w') as f:
             f.write(QUESTIONS.replace('**Rules:** POST-1, B00-7\n', ''))
         self.assertExit(self.export(questions=bad), 1)
+        good = os.path.join(self.tmp, 'q-chip-rules.md')    # issue #108: chip-rules IDs pass
+        with open(good, 'w') as f:
+            f.write(QUESTIONS.replace('POST-1, B00-7', 'T64-ID-1, VP-ID-1, V2-PCI-1, B12.35-4'))
+        self.assertExit(self.export(questions=good), 0)
 
     def test_9_commit_outside_rom_source(self) -> None:
         """Issue #34: the image names the last src/rom commit, like the sign-on (build.py), so a
