@@ -35,7 +35,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | Chip | Test cards | ROM | Checked on | Notes |
 | --- | --- | --- | --- | --- |
 | 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. The VI-941B passes all but 4F08h with ROM 0.1.20 (code of 0.1.21), the VI-940 with 0.1.19 (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
-| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.21 passes all but 4F08h at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz |
+| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.21 passes all but 4F08h at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. CR36 bit 4, a strapping bit, changes from boot to boot (8Eh or 9Eh), a fault of that board |
 | 86C765, Trio64V+ | STB Powergraph 64, Hercules Terminator 64 | Partial | none | Same image; not run on these cards. The sign-on shows the plain Trio64 name (#118) |
 | 86C775, Trio64V2/DX | Gainward GW503A, ST775C | Partial | none | Needs `DEVICE=0x8901` at build; not run |
 | 86C732 Trio32, 86C767 Trio64UV+ | none | No | none | Found by the tools only |
