@@ -6342,7 +6342,8 @@ pos16   db 5,11,6,5,5,0
 pos24   db 8,16,8,8,8,0
 
 ; Datasheet checks of the registers the BIOS programmed for the current VESA mode:
-; pitch (CR13 + CR51 bits 5-4 / CR43 bit 2, unit from CR31/CR14/CR17) = 4F01 BytesPerScanLine,
+; pitch (CR13 + CR51 bits 5-4 / CR43 bit 2, unit from CR31/CR14/CR17, a quarter of the CR31 bit 3
+; dword unit in a planar mode, whose BytesPerScanLine counts one plane) = 4F01 BytesPerScanLine,
 ; vertical display end = YRes * character height, horizontal display end a multiple of XRes (fail 100);
 ; CR67 colour mode fits the bpp, packed 24 bpp needs SR0B 7xh, clock doubling (CR67 mode 1) needs
 ; SR18 bit 7 and SR15 bit 4 or 6 and nothing else may use SR18 bit 7, DCLK VCO in the datasheet range
@@ -6364,7 +6365,8 @@ pos24   db 8,16,8,8,8,0
 ; register rules of regchk (FAIL 1000, WARN 80).
 
 dschk:  call rdall
-        ; CRTC pitch (CR13 + CR51 5-4, or CR43 bit 2) in the addressing unit (CR31.3 -> dwords)
+        ; CRTC pitch (CR13 + CR51 5-4, or CR43 bit 2) in the addressing unit (CR31.3 -> dwords;
+        ; in a planar mode a dword is a byte of each plane, so 4F01 counts a quarter: issue #99)
         movzx ax,byte [q_r13]
         mov bl,[q_r51]
         shr bl,4
@@ -6377,8 +6379,12 @@ dschk:  call rdall
         mov ah,1
 .p2:    mov cx,8
         test byte [q_r31],8
-        jnz .p3
-        test byte [q_r14],0x40
+        jz .p4
+        cmp byte [mibuf+0x1B],3         ; planar: 8 bytes of memory are 2 of each plane
+        jne .p3
+        mov cx,2
+        jmp .p3
+.p4:    test byte [q_r14],0x40
         jnz .p3
         mov cx,4
         test byte [q_r17],0x40

@@ -61,8 +61,13 @@ The rules each value follows (spec B unless named):
   (MODE-134).
 - Planar modes 102h, 104h: the VGA's 4-bit path with mode 12h's sequencer, attribute and graphics
   registers (Ferraro Table 9.6), byte addressing (CR17 = E3h, CR13 = the bytes of a line / 2),
-  CR31 bit 0 so the bank in CR6A reaches past the first 64 KB of each plane, CR32 bit 6 = 0 (no wrap
-  at 256 KB, MODE-129).
+  CR32 bit 6 = 0 (no wrap at 256 KB, MODE-129) and CR31 = 09h: bit 0 so the bank in CR6A reaches
+  past the first 64 KB of each plane, bit 3 (the enhanced mapping, as 101h, MODE-127) because the
+  IBM mapping reaches only the first 256 KB (VGADOC S3.TXT CR31 bit 3: "Set to enable access to
+  video memory above 256k"). With CR31 = 01h every bank aliased to bank 0 on the 764X and 764-P
+  cards (issue #99). Bit 3 forces doubleword addressing (T32/64 CR13, CR31): the offset counts 8
+  bytes of memory, which in a planar mode is 2 bytes of each plane, so CR13 keeps its value; the
+  display start counts a byte of each plane either way.
 - Text modes: 8-dot characters, the registers of mode 03h at 200 lines (Ferraro Table 9.6) but
   the palette (the EGA values, B00-11) and the timing; the 16-line cell's cursor and underline of
   mode 03h at 400 lines (VGATEST). TEXT132: the 132-column line is the 640-pixel line of DMT
@@ -339,7 +344,7 @@ class Mode:
                     (0x54, 0xFF, self.fifo_m << 3, 'CR54: FIFO M = %d (MODE-136)' % self.fifo_m)]
         rows = []
         if self.kind == 'planar':
-            rows.append((0x31, 0xFF, 0x01, 'CR31: the bank in CR6A (T32/64 CR31 bit 0)'))
+            rows.append((0x31, 0xFF, 0x09, 'CR31: the bank in CR6A, enhanced mapping past 256 KB (#99)'))
             rows.append((0x32, 0x40, 0x00, 'CR32 bit 6 = 0: no wrap at 256 KB (MODE-129)'))
         fast = self.dclk > 40.0
         if fast:
