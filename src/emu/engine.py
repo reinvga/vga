@@ -18,8 +18,13 @@ What is modelled
     1 lines high from CUR_X, CUR_Y, in the directions of CMD bit 5 (+X) and bit 7 (+Y), clipped to the
     scissors, in 8 or 16 bits a pixel (CR50 bits 5-4), FRGD_MIX (PIX_CNTL bits 7-6 = 00b) with the
     foreground or background colour as its source and any of the 16 mix types, through WRT_MASK.
-    A pixel (x, y) is the byte (MB base x 1 MB) + (y x width + x) x pixel bytes of video memory, the
-    width CR50's and the MB base MULT_MISC2 bits 2-0, or MULT_MISC bits 1-0 when those are 0.
+    A pixel (x, y) is the byte (y x width + x) x pixel bytes of video memory, the width CR50's, so
+    a fill reaches past the first MB by its lines (y up to 4095): at 1024 wide, 1024 lines a MB.
+    The destination MB fields, MULT_MISC2 bits 2-0 and MULT_MISC bits 1-0 (T32/64 18), are not
+    modelled: on the 2 MB 86C764-P card, the ECS VI-941B (ENGMB, 25 November 2026; a second 2 MB
+    card run gave the same lines), a fill at 0,0 with either set to 1
+    landed at offset 0, not in the 2nd MB, while a fill at y = 1024 with both 0 landed at 100000h
+    and one 1024 x 2048 fill cleared both MBs. A fill with either field not 0 is an EngineError.
   - GP_STAT: bit 9 (busy) is 1 from a command until the virtual clock has passed its run time;
     stuck = True keeps it 1 for ever and runs no command (a board whose engine hangs, for the
     timeout path). 42E8h bits 15-14 = 10b (reset) ends a command at once.
@@ -205,8 +210,13 @@ class Engine:
         return WIDTHS[code]
 
     def dest_base(self) -> int:
-        """The destination's first MB: MULT_MISC2 bits 2-0, or MULT_MISC bits 1-0 when they are 0."""
-        return self.index(0xD) & 7 or self.index(0xE) & 3
+        """The destination MB fields, MULT_MISC2 bits 2-0 and MULT_MISC bits 1-0: 0, else an EngineError
+        (the card ignored them, module docstring)."""
+        if self.index(0xD) & 7 or self.index(0xE) & 3:
+            raise EngineError('graphics engine: destination MB field set (MULT_MISC2 %03Xh, MULT_MISC '
+                              '%03Xh): ignored on the card (ENGMB), not modelled'
+                              % (self.index(0xD), self.index(0xE)))
+        return 0
 
     def rect_fill(self, m: Any, cmd: int) -> int:
         """Run a rectangle fill (T32/64 13.3.3.3) into m.vram; returns the bytes written."""

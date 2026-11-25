@@ -213,7 +213,7 @@ Tests
   engine_init      (emulator only, Trio64V+/UV+/V2 models) a BIOS that uses the graphics engine writes
                    BEE8h index D and E before its first command (ENG-1); skipped when it uses none
   engine_model     (emulator only) the graphics engine model (engine.py), driven through OUT/IN as a ROM
-                   would: a rectangle fill clears every MB of video memory (MULT_MISC2 base) and the
+                   would: one rectangle fill of all lines clears every MB of video memory and the
                    packed window shows it, GP_STAT busy then idle, scissors, the -X/-Y directions, XOR
                    through the write mask, 16 bits a pixel, CR40 bit 0 closing the ports, a stuck engine
                    and its reset, and an EngineError for what the model does not cover
@@ -3234,9 +3234,9 @@ def engine_setup(mix: int = 0x0027, colour: int = 0, wmask: int = 0xFFFF) -> lis
             (0xBEE8, 0xE000), (0xAAE8, wmask), (0xAEE8, 0xFFFF), (0xBAE8, mix), (0xA6E8, colour)]
 
 
-def engine_rect(x: int, y: int, w: int, h: int, cmd: int = 0x40B1, mb: int = 0) -> list[tuple[int, int]]:
-    """A rectangle fill at x, y, w x h pixels, destination MB mb (T32/64 13.3.3.3)."""
-    return [(0xBEE8, 0xD000 | mb), (0x86E8, x), (0x82E8, y), (0x96E8, w - 1), (0xBEE8, h - 1), (0x9AE8, cmd)]
+def engine_rect(x: int, y: int, w: int, h: int, cmd: int = 0x40B1) -> list[tuple[int, int]]:
+    """A rectangle fill at x, y, w x h pixels (T32/64 13.3.3.3)."""
+    return [(0x86E8, x), (0x82E8, y), (0x96E8, w - 1), (0xBEE8, h - 1), (0x9AE8, cmd)]
 
 
 def t_engine_model(c: Ctx) -> str:
@@ -3250,24 +3250,31 @@ def t_engine_model(c: Ctx) -> str:
     engine_16bpp(m)
     engine_stuck(m)
     engine_errors(m)
-    return '%d fills, MB bases 0-%d' % (len(m.engine.done), Machine.vram - 1)
+    return '%d fills, %d MB' % (len(m.engine.done), Machine.vram)
 
 
 def engine_clear_all(m: Machine) -> None:
-    """A5h in all of video memory, then one 1024 x 1024 fill a MB (CR50 = 00h): all zero, the packed
-    window too; GP_STAT busy right after the command, idle later."""
+    """A5h in all of video memory, then one fill 1024 wide (CR50 = 00h) of all its lines, 1024 a MB,
+    as on the card (engine.py, ENGMB): all zero, the packed window too; GP_STAT busy right after the
+    command, idle later. A fill with MULT_MISC2's destination MB set is an EngineError."""
     m.sync()
     m.vram[:] = b'\xA5' * len(m.vram)
     m.reload_window()
     engine_io(m, [(0x3D4, 0x0050)] + engine_setup())
-    for mb in range(Machine.vram):
-        st = engine_io(m, engine_rect(0, 0, 1024, 1024, mb=mb), reads=1)
-        check(st[0] & 0x0200, 'GP_STAT %04Xh right after a 1 MB fill: not busy' % st[0])
+    st = engine_io(m, engine_rect(0, 0, 1024, 1024 * Machine.vram), reads=1)
+    check(st[0] & 0x0200, 'GP_STAT %04Xh right after the fill: not busy' % st[0])
+    for _ in range(Machine.vram):
         st = engine_io(m, [], reads=5000)
-        check(st[-1] == 0x0400, 'GP_STAT %04Xh 5000 reads after a 1 MB fill: not idle' % st[-1])
+    check(st[-1] == 0x0400, 'GP_STAT %04Xh %d reads after the fill: not idle' % (st[-1], 5000 * Machine.vram))
     nz = len(m.vram) - m.vram.count(0)
     check(nz == 0, '%d bytes of video memory not 0 after the fills' % nz)
     check(m.mu.mem_read(0xA0000, 0x10000) == b'\0' * 0x10000, 'the window at A0000h still shows A5h')
+    try:
+        engine_io(m, [(0xBEE8, 0xD001)] + engine_rect(0, 0, 4, 1))
+        check(False, 'a fill with MULT_MISC2 = D001h: no EngineError')
+    except EngineError:
+        pass
+    engine_io(m, [(0xBEE8, 0xD000)])
 
 
 def engine_shapes(m: Machine) -> None:
