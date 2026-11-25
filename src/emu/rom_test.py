@@ -1419,6 +1419,62 @@ def palette_dac(m: Recorder) -> None:
     check((dict(atc), [list(e) for e in m.dac]) == before, 'an AL outside the list changed a register')
 
 
+class FlipRecorder(Recorder):
+    """Recorder that moves the attribute controller's flip-flop to "data" at each graphics
+    controller data write between a mode set's AR14 write and its next 3C0h write (load_gc, the
+    last step before the video goes on), as something outside the ROM might between two of its
+    accesses (Windows 98's exit to MS-DOS mode did, issue #148)."""
+
+    def __init__(self, rom: bytes) -> None:
+        self.armed = False
+        self.flipped = 0
+        super().__init__(rom)
+
+    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+        r = self.r
+        if port == 0x3C0 and r['aff'] == 1 and r['ai'] & 0x1F == 0x14:
+            self.armed = True                    # AR14's data: load_attr is done
+        elif port == 0x3C0:
+            self.armed = False
+        elif port in (0x3CE, 0x3CF) and self.armed:       # load_gc writes words to 3CEh
+            r['aff'] = 1
+            self.flipped += 1
+        return Recorder._out(self, uc, port, size, val, ud)
+
+
+def t_int10_attr_flip(c: Ctx) -> None:
+    """The mode set turns the video on (AR index bit 5) with the flip-flop at "index" whatever
+    moved it after AR00-14 were loaded: AR index 20h and AR14 = 00h afterwards (B00-8, B00-9;
+    issue #148)."""
+    m = FlipRecorder(c.rom)
+    vec = m.post()
+    if vec[0] != 0xC000:
+        raise Skip('the ROM has no INT 10h handler yet (vector %04X:%04X)' % vec)
+    for name, code in (('mode 03h', b'\xB8\x03\x00\xCD\x10\xF4'),
+                       ('mode 12h', b'\xB8\x12\x00\xCD\x10\xF4'),
+                       ('VBE 101h', b'\xB8\x02\x4F\xBB\x01\x01\xCD\x10\xF4')):
+        before = m.flipped
+        m.far_call(code)
+        check(m.flipped > before, '%s: the flip-flop was not moved (no AR14 write?)' % name)
+        r = m.r
+        check(r['ai'] & 0x20, '%s: AR index %02Xh, palette address source 0: screen blank' % (name, r['ai']))
+        check(r['atc'].get(0x14, 0) == 0, '%s: AR14 = %02Xh, expected 00h' % (name, r['atc'].get(0x14, 0)))
+
+
+def t_int10_cr45(c: Ctx) -> None:
+    """A mode set turns the hardware cursor off (CR45 = 00h, as POST leaves it) whatever a
+    driver left there (project choice, issue #149)."""
+    m, _ = c.hooked()
+    for name, code in (('mode 03h', b'\xB8\x03\x00\xCD\x10\xF4'),
+                       ('VBE 101h', b'\xB8\x02\x4F\xBB\x01\x01\xCD\x10\xF4'),
+                       ('VBE 102h', b'\xB8\x02\x4F\xBB\x02\x01\xCD\x10\xF4')):
+        m.r['crtc'][0x45] = 0x01                 # a driver's cursor on
+        m.far_call(code)
+        cr45 = m.r['crtc'].get(0x45, 0)
+        check(cr45 == 0, '%s: CR45 = %02Xh after the mode set, expected 00h' % (name, cr45))
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
@@ -1429,6 +1485,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
+    ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45),
 ]
 
 

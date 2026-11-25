@@ -112,9 +112,9 @@ program_mode:
         call font_load          ; plane 2: the font (B00-14; font/fontload.inc)
 .regs:  call load_seq          ; SR02-04 and GR00-08 from the entry: font_load changed them
         call load_gc
-        mov dx, ATTR_PORT       ; video on: palette address source (AR index bit 5) = 1 (B00-8)
-        mov al, 0x20
-        out dx, al
+        call attr_done          ; video on: palette address source (AR index bit 5) = 1 (B00-8),
+                                ;   after a read of input status 1, so the 20h lands as the index
+                                ;   whatever moved the flip-flop since load_attr (B00-9; issue #148)
         test byte [BDA_VIDEO_CTL], VIDEO_CTL_KEEP_MEM
         jnz .keep
         call clear_buffer       ; B00-5
