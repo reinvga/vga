@@ -123,7 +123,12 @@ Choices the specification settled in the cleanroom export of 24 November 2026
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
   would describe 3-byte pixels, which the Trio64 does not have).
 - The BIOS text and pixel calls draw in 102h (VESA's mode 6Ah) and in the text modes
-  (ModeAttributes D2 = 1), not in the other graphics modes.
+  (ModeAttributes D2 = 1), not in the other graphics modes. One exception, so that DOS output is
+  seen: AH=0Eh (teletype) draws in the direct colour modes 10Dh-117h, which keep D2 = 0 (issue #77,
+  [src/rom/gfx/direct.inc](src/rom/gfx/direct.inc)). The colour BL is a DAC entry packed to the
+  mode's pixel (07h light grey, 0Fh white), the cell's other pixels are 0, and below the last row
+  the graphics engine scrolls the text rows up (one BitBLT and one fill, at 1 byte a pixel as the
+  mode set clear runs it).
 
 Every mode is checked in the emulator (`vbe_modes` in [src/emu/tests.py](src/emu/tests.py), with
 1, 2 and 4 MB, and VALIDATE's line per mode); only 101h has been run on a card so far.

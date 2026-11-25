@@ -4,7 +4,7 @@
 ; engine does not finish (Ferraro 6.4, 7.4; T32/64 CR6A, 13.3.3.3). The order of the mode set is
 ; in mode/modeset.inc.
 ;
-; Routines: clear_buffer, engine_clear, engine_idle.
+; Routines: clear_buffer, engine_clear, engine_abort, engine_idle, port_words.
 
 ; clear_buffer: erase video memory as the mode needs (B00-5). A text mode: the buffer's 32 KB to
 ; blanks 0720h (space, light grey on black), B800:0000-7FFF, or B000:0000-7FFF in mode 07h. A
@@ -128,9 +128,7 @@ engine_clear:
         call port_words
         call engine_idle
         jnc .back
-.reset: OUTW S3_SUBSYS_CTRL, 0x800F     ; reset, interrupts off, their status cleared (POST-30)
-        OUTW S3_SUBSYS_CTRL, 0x400F     ; enabled
-        stc
+.reset: call engine_abort
 .back:  pop ax
         pushf
         mov al, 0x50
@@ -140,6 +138,14 @@ engine_clear:
         OUTW S3_ADV_FUNC, 0x0000
         call engine_close       ; CR40 bit 0 = 0 once idle (post/s3state.inc)
 .ret:   popf
+        ret
+
+; engine_abort: reset an engine that did not go idle (42E8h bits 15-14 = 10b, then 01b; interrupts
+; off, their status cleared; POST-30). Out: CF = 1. Clobbers: AX, DX.
+engine_abort:
+        OUTW S3_SUBSYS_CTRL, 0x800F
+        OUTW S3_SUBSYS_CTRL, 0x400F
+        stc
         ret
 
 ; engine_idle: wait until the engine is idle, 9AE8h bit 9 = 0 (ENG-3). CF = 1 when it is still

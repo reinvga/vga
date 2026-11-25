@@ -116,37 +116,37 @@ vesa_modes:
         db 0x46, 0, 0, 0, 0x29, 0x30, TM_VESA, ST_COL16 | ST_480 | ST_PAGES2
         dw 0x0108, vesa_info_7, vesa_parms_7, vesa_cr_5, vesa_sr_6
         dd 0
-        db 0x4B, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL32K | ST_400 | ST_PAGES1
+        db 0x4B, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_400 | ST_PAGES1
         dw 0x010D, vesa_info_8, vesa_parms_8, vesa_cr_6, vesa_sr_7
         dd 128000
-        db 0x4C, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_MONO | ST_400 | ST_PAGES1
+        db 0x4C, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_400 | ST_PAGES1
         dw 0x010E, vesa_info_9, vesa_parms_8, vesa_cr_7, vesa_sr_7
         dd 128000
-        db 0x4D, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_MONO | ST_400 | ST_PAGES1
+        db 0x4D, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_400 | ST_PAGES1
         dw 0x010F, vesa_info_10, vesa_parms_9, vesa_cr_8, vesa_sr_7
         dd 256000
-        db 0x4E, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL32K | ST_480 | ST_PAGES1
+        db 0x4E, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_480 | ST_PAGES1
         dw 0x0110, vesa_info_11, vesa_parms_10, vesa_cr_9, vesa_sr_0
         dd 614400
-        db 0x4F, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_MONO | ST_480 | ST_PAGES1
+        db 0x4F, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0111, vesa_info_12, vesa_parms_10, vesa_cr_10, vesa_sr_0
         dd 614400
-        db 0x50, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_MONO | ST_480 | ST_PAGES1
+        db 0x50, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0112, vesa_info_13, vesa_parms_11, vesa_cr_11, vesa_sr_0
         dd 1228800
-        db 0x51, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL32K | ST_480 | ST_PAGES1
+        db 0x51, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_480 | ST_PAGES1
         dw 0x0113, vesa_info_14, vesa_parms_12, vesa_cr_12, vesa_sr_2
         dd 960000
-        db 0x52, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_MONO | ST_480 | ST_PAGES1
+        db 0x52, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0114, vesa_info_15, vesa_parms_12, vesa_cr_13, vesa_sr_2
         dd 960000
-        db 0x53, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_MONO | ST_480 | ST_PAGES1
+        db 0x53, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0115, vesa_info_16, vesa_parms_13, vesa_cr_14, vesa_sr_2
         dd 1920000
-        db 0x54, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL32K | ST_480 | ST_PAGES1
+        db 0x54, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_480 | ST_PAGES1
         dw 0x0116, vesa_info_17, vesa_parms_14, vesa_cr_15, vesa_sr_4
         dd 1572864
-        db 0x55, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_MONO | ST_480 | ST_PAGES1
+        db 0x55, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0117, vesa_info_18, vesa_parms_14, vesa_cr_16, vesa_sr_4
         dd 1572864
 VESA_MODES equ ($ - vesa_modes) / VM_ROW

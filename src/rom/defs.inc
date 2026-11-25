@@ -43,6 +43,8 @@ S3_GP_STAT       equ 0x9AE8     ; graphics processor status, bit 9 = busy (secti
                                 ;   is the drawing command (CMD)
 S3_CUR_Y         equ 0x82E8     ; the engine's current Y position (section 18)
 S3_CUR_X         equ 0x86E8     ; the engine's current X position (section 18)
+S3_DESTY         equ 0x8AE8     ; the BitBLT destination Y (DESTY_AXSTP, section 18)
+S3_DESTX         equ 0x8EE8     ; the BitBLT destination X (DESTX_DIASTP, section 18)
 S3_MAJ_AXIS      equ 0x96E8     ; major axis pixel count: a rectangle's width - 1 (section 18)
 S3_FRGD_COLOR    equ 0xA6E8     ; foreground colour (section 18)
 S3_WRT_MASK      equ 0xAAE8     ; bit plane write mask (section 18)
