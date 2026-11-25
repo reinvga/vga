@@ -61,13 +61,14 @@ The rules each value follows (spec B unless named):
   (MODE-134).
 - Planar modes 102h, 104h: the VGA's 4-bit path with mode 12h's sequencer, attribute and graphics
   registers (Ferraro Table 9.6), byte addressing (CR17 = E3h, CR13 = the bytes of a line / 2),
-  CR32 bit 6 = 0 (no wrap at 256 KB, MODE-129) and CR31 = 09h: bit 0 so the bank in CR6A reaches
-  past the first 64 KB of each plane, bit 3 (the enhanced mapping, as 101h, MODE-127) because the
-  IBM mapping reaches only the first 256 KB (VGADOC S3.TXT CR31 bit 3: "Set to enable access to
-  video memory above 256k"). With CR31 = 01h every bank aliased to bank 0 on the 764X and 764-P
-  cards (issue #99). Bit 3 forces doubleword addressing (T32/64 CR13, CR31): the offset counts 8
-  bytes of memory, which in a planar mode is 2 bytes of each plane, so CR13 keeps its value; the
-  display start counts a byte of each plane either way.
+  CR32 bit 6 = 0 (no wrap at 256 KB, MODE-129) and CR31 = 01h at every clock: bit 0 so the bank
+  in CR6A reaches past the first 64 KB of each plane, bit 3 = 0 (the IBM mapping) and bit 6 = 0.
+  Issue #99, from the cards, not the data book: with bit 3 = 1 (the enhanced mapping, ROM 0.1.17)
+  the planar window wrapped at 256 KB of memory whatever the bank register, while CR31 = 01h with
+  CR6A = bank x 4 reached every bank (VALIDATE /V D:PPV, late 764-P, 25 November 2026). The ROM
+  before 0.1.17 had CR31 = 41h, bit 6 from the 40 MHz rule below, and every bank aliased on the
+  early 764-P and the 764X; bit 6 (high speed text font fetch) is for text (T64-CLK-2), so the
+  planar modes leave it off (project choice) until a card run tells whether it was the cause.
 - Text modes: 8-dot characters, the registers of mode 03h at 200 lines (Ferraro Table 9.6) but
   the palette (the EGA values, B00-11) and the timing; the 16-line cell's cursor and underline of
   mode 03h at 400 lines (VGATEST). TEXT132: the 132-column line is the 640-pixel line of DMT
@@ -344,11 +345,12 @@ class Mode:
                     (0x54, 0xFF, self.fifo_m << 3, 'CR54: FIFO M = %d (MODE-136)' % self.fifo_m)]
         rows = []
         if self.kind == 'planar':
-            rows.append((0x31, 0xFF, 0x09, 'CR31: the bank in CR6A, enhanced mapping past 256 KB (#99)'))
+            rows.append((0x31, 0xFF, 0x01, 'CR31: the bank in CR6A, IBM mapping, no font fetch bit (#99)'))
             rows.append((0x32, 0x40, 0x00, 'CR32 bit 6 = 0: no wrap at 256 KB (MODE-129)'))
         fast = self.dclk > 40.0
-        if fast:
+        if fast and self.kind != 'planar':     # planar: CR31 bit 6 stays 0 (issue #99, above)
             rows.append((0x31, 0x40, 0x40, 'CR31 bit 6: high speed text font fetch (T64-CLK-2)'))
+        if fast:
             rows.append((0x3A, 0x20, 0x20, 'CR3A bit 5: high speed text font writing (T64-CLK-2)'))
         cr5d = bits(self.ht - 5, 8, 0) | bits(self.ha - 1, 8, 1) | bits(self.ha, 8, 2) | bits(self.hss, 8, 4)
         if cr5d:
