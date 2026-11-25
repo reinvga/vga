@@ -46,9 +46,10 @@ What is modelled
   - GP_STAT: bit 9 (busy) is 1 from a command until the virtual clock has passed its run time;
     stuck = True keeps it 1 for ever and runs no command (a board whose engine hangs, for the
     timeout path). 42E8h bits 15-14 = 10b (reset) ends a command at once.
-Model defaults (project design choices, no data book gives them)
+Card observations and model defaults (no data book gives them)
   - In colour expansion a byte's bit 7 is its leftmost pixel. T32/64 13.3.3.5 does not say which
-    bit comes first; this is the usual order of a monochrome bitmap, and a card run decides.
+    bit comes first; a 764 card showed it (ENGXP, 25 November 2026: bit order, byte swap on and off,
+    a 12-pixel width over two lines, and BitBLT -Y and -X over an overlap, every pixel as modelled).
   - A command writes video memory at once; only GP_STAT shows the run time: (bytes written) / 128
     PIT counts, at least 4 (1 MB in about 7 ms, within the 5 to 10 ms a MB the plan in issue #72
     estimates for the cards, not measured).
