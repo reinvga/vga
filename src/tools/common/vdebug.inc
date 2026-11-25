@@ -47,6 +47,13 @@
 ;                                     index, FF none) (#90)
 ;   D:DAC try=n ok | i= got= exp=     VALIDATE DAC check, read n (1, 2, or 3 after the BIOS call
 ;                                     again): all entries right, or the first wrong entry with its R G B
+;   D:DTX mode= cols= last= cell= bpl= gran= win= fg= grey= font=   VALIDATE AH=0Eh text test (#77),
+;                                     per direct colour mode: the text columns, the last row and the
+;                                     cell height (BDA), bytes a line, window granularity in bytes, the
+;                                     window read (0 A, 1 B), the expected pixels of 0Fh and 07h, the
+;                                     INT 43h font (segment:offset)
+;   D:DTX r= c= l= x= got= exp=       the first wrong pixel of a cell: row, column, glyph line, pixel
+;                                     in the line, the pixel read and expected
 ;   D:END lost=                       end of the log; lost = bytes dropped because the buffer was full
 ;
 ; Tool contract
