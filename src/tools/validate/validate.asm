@@ -3189,7 +3189,15 @@ modex_one:
 
 ; VGA BIOS functions, after VGATEST tests 2-12. Each test is one result line; fail bits per test:
 ;   AH=01/02/03 cursor   1 CR0A/CR0B not 0D/0E for shape 0607h (emulation), 2 AH=03 shape,
-;                        4 CR0E/CR0F or AH=03 position, 8 emulation off (AH=12 BL=34) not honoured
+;                        4 CR0E/CR0F or AH=03 position, 8 emulation off (AH=12 BL=34) not honoured,
+;                        10 cursor off: CX = 2000h with emulation on gives CR0A/CR0B other than
+;                        1Eh/00h (IBM's value as VGATEST test 16 expects it; bios-rules B01-7, must);
+;                        WARN 01 another cursor-off shape (CH bits 6-5 = 01b: 2607h, 3F00h with
+;                        emulation on, 2F0Fh off) not 1Eh/00h, WARN 02 CH bits 6-5 = 10b or 11b
+;                        (4607h, 6000h, 7F1Fh, emulation on and off) not written to CR0A/CR0B as
+;                        given, unscaled (B01-7, should: black-box observation of IBM's BIOS).
+;                        CR0A bits 5-0 and CR0B bits 4-0 are compared (B01-7 leaves the CR0B skew
+;                        bits open). Mode 03h only, the shapes in curtab; with /V a D:CUR record each
 ;   AH=04 light pen      1 a light pen reported (the VGA has none)
 ;   AH=05 pages          1 CR0C/CR0D start address not 40:4E, 2 40:62 not the page or 40:4E not page *
 ;                        page size of the IBM BIOS (mode 03h: 1000h, 0Dh: 2000h), so a call that does
@@ -3265,7 +3273,52 @@ bios_tests:
         cmp al,7
         je .c8
 .c7:    FAILB 8
-.c8:    mov ax,0x1200
+.c8:    mov si,curtab                   ; cursor off and CH bits 6-5 = 10b/11b (B01-7)
+.co:    mov al,[si]
+        cmp al,0xFF
+        je .cz
+        mov ah,0x12                     ; AL = 0 emulation on, 1 off
+        mov bl,0x34
+        int 0x10
+        mov ah,1
+        mov cx,[si+1]
+        int 0x10
+        RC 0x0A
+        and al,0x3F                     ; cursor off (bit 5) and start
+        mov dl,al
+        RC 0x0B
+        and al,0x1F                     ; end, without the skew bits
+        mov dh,al
+        VS 'D:CUR emu='
+        mov al,[si]
+        call vhex2
+        VS ' CX='
+        mov ax,[si+1]
+        call vhex4
+        VS ' CR0A='
+        mov al,dl
+        call vhex2
+        VS ' CR0B='
+        mov al,dh
+        call vhex2
+        call vnl
+        cmp dx,[si+3]                   ; DL = CR0A, DH = CR0B against the table's pair
+        je .cn
+        mov bl,dl
+        mov bh,[si+3]
+        mov ax,0x0A03
+        call mm_add
+        mov bl,dh
+        mov bh,[si+4]
+        mov ax,0x0B03
+        call mm_add
+        mov al,[si+5]
+        or [fails],al
+        mov al,[si+6]
+        or [warns],al
+.cn:    add si,7
+        jmp .co
+.cz:    mov ax,0x1200
         mov bl,0x34
         int 0x10
         call tend
@@ -4215,6 +4268,24 @@ xcheckc:
 
 xortab: ;  mode, BL, fail bit, the foreground drawn
         db 0x04,3,1,3, 0x06,0,2,1, 0x0D,0x0C,4,0x0C, 0x12,0x0E,8,0x0E, 0x11,2,0x10,0x0F, 0
+
+; The AH=01h shapes of the cursor test (bios_tests, B01-7) in mode 03h: emulation (AX=1200h + this,
+; 0 on, 1 off), CX, CR0A bits 5-0 and CR0B bits 4-0 expected, fail bit, warn bit. CH bits 6-5 = 01b
+; hide the cursor with 1Eh/00h (start above end, B01-6) whatever the rest of CX, unscaled; 10b and
+; 11b go to the registers as given (11b sets CR0A bit 5, so that cursor is off as well)
+%macro CURT 6                           ; emulation, CX, CR0A, CR0B, fail bit, warn bit
+        db %1
+        dw %2
+        db %3,%4,%5,%6
+%endmacro
+curtab: CURT 0, 0x2000, 0x1E,0x00, 0x10,0       ; the must: VGATEST test 16's call and value
+        CURT 0, 0x2607, 0x1E,0x00, 0,1
+        CURT 0, 0x3F00, 0x1E,0x00, 0,1
+        CURT 1, 0x2F0F, 0x1E,0x00, 0,1
+        CURT 0, 0x4607, 0x06,0x07, 0,2          ; emulation on, but not scaled to 0Dh/0Eh
+        CURT 1, 0x6000, 0x20,0x00, 0,2
+        CURT 0, 0x7F1F, 0x3F,0x1F, 0,2
+        db 0xFF
 
 ; ---------------------------------------------------------------- AX=1120h-1124h
 
@@ -5992,7 +6063,11 @@ presmode:                               ; print WxHxBPP
 ;   1000 datasheet register rules (regchk)
 ; Warn bits: 1 refresh prediction off by a factor 2, 2 DCLK above datasheet maximum, 4 CR50 pixel
 ; length, 8 DCLK VCO below [vcomin] but inside the datasheet range (dschk), 80 register rule not yet
-; confirmed on a card (regchk), 10 interlace on, 20 LFB on a planar mode. The default refresh rate
+; confirmed on a card (regchk), 10 interlace on, 20 LFB on a planar mode, 40 a DMT timing whose
+; horizontal sync or blank is not DMT's where the CRTC can give it (hpdmt; a WARN, since a stock
+; BIOS may shorten them and monitors accept it; our ROM's 113h-117h before 0.1.20 had sync 31 for
+; 32 and 116h/117h blank 63 for 64, #90). A graphics mode's line ends with HS and HB, the sync and
+; blank in character clocks, the expected value in brackets where it differs. The default refresh rate
 ; of a mode is the BIOS's choice: VALIDATE measures it but does not judge it (S3ROM checks the rates
 ; of our patched BIOS). INFO for modes the BIOS marks unsupported.
 ; Expect PASS (106h WARN 02).
@@ -6186,6 +6261,9 @@ vesa_one:
         jne .rq
         xor ax,ax
 .rq:    call lineinfo
+        cmp byte [istext],1
+        je .end
+        call hpdmt                      ; HS and HB against DMT (WARN 40)
 .end:   call tend
         ret
 
@@ -6422,6 +6500,236 @@ lineinfo:                               ; AX = XRes for VESA graphics modes, 0 =
         movzx eax,word [li_v]
         call pdec
         ret
+
+; After lineinfo in a VESA graphics mode: the horizontal sync and blank against VESA DMT (#90).
+; Printed: HS = sync and HB = blank in character clocks, with the expected value in brackets when
+; it differs (WARN 40 of vesa_one). The registers give the pulses: blank from CR02 (bit 8 in CR5D
+; bit 2) to the first character clock after it whose low 6 bits equal End Horizontal Blank (CR03
+; bits 4-0, CR05 bit 7 as bit 5), sync from CR04 (bit 8 in CR5D bit 4) to the first one whose low 5
+; bits equal CR05 bits 4-0 (Ferraro 10.4.4 to 10.4.7; T32/64 CR5D), so at most 64 and 32
+; character clocks. Pixels a character clock = XRes / the displayed character clocks (CR01, bit 8
+; in CR5D bit 1); a mode where that does not divide is not judged. The timing is judged only when
+; it is a DMT timing: XRes, YRes, the total pixels and lines (lineinfo) and, where DMT has more
+; than one timing with those totals, the measured refresh within 1.5 Hz match a dmttab entry. Then
+;   sync  = DMT's sync width, or 32 where that is longer (the most the 5-bit field gives);
+;   blank = DMT's blank (the total less the active pixels: DMT has no border) ends at the line's
+;           end, HT: accepted from HT - 2 to HT (a blank ending at HT - 1 shows a black strip on
+;           the 764-P and 764X, so a BIOS may end it 2 early, issue #50), or exactly 64 where the
+;           blank start is more than 64 character clocks before HT (the most the 6-bit field gives).
+; With CR5D bit 3 or 5 set (the S3 extensions of the blank by 64 and the sync by 32 DCLKs) that
+; pulse is not judged. Interlaced modes are not judged. With /V a D:HPL record.
+
+hpdmt:  RC 0x42
+        test al,0x20                    ; interlaced
+        jnz .r
+        movzx bx,byte [li_5d]
+        RC 0
+        movzx cx,al
+        test bl,1
+        jz .t1
+        inc ch
+.t1:    add cx,5
+        mov [hp_ht],cx
+        RC 1
+        movzx cx,al
+        test bl,2
+        jz .t2
+        inc ch
+.t2:    inc cx                          ; displayed character clocks
+        mov ax,[li_x]
+        xor dx,dx
+        div cx
+        test dx,dx
+        jnz .r                          ; XRes not a whole number of character clocks
+        mov [hp_ppc],ax
+        mov [hp_ha],cx
+        RC 2
+        movzx cx,al
+        test bl,4
+        jz .t3
+        inc ch
+.t3:    mov [hp_hbs],cx
+        RC 4
+        movzx cx,al
+        test bl,0x10
+        jz .t4
+        inc ch
+.t4:    mov [hp_hss],cx
+        RC 5
+        mov dl,al
+        and al,0x1F                     ; sync = ((end - start - 1) and 1Fh) + 1
+        sub al,[hp_hss]
+        dec al
+        and al,0x1F
+        inc al
+        mov [hp_hs],al
+        RC 3
+        and al,0x1F
+        test dl,0x80
+        jz .t5
+        or al,0x20
+.t5:    sub al,[hp_hbs]                 ; blank = ((end - start - 1) and 3Fh) + 1
+        dec al
+        and al,0x3F
+        inc al
+        mov [hp_hb],al
+        ; the DMT timing
+        mov si,dmttab
+        mov byte [hp_dmt],0
+.f:     mov ax,[si]
+        test ax,ax
+        jz .nod
+        cmp ax,[li_x]
+        jne .fn
+        mov ax,[si+2]
+        cmp ax,[mibuf+0x14]
+        jne .fn
+        mov ax,[si+6]
+        cmp ax,[li_v]
+        jne .fn
+        mov ax,[hp_ht]
+        mul word [hp_ppc]
+        cmp ax,[si+4]
+        jne .fn
+        mov ax,[si+10]
+        test ax,ax
+        jz .got
+        sub ax,[hz]
+        jns .f1
+        neg ax
+.f1:    cmp ax,15
+        jbe .got
+.fn:    add si,12
+        inc byte [hp_dmt]
+        jmp .f
+.nod:   mov byte [hp_dmt],0xFF
+        mov byte [hp_es],0
+        mov byte [hp_eb],0
+        jmp .pr
+.got:   mov ax,[si+8]                   ; DMT sync in character clocks, at most 32
+        xor dx,dx
+        div word [hp_ppc]
+        cmp ax,32
+        jbe .g1
+        mov ax,32
+.g1:    test byte [li_5d],0x20
+        jz .g2
+        xor ax,ax                       ; extended by CR5D bit 5: not judged
+.g2:    mov [hp_es],al
+        mov ax,[hp_ht]                  ; the blank: 64 when HT is further away, else its end
+        sub ax,[hp_hbs]
+        cmp ax,64
+        jbe .g3
+        mov al,64
+        jmp .g4
+.g3:    mov al,0xFE                     ; FEh: the end from HT - 2 to HT
+.g4:    test byte [li_5d],0x08
+        jz .g5
+        xor al,al                       ; extended by CR5D bit 3: not judged
+.g5:    mov [hp_eb],al
+.pr:    PS ' HS'
+        movzx eax,byte [hp_hs]
+        call pdec
+        mov al,[hp_es]
+        test al,al
+        jz .p1
+        cmp al,[hp_hs]
+        je .p1
+        WARNB 0x40
+        call .brk
+.p1:    PS ' HB'
+        movzx eax,byte [hp_hb]
+        call pdec
+        mov al,[hp_eb]
+        test al,al
+        jz .p3
+        cmp al,0xFE
+        je .p2
+        cmp al,[hp_hb]
+        je .p3
+        WARNB 0x40
+        call .brk
+        jmp .p3
+.p2:    movzx ax,byte [hp_hb]           ; blank end = start + width, from HT - 2 to HT
+        add ax,[hp_hbs]
+        mov dx,[hp_ht]
+        cmp ax,dx
+        ja .p2f
+        add ax,2
+        cmp ax,dx
+        jae .p3
+.p2f:   WARNB 0x40
+        mov ax,[hp_ht]                  ; expected: the width that ends at HT - 2
+        sub ax,[hp_hbs]
+        sub ax,2
+        call .brk
+.p3:    VS 'D:HPL ppc='
+        movzx eax,word [hp_ppc]
+        call vdec
+        VS ' ht='
+        movzx eax,word [hp_ht]
+        call vdec
+        VS ' ha='
+        movzx eax,word [hp_ha]
+        call vdec
+        VS ' hbs='
+        movzx eax,word [hp_hbs]
+        call vdec
+        VS ' hbe='
+        movzx eax,byte [hp_hb]
+        add ax,[hp_hbs]
+        call vdec
+        VS ' hss='
+        movzx eax,word [hp_hss]
+        call vdec
+        VS ' hse='
+        movzx eax,byte [hp_hs]
+        add ax,[hp_hss]
+        call vdec
+        VS ' dmt='
+        mov al,[hp_dmt]
+        call vhex2
+        call vnl
+.r:     ret
+.brk:   push ax                         ; AL = the expected value, printed in brackets
+        mov al,'('
+        call putc
+        pop ax
+        movzx eax,al
+        call pdec
+        mov al,')'
+        jmp putc
+
+; VESA DMT 1.0 rev. 13 (standards/vesa/VESA-DMT-1.13.pdf) timings of the sizes a VBE mode has:
+; active pixels, lines, total pixels, total lines, sync pixels, refresh in Hz x 10 (0 = the only
+; timing with these totals, any rate)
+%macro DMT 6
+        dw %1,%2,%3,%4,%5,%6
+%endmacro
+dmttab: DMT  640, 350,  832, 445,  64, 0        ; 85 Hz
+        DMT  640, 400,  832, 445,  64, 0        ; 85 Hz
+        DMT  720, 400,  936, 446,  72, 0        ; 85 Hz
+        DMT  640, 480,  800, 525,  96, 0        ; 60 Hz
+        DMT  640, 480,  832, 520,  40, 0        ; 72 Hz
+        DMT  640, 480,  840, 500,  64, 0        ; 75 Hz
+        DMT  640, 480,  832, 509,  56, 0        ; 85 Hz
+        DMT  800, 600, 1024, 625,  72, 0        ; 56 Hz
+        DMT  800, 600, 1056, 628, 128, 0        ; 60 Hz
+        DMT  800, 600, 1040, 666, 120, 0        ; 72 Hz
+        DMT  800, 600, 1056, 625,  80, 0        ; 75 Hz
+        DMT  800, 600, 1048, 631,  64, 0        ; 85 Hz
+        DMT 1024, 768, 1344, 806, 136, 0        ; 60 Hz
+        DMT 1024, 768, 1328, 806, 136, 0        ; 70 Hz
+        DMT 1024, 768, 1312, 800,  96, 0        ; 75 Hz
+        DMT 1024, 768, 1376, 808,  96, 0        ; 85 Hz
+        DMT 1152, 864, 1600, 900, 128, 0        ; 75 Hz
+        DMT 1280, 960, 1800,1000, 112, 0        ; 60 Hz
+        DMT 1280, 960, 1728,1011, 160, 0        ; 85 Hz
+        DMT 1280,1024, 1688,1066, 112, 600      ; 60 Hz
+        DMT 1280,1024, 1688,1066, 144, 750      ; 75 Hz
+        DMT 1280,1024, 1728,1072, 160, 0        ; 85 Hz
+        DMT 1600,1200, 2160,1250, 192, 0        ; 60, 65, 70, 75 and 85 Hz: the same widths
+        dw 0
 
 lastoff:                                ; EBX = offset of last dword of visible area
         movzx eax,word [mibuf+0x10]
@@ -10540,6 +10848,16 @@ li_x    dw 0
 li_h    dw 0
 li_v    dw 0
 li_5d   db 0
+hp_ht   dw 0                            ; hpdmt: HT, active, blank and sync start (character clocks)
+hp_ha   dw 0
+hp_hbs  dw 0
+hp_hss  dw 0
+hp_ppc  dw 0                            ; pixels a character clock
+hp_hs   db 0                            ; sync and blank width
+hp_hb   db 0
+hp_es   db 0                            ; expected sync (0 = not judged)
+hp_eb   db 0                            ; expected blank (0 = not judged, FEh = to end at HT - 2 to HT)
+hp_dmt  db 0                            ; dmttab index, FFh none
 vco     dd 0
 fout    dd 0
 dclk    dd 0
