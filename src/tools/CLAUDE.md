@@ -23,7 +23,7 @@ Project-wide rules are in [../../AGENTS.md](../../AGENTS.md). The assembly and s
   CloseHandle. A log, debug file (/V) or snapshot that is cut short is worse than none, and the
   emulator tests read the files a tool leaves.
 - Exit code 0 when nothing failed, 1 otherwise.
-- VBESHOW, VGASHOW, EGASHOW, CGASHOW, S3ROM and VALIDATE take /V: a debug log in <TOOL>.DBG (src/tools/common/vdebug.inc). New code paths
+- VBESHOW, VGASHOW, EGASHOW, CGASHOW and VALIDATE take /V: a debug log in <TOOL>.DBG (src/tools/common/vdebug.inc). New code paths
   should log what is needed to diagnose them from a hardware run (raw values, not verdicts), with
   `D:` records in the documented format. /V must not change the normal output, and nothing may be
   logged inside timed loops (set `vquiet` around timed code that calls INT 10h).

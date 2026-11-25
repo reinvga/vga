@@ -1,4 +1,4 @@
-; vdebug.inc - /V debug log shared by VBESHOW, S3ROM and VALIDATE (386+, NASM)
+; vdebug.inc - /V debug log shared by VBESHOW, VGASHOW, EGASHOW, CGASHOW and VALIDATE (386+, NASM)
 ;
 ; Purpose
 ;   With /V a tool writes a second file, <TOOL>.DBG in the current directory, with raw information
@@ -19,7 +19,7 @@
 ;   D:ENV ...                         a tool may add its own D:ENV records (VD_ENVHOOK below)
 ;   D:PCI ...                         PCI configuration of the display controller
 ;   D:HEX tag oooo: xx xx ...          16 bytes of a memory block (tag says which block)
-;   D:TEST name                       a test starts (VALIDATE, S3ROM) or a mode is shown (VBESHOW)
+;   D:TEST name                       a test starts (VALIDATE) or a mode is shown (VBESHOW)
 ;   D:RES text                        the normal result line(s) of the test, copied whole (name,
 ;                                     details and verdict; since 25 November 2026, before that the
 ;                                     part written before a flush was missing)
@@ -27,9 +27,6 @@
 ;   D:I10< AX= BX= CX= DX= SI= DI= BP= DS= ES= FL= T= after; T = duration in PIT counts (decimal,
 ;                                     1 count = 0.838 us)
 ;   D:REG MISC= FEAT=, SR00:, GR00:, CRxx:, AR00:, DAC:, BDA49:, BDA84:   register dump
-;   D:4F05 SR08= xx idx= xx sr08= xx sr08u= xx   S3ROM's 4F05 line: SR08 before the bank switch, the
-;                                     3C4h index and SR08 read back after it (raw), SR08 read again
-;                                     after unlocking (#237)
 ;   D:FRM n=  c c c ...               PIT counts per frame of a refresh measurement (decimal)
 ;   D:MEM a= exp= got=                a memory mismatch (address, expected, read)
 ;   D:VRS pat= err= or= lanes=        VALIDATE VRAM test, one per pattern: errors (decimal), the OR of
@@ -39,12 +36,6 @@
 ;                                     p at offset a in the plane (bank * 10000h + window offset)
 ;   D:PPG bank= exp= got= CR6A=       VALIDATE planar pages past 256 KB/plane: every bank's dword read
 ;                                     back and CR6A after the 4F05
-;   D:PPV v= CR31= CR3A= CR40= CR35= CR51= CR6A= SR04= got= d d ... after: CR31= ... SR04=
-;                                     VALIDATE planar window probe,
-;                                     after a planar pages fail or a planar check fail (102h, 104h;
-;                                     9 lines each time): variant v (pptab) with its registers and
-;                                     every bank's dword, then the registers again after the reads;
-;                                     tag 5A5A0000h + v x 100h + bank (#99)
 ;   D:CUR emu= CX= CR0A= CR0B=        VALIDATE cursor test, one per AH=01h shape of curtab: emulation
 ;                                     (00 on, 01 off), the shape and CR0A bits 5-0, CR0B bits 4-0 (#89)
 ;   D:HPL ppc= ht= ha= hbs= hbe= hss= hse= dmt=   VALIDATE VESA mode, the horizontal pulses: pixels a
@@ -187,12 +178,6 @@ vstrz:  ; DS:SI zero-terminated text (for example a test name)
         pop si
 .r:     ret
 
-vcopyc: ; as vcopy, but the first line continues a D:RES line the caller has started
-        cmp byte [cs:vflag],1
-        jne vcopy.r
-        pushad
-        mov bl,0
-        jmp vcopy.go
 vcopy:  ; DS:SI, CX bytes of normal output -> "D:RES" lines (line breaks start a new D:RES)
         cmp byte [cs:vflag],1
         jne .r
