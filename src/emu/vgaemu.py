@@ -74,10 +74,11 @@ statement about the model, not about a card)
 What is not emulated (results that depend on it are meaningless here)
   - The linear frame buffer at the CR59/CR5A base (INT 15h AH=87h reports "not supported"), so memory
     tests through the LFB fail. Video memory itself is modelled (below).
-  - The graphics engine (ports 82E8h-BEE8h): commands written to 9AE8h are counted (ge_cmds), not
-    executed. A memory clear issued through the graphics engine leaves video memory unchanged here.
-    Its status port 9AE8h reads 0000h, idle with an empty FIFO, as nothing ever runs. A word written
-    to 4AE8h (advanced function control) while CR40 bit 0 is 1 is kept in advfunc; a read is not modelled.
+  - The graphics engine beyond what engine.py models (the rectangle fill and GP_STAT, see there): a
+    ROM that uses more of it stops with EngineError, or with Machine.engine_strict = False has the
+    command dropped and listed in engine.skipped. Commands written to 9AE8h are also counted
+    (ge_cmds). A word written to 4AE8h (advanced function control) while CR40 bit 0 is 1 is kept in
+    advfunc; a read is not modelled.
   - Real timing: CPU speed and bus waits. Durations come from the virtual clock. The monitor is
     modelled only on its SENSE line (Machine.monitor, monitor.py: 3C2h bit 4 computed from DAC
     palette register 0 and the display's load; None, the default, reads the constant 0x10 as before);
@@ -110,6 +111,7 @@ from unicorn.x86_const import *
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # monitor.py when run standalone
 from monitor import Monitor  # noqa: E402
 from fastuc import speed_up  # noqa: E402
+from engine import Engine, EngineError, PORTS as ENGINE_PORTS  # noqa: E402,F401
 
 REGNAMES = ['MISC', 'FEAT', 'SR0', 'SR1', 'SR2', 'SR3', 'SR4'] + ['CR%02X' % i for i in range(25)] + \
            ['AR%02X' % i for i in range(21)] + ['GR%02X' % i for i in range(9)]
@@ -304,6 +306,7 @@ class Machine:
         self.vram: bytearray = bytearray(Machine.vram << 20)     # the card's video memory (see the module docstring)
         self.win = ('packed', 0)                        # what A0000-AFFFF shows now: (kind, page base)
         self.ge_cmds = 0                                # graphics engine commands written to 9AE8h
+        self.engine = Engine(Machine.chip)              # the graphics engine (engine.py)
         self.advfunc = 0                                # the last word written to 4AE8h with CR40 bit 0 = 1
         self.bee8: set[int] = set()                     # BEE8h indexes written (bits 15-12 of the word)
         self.ge_first: set[int] | None = None           # the BEE8h indexes written before the first command
@@ -483,10 +486,10 @@ class Machine:
         if port == 0x61:
             r['p61'] ^= 0x30
             return r['p61']
-        if port == 0x9AE8:                              # graphics processor status: the model runs no
-            return 0                                    # engine command, so it is always idle (bit 9 = 0)
-                                                        # with an empty FIFO; an undecoded port's FFFFh
-                                                        # read as busy for ever (T32/64 9AE8h)
+        if port in ENGINE_PORTS or port - 1 in ENGINE_PORTS:
+            if not r['crtc'].get(0x40, 0) & 1:          # CR40 bit 0 = 0: the engine registers are closed
+                return 0xFF if size == 1 else 0xFFFF    # (T32/64 CR40, A.5)
+            return self.engine.read(self, port, size)
         if port == 0xCF8 and size == 4:
             return r['pci']
         if 0xCFC <= port <= 0xCFF:                      # PCI config data, any device answers as the card
@@ -517,6 +520,10 @@ class Machine:
             self.bee8.add((val >> 12) & 0xF)
         elif port == 0xBEE9 and size == 1:
             self.bee8.add((val >> 4) & 0xF)
+        if (port in ENGINE_PORTS or port - 1 in ENGINE_PORTS) and r['crtc'].get(0x40, 0) & 1:
+            self.engine.write(self, port, size, val)
+            self.t += 2
+            return
 
         def w8(p: int, v: int) -> None:
             self._frame_cache = None                    # a VGA register write: retrace timing may change
@@ -653,6 +660,13 @@ class Machine:
             n = len(self.vram)
             base %= n
             self.vram[base:base + 0x10000] = data[:n - base]
+
+    def reload_window(self) -> None:
+        """After a write to vram that is not the CPU's (the graphics engine): a packed window shows the
+        new bytes (its shadow RAM is loaded again from vram)."""
+        if self.win[0] == 'packed':
+            base = self.win[1] % len(self.vram)
+            self.mu.mem_write(0xA0000, bytes(self.vram[base:base + 0x10000]).ljust(0x10000, b'\0'))
 
     def _vhooks(self, kind: str) -> None:
         """The A0000-BFFFF access hooks for the window kind ('packed', 'planar', 'off'). Planar: both
@@ -1398,6 +1412,7 @@ class Machine:
             'ge_cmds': self.ge_cmds,
             'bee8': set(self.bee8),
             'ge_first': self.ge_first,
+            'engine': copy.deepcopy(self.engine),
             'entry': getattr(self, 'post_entry', None),
         }
 
@@ -1421,6 +1436,7 @@ class Machine:
         self.ge_cmds = s['ge_cmds']
         self.bee8 = set(s['bee8'])
         self.ge_first = s['ge_first']
+        self.engine = copy.deepcopy(s['engine'])
         self.post_entry = s['entry']
         self._wcfg_cache = None
         self._frame_cache = None
@@ -1444,6 +1460,7 @@ class Machine:
                                                         # reset; the DSP-3364P, issue #58): the chip ignores
                                                         # 3B0h-3DFh, reads FFh there, until 3C3h bit 0 = 1
     cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
+    engine_strict = True                                            # an engine use engine.py does not model raises EngineError
     monitor: str | None = None                                      # None: 3C2h reads the constant 0x10; else a monitor kind
                                                         # of monitor.KINDS ('colour', 'mono', 'none'): 3C2h bit 4
                                                         # follows DAC palette register 0 (monitor.py)
