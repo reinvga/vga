@@ -565,3 +565,38 @@ feature list).
 **Wanted:** a rule with the V+ values (or the formula and its limits) for CR54, CR60 and CR3B per
 colour mode and memory type, or the statement that MODE-135 and MODE-148 hold unchanged; and the
 V+ form of T64-MEM-1, T64-MEM-2 and T64-CLK-2.
+
+## Q-2026-11-25-6
+
+**Milestone:** later
+
+**Rules:** VBE-31, B06-1, B09-8, B0C-2, B0E-1, BDA-2
+
+**Question:** In the VESA 256-colour modes 100h, 101h, 103h, 105h and 107h, on a BIOS that reports
+ModeAttributes D2 = 1 (the standard output functions supported, VBE 1.2 6.3), what must a program see?
+
+1. After 4F02h: 0040:004Ah (columns), 0040:0084h (rows - 1), 0040:0085h (character height),
+   0040:004Ch (page size) and the font INT 43h points to, in each mode.
+2. AH=09h, 0Ah, 0Eh and 13h: is BL the 8-bit colour of the character pixels with bit 7 part of the
+   colour, as B09-8 says for mode 13h? What do AH=09h and AH=0Eh leave in a character cell's
+   background pixels: colour 0, or the pixels as they were?
+3. AH=06h and AH=07h: is BH the 8-bit fill colour of the new lines? How are the window's rows and
+   columns counted (character cells of the height in 1)?
+4. AH=05h and the BH page of AH=02h, 09h, 0Ch, 0Dh and 0Eh: is there one page only, and what do
+   these calls do with a BH other than 0?
+5. AH=08h (read character) in these modes: is it required with D2 = 1, and what does it return in
+   a cell whose pixels match no character of the font?
+
+**Observed:** The clean ROM reports D2 = 0 in these modes and draws nothing there (issues #74, #77):
+DOS console text after a program sets one of them is not shown (86Box, MS-DOS 7.10, main 18cbacd).
+It reports D2 = 1 and draws in 102h only.
+
+**Tried:** VBE 1.2 6.3 (D2 "output functions supported by BIOS", no per-mode behaviour); spec C
+VBE-31 (D2 = 0 unless all standard output functions are implemented); bios-rules B06-1, B09-8, B0C-2
+and B0E-1 (the standard modes; B09-8 and B0C-2 name mode 13h only); RBIL INT 10/AH=09h ("in
+256-color graphics mode") and AH=0Eh; Ferraro 11.9.3; VBE 2.0 and 3.0 (the same D2 wording, no
+behaviour per mode).
+
+**Wanted:** rules for these five points in the VESA 256-colour modes, or the statement that the mode
+13h rules (B09-8, B0C-2 and the rest) apply unchanged with the cell height and the columns of each
+mode.
