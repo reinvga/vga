@@ -815,17 +815,29 @@ VALIDATE_GROUPS = ('post', 'core', 'vgamodes', 'biosfn', 'vesamodes', 'vesafn', 
 GROUP_SKIP = re.compile(r'^\S+ +Group (\w+): .*  SKIP: not selected \(/G\)\r?$', re.M)
 
 
-def t_validate_group(c: Ctx, group: str) -> str:
+def t_validate_group(c: Ctx, group: str, mb: int = 0) -> str:
     """VALIDATE, the merged clean tool (from the split of S3TEST/S3COMPAT), test group group alone
     (/G), on every ROM and chip (a stock BIOS, a clean ROM, ours): every other group is a SKIP line,
     the ROM checksum line is there in post alone, and every check from a public source passes, one
     check each (validate.<group>.<category>.<check>); the ROM-of-ours tests of S3ROM do not run
     here. VALIDATE reads no version text (spec A ROM-8: the identification string is the ROM's own
-    choice)."""
+    choice). mb: the video memory size for this run (validate.<group>_<mb>mb, VALIDATE_MB), else
+    --vram's."""
+    saved = Machine.vram
+    if mb:
+        Machine.vram = mb
+    try:
+        return validate_group_run(c, group, '%s_%dmb' % (group, mb) if mb else group)
+    finally:
+        Machine.vram = saved
+
+
+def validate_group_run(c: Ctx, group: str, name: str) -> str:
+    """t_validate_group at the current Machine.vram; name: the test's name after validate."""
     com = c.tool('VALIDATE.COM')
     m = c.machine()
     r = m.run_com(com, '/S /G %s' % group, max_insn=6_000_000_000)
-    c.save('VALIDATE-%s' % group.upper(), r)
+    c.save('VALIDATE-%s' % name.upper(), r)
     check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
     out = r.stdout.decode('latin1')
     check('Passed:' in out, 'no summary line')
@@ -844,7 +856,7 @@ def t_validate_group(c: Ctx, group: str) -> str:
             return True
         return not status.startswith('FAIL')
     # the SKIP lines of the groups left out are no checks of this test
-    bad = validate_subs(c, 'validate.' + group, GROUP_SKIP.sub('', out), ok)
+    bad = validate_subs(c, 'validate.' + name, GROUP_SKIP.sub('', out), ok)
     check(r.exit == ('exit', 0) or (r.exit == ('exit', 1) and (bad or limit)),
           'VALIDATE ended with %s, with %d checks FAIL' % (r.exit, bad))
     skips = skips_counted(out, 'VALIDATE')
@@ -868,12 +880,16 @@ def t_validate_group(c: Ctx, group: str) -> str:
     return '%d results, %d SKIP%s' % (len(results), len(skips) - len(left), ', 1 model limit' if limit else '')
 
 
-def _group_test(group: str) -> TestFn:
-    """validate.<group>: t_validate_group for one group."""
-    return lambda c: t_validate_group(c, group)
+def _group_test(group: str, mb: int = 0) -> TestFn:
+    """validate.<group>: t_validate_group for one group (at mb MB of video memory when not 0)."""
+    return lambda c: t_validate_group(c, group, mb)
 
 
-VALIDATE_TESTS: list[tuple[str, TestFn]] = [('validate.' + g, _group_test(g)) for g in VALIDATE_GROUPS]
+# the groups whose results depend on the memory size, run again at 1 MB whatever --vram is: the
+# 1 MB cards (the 764-P, the ST775C) fail what the 2 MB default does not show (issue #102)
+VALIDATE_MB = (('vesamodes', 1), ('vesafn', 1), ('bench', 1))
+VALIDATE_TESTS: list[tuple[str, TestFn]] = [('validate.' + g, _group_test(g)) for g in VALIDATE_GROUPS] + [
+    ('validate.%s_%dmb' % (g, mb), _group_test(g, mb)) for g, mb in VALIDATE_MB]
 
 # the section heading each group prints (validate.asm compat_run); post and core have none
 GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS functions ---',
@@ -4367,7 +4383,8 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # tools (our DOS tools, not the BIOS), and where it runs: card = a tool that also runs on the card,
 # whose hardware log decides; emu = only in the emulator. vram: the result depends on the video
 # memory size (the VESA mode list, 4F06 maximum, the mode set clear of the whole memory, the
-# LFB window size in CR58); a run with --vram 4 checks these again. The others (VGA modes and
+# LFB window size in CR58); a run with --vram 4 checks these again, and VALIDATE's groups among them
+# run at 1 MB as well in every run (VALIDATE_MB). The others (VGA modes and
 # functions, the tools) give the same output with 2 and 4 MB. sense: the monitor-sense test of
 # milestone 5 (docs/cleanroom/spec-d-sense.md, t_sense with each display kind).
 # cleanroom / clean: every expected value comes from a public source (IBM, VESA, the data book, the
@@ -4432,6 +4449,7 @@ TAGS.update(CALL_TAGS)
 TAGS.update({'validate.' + g: tags + ' card cleanroom clean' for g, tags in (
     ('post', 'rom s3'), ('core', 'cga ega vga s3'), ('vgamodes', 'mda cga ega vga'), ('biosfn', 'cga ega vga'),
     ('vesamodes', 'vbe s3 vram'), ('vesafn', 'vbe s3 vram'), ('bench', 'vbe s3 vram'), ('pass2', 'vga vbe'))})
+TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VALIDATE_MB})
 
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel

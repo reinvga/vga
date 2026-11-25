@@ -8100,6 +8100,8 @@ badsub: ;   AX      BX      fail bit
 ;   4F06                1 set 1024 pixels (or CR13/CR51 pitch), 2 set 2048 bytes,
 ;                       4 BL=3 maximum not min(8184, memory / 480) rounded down to 8 (p8 fix)
 ;   4F07                1 start address (CR0C/CR0D/CR69 bits 3-0) or read back, 4 wait-for-retrace set
+;                       (lines 100 and memory / 640 - 480, the last full frame: above 256 KB, CR69,
+;                       from 1 MB up; a line past the memory 4F00 reports is refused, issue #102)
 ;   4F09                1 set, 2 get differs, 4 DAC hardware differs, 8 set during retrace
 ;   4F04 round trip     1 save/restore failed, 2 registers differ, 4 DAC entry, 8 mode not 101h
 ; Then the 2 MB VRAM test (unless /Q) and the banked/LFB cross check.
@@ -8306,10 +8308,21 @@ vesa_func:
         mov cx,8
         mov dx,100
         call startchk
-        xor cx,cx
-        mov dx,3000
+        movzx eax,word [banks]          ; the top line of the last full frame (issue #102): inside
+        shl eax,16                      ; the memory 4F00 reports, so on 1 MB too (a start past
+        xor edx,edx                     ; the end of memory is refused, VBE12 6.9)
+        mov ecx,640
+        div ecx
+        sub eax,480
+        cmp eax,410                     ; line 410: the first above 256 KB, CR69 (start bits 19-16,
+                                        ; T32/64 CR69) not 0 in dword units (CR31 bit 3)
+        jge .f7
+        PS 'no line above 256K in memory '
+        jmp .f8
+.f7:    xor cx,cx
+        mov dx,ax
         call startchk
-        call vbeq                       ; BL=80h (set during retrace) is VBE 2.0
+.f8:    call vbeq                       ; BL=80h (set during retrace) is VBE 2.0
         jc .g1
         mov ax,0x4F07
         mov bx,0x0080
