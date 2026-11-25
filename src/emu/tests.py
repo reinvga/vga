@@ -3069,9 +3069,9 @@ def t_vbe_state(c: Ctx) -> str:
         return dict(regs=m.snapshot(), s3=_s3_regs(m), idx=(m.r['si'], m.r['ci'], m.r['gi']),
                     dac=m.dac_bytes(), bda=m.mem(0x449, 0x1E) + m.mem(0x484, 7), frame=m.frame())
 
-    before = vbe_state(m)
+    before = vga_state(m)
     r = m.int10(0x4F04, cx=0x0F, dx=3, es=0x3000, bx=0)
-    chk('dl3', r['ax'] == 0x014F and vbe_state(m) == before, 'DL=03h: AX %04X or the state changed' % r['ax'])
+    chk('dl3', r['ax'] == 0x014F and vga_state(m) == before, 'DL=03h: AX %04X or the state changed' % r['ax'])
 
     keys = ((0x08, 'seq'), (0x38, 'crtc'), (0x39, 'crtc'))
     for mode, other in ((0x101, 0x03), (0x103, 0x03), (0x102, 0x101), (0x03, 0x101)):
@@ -3838,20 +3838,12 @@ def s3_keys(m: Machine) -> tuple[int, int, int, int, int]:
     return (m.r['seq'].get(8, 0), m.r['crtc'].get(0x38, 0), m.r['crtc'].get(0x39, 0), m.r['si'], m.r['ci'])
 
 
-def vbe_state(m: Machine) -> tuple[Any, ...]:
-    """vga_state without the ROM's INT 10h call count at 0040:00F8h (int10.inc), which every call
-    changes: the video state a refused VBE call must leave as it was (VBE-2)."""
-    st = list(vga_state(m))
-    st[5] = st[5][:0xF8] + bytes(4) + st[5][0xFC:]
-    return tuple(st)
-
-
 def _vbe_4f00(m: Machine, blocks: int) -> None:
     """VBE-20 to VBE-27 and VBE-10 for t_vbe: the 4F00h block."""
     # VBE-20 to VBE-27: 4F00h, a buffer that crosses FFFFh and holds 'VBE2' (no 512-byte block)
     m.mu.mem_write(0x8000 + 0xFF80, b'VBE2' + b'\xEE' * 0x17C)      # the block, and past FFFFh unwrapped
     m.mu.mem_write(0x8000, b'\xEE' * 0x200)                          # the wrapped part and past it
-    before = vbe_state(m)
+    before = vga_state(m)
     r = m.int10(0x4F00, es=0x0800, di=0xFF80)
     check(r['ax'] == 0x004F and r['es'] == 0x0800, 'VBE-20: 4F00h AX %04X ES %04X' % (r['ax'], r['es']))
     b = m.mem(0x8000 + 0xFF80, 0x80) + m.mem(0x8000, 0x80)
@@ -3868,7 +3860,7 @@ def _vbe_4f00(m: Machine, blocks: int) -> None:
         seg, off, ' '.join('%03X' % v for v in lst)))
     check(struct.unpack_from('<H', b, 0x12)[0] == blocks, 'VBE-26: TotalMemory %d, expected %d' % (struct.unpack_from('<H', b, 0x12)[0], blocks))
     check(b[0x14:] == bytes(0xEC), 'VBE-21: reserved bytes 14h-FFh not 00h')
-    check(vbe_state(m) == before, 'VBE-27: 4F00h changed the video state')
+    check(vga_state(m) == before, 'VBE-27: 4F00h changed the video state')
 
 
 def _vbe_4f01(m: Machine, mb: int) -> tuple[int, int]:
@@ -3905,23 +3897,23 @@ def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
     """VBE-1, VBE-2, VBE-3, VBE-41, VBE-6 and VBE-57 for t_vbe: the calls refused in mode 03h change nothing."""
     # VBE-1, VBE-3: functions outside 00h-03h, 05h-07h (4F03h, 4F06h and 4F07h by the owner's decisions
     # of 24 November 2026)
-    before = vbe_state(m)
+    before = vga_state(m)
     for ax in (0x4F08, 0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F15, 0x4F4F, 0x4FFF):
         r = m.int10(ax, bx=0x0101, cx=0, dx=0)
         check(r['ax'] & 0xFF != 0x4F, 'VBE-3: AX=%04Xh returned AX %04X (AL 4Fh: supported)' % (ax, r['ax']))
-    check(vbe_state(m) == before, 'VBE-3: an unsupported function changed the video state')
+    check(vga_state(m) == before, 'VBE-3: an unsupported function changed the video state')
     # VBE-41, VBE-2: refused numbers change nothing
     for bx in (0x0106, 0x8106, 0x0118, 0x011A, 0x017F, 0x01FF, 0x0200, 0x4101, 0x4100, 0x0013, 0x0003, 0x0000):
         r = m.int10(0x4F02, bx=bx, cx=0x1234, dx=0x5678)
         check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x014F, bx, 0x1234, 0x5678), 'VBE-41: 4F02h BX=%04X: AX %04X' % (bx, r['ax']))
-        check(vbe_state(m) == before, 'VBE-2: refused 4F02h BX=%04X changed the video state' % bx)
+        check(vga_state(m) == before, 'VBE-2: refused 4F02h BX=%04X changed the video state' % bx)
     # VBE-6/57: 4F05h-4F07h and the window function refuse in a standard mode
     cr6a = m.r['crtc'].get(0x6A, 0)
     for ax, bx in ((0x4F05, 0x0000), (0x4F05, 0x0100), (0x4F06, 0x0000), (0x4F06, 0x0001), (0x4F07, 0x0000), (0x4F07, 0x0001)):
         check(m.int10(ax, bx=bx, cx=640, dx=1)['ax'] == 0x014F, 'VBE-6: %04Xh BX=%04X in mode 03h not refused' % (ax, bx))
-    check(vbe_state(m) == before, 'VBE-6: 4F05h-4F07h changed mode 03h')
+    check(vga_state(m) == before, 'VBE-6: 4F05h-4F07h changed mode 03h')
     vbe_far(m, winfunc, 0, 1)
-    check(m.r['crtc'].get(0x6A, 0) == cr6a and vbe_state(m) == before, 'VBE-57: the window function changed mode 03h')
+    check(m.r['crtc'].get(0x6A, 0) == cr6a and vga_state(m) == before, 'VBE-57: the window function changed mode 03h')
 
 
 def _vbe_set_101(c: Ctx, m: Machine) -> None:
@@ -4023,11 +4015,11 @@ def _vbe_current(m: Machine) -> None:
     for set_ax, set_bx, want in ((0x0003, 0, 0x0003), (0x0013, 0, 0x0013), (0x0083, 0, 0x0003), (0x4F02, 0x0101, 0x0101),
                                  (0x4F02, 0x8101, 0x0101), (0x00C0, 0, 0x0101), (0x4F02, 0x0108, 0x0108), (0x4F02, 0x0117, 0x0117)):
         m.int10(set_ax, bx=set_bx)
-        before = vbe_state(m)
+        before = vga_state(m)
         r = m.int10(0x4F03, bx=0xAAAA, cx=0x1234, dx=0x5678)
         check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x004F, want, 0x1234, 0x5678),
               'VBE12 6.5: 4F03h after AX=%04X BX=%04X: AX %04X BX %04X, expected BX %04X' % (set_ax, set_bx, r['ax'], r['bx'], want))
-        check(vbe_state(m) == before, '4F03h changed the video state after AX=%04X BX=%04X' % (set_ax, set_bx))
+        check(vga_state(m) == before, '4F03h changed the video state after AX=%04X BX=%04X' % (set_ax, set_bx))
     m.int10(0x0003)
     mode = bda(m, 0x49)
     m.mu.mem_write(0x449, b'\x0A')          # 0Ah: a mode this ROM does not set (PCjr, RBIL)
@@ -4069,10 +4061,10 @@ def _vbe_line_start(m: Machine) -> None:
     r = m.int10(0x4F06, bx=0x0001)
     check(r['bx'] == 0x110 * 8, '4F06h get with CR13 = 10h, CR43 bit 2 = 1: BX %d, expected %d' % (r['bx'], 0x110 * 8))
     cr[0x13], cr[0x43] = 0, cr[0x43] & ~0x04
-    before = vbe_state(m)
+    before = vga_state(m)
     for ax, bx in ((0x4F06, 0x0001), (0x4F07, 0x0001), (0x4F07, 0x0000)):
         r = m.int10(ax, bx=bx, cx=0, dx=0)
-        check(r['ax'] == 0x014F and vbe_state(m) == before, '%04Xh BX=%04X with offset 0: AX %04X' % (ax, bx, r['ax']))
+        check(r['ax'] == 0x014F and vga_state(m) == before, '%04Xh BX=%04X with offset 0: AX %04X' % (ax, bx, r['ax']))
     m.int10(0x0003)
 
 
@@ -4235,12 +4227,12 @@ def t_vbe_modes(c: Ctx) -> str:
                 err = bad.setdefault('%03Xh' % mode, [])
                 vbe_mode_check(m, mode, mb, fresh, err)
             for mode in VBE12_HELD:
-                before = vbe_state(m)
+                before = vga_state(m)
                 r1 = m.int10(0x4F01, cx=mode, es=0x0900, di=0)
                 r2 = m.int10(0x4F02, bx=mode)
-                if (r1['ax'], r2['ax']) != (0x014F, 0x014F) or vbe_state(m) != before:
+                if (r1['ax'], r2['ax']) != (0x014F, 0x014F) or vga_state(m) != before:
                     bad.setdefault('%03Xh' % mode, []).append('%d MB: held back (issue #98), but 4F01h AX %04X, 4F02h AX %04X%s' % (
-                        mb, r1['ax'], r2['ax'], '' if vbe_state(m) == before else ', the state changed'))
+                        mb, r1['ax'], r2['ax'], '' if vga_state(m) == before else ', the state changed'))
                 else:
                     bad.setdefault('%03Xh' % mode, [])
             # a 256-byte buffer at ES:FF80h goes on at ES:0000h (vbe.inc: byte writes; D0 and the
@@ -4288,10 +4280,10 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
     chk(blk[0x28:] == bytes(0xD8), '4F01h bytes 28h-FFh not 00h')
     assert want[0] is not None                      # the attributes
     fits = want[0] & 1
-    before = vbe_state(m)
+    before = vga_state(m)
     if not fits:
         r = m.int10(0x4F02, bx=mode)
-        chk(r['ax'] == 0x014F and vbe_state(m) == before, '4F02h of a mode too large: AX %04X or the state changed' % r['ax'])
+        chk(r['ax'] == 0x014F and vga_state(m) == before, '4F02h of a mode too large: AX %04X or the state changed' % r['ax'])
         return
     m.vram[:] = b'\x5A' * len(m.vram)
     m.mu.mem_write(0xB8000, b'\x5A' * 0x8000)
@@ -4410,10 +4402,10 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
     and start come back, and the next 4F02h of the mode gives the default line again."""
     x, y, model, bpp, _, _ = VBE12_MODES[mode]
     if model == 0:
-        before = vbe_state(m)
+        before = vga_state(m)
         for ax, bx in ((0x4F06, 0x0001), (0x4F07, 0x0001), (0x4F07, 0x0000)):
             chk(m.int10(ax, bx=bx, cx=x * 8)['ax'] == 0x014F, '%04Xh BX=%04X not refused in a text mode (VBE-6)' % (ax, bx))
-        chk(vbe_state(m) == before, '4F06h/4F07h changed a text mode')
+        chk(vga_state(m) == before, '4F06h/4F07h changed a text mode')
         return
     planar = model == 3
     bits = 1 if planar else {8: 8, 15: 16, 16: 16, 32: 32}[bpp]   # the bits of a pixel in one plane
@@ -4442,10 +4434,10 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
             '4F06h set %d pixels: %s, offset %d, expected %s, offset %d' % (2 * x + 1, got, reg, want(wide), units))
         chk(mode != 0x102 or bda(m, 0x4A, 2) == wide, '4F06h set in 102h: 0040:004Ah %d, expected %d' % (bda(m, 0x4A, 2), wide))
         pitch = wide
-    before = vbe_state(m)
+    before = vga_state(m)
     for bx, cx in ((0x0000, x - 1), (0x0002, 2 * x), (0x0000, 0xFFFF)):
         r = m.int10(0x4F06, bx=bx, cx=cx)
-        chk(r['ax'] == 0x014F and vbe_state(m) == before, '4F06h BX=%04X CX=%d not refused, or the state changed' % (bx, cx))
+        chk(r['ax'] == 0x014F and vga_state(m) == before, '4F06h BX=%04X CX=%d not refused, or the state changed' % (bx, cx))
     nbytes = 3 * pitch + 13 * bits // 8
     addr = nbytes // start_unit
     r = m.int10(0x4F07, bx=0x0000, cx=13, dx=3)
@@ -4456,10 +4448,10 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
     pix = (addr * start_unit - 3 * pitch) * 8 // bits
     chk((g['ax'], g['bx'], g['cx'], g['dx']) == (0x004F, 0x0001, pix, 3),
         '4F07h get %04X %04X %d %d, expected BX 0001h, pixel %d, line 3' % (g['ax'], g['bx'], g['cx'], g['dx'], pix))
-    before = vbe_state(m)
+    before = vga_state(m)
     for bx, dx in ((0x0000, -(-plane // pitch)), (0x0080, 0), (0x0100, 0), (0x0002, 0)):
         r = m.int10(0x4F07, bx=bx, cx=0, dx=dx)
-        chk(r['ax'] == 0x014F and vbe_state(m) == before, '4F07h BX=%04X DX=%d not refused, or the state changed' % (bx, dx))
+        chk(r['ax'] == 0x014F and vga_state(m) == before, '4F07h BX=%04X DX=%d not refused, or the state changed' % (bx, dx))
     m.int10(0x4F06, bx=0x0000, cx=x)
     m.int10(0x4F07, bx=0x0000, cx=0, dx=0)
     chk(line_get() == want(x * bits // 8) and not any(cr.get(i, 0) for i in (0x0C, 0x0D, 0x69)),

@@ -83,11 +83,6 @@ BDA_PRTSC_STATUS equ 0x100      ; print-screen status, 0050:0000h = 0040:0100h (
 PRTSC_IDLE       equ 0x00       ;   not active
 PRTSC_BUSY       equ 0x01       ;   printing
 PRTSC_ERROR      equ 0xFF       ;   the last print ended with a printer error
-; Our own use of the inter-application communication area 0040:00F0h-00FFh (RBIL #M0024 "intra-
-; applications communications area"): project choices, documented in s3trio64.asm.
-BDA_I10_COUNT    equ 0xF8       ; dword: INT 10h calls since POST
-BDA_INIT_DONE    equ 0xFF       ; byte: 1 = POST of this ROM has run since the last reset
-
 VIDEO_CTL_KEEP_MEM equ 0x80     ; 0087h bit 7: the last mode set kept video memory (B00-4)
 VIDEO_CTL_NO_EMUL  equ 0x01     ; 0087h bit 0: cursor emulation off (B01-3)
 VGA_FLAGS_200      equ 0x80     ; 0089h bit 7: 200 scan lines for the text modes (B12.30-1)

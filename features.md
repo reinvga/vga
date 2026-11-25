@@ -137,7 +137,7 @@ on a 1 MB card but cannot be set.
 
 | Issue | What |
 | --- | --- |
-| #86 | The ROM writes the inter-applications area 0040:00F0h-00FFh |
+| #86 | The ROM writes the inter-applications area 0040:00F0h-00FFh: fixed in ROM 0.1.20, which has not run on a card yet |
 | #88 | AH=09h/0Ah in modes 06h and 11h: colour 0 not drawn |
 | #89 | AH=01h: cursor-off register values |
 | #90 | VESA 113h, 114h, 116h, 117h: sync and blank one clock short |
