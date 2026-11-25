@@ -227,6 +227,11 @@ Tests
                    packed window shows it, GP_STAT busy then idle, scissors, the -X/-Y directions, XOR
                    through the write mask, 16 bits a pixel, CR40 bit 0 closing the ports, a stuck engine
                    and its reset, and an EngineError for what the model does not cover
+  engine_clear     (emulator only) 4F02h in every VESA graphics mode that fits, with 1, 2 and 4 MB, A5h in
+                   memory first: all of video memory cleared by one graphics engine fill (MODE-151, issue
+                   #72), CR50, 4AE8h and CR40 bit 0 afterwards as a set with bit 15 (no clear) leaves
+                   them, which keeps memory and runs no fill; with the engine stuck the CPU clears
+                   instead and the engine is reset
   -t cga,vbe       run only the tests with one of these categories (TAGS: mda cga ega vga vbe s3 rom
                    patch 765 764 call tools card emu vram cleanroom clean vendor sense; --list shows them;
                    vram = depends on the memory size; cleanroom/clean = every expected value from a public
@@ -2306,7 +2311,7 @@ def t_vgalog_trace(c: Ctx) -> str:
     """VGALOG /T traces the port accesses of the mode sets: every OUT the BIOS makes during AX=0003h and
     4F02h 101h is in the trace, in order and with its value (the model's own record of the OUTs as the
     reference), behind a marker that names the call's record; the reads are there (kind 1), polling loops
-    take one event with repeats, other calls (AH=0Eh, 4F05h) are not traced, INT 1 is put back after each
+    take one event with repeats (a long one saturates at 63), other calls (AH=0Eh, 4F05h) are not traced, INT 1 is put back after each
     mode set and /U unloads."""
     com = c.tool('VGALOG.COM')
     m = c.machine()
@@ -2371,7 +2376,10 @@ def t_vgalog_trace(c: Ctx) -> str:
             continue
         check(num is not None, 'trace events before the first marker')
         assert num is not None
-        check(k >> 2 < 63, 'a repeat count saturated (%04X)' % port)
+        # a read may saturate (63 = 63 or more, vgalog.asm): the engine clear polls 9AE8h for longer
+        # (mode/clear.inc engine_idle), and reads are only counted here; an OUT may not, its events
+        # are compared one by one below
+        check(k & 3 == 1 or k >> 2 < 63, 'a repeat count of an OUT saturated (%04X)' % port)
         reps += k >> 2
         if k & 3 == 1:
             reads += 1 + (k >> 2)
@@ -3491,6 +3499,65 @@ def engine_errors(m: Machine) -> None:
         check(False, 'Trio64V+ model: a command with BEE8h index D unset ran (ENG-1)')
     except EngineError:
         pass
+
+
+def vram_a5(m: Machine) -> None:
+    """All of video memory to A5h, the packed window too."""
+    m.sync()
+    m.vram[:] = b'\xA5' * len(m.vram)
+    m.reload_window()
+
+
+def engine_state(m: Machine) -> tuple[int, int, int]:
+    """CR50, 4AE8h and CR40 bit 0: what the engine clear changes and must put back."""
+    return m.r['crtc'].get(0x50, 0), m.advfunc, m.r['crtc'].get(0x40, 0) & 1
+
+
+def t_engine_clear(c: Ctx) -> str:
+    """MODE-151, issue #72: 4F02h clears video memory with one graphics engine fill. For every VESA
+    graphics mode of VBE12_LISTED, with 1, 2 and 4 MB, from A5h in all of memory: a set that clears
+    leaves memory all 0 after exactly one fill, and CR50, 4AE8h and CR40 bit 0 as a set of the same
+    mode with bit 15 (keep memory) leaves them, which runs no fill and keeps the A5h. Then with the
+    engine stuck (engine.py): the set returns, memory is 0 all the same (the CPU clear) and the
+    engine was reset (42E8h)."""
+    saved = Machine.vram
+    sets = 0
+    try:
+        for mb in (1, 2, 4):
+            Machine.vram = mb
+            m = c.machine()
+            for mode in VBE12_LISTED:
+                if VBE12_MODES[mode][2] == 0:
+                    continue                            # a text mode: the 32 KB buffer, by the CPU
+                vram_a5(m)
+                n = len(m.engine.done)
+                if m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
+                    continue                            # does not fit in mb MB
+                sets += 1
+                m.sync()
+                nz = len(m.vram) - m.vram.count(0)
+                check(nz == 0 and len(m.engine.done) == n + 1, '%d MB %03Xh: %d bytes not 0, %d fills'
+                      % (mb, mode, nz, len(m.engine.done) - n))
+                after = engine_state(m)
+                vram_a5(m)
+                m.int10(0x4F02, bx=mode | 0x8000)
+                m.sync()
+                kept = m.vram.count(0xA5) == len(m.vram)
+                check(kept and len(m.engine.done) == n + 1 and engine_state(m) == after,
+                      '%d MB %03Xh: CR50, 4AE8h, CR40 bit 0 %s after the clear, %s with bit 15 (memory kept: %s)'
+                      % (mb, mode, after, engine_state(m), kept))
+            m.int10(0x0003)
+        vram_a5(m)
+        m.engine.stuck = True
+        n = len(m.engine.done)
+        m.int10(0x4F02, bx=0x101)
+        m.sync()
+        nz = len(m.vram) - m.vram.count(0)
+        check(nz == 0 and not m.engine.stuck and len(m.engine.done) == n,
+              'stuck engine: %d bytes not 0, engine still stuck: %s' % (nz, m.engine.stuck))
+    finally:
+        Machine.vram = saved
+    return '%d mode sets, each one fill; stuck engine: the CPU clear' % sets
 
 
 def t_csel2(c: Ctx) -> str:
@@ -5041,7 +5108,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
-         ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model),
+         ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
@@ -5109,7 +5176,7 @@ TAGS = {
     'video_state': 'vga emu cleanroom clean',
     'vbe_state': 'vbe s3 emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
-    'engine_model': 's3 emu vram cleanroom clean',
+    'engine_model': 's3 emu vram cleanroom clean', 'engine_clear': 'vbe s3 emu vram cleanroom clean',
     'csel2': 'vga emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
     'window_map': 'vga emu cleanroom clean',
 }
