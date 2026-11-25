@@ -600,3 +600,41 @@ behaviour per mode).
 **Wanted:** rules for these five points in the VESA 256-colour modes, or the statement that the mode
 13h rules (B09-8, B0C-2 and the rest) apply unchanged with the cell height and the columns of each
 mode.
+
+## Q-2026-11-25-7
+
+**Milestone:** later
+
+**Rules:** VBE-2, VBE-12, VBE-47
+
+**Question:** At Windows 98 SE start-up, the display driver Windows installs for the Trio64 ("S3
+Trio32/64 PCI (732/764)", s3.drv 4.10.00.1686 with the mini-VDD s3.vxd) calls INT 10h AX=4F02h
+with BX = 8201h first, and only when that fails with BX = 8101h (640x480, 256 colours, memory not
+cleared). What must a program see for 4F02h with a mode number outside the VESA list?
+
+1. Which mode numbers outside the VESA list (201h and any others) must 4F02h accept on the Trio64,
+   and what does each one give: the resolution, the colours, the pixel layout and the BIOS data, as
+   a program reads them afterwards?
+2. Must 4F01h answer for those numbers, and must the 4F00h mode list contain them?
+3. Is a driver that gets AX = 014Fh for 201h expected to behave as it does with the clean ROM
+   (fall back to the VESA number), or does it lose a function (a refresh rate, a mode) when the
+   number is refused?
+
+**Observed:** 86Box (our fork, S3 Trio64 PCI with the clean ROM 0.1.24 at C0000h, checked), board
+k6bv3p_a, Windows 98 SE, the INT 10h calls logged by VGALOG /M /XL loaded in AUTOEXEC.BAT. At boot:
+4F15h BL=00h (AX = 014Fh), 4F10h BL=00h (AX = 0100h), mode 10h, AX=1202h BL=30h, mode 03h,
+AX=1130h BH=06h, AX=1A00h, then 4F02h BX = 8201h, which the clean ROM fails with AX = 014Fh and
+VBE-2, then 4F02h BX = 8101h, which succeeds; the desktop comes up at 640x480 in 256 colours. Later
+changes in Display Properties use VESA numbers only, after a 4F00h: 8103h, 8114h, 8115h, 8117h and
+8107h, all successful, and the desktop works at 800x600 (256, 64K and 16.8M colours), 1024x768 (64K)
+and 1280x1024 (256). No 4F14h call was seen. The DirectDraw tests of DxDiag pass.
+
+**Tried:** VBE 1.2 section 4 (D0-D8 the mode number, D8 = 1 a VESA mode; D9-D14 reserved, = 0;
+OEM modes 14h-7Fh, set through 4F02h with BH = 0), so 201h uses a reserved bit; VBE 2.0 section 3.0
+(the same format; a mode may be set only if it is in the 4F00h VideoModeList, 81FFh excepted); spec
+C VBE-2, VBE-12, VBE-47; VGADOC S3.TXT and VESA.TXT (no S3 mode numbers); the Trio32/Trio64 data
+book (registers only, no BIOS mode numbers).
+
+**Wanted:** a rule: the list of non-VESA mode numbers a program can set on the Trio64 through 4F02h
+(with what each one gives), and whether 4F01h and the 4F00h list must report them; or the statement
+that refusing them with AX = 014Fh is correct.
