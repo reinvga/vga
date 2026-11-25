@@ -1,6 +1,6 @@
 # Features
 
-What the reinVGA ROM supports, at ROM 0.1.21. [CHANGELOG.md](CHANGELOG.md) shows how it got here.
+What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows how it got here.
 
 ## Summary
 
@@ -14,7 +14,7 @@ What the reinVGA ROM supports, at ROM 0.1.21. [CHANGELOG.md](CHANGELOG.md) shows
 - All standard VGA modes (00h-13h) and the standard INT 10h functions AH=00h-13h, 1Ah, 1Bh and 1Ch
   are in.
 - VBE 1.2 is in: 23 VESA modes up to 1280x1024 in 256 colours and 1024x768 in 64K colours, and
-  functions 4F00h-4F07h. 4F08h (DAC width) is missing.
+  functions 4F00h-4F08h. 4F08h (ROM 0.1.22) reports the Trio64's fixed 6-bit DAC.
 - Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no DDC/EDID,
   no power management.
 - The graphics engine is not used. In VESA graphics modes other than 102h, the BIOS text and pixel
@@ -97,7 +97,7 @@ What the reinVGA ROM supports, at ROM 0.1.21. [CHANGELOG.md](CHANGELOG.md) shows
 | 4F05h window control, far window function | Yes | Card | |
 | 4F06h logical scan line | Yes | Card | |
 | 4F07h display start | Yes | Card | Start above 256 KB through CR69 |
-| 4F08h DAC palette width | No | | The one VALIDATE FAIL on the cards |
+| 4F08h DAC palette width | Yes | Emu | Always 6 bits, the Trio64's DAC. The one VALIDATE FAIL on the cards up to ROM 0.1.21 |
 | 4F09h-4F0Ah (VBE 2.0) | No | | Out of scope: VBE 1.2 only |
 | 4F10h power management (VBE/PM) | No | | Held off for ROM space (#68) |
 | 4F15h DDC, EDID | No | | VALIDATE gives a WARN |

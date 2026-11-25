@@ -1484,8 +1484,12 @@ def t_validate_vbe(c: Ctx) -> str:
     wrong = ['%s x%d' % (n, k) for n, k in count.items() if k != 1]
     check(not wrong, 'VBE lines not there exactly once: %s; lines %s' % (', '.join(wrong), tests))
     # PASS or INFO: the model has no DDC lines (4F15 says so, INFO), and a BIOS may lack the VBE 2.0
-    # functions or the S3 OEM 4F14h (INFO); a FAIL or WARN is an error on every ROM
-    bad = [l.strip() for l in tests if not l.rstrip().endswith(('PASS', 'INFO'))]
+    # functions or the S3 OEM 4F14h (INFO); a FAIL or WARN is an error on every ROM. The 4F15 line is
+    # its own check (validate_vbe.4f15), so that EXPECTED_FAIL can name it alone
+    ddc = [l.strip() for l in tests if l.startswith('4F15 DDC')]
+    ok = ('PASS', 'INFO')
+    c.sub('validate_vbe.4f15', 'PASS' if all(l.endswith(ok) for l in ddc) else 'FAIL', '; '.join(ddc))
+    bad = [l.strip() for l in tests if not l.startswith('4F15 DDC') and not l.rstrip().endswith(ok)]
     check(not bad, '%d tests not PASS or INFO:\n    ' % len(bad) + '\n    '.join(bad))
     vendor_checks(c, 'validate_vbe', tests=tests)
     return '%d tests' % len(tests)
@@ -3949,10 +3953,10 @@ def _vbe_4f01(m: Machine, mb: int) -> tuple[int, int]:
 
 def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
     """VBE-1, VBE-2, VBE-3, VBE-41, VBE-6 and VBE-57 for t_vbe: the calls refused in mode 03h change nothing."""
-    # VBE-1, VBE-3: functions outside 00h-03h, 05h-07h (4F03h, 4F06h and 4F07h by the owner's decisions
-    # of 24 November 2026)
+    # VBE-1, VBE-3: functions outside 00h-08h (4F03h, 4F04h, 4F06h and 4F07h by the owner's decisions
+    # of 24 November 2026, 4F08h by that of 25 November 2026)
     before = vga_state(m)
-    for ax in (0x4F08, 0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F15, 0x4F4F, 0x4FFF):
+    for ax in (0x4F09, 0x4F0A, 0x4F10, 0x4F14, 0x4F15, 0x4F4F, 0x4FFF):
         r = m.int10(ax, bx=0x0101, cx=0, dx=0)
         check(r['ax'] & 0xFF != 0x4F, 'VBE-3: AX=%04Xh returned AX %04X (AL 4Fh: supported)' % (ax, r['ax']))
     check(vga_state(m) == before, 'VBE-3: an unsupported function changed the video state')
@@ -4122,9 +4126,31 @@ def _vbe_line_start(m: Machine) -> None:
     m.int10(0x0003)
 
 
+def _vbe_dac(m: Machine) -> None:
+    """4F08h for t_vbe (VBE12 6.10): the Trio64's DAC is 6 bits wide (T32/64 8), so a set of any
+    width and a get give BH = 6 with AX = 004Fh, in a standard, an 8-bit and a direct colour mode
+    (VBE 2.0's AH = 03h there is past VBE 1.2); BL above 01h is 014Fh with BH kept (VBE-2); every
+    other register comes back as given and nothing in the video state changes."""
+    for ax, bx in ((0x0003, 0), (0x4F02, 0x0101), (0x4F02, 0x010E)):
+        m.int10(ax, bx=bx)
+        mode = bx or ax
+        before = vga_state(m)
+        for bx, want in ((0x0800, 0x0600), (0x0600, 0x0600), (0x0400, 0x0600), (0x0001, 0x0601), (0xFF01, 0x0601),
+                         (0x0802, None), (0x0880, None), (0x08FF, None)):
+            r = int10x(m, 0x4F08, bx=bx, cx=0x1234, dx=0x5678, si=0x1111, di=0x2222, bp=0x3333)
+            ax = 0x014F if want is None else 0x004F
+            want = bx if want is None else want
+            check((r['ax'], r['bx']) == (ax, want), '4F08h BX=%04X in mode %03Xh: AX %04X BX %04X, expected %04X %04X'
+                  % (bx, mode, r['ax'], r['bx'], ax, want))
+            check((r['cx'], r['dx'], r['si'], r['di'], r['bp'], r['es']) == (0x1234, 0x5678, 0x1111, 0x2222, 0x3333, 0),
+                  '4F08h BX=%04X in mode %03Xh changed a register it does not name' % (bx, mode))
+        check(vga_state(m) == before, '4F08h changed the video state in mode %03Xh' % mode)
+    m.int10(0x0003)
+
+
 def t_vbe(c: Ctx) -> str:
     """VBE 1.2 as milestone 4 needs it (spec C; cleanroom/milestone-calls.md, Chris's 3D Benchmark at
-    640x480), one check per rule: VBE-1/3 status and the unsupported functions (4F08h,
+    640x480), one check per rule: VBE-1/3 status and the unsupported functions (4F09h,
     4F4Fh: AL not 4Fh, nothing changed); VBE-10 the list (VBE12_MODES); VBE-20 to VBE-27 the 4F00h
     block; VBE-30 to VBE-37 the 4F01h blocks of 101h and 100h (settable since the owner's decision of
     24 November 2026), the refused numbers (106h, 118h-11Bh and malformed ones);
@@ -4132,7 +4158,7 @@ def t_vbe(c: Ctx) -> str:
     VBE-44 and MODE-124 to MODE-136 the registers after 4F02h 101h; VBE-45 the BIOS data, AH=0Fh =
     40h and AH=00h AL=40h; VBE-47 the same result after another mode; VBE-50 to VBE-57 4F05h and
     the window function; 4F03h in standard and VESA modes (VBE12 6.5); 4F06h and 4F07h (_vbe_line_start,
-    VBE12 6.8, 6.9). The timing (MODE-104, MODE-119)
+    VBE12 6.8, 6.9); 4F08h, a 6-bit DAC (_vbe_dac, VBE12 6.10). The timing (MODE-104, MODE-119)
     is the model's frame(): 59.66 Hz."""
     mb = Machine.vram
     blocks = mb * 16
@@ -4171,7 +4197,8 @@ def t_vbe(c: Ctx) -> str:
     check(states[0] == states[1] == states[2], 'VBE-47: 4F02h 101h depends on the mode before')
     _vbe_current(m)
     _vbe_line_start(m)
-    return '4F00h, 4F01h 100h/101h, 4F02h 101h, 4F03h, 4F05h and the window function, 4F06h, 4F07h, %d banks' % blocks
+    _vbe_dac(m)
+    return '4F00h, 4F01h 100h/101h, 4F02h 101h, 4F03h, 4F05h and the window function, 4F06h, 4F07h, 4F08h, %d banks' % blocks
 
 
 # The VBE 1.2 modes this ROM lists (VBE12 4, standards/vesa/vbe12.txt), in the order of the list,
@@ -4760,16 +4787,14 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # out the milestone 1 text set (modes 00h-03h and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=10h, AH=11h,
 # AH=1Bh, and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
 EXPECTED_FAIL = {
+    # VBE/DDC: no 4F15h in the ROM (VBE 1.2 scope), so VALIDATE's '4F15 DDC EDID' line is WARN 02
+    'validate_vbe.4f15': '4F15h DDC (VBE/DDC is not in the ROM: VALIDATE WARN 02)',
     # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
     # the tests that need VBE as a whole
-    # VBE: milestone 4 has 4F00h-4F02h and 4F05h (spec C VBE-3), the owner added 4F03h, 4F04h, 4F06h and
-    # 4F07h; the rest is refused by design
-    'validate_vbe': '4F08h (spec C VBE-3: not in milestones 1-4)',
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
-    'validate*.vbe.4f08_*': '4F08h (spec C VBE-3: not in milestones 1-4)',
 }
 
 # The fail bits an EXPECTED_FAIL entry of a VALIDATE result line covers: such a line that fails
