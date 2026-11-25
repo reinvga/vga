@@ -40,6 +40,9 @@ TOOLS = BIOS  # the tools are in this repository (src/tools); make tools builds 
 ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM in it
 CARD_ROM = "video/rein/86c764p.vbi"  # our fork's reinVGA Trio64 entry loads roms/<this>
 ROM = ROMS / CARD_ROM
+# make builds this next to CARD_ROM: the same 32 KB image in the last 32 KB of the file, for a board
+# that maps the upper half of its EEPROM (bios.md); ours too, but 86Box never loads it
+HI_ROM = "video/rein/86c764p-hi.vbi"
 DIAG = ROMS / "diag"  # the diagnostic build's ROM set (make vbios-86c764-diag), never a ROM path
 OUT = BIOS / "build/86box-vm"  # the scratch VM, not an 86Box build
 SCRATCH = OUT / "vm"
@@ -94,6 +97,14 @@ def ours(path: str | Path) -> bool:
     """True if the file is the clean ROM, byte for byte."""
     try:
         return ROM.is_file() and Path(path).read_bytes() == ROM.read_bytes()
+    except OSError:
+        return False
+
+
+def ours_hi(path: str | Path) -> bool:
+    """True if the file is the clean ROM's -hi build: the clean ROM's 32 KB image at its end."""
+    try:
+        return ROM.is_file() and Path(path).read_bytes()[-0x8000:] == ROM.read_bytes()[:0x8000]
     except OSError:
         return False
 
@@ -203,10 +214,12 @@ def check() -> None:
         # each ROM path (-R build); never give it as a ROM path
         if d.is_relative_to(DIAG):
             continue
-        files = [(Path(r) / f).relative_to(ROMS).as_posix()
-                 for r, _, fs in os.walk(d, followlinks=True) for f in fs]
-        if files != [CARD_ROM]:
+        files = sorted((Path(r) / f).relative_to(ROMS).as_posix()
+                       for r, _, fs in os.walk(d, followlinks=True) for f in fs)
+        if files not in ([CARD_ROM], sorted([CARD_ROM, HI_ROM])):
             bad.append(f"{d}: {files}")
+        elif HI_ROM in files and not ours_hi(ROMS / HI_ROM):
+            bad.append(f"{ROMS / HI_ROM}: not the clean ROM's image in its last 32 KB")
     if not ROM.is_file():
         bad.append(f"{ROM} missing: make vbios-86c764")
     if bad:
