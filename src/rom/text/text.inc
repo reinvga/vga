@@ -216,7 +216,7 @@ scroll_lines:
 ; scroll_page_up: the page at DI up one line, as the teletype scrolls (B0E-10, B0E-11): the
 ; bottom line becomes blanks in the attribute its first cell had. In: ES = the text buffer, or
 ; the video memory in a graphics mode (gfx_begin), where the new line is colour 0
-; (gfx_scroll_window). Kept: everything.
+; (gfx_scroll_window; direct_scroll in a direct colour mode, gfx/direct.inc). Kept: everything.
 ; In a text mode the lines of a whole page follow each other in the buffer, so lines 1 to the
 ; last move up as one block and the bottom line is one fill: the teletype scrolls at every line
 ; feed on the last row, the most frequent scroll there is (speed: the header of this file).
@@ -250,6 +250,13 @@ scroll_page_up:
         popa
         ret
 .graphics:
+        call gfx_model
+        test al, TM_DIRECT
+        jz .planes
+        call direct_scroll
+        popa
+        ret
+.planes:
         xor cx, cx              ; the whole screen ...
         mov dh, [BDA_LAST_ROW]
         mov dl, [BDA_COLUMNS]

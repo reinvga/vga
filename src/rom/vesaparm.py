@@ -388,7 +388,7 @@ class Mode:
             return 'TM_VESA'
         if self.kind == 'planar':
             return 'TM_PLANAR | TM_VESA' + (' | TM_OUTPUT' if self.output else '')
-        return 'TM_256 | TM_VESA'
+        return 'TM_256 | TM_VESA' + (' | TM_DIRECT' if self.kind == 'direct' else '')
 
     def state(self) -> str:
         """TM_STATE (AH=1Bh): colours as a power of two (0 where 2^16 and 2^24 do not fit the

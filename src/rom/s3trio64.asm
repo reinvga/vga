@@ -118,6 +118,7 @@
 ;     scroll.inc        AH=06h/07h
 ;     planar.inc, col256.inc, cga.inc    one file per memory model (0Dh-12h, 13h, 04h-06h)
 ;     pixel.inc         AH=0Ch, 0Dh: write and read a pixel in every graphics mode
+;     direct.inc        AH=0Eh in the VESA direct colour modes 10Dh-117h (issue #77)
 ;   info/               what a program asks about the adapter
 ;     alt.inc           AH=12h: alternate select
 ;     info.inc          AH=1Ah, 1Bh: display combination, state information
@@ -364,6 +365,7 @@ set_vector:
 %include "gfx/col256.inc"
 %include "gfx/cga.inc"
 %include "gfx/pixel.inc"
+%include "gfx/direct.inc"
 %include "info/alt.inc"
 %include "info/info.inc"
 %include "info/prtsc.inc"

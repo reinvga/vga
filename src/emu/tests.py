@@ -4849,6 +4849,8 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
         chk(any(m.vram), 'AH=0Eh drew nothing in 102h (D2 = 1)')
         m.int10(0x0C0F, cx=x - 1, dx=y - 1)
         chk(m.int10(0x0D00, cx=x - 1, dx=y - 1)['ax'] & 0xFF == 0x0F, 'AH=0Ch/0Dh at the last pixel of 102h')
+    elif model == 6:
+        chk(any(m.vram), 'AH=0Eh drew nothing in a direct colour mode (issue #77)')
     else:
         chk(not any(m.vram), 'AH=0Eh drew in a mode with D2 = 0')
     m.int10(0x0003)
@@ -4955,6 +4957,124 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
         m.int10(0x4F06, bx=0x0000, cx=2 * x)
         m.int10(0x4F02, bx=mode)
         chk(line_get() == want(x * bits // 8), '4F02h after 4F06h: the line not back to the default')
+
+
+DIRECT_MODES = [mode for mode in VBE12_LISTED if VBE12_MODES[mode][2] == 6]
+
+
+def direct_pixel(m: Machine, index: int, bpp: int) -> int:
+    """The pixel of DAC entry index in a direct colour mode of bpp bits (issue #77): each 6-bit DAC
+    value (AH=10h AL=15h: DH red, CH green, CL blue) widened to 8 bits with its top bits repeated
+    below, its top MaskSize bits at FieldPosition (VBE12 6.3, VBE12_MASKS)."""
+    r = m.int10(0x1015, bx=index)
+    rgb = (r['dx'] >> 8 & 0x3F, r['cx'] >> 8 & 0x3F, r['cx'] & 0x3F)
+    masks = VBE12_MASKS[bpp]
+    pixel = 0
+    for k, v in enumerate(rgb):
+        size, pos = masks[2 * k], masks[2 * k + 1]
+        pixel |= ((v << 2 | v >> 4) >> (8 - size)) << pos
+    return pixel
+
+
+def direct_cell(m: Machine, mode: int, row: int, col: int, code: int, pixel: int) -> str:
+    """'' when the cell at row, col of direct colour mode mode holds the INT 43h glyph of code, its 1
+    bits pixel and its 0 bits 0, else what differs (the lines from video memory offset 0, 4F06h's
+    bytes a line as the mode set leaves them)."""
+    x, _, _, bpp, _, cell = VBE12_MODES[mode]
+    pb = 4 if bpp == 32 else 2
+    off, seg = struct.unpack('<HH', m.mem(0x43 * 4, 4))
+    glyph = m.mem(seg * 16 + off + code * cell, cell)
+    m.sync()
+    for line in range(cell):
+        for i in range(8):
+            a = ((row * cell + line) * x + col * 8 + i) * pb
+            got = int.from_bytes(m.vram[a:a + pb], 'little')
+            want = pixel if glyph[line] & (0x80 >> i) else 0
+            if got != want:
+                return 'cell %d,%d (%02Xh): line %d pixel %d is %X, not %X' % (row, col, code, line, i, got, want)
+    return ''
+
+
+def direct_regs(m: Machine) -> tuple[int, ...]:
+    """What AH=0Eh keeps in a direct colour mode (issue #77): the bank (CR6A, CR35, CR51), CR50,
+    CR40 and the S3 keys and indexes."""
+    cr = m.r['crtc']
+    return tuple(cr.get(i, 0) for i in (0x6A, 0x35, 0x51, 0x50, 0x40)) + s3_keys(m)
+
+
+def direct_text_mode(m: Machine, mode: int) -> list[str]:
+    """The checks of t_int10_direct_text in one direct colour mode, set on m."""
+    err = []
+    x, y, _, bpp, _, cell = VBE12_MODES[mode]
+    cols, last = bda(m, 0x4A, 2), bda(m, 0x84)
+    white, grey = direct_pixel(m, 0x0F, bpp), direct_pixel(m, 0x07, bpp)
+    m.int10(0x4F05, bx=0, dx=1)                         # the caller's bank 1
+    regs = direct_regs(m)
+    for ch in b'Hi':
+        m.int10(0x0E00 | ch, bx=0x0F)
+    err += [e for e in (direct_cell(m, mode, 0, 0, 0x48, white), direct_cell(m, mode, 0, 1, 0x69, white)) if e]
+    if bda(m, 0x50, 2) != 0x0002:
+        err.append('cursor %04X after "Hi", not 0002' % bda(m, 0x50, 2))
+    if direct_regs(m) != regs:
+        err.append('registers %s after AH=0Eh, not %s' % (direct_regs(m), regs))
+    row = 0x10000 // (cell * x * (4 if bpp == 32 else 2))  # the row that crosses into bank 1
+    m.int10(0x0200, dx=row << 8 | (cols - 1))
+    m.int10(0x0E5A, bx=0x07)
+    err += [e for e in [direct_cell(m, mode, row, cols - 1, 0x5A, grey)] if e]
+    if bda(m, 0x50, 2) != (row + 1) << 8:
+        err.append('cursor %04X after the last column of row %d' % (bda(m, 0x50, 2), row))
+    m.int10(0x0200, dx=last << 8 | 5)
+    m.int10(0x0E58, bx=0x0F)
+    m.int10(0x0200, dx=last << 8 | (cols - 1))
+    n = len(m.engine.done)
+    m.int10(0x0E51, bx=0x0F)
+    m.int10(0x0E52, bx=0x0F)                            # wraps below the last row: the scroll
+    done = [k for k, _ in m.engine.done[n:]]
+    if done != ['BitBLT', 'rectangle fill']:
+        err.append('the scroll ran %s, not one BitBLT and one fill' % done)
+    for at in ((row - 1, cols - 1, 0x5A, grey), (last - 1, 5, 0x58, white), (last - 1, cols - 1, 0x51, white),
+               (last, 0, 0x52, white), (last, 5, 0x20, white), (0, 0, 0x20, white)):
+        err += [e + ' after the scroll' for e in [direct_cell(m, mode, *at)] if e]
+    if bda(m, 0x50, 2) != last << 8 | 1:
+        err.append('cursor %04X after the scroll, not %04X' % (bda(m, 0x50, 2), last << 8 | 1))
+    if direct_regs(m) != regs:
+        err.append('registers %s after the scroll, not %s' % (direct_regs(m), regs))
+    m.sync()
+    before = bytes(m.vram)
+    m.int10(0x0941, bx=0x0F, cx=3)                      # D2 = 0: the other output calls draw nothing
+    m.int10(0x0C0F, cx=0, dx=0)
+    m.sync()
+    if bytes(m.vram) != before:
+        err.append('AH=09h or 0Ch drew (ModeAttributes D2 = 0)')
+    return ['%03Xh: %s' % (mode, e) for e in err]
+
+
+def t_int10_direct_text(c: Ctx) -> str:
+    """Issue #77: AH=0Eh draws in the VESA direct colour modes 10Dh-117h, so DOS output is seen there
+    (gfx/direct.inc). In each mode that fits 2 MB: "Hi" at the top left in colour 0Fh, every pixel of
+    both cells the INT 43h glyph in the DAC entry's colour packed by the mode's masks (direct_pixel),
+    0 elsewhere, and the cursor after it; a cell whose lines lie in two 64 KB banks, in colour 07h;
+    at the end of the last row the next character wraps and the text rows scroll up one row by one
+    engine BitBLT and one fill (every cell checked moved up a row, the last row blank, the cursor on
+    it); the caller's bank (4F05h), CR50, CR40, the keys and indexes back as found; AH=09h and 0Ch
+    still draw nothing (D2 = 0, VBE-31). Then with the engine stuck a scroll returns, the engine
+    reset, and the cursor is on the last row."""
+    m = c.machine()
+    err: list[str] = []
+    for mode in DIRECT_MODES:
+        if m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
+            continue
+        err += direct_text_mode(m, mode)
+    m.int10(0x4F02, bx=0x110)
+    last = bda(m, 0x84)
+    m.int10(0x0200, dx=last << 8)
+    m.engine.stuck = True
+    m.int10(0x0E0A, bx=0x0F)
+    if m.engine.stuck or bda(m, 0x50, 2) != last << 8:
+        err.append('stuck engine: still stuck %s, cursor %04X' % (m.engine.stuck, bda(m, 0x50, 2)))
+    m.int10(0x0003)
+    check(not err, '; '.join(err[:6]))
+    return '%d modes' % len(DIRECT_MODES)
 
 
 def vga_fresh(m: Machine) -> dict[str, int]:
@@ -5159,10 +5279,10 @@ CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn i
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
                ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cga_palette', t_int10_cga_palette),
-               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.direct_text', t_int10_direct_text), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
-                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'int10.m4_calls') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'int10.m4_calls', 'int10.direct_text') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),

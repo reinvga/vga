@@ -20,7 +20,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 - The graphics engine clears video memory at a VESA graphics mode set (#72), and is used nowhere
   else yet. The emulator models its fill, BitBLT and colour expansion (#71), and a card showed the
   details the model assumes (#138), ready for the text output of #74. In VESA graphics modes other
-  than 102h, the BIOS text and pixel calls draw nothing.
+  than 102h, the BIOS text and pixel calls draw nothing, except AH=0Eh in the direct colour modes
+  10Dh-117h, so that DOS output is seen there (#77; the engine scrolls).
 - Every feature is tested in the emulator. On the VI-941B and the DSP-3364P (2026-11-25, ROM
   0.1.23) VALIDATE gives 146 PASS, 0 FAIL and 0 WARN (4F15h is an INFO, "DDC2 not offered"), and
   every VESA mode runs at its expected refresh rate. The engine clear takes the 101h mode set with
@@ -138,8 +139,9 @@ the VI-941B and the DSP-3364P (2 MB).
 | Feature | Status | Notes |
 | --- | --- | --- |
 | BIOS text and pixel calls in VESA text modes and 102h | Yes | |
-| BIOS text and pixel calls in other VESA graphics modes | No | #74, #75, #77 |
-| Graphics engine (fills, BitBLT) | Partial | The clear at a VESA mode set only; BitBLT and colour expansion modelled in the emulator and checked on a card, not used yet (#71, #74, #76) |
+| AH=0Eh (teletype, DOS output) in the direct colour modes 10Dh-117h | Yes | #77; ModeAttributes D2 stays 0. Emulator only, card run pending |
+| BIOS text and pixel calls in other VESA graphics modes | No | #74, #75 |
+| Graphics engine (fills, BitBLT) | Partial | The clear at a VESA mode set, and the AH=0Eh scroll in the direct colour modes (one BitBLT and one fill, #77); colour expansion modelled in the emulator and checked on a card, not used yet (#71, #74, #76) |
 | Clearing memory at a VESA mode set | Yes | One graphics engine fill of all memory, the CPU if the engine does not finish (#72); the standard modes by the CPU. Checked on the VI-941B and the DSP-3364P with ROM 0.1.23: the last 64 KB of 2 MB reads zero |
 
 ## Known open bugs
