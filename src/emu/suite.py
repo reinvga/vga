@@ -39,6 +39,7 @@ REST_PARTS = {
     'vgalog_post': ('vgalog_post',),                               # VGALOG's POST trace
     'vbeshow': ('vbeshow', 'vgalog_trace'),                        # the other long tool runs
     'vbe_rom': ('vbe_modes', 'rom.signon_chips', 'rom.memsize', 'vgashow'),
+    'stdshow': ('cgashow', 'egashow'),                             # CGASHOW and EGASHOW /R
 }
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
 # runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest

@@ -1,9 +1,11 @@
 @rem RUNTESTS.BAT - a test run with the tools of the clean-room distribution only: VALIDATE,
-@rem VBESHOW /R and VGASHOW /R, each with /V /S, under VGALOG /M /XL, with a VGAREGS snapshot
-@rem before each tool and at the end. Files left in the current folder: VALIDATE.LOG, VBESHOW.LOG,
-@rem VGASHOW.LOG, the .DBG files, VGAREGS.TXT, VGALOG1.BIN (VALIDATE), VGALOG2.BIN (VBESHOW),
-@rem VGALOG3.BIN (VGASHOW) and VGALOG.BIN (after the tests). The numbers match the project's full
-@rem run (RUNALL.BAT on the dirty side), which writes VGALOG0.BIN for a tool that does not cross.
+@rem VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R, each with /V /S, under VGALOG /M /XL, with
+@rem a VGAREGS snapshot before each tool and at the end. Files left in the current folder:
+@rem VALIDATE.LOG, VBESHOW.LOG, VGASHOW.LOG, EGASHOW.LOG, CGASHOW.LOG, the .DBG files, VGAREGS.TXT,
+@rem VGALOG1.BIN (VALIDATE), VGALOG2.BIN (VBESHOW), VGALOG3.BIN (VGASHOW), VGALOG4.BIN (EGASHOW),
+@rem VGALOG5.BIN (CGASHOW) and VGALOG.BIN (after the tests). The numbers 1-3 match the project's
+@rem full run (RUNALL.BAT on the dirty side), which writes VGALOG0.BIN for a tool that does not
+@rem cross; EGASHOW and CGASHOW came later (25 November 2026) and take the next numbers.
 @rem At the end they are packed with ZIP.EXE (Info-ZIP) into a new archive in RESULTS, one file to
 @rem copy back, named by NEXTNAME.COM before the tests: the chip code read from the card and one
 @rem more than the highest number already there for it (RESULTS\764P_001.ZIP, then 764P_002.ZIP),
@@ -46,11 +48,26 @@ vgalog /D
 @if exist vgalog.bin ren vgalog.bin vgalog3.bin
 vgalog /U
 vgalog /M /XL
+vgaregs before EGASHOW
+EGASHOW /R /V /S > EGASHOW.LOG
+vgalog /D
+@if exist vgalog4.bin del vgalog4.bin
+@if exist vgalog.bin ren vgalog.bin vgalog4.bin
+vgalog /U
+vgalog /M /XL
+vgaregs before CGASHOW
+CGASHOW /R /V /S > CGASHOW.LOG
+vgalog /D
+@if exist vgalog5.bin del vgalog5.bin
+@if exist vgalog.bin ren vgalog.bin vgalog5.bin
+vgalog /U
+vgalog /M /XL
 vgaregs after tests
 vgalog /D
 vgalog /U
-zip -q %ZIPNAME% validate.log vbeshow.log vgashow.log validate.dbg vbeshow.dbg vgashow.dbg
-zip -q %ZIPNAME% vgaregs.txt vgalog.bin vgalog1.bin vgalog2.bin vgalog3.bin
+zip -q %ZIPNAME% validate.log vbeshow.log vgashow.log egashow.log cgashow.log
+zip -q %ZIPNAME% validate.dbg vbeshow.dbg vgashow.dbg egashow.dbg cgashow.dbg
+zip -q %ZIPNAME% vgaregs.txt vgalog.bin vgalog1.bin vgalog2.bin vgalog3.bin vgalog4.bin vgalog5.bin
 zip -q %ZIPNAME% card.txt
 @echo RUNTESTS: the results are in %ZIPNAME%
 @echo 
