@@ -222,6 +222,11 @@ Tests
                    111h, 112h
   engine_init      (emulator only, Trio64V+/UV+/V2 models) a BIOS that uses the graphics engine writes
                    BEE8h index D and E before its first command (ENG-1); skipped when it uses none
+  engine_model     (emulator only) the graphics engine model (engine.py), driven through OUT/IN as a ROM
+                   would: one rectangle fill of all lines clears every MB of video memory and the
+                   packed window shows it, GP_STAT busy then idle, scissors, the -X/-Y directions, XOR
+                   through the write mask, 16 bits a pixel, CR40 bit 0 closing the ports, a stuck engine
+                   and its reset, and an EngineError for what the model does not cover
   -t cga,vbe       run only the tests with one of these categories (TAGS: mda cga ega vga vbe s3 rom
                    patch 765 764 call tools card emu vram cleanroom clean vendor sense; --list shows them;
                    vram = depends on the memory size; cleanroom/clean = every expected value from a public
@@ -271,7 +276,7 @@ import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, tim
 from typing import Any, Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vgaemu import ComResult, Machine, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
+from vgaemu import ComResult, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
 from monitor import KINDS  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_INSN, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,  # noqa: E402
@@ -871,12 +876,12 @@ def validate_group_run(c: Ctx, group: str, name: str) -> str:
     check(sorted(left) == sorted(g for g in VALIDATE_GROUPS if g != group),
           'VALIDATE /G %s: the groups left out are %s' % (group, left))
     # every FAIL, with or without a bit mask, is a failed check (WARN is not); a model limit, not
-    # the BIOS: a BIOS that clears video memory with the graphics engine, which the model counts but
-    # does not run (vgaemu.py, ge_cmds), fails the 4F02h clear test here
+    # the BIOS: a BIOS whose engine clear the model dropped (Machine.engine_strict = False,
+    # engine.skipped; engine.py runs only the rectangle fill) fails the 4F02h clear test here
     limit = []
 
     def ok(cat: str, name: str, status: str) -> bool:
-        if m.ge_cmds and name.startswith('4F02 clear / D15 keep memory') and status == 'FAIL 0002':
+        if m.engine.skipped and name.startswith('4F02 clear / D15 keep memory') and status == 'FAIL 0002':
             limit.append(name)
             return True
         return not status.startswith('FAIL')
@@ -3346,6 +3351,148 @@ def t_engine_init(c: Ctx) -> str:
     return '%d engine commands, BEE8h D and E written first' % m.ge_cmds
 
 
+def engine_io(m: Machine, writes: list[tuple[int, int]], reads: int = 0) -> list[int]:
+    """Run OUT DX, AX for each (port, word) through the CPU, then IN AX, DX from 9AE8h reads times;
+    returns the words read. CRTC writes are (3D4h, index | value << 8)."""
+    code = b''
+    for port, val in writes:
+        code += b'\xBA' + struct.pack('<H', port) + b'\xB8' + struct.pack('<H', val) + b'\xEF'
+    code += b'\xBA\xE8\x9A' + b'\xED\xAB' * reads + b'\xF4'     # IN AX, DX; STOSW to 0000:7F00
+    m.mu.mem_write(0x7E00 - len(code), code)
+    m.mu.reg_write(UC_X86_REG_EDI, 0x7F00)
+    m.mu.mem_write(0x400 * 0 + 0x7F00, b'\0' * 2 * reads)
+    m._start(0, 0x7E00 - len(code), 0x7E00 - 1, 100000)
+    return list(struct.unpack('<%dH' % reads, m.mu.mem_read(0x7F00, 2 * reads)))
+
+
+def engine_setup(mix: int = 0x0027, colour: int = 0, wmask: int = 0xFFFF) -> list[tuple[int, int]]:
+    """The register writes a fill needs (as ENGPOC's eng_common): scissors 0-4095, PIX_CNTL 0,
+    MULT_MISC 0, the masks, FRGD_MIX and FRGD_COLOR."""
+    return [(0xBEE8, 0x1000), (0xBEE8, 0x2000), (0xBEE8, 0x3FFF), (0xBEE8, 0x4FFF), (0xBEE8, 0xA000),
+            (0xBEE8, 0xE000), (0xAAE8, wmask), (0xAEE8, 0xFFFF), (0xBAE8, mix), (0xA6E8, colour)]
+
+
+def engine_rect(x: int, y: int, w: int, h: int, cmd: int = 0x40B1) -> list[tuple[int, int]]:
+    """A rectangle fill at x, y, w x h pixels (T32/64 13.3.3.3)."""
+    return [(0x86E8, x), (0x82E8, y), (0x96E8, w - 1), (0xBEE8, h - 1), (0x9AE8, cmd)]
+
+
+def t_engine_model(c: Ctx) -> str:
+    """The graphics engine model (engine.py, issue #71), driven through the CPU's OUT and IN as a ROM
+    would, in 101h with its memory kept (4AE8h = 1 and CR40 bit 0 = 1 as the mode leaves them)."""
+    m = c.machine()
+    m.int10(0x4F02, bx=0x8101)
+    check(m.advfunc & 1 and m.r['crtc'].get(0x40, 0) & 1, '101h: 4AE8h bit 0 or CR40 bit 0 is 0')
+    engine_clear_all(m)
+    engine_shapes(m)
+    engine_16bpp(m)
+    engine_stuck(m)
+    engine_errors(m)
+    return '%d fills, %d MB' % (len(m.engine.done), Machine.vram)
+
+
+def engine_clear_all(m: Machine) -> None:
+    """A5h in all of video memory, then one fill 1024 wide (CR50 = 00h) of all its lines, 1024 a MB,
+    as on the card (engine.py, ENGMB): all zero, the packed window too; GP_STAT busy right after the
+    command, idle later. A fill with MULT_MISC2's destination MB set is an EngineError."""
+    m.sync()
+    m.vram[:] = b'\xA5' * len(m.vram)
+    m.reload_window()
+    engine_io(m, [(0x3D4, 0x0050)] + engine_setup())
+    st = engine_io(m, engine_rect(0, 0, 1024, 1024 * Machine.vram), reads=1)
+    check(st[0] & 0x0200, 'GP_STAT %04Xh right after the fill: not busy' % st[0])
+    for _ in range(Machine.vram):
+        st = engine_io(m, [], reads=5000)
+    check(st[-1] == 0x0400, 'GP_STAT %04Xh %d reads after the fill: not idle' % (st[-1], 5000 * Machine.vram))
+    nz = len(m.vram) - m.vram.count(0)
+    check(nz == 0, '%d bytes of video memory not 0 after the fills' % nz)
+    check(m.mu.mem_read(0xA0000, 0x10000) == b'\0' * 0x10000, 'the window at A0000h still shows A5h')
+    try:
+        engine_io(m, [(0xBEE8, 0xD001)] + engine_rect(0, 0, 4, 1))
+        check(False, 'a fill with MULT_MISC2 = D001h: no EngineError')
+    except EngineError:
+        pass
+    engine_io(m, [(0xBEE8, 0xD000)])
+
+
+def engine_shapes(m: Machine) -> None:
+    """At 640 wide (CR50 = 40h): scissors, the -X -Y direction and XOR through the write mask."""
+    w = [(0x3D4, 0x4050)] + engine_setup(colour=0x5A)
+    w += [(0xBEE8, 0x1009), (0xBEE8, 0x200A), (0xBEE8, 0x300C), (0xBEE8, 0x4014)]   # t 9 l 10 b 12 r 20
+    w += engine_rect(8, 8, 16, 16)
+    engine_io(m, w, reads=3000)
+    want = bytearray(640 * 30)
+    for y in range(9, 13):
+        want[y * 640 + 10:y * 640 + 21] = b'\x5A' * 11
+    check(m.vram[:640 * 30] == want, 'clipped fill: the scissors 10-20 x 9-12 not as expected')
+    # -X -Y (CMD bits 7-5 = 000b) from 100, 50 back to 91, 47; XOR 0Fh through write mask 3Ch
+    w = engine_setup(mix=0x0025, colour=0x0F, wmask=0x3C) + engine_rect(100, 50, 10, 4, cmd=0x4011)
+    m.sync()
+    m.vram[47 * 640 + 91] = 0xFF
+    m.reload_window()
+    engine_io(m, w, reads=3000)
+    got = [m.vram[y * 640 + x] for y in (46, 47, 50, 51) for x in (90, 91, 100, 101)]
+    check(got == [0, 0, 0, 0, 0, 0xF3, 0x0C, 0, 0, 0x0C, 0x0C, 0, 0, 0, 0, 0],
+          '-X -Y XOR fill: %s' % ' '.join('%02X' % v for v in got))
+    engine_io(m, engine_setup() + engine_rect(0, 0, 640, 60), reads=3000)
+
+
+def engine_16bpp(m: Machine) -> None:
+    """CR50 = 50h (640 wide, 2 bytes a pixel): a fill of 1234h at 3, 2."""
+    engine_io(m, [(0x3D4, 0x5050)] + engine_setup(colour=0x1234) + engine_rect(3, 2, 2, 1), reads=3000)
+    a = (2 * 640 + 3) * 2
+    check(m.vram[a - 2:a + 6] == bytes.fromhex('0000341234120000'),
+          '16 bpp fill: %s' % m.vram[a - 2:a + 6].hex())
+    engine_io(m, [(0x3D4, 0x4050)] + engine_setup() + engine_rect(0, 0, 640, 4), reads=3000)
+
+
+def engine_stuck(m: Machine) -> None:
+    """A stuck engine: busy for ever and no memory written; 42E8h reset makes it idle."""
+    engine_io(m, [(0x3D4, 0x0050)] + engine_setup(colour=0xEE))
+    m.engine.stuck = True
+    st = engine_io(m, engine_rect(0, 0, 4, 1), reads=3000)
+    check(all(v & 0x0200 for v in st), 'stuck engine: GP_STAT read idle')
+    check(m.vram[:4] == bytes(4), 'stuck engine: the fill wrote memory')
+    st = engine_io(m, [(0x42E8, 0x800F), (0x42E8, 0x400F)], reads=1)
+    check(st == [0x0400] and not m.engine.stuck, 'after the 42E8h reset: GP_STAT %04Xh' % st[0])
+
+
+def engine_errors(m: Machine) -> None:
+    """CR40 bit 0 = 0 closes the ports (writes dropped, 9AE8h FFFFh); what engine.py does not model
+    raises EngineError: CMD bit 0 = 0 (T64-ENG-1), a byte write, a BitBLT, 4AE8h bit 0 = 0, and on
+    the Trio64V+ family a command before BEE8h index D is written (ENG-1)."""
+    n = len(m.engine.done)
+    engine_io(m, [(0x3D4, 0x2040)])                     # CR40 = 20h: closed
+    st = engine_io(m, engine_setup(colour=0x77) + engine_rect(0, 0, 4, 1), reads=1)
+    check(st == [0xFFFF] and len(m.engine.done) == n and m.vram[:4] == bytes(4),
+          'CR40 bit 0 = 0: GP_STAT %04Xh, %d fills ran' % (st[0], len(m.engine.done) - n))
+    engine_io(m, [(0x3D4, 0x2140)])
+    bad = [('CMD bit 0 = 0', engine_rect(0, 0, 4, 1, cmd=0x40B0)),
+           ('a BitBLT', engine_rect(0, 0, 4, 1, cmd=0xC0B1)),
+           ('4AE8h = 0', [(0x4AE8, 0)] + engine_rect(0, 0, 4, 1))]
+    for what, w in bad:
+        try:
+            engine_io(m, engine_setup() + w)
+            check(False, '%s: no EngineError' % what)
+        except EngineError:
+            pass
+        engine_io(m, [(0x4AE8, 1)])
+    try:
+        m.mu.mem_write(0x7D00, b'\xBA\xE8\x9A\xB0\x01\xEE\xF4')       # OUT DX, AL to 9AE8h
+        m._start(0, 0x7D00, 0x7D06, 1000)
+        check(False, 'a byte write to 9AE8h: no EngineError')
+    except EngineError:
+        pass
+    eng = Engine('vplus')
+    eng.regs = dict(m.engine.regs)
+    eng.bee8 = {i: v for i, v in m.engine.bee8.items() if i != 0xD}
+    try:
+        eng.write(m, 0x9AE8, 2, 0x40B1)
+        check(False, 'Trio64V+ model: a command with BEE8h index D unset ran (ENG-1)')
+    except EngineError:
+        pass
+
+
 def t_csel2(c: Ctx) -> str:
     """Clock select 2 (MISC bits 3-2 = 10b) has no defined clock source: frame() returns all None for it
     (VALIDATE's predict answers AX=0 "unknown" there, src/tools/validate/validate.asm) and the retrace
@@ -4894,7 +5041,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
-         ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
+         ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
@@ -4962,6 +5109,7 @@ TAGS = {
     'video_state': 'vga emu cleanroom clean',
     'vbe_state': 'vbe s3 emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
+    'engine_model': 's3 emu vram cleanroom clean',
     'csel2': 'vga emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
     'window_map': 'vga emu cleanroom clean',
 }
