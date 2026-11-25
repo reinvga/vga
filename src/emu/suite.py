@@ -6,7 +6,7 @@ side by side, then one result from all of them.
 
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
 each VALIDATE group (tests.py validate.<tag>, VALIDATE /G <tag>) as "tests.py --tests validate.<tag>";
-each part of REST_PARTS (the slow tests outside the groups, by kind) as "tests.py --tests <its
+each part of REST_PARTS (the slow tests outside the groups, the longest alone) as "tests.py --tests <its
 tests>"; and "rest", every other test, as "tests.py --skip <all of those>", so a test that is new or
 renamed still runs there. At most --at-once processes run at a time (default: the number of cores +
 1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
@@ -26,22 +26,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS_PY = os.path.join(HERE, 'tests.py')
 SUMMARY = re.compile(r'^(\d+) passed, (\d+) failed, (\d+) expected failures, (\d+) unexpected passes, '
                      r'(\d+) skipped;', re.M)
-# The slow tests outside the VALIDATE groups, in processes of their own by kind; each name is used only
-# when tests.py --list has it (a chip can leave a test out).
+# The slow tests outside the VALIDATE groups, in processes of their own, the longest alone, so that no
+# process holds up the end of the run while the others are done (a process takes about 1 s to start);
+# each name is used only when tests.py --list has it (a chip can leave a test out).
 REST_PARTS = {
-    'validate_pass2': ('validate_pass2',),                         # one whole VALIDATE run, the slowest test
-    'validate_runs': ('validate_dac_retry', 'validate_vga', 'validate_groups', 'validate_vbe',
-                      'validate_bench', 'validate_nochip', 'validate_vlog'),  # the other VALIDATE runs
-    'vgatest': ('vgatest',),                                       # IBM's VGATEST, one slow test
+    'validate_dac_retry': ('validate_dac_retry',),                 # whole VALIDATE runs, one a process
+    'validate_pass2': ('validate_pass2',),
+    'validate_vga': ('validate_vga',),
+    'validate_runs': ('validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench',
+                      'validate_nochip'),                          # the other VALIDATE runs
+    'vgatest': ('vgatest',),                                       # IBM's VGATEST
+    'vgalog_post': ('vgalog_post',),                               # VGALOG's POST trace
+    'vbeshow': ('vbeshow', 'vgalog_trace'),                        # the other long tool runs
+    'vbe_rom': ('vbe_modes', 'rom.signon_chips', 'rom.memsize', 'vgashow'),
 }
-# Seconds each process took in CI (PR #55, run 45268132139: a 2-core runner, 5 VALIDATE groups at a
-# time beside the other tests at -j 2; a part is the sum of its tests), only to start the slowest
-# first; a process not listed counts as the slowest (not measured yet). Refresh from the "ended" lines
-# of a CI run when they shift.
-SECONDS = {'rest': 321, 'validate_runs': 282, 'validate_pass2': 213, 'vgatest': 161,
-           'validate.vgamodes': 99, 'validate.pass2': 92, 'validate.core': 65, 'validate.biosfn': 20,
-           'validate.vesafn': 16, 'validate.bench': 12, 'validate.vesamodes': 11, 'validate.post': 8,
-           'validate.vesafn_1mb': 16, 'validate.bench_1mb': 12, 'validate.vesamodes_1mb': 11}  # 1 MB: as 2 MB, not measured
+# Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
+# runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest
+# (not measured yet). Refresh from the "ended" lines of a CI run when they shift.
+SECONDS = {'vgatest': 120, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
+           'vgalog_post': 32, 'validate_vga': 29, 'vbe_rom': 27, 'vbeshow': 26,
+           'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
+           'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
+           'validate.post': 1, 'validate.bench': 1, 'validate.bench_1mb': 1}
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 

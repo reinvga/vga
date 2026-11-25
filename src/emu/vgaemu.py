@@ -109,6 +109,7 @@ from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_
 from unicorn.x86_const import *
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # monitor.py when run standalone
 from monitor import Monitor  # noqa: E402
+from fastuc import speed_up  # noqa: E402
 
 REGNAMES = ['MISC', 'FEAT', 'SR0', 'SR1', 'SR2', 'SR3', 'SR4'] + ['CR%02X' % i for i in range(25)] + \
            ['AR%02X' % i for i in range(21)] + ['GR%02X' % i for i in range(9)]
@@ -226,6 +227,7 @@ for _pat, (_op, _sz) in list(_REP_OPS.items()):
 # prefixes that can stand in front of the patterns (a pattern behind one starts mid-instruction)
 _REP_PREFIXES = frozenset((0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF0, 0xF2, 0xF3))
 _REP_SCAN: tuple[bytes | None, dict[int, tuple[bytes, int]]] = (None, {})                          # Machine._repscan's cache: (ROM image, its scan)
+_BYTES = [bytes((v,)) for v in range(256)]                                                     # one-byte objects, made once (_vread)
 
 
 class Machine:
@@ -235,6 +237,7 @@ class Machine:
     def __init__(self, rom: bytes, keys: Iterable[int] | None = None) -> None:
         self.rom = rom
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
+        speed_up(mu)                                        # thinner Unicorn calls (fastuc.py)
         mu.mem_map(0, 0x110000)
         mu.mem_write(0xC0000, rom)
         # the option ROM window is read-only to the CPU (writes are lost, as on a card);
@@ -545,6 +548,7 @@ class Machine:
             elif p in (0x3D5, 0x3B5):
                 r['crtc'][self._ci()] = v
                 if self._ci() in self.WINDOW_CR:
+                    self._wcfg_cache = None             # CR31 sets the plane size
                     self._remap()
             elif p == 0x3CE: r['gi'] = v
             elif p == 0x3CF:
@@ -723,7 +727,7 @@ class Machine:
         pat, osize = self._reps[addr - 0xC0000]
         if uc.reg_read(UC_X86_REG_ES) != 0xA000 or uc.reg_read(UC_X86_REG_EFLAGS) & 0x400:
             return                                              # DF set: backwards, leave it to Unicorn
-        mode, mask, sr_en, sr_val, mapmask, rot, fn = self._wcfg()
+        mode, mask, sr_en, sr_val, mapmask, rot, fn = self._wcfg()[:7]
         if mode or rot or fn or mask != 0xFF or sr_en or not mapmask:
             return
         if bytes(uc.mem_read(addr, len(pat))) != pat:           # the ROM image is plain RAM here
@@ -781,26 +785,32 @@ class Machine:
             self.win = ('none', 0)
             self._remap()
 
-    def _wcfg(self) -> tuple[int, int, int, int, int, int, int]:
-        """The decoded graphics-controller/sequencer state the planar writes use, cached until a GC or
-        SR register is written (see _out): (write mode, bit mask, set/reset enable, set/reset value,
-        map mask, rotate count, rotate function)."""
+    def _wcfg(self) -> tuple[Any, ...]:
+        """The decoded graphics-controller/sequencer state the planar accesses use, cached until a GC or
+        SR register or a window CR is written (see _out): (write mode, bit mask, set/reset enable,
+        set/reset value, map mask, rotate count, rotate function, the planes the map mask enables,
+        write mode 0 plain (no rotate, function, set/reset, bit mask FFh), plane size (_plane_size),
+        read map, read mode 1, colour compare, colour don't care)."""
         c = self._wcfg_cache
         if c is None:
             gc, sr = self.r['gc'], self.r['seq']
-            g3 = gc.get(3, 0)
-            c = self._wcfg_cache = (gc.get(5, 0) & 3, gc.get(8, 0xFF), gc.get(1, 0), gc.get(0, 0),
-                                    sr.get(2, 0x0F), g3 & 7, (g3 >> 3) & 3)
+            g3, g5, mask, sr_en, mapmask = gc.get(3, 0), gc.get(5, 0), gc.get(8, 0xFF), gc.get(1, 0), sr.get(2, 0x0F)
+            mode, rot, fn = g5 & 3, g3 & 7, (g3 >> 3) & 3
+            c = self._wcfg_cache = (mode, mask, sr_en, gc.get(0, 0), mapmask, rot, fn,
+                                    tuple(p for p in range(4) if mapmask & (1 << p)),
+                                    mode == 0 and fn == 0 and rot == 0 and mask == 0xFF and not sr_en,
+                                    self._plane_size(), gc.get(4, 0) & 3, g5 & 0x08, gc.get(2, 0), gc.get(7, 0x0F))
         return c
 
     def _vwrite(self, uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
         """A CPU write to A0000h-BFFFFh while the window is planar (see _vhooks)."""
         self.t += 1                                     # video memory writes take time too
-        if addr >= 0xB0000 or self.win[0] != 'planar':
+        win = self.win
+        if addr >= 0xB0000 or win[0] != 'planar':
             return
-        mode, mask, sr_en, sr_val, mapmask, rot, fn = self._wcfg()
-        base, psize, vm = self.win[1], self._plane_size(), self.vram
-        if mode == 0 and fn == 0 and rot == 0 and mask == 0xFF and not sr_en:
+        mode, mask, sr_en, sr_val, mapmask, rot, fn, on, plain, psize = (self._wcfg_cache or self._wcfg())[:10]
+        base, vm = win[1], self.vram
+        if plain:
             # the common case (the mode set clears, plane writes): every mapped plane gets the CPU byte
             for k in range(size):
                 o = 4 * ((base + ((addr + k) & 0xFFFF)) % psize)
@@ -808,9 +818,8 @@ class Machine:
                 if mapmask == 0x0F:
                     vm[o:o + 4] = bytes((cpu,) * 4)
                 else:
-                    for p in range(4):
-                        if mapmask & (1 << p):
-                            vm[o + p] = cpu
+                    for p in on:
+                        vm[o + p] = cpu
             return
         latch = self.latch
         for k in range(size):
@@ -843,28 +852,30 @@ class Machine:
         """Before the CPU reads a planar address: load the latches and put the selected plane's bytes
         (read mode 0) or the colour compare result (read mode 1: GR02 colour, GR07 colour don't care)
         into RAM, so the read returns them."""
-        if self.win[0] == 'off':
-            uc.mem_write(addr, b'\xff' * size)
+        win = self.win
+        if win[0] != 'planar':
+            if win[0] == 'off':
+                uc.mem_write(addr, b'\xff' * size)
             return
-        if self.win[0] != 'planar':
+        psize, plane, cmode, ccol, cdc = (self._wcfg_cache or self._wcfg())[9:]
+        base, vm = win[1], self.vram
+        if size == 1 and not cmode:                     # the common case: one byte of the read map
+            o = 4 * ((base + (addr & 0xFFFF)) % psize)
+            self.latch = vm[o:o + 4]
+            uc.mem_write(addr, _BYTES[vm[o + plane]])
             return
-        gc = self.r['gc']
-        plane = gc.get(4, 0) & 3
-        base, psize, vm = self.win[1], self._plane_size(), self.vram
-        cmode = gc.get(5, 0) & 0x08                     # read mode 1: colour compare
-        ccol, cdc = gc.get(2, 0), gc.get(7, 0x0F)
         data = bytearray()
         for k in range(size):
-            off = (base + ((addr + k) & 0xFFFF)) % psize
-            self.latch = [vm[4 * off + p] for p in range(4)]
+            o = 4 * ((base + ((addr + k) & 0xFFFF)) % psize)
+            self.latch = latch = vm[o:o + 4]
             if cmode:
                 v = 0xFF
                 for p in range(4):
                     if cdc & (1 << p):
-                        v &= ~(self.latch[p] ^ (0xFF if ccol & (1 << p) else 0)) & 0xFF
+                        v &= ~(latch[p] ^ (0xFF if ccol & (1 << p) else 0)) & 0xFF
                 data.append(v)
             else:
-                data.append(vm[4 * off + plane])
+                data.append(latch[plane])
         uc.mem_write(addr, bytes(data))
 
     def _ticks(self) -> int:

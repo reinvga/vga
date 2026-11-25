@@ -57,7 +57,8 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 
 - [src/emu/suite.py](src/emu/suite.py) runs [src/emu/tests.py](src/emu/tests.py) on the ROM and the
   tools the other two jobs built (`--chip 764p`, the 86C764P model; a test of another chip SKIPs).
-- It splits the tests over several emulator processes (each VALIDATE test group in one of its own),
+- It splits the tests over several emulator processes (each VALIDATE test group and each of the
+  longest other tests in one of its own),
   runs cores + 1 of them at a time, the slowest first, and prints one summary line that adds them up.
 - Tests that need more than the ROM has yet are in `EXPECTED_FAIL` in tests.py and report XFAIL.
   Only a new failure fails the job: a FAIL, an XPASS, or a process that ended without its summary.

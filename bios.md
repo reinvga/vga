@@ -151,10 +151,10 @@ files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` re
 
 The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
 artifacts, unpacked, through [src/emu/suite.py](src/emu/suite.py): each VALIDATE test group
-(`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, twice the number of
-cores plus one of them at a time (`--at-once`, 5 on the two-core runner; suite.py's own default is
-the number of cores plus one), and the other tests in one more process
-(`-j` the number of cores). Each process keeps its own output and logs (`emu-logs/<name>.txt`,
+(`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, so do the longest
+other tests (alone or in small parts, `REST_PARTS`), and the other tests in one more process; the
+number of cores plus one of them run at a time (`--at-once`, 3 on the two-core runner), the slowest
+first. Each process keeps its own output and logs (`emu-logs/<name>.txt`,
 `emu-logs/<name>/`); suite.py then prints the outputs one after the other and a last line that adds
 up their counts, and the job fails when any process has a FAIL or an XPASS or ended without its
 summary line. The ROM is built with
