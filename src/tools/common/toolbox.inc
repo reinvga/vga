@@ -10,7 +10,8 @@
 ; [col]; puts prints a '$' string at DX; putz a 0-terminated string at SI. result AL=1 PASS, 0 FAIL;
 ; ccount AL = 0 pass, 1 fail, 2 info, counted by category into catcnt (the category is the 5-column
 ; field at the start of the current line, [lst]); skip prints a SKIP line (DX text, SI reason).
-; flush writes the buffer to stdout and commits it when [tofile], then restarts the buffer.
+; flush writes the buffer to stdout and commits it when [tofile], or on the console moves it to the
+; hold segment [hseg] for hout to write at the end, then restarts the buffer.
 
 NCAT    equ 7                           ; ROM MDA CGA EGA VGA VBE S3
 catnames db 'ROM  MDA  CGA  EGA  VGA  VBE  S3   '
@@ -31,14 +32,7 @@ result: push ax
 .p:     call puts
         cmp byte [vflag],1              ; /V: copy the result line, register dump, flush
         jne .nv
-        pusha
-        mov si,[vls]
-        mov cx,[bp_]
-        sub cx,si
-        call vcopy
-        mov ax,[bp_]
-        mov [vls],ax
-        popa
+        call vres
         call vregs
         call vflush
 .nv:    pop ax
@@ -143,28 +137,72 @@ skip:   call puts
         call puts
         mov dx,s_sum3
         call puts
-        cmp byte [vflag],1              ; /V: the line into the debug log too, as result does
-        jne .nv
-        pusha
-        mov si,[vls]
-        mov cx,[bp_]
-        sub cx,si
-        call vcopy
-        popa
-.nv:    mov ax,[bp_]                    ; the next line starts here (ccount and /V find it by [lst]/[vls])
+        call vres                       ; /V: the line into the debug log too, as result does
+        mov ax,[bp_]                    ; the next line starts here (ccount and /V find it by [lst]/[vls])
         mov [lst],ax
         mov [vls],ax
         inc word [nskip]
         ret
 
-; Write the buffer to stdout and commit it (INT 21h AH=68h) when stdout is a file ([tofile]), then
-; restart the buffer, so a freeze loses nothing.
-flush:  cmp byte [tofile],1
+; /V: a result line's text can reach stdout before its verdict (a flush in the middle of a test),
+; but its D:RES record is written after the test. vkeep saves the text from [vls] to [bp_] at the top
+; of the debug buffer segment (VPEND in vdebug.inc, up to 1 KB, more is dropped), and vres writes the
+; saved text and the rest of the line(s) as D:RES records, so each record holds the whole line.
+; Both keep all registers and do nothing without /V.
+vkeep:  cmp byte [vflag],1
         jne .r
+        pusha
+        push es
+        mov si,[vls]
+        mov cx,[bp_]
+        sub cx,si
+        jbe .x
+        mov di,[vpn]
+        mov ax,0x10000-VPEND
+        sub ax,di
+        cmp cx,ax
+        jbe .c
+        mov cx,ax
+.c:     add [vpn],cx
+        add di,VPEND
+        mov es,[vseg]
+        rep movsb
+.x:     pop es
+        popa
+.r:     ret
+
+vres:   cmp byte [vflag],1
+        jne .r
+        call vkeep
+        pusha
+        push ds
+        mov cx,[vpn]
+        mov si,VPEND
+        mov ds,[vseg]
+        call vcopy
+        pop ds
+        mov word [vpn],0
+        mov ax,[bp_]
+        mov [vls],ax
+        popa
+.r:     ret
+
+; Write the buffer to stdout and commit it (INT 21h AH=68h) when stdout is a file ([tofile]), then
+; restart the buffer, so a freeze loses nothing. On the console the text is moved to the hold
+; segment ([hseg], set by the tool; hout writes it at the end, after the screen is restored): obuf,
+; at the end of the program's segment, then never holds more than a test's lines. Before 25 November
+; 2026 it held the whole run there, and a long run reached the stack (issue #106).
+flush:  cmp byte [tofile],1
+        je .f
+        cmp word [hseg],0               ; console, no hold segment yet: keep it in obuf
+        je .r
+.f:     call vkeep                      ; /V: the start of the result line, for its D:RES record
         pusha
         mov cx,[bp_]
         sub cx,obuf
         jz .x
+        cmp byte [tofile],1
+        jne .h
         mov dx,obuf
         mov bx,1
         mov ah,0x40
@@ -172,12 +210,40 @@ flush:  cmp byte [tofile],1
         mov bx,1
         mov ah,0x68                     ; commit file (DOS 3.3+)
         int 0x21
+        jmp .x
+.h:     push es                         ; console: append to the hold segment, up to 64 KB
+        mov es,[hseg]
+        mov di,[hlen]
+        mov ax,0xFFFF
+        sub ax,di
+        cmp cx,ax
+        jbe .hc
+        mov cx,ax                       ; full: the rest is dropped
+.hc:    mov si,obuf
+        rep movsb
+        mov [hlen],di
+        pop es
 .x:     mov word [bp_],obuf
         mov ax,obuf
         mov [lst],ax
         mov [vls],ax
         popa
 .r:     ret
+
+; Write the text held on the console (flush) to stdout and empty the hold segment.
+hout:   pusha
+        mov cx,[hlen]
+        jcxz .r
+        push ds
+        mov ds,[hseg]
+        xor dx,dx
+        mov bx,1
+        mov ah,0x40
+        int 0x21
+        pop ds
+        mov word [hlen],0
+.r:     popa
+        ret
 
 ; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h (T64-REG-1: T32/64 data
 ; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-4).
@@ -398,6 +464,9 @@ runt0   dd 0                            ; BIOS tick at the start
 bp_     dw 0                            ; write pointer into obuf
 lst     dw 0                            ; start of the current result line in obuf
 vls     dw 0                            ; /V: start of the current line in obuf
+vpn     dw 0                            ; /V: bytes of it kept at vseg:VPEND (vkeep)
+hseg    dw 0                            ; console: the 64 KB segment holding the output (flush), 0 = none
+hlen    dw 0                            ; console: bytes held there
 col     db 0                            ; the column putc is at (tdots)
 pel     dd 0
 pwt     dd 0

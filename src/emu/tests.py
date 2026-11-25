@@ -123,6 +123,11 @@ Tests
                    AX=101Bh entry 39h read wrong once WARN 02, its write lost once WARN 04 (right after
                    the call again), lost every time FAIL 0001 ("again same"); mode 13h entry 68h lost
                    once WARN 04; no other line reports a DAC entry, /V has the D:DAC records
+  validate_vlog    VALIDATE /V /G vesamodes,vesafn,bench: the ROM named (D:ENV VROMID=, CRC=), each result
+                   line whole in D:RES, D:TEST VESA with the mode, the VRAM test's D:VRS and the planar
+                   D:PLN/D:PPG records, clean and with the card faults of 25 November 2026 (planar banks
+                   aliased, VRAM bit 15 of the upper dword): D:VRS names lane 5 bit 15, register dumps
+                   follow; on the console the same output and D:RES records (issue #106)
   validate_vbe     VALIDATE's extra VBE function tests alone (4F00 capabilities vs 4F08, 4F04 per state mask,
                    invalid subfunctions and undefined functions refused, 4F0A table layout, 4F10 DPMS
                    states and SR0D sync control, 4F14 S3 OEM functions with the refresh rates measured):
@@ -246,7 +251,7 @@ Tests
                    tests 1/5/6, so the suite drives the mode set, the scroll and the char write/read-back
                    that bios-rules B00-5, B06-8 and B09-6 cite
 """
-import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile
+import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile, zlib
 from typing import Any, Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1553,6 +1558,134 @@ def t_validate_dac_retry(c: Ctx) -> str:
         tries = [d for d in dl if d.startswith('D:DAC try=') and 'ok' not in d]
         check(tries, '%s: no D:DAC record of the mismatch' % fault)
     return '%d cases' % len(cases)
+
+
+VLOG_GROUPS = '/V /S /G vesamodes,vesafn,bench'   # the VRAM test, the planar modes and the planar pages
+
+
+def rom_id(rom: bytes) -> str:
+    """What VALIDATE's D:ENV VROMID= names (vdebug.inc vromid): the first run of 12 or more printable
+    characters (20h-7Eh, at most 64, trailing spaces off) in the ROM's size, or 'none'."""
+    last = (rom[2] * 512 or 0x10000) - 1
+    i = 0
+    while i <= last:
+        n = d = 0
+        while i + n <= last and n < 64 and 0x20 <= rom[i + n] <= 0x7E:
+            n += 1
+            if rom[i + n - 1] != 0x20:
+                d = n
+        if d >= 12:
+            return rom[i:i + d].decode('ascii')
+        i += n + 1
+    return 'none'
+
+
+def vlog_faults(m: Machine) -> None:
+    """The two faults of the 25 November 2026 card runs, put into the model: the planar window shows
+    bank 0 whatever the page (every planar bank aliased, issue #99) and, in the packed window, bit 15 of
+    the upper dword of each 64-bit memory word reads 0 (byte 5, bit 7: the 2 MB 764-P card)."""
+    wkey = m._wkey
+
+    def aliased() -> tuple[str, int]:
+        kind, base = wkey()
+        return (kind, 0) if kind == 'planar' else (kind, base)
+
+    def md47(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+        if m.win[0] != 'packed':
+            return
+        for a in range(addr, addr + size):
+            if a % 8 == 5:
+                b = uc.mem_read(a, 1)[0]
+                if b & 0x80:
+                    uc.mem_write(a, bytes([b & 0x7F]))
+    setattr(m, '_wkey', aliased)
+    m.mu.hook_add(UC_HOOK_MEM_READ, md47, None, 0xA0000, 0xAFFFF)
+
+
+def vlog_lines(out: str, dl: list[str], what: str) -> None:
+    """Every result line of stdout is a whole D:RES record (the name, the details and the verdict),
+    apart from the timed lines (nothing is logged in timed code) and the SKIP lines (D:SKIP)."""
+    res = {l[len('D:RES '):] for l in dl if l.startswith('D:RES ')}
+    lines = [l for l in out.split('\r\n') if re.match(r'(%s) +\S' % '|'.join(CATS), l)
+             and re.search(r'  (PASS|FAIL [0-9A-F]{4}|WARN [0-9A-F]{2}|INFO)$', l) and 'Time:' not in l]
+    check(lines, '%s: no result lines' % what)
+    miss = [l for l in lines if l not in res]
+    check(not miss, '%s: %d result lines not a D:RES record, first %r' % (what, len(miss), miss[:1]))
+    dbl = [l for l in dl if l.startswith('D:RES') and 'D:RES' in l[5:]]
+    check(not dbl, '%s: D:RES record with a second D:RES in it: %r' % (what, dbl[:1]))
+
+
+def vlog_clean(c: Ctx, out: str, dl: list[str]) -> None:
+    """A run without faults: the ROM named, every result a D:RES record, the VESA tests named with
+    their mode, D:VRS with no error and each planar page read back right."""
+    size = c.rom[2] * 512 or 0x10000
+    env = [l for l in dl if l.startswith('D:ENV SYSBIOS=')]
+    check(env and env[0].endswith(' CRC=%08X' % zlib.crc32(c.rom[:size])), 'D:ENV CRC wrong: %r' % env[:1])
+    check('D:ENV VROMID=' + rom_id(c.rom) in dl, 'no D:ENV VROMID=%s' % rom_id(c.rom))
+    vlog_lines(out, dl, 'clean run')
+    vesa = [l for l in dl if l.startswith('D:TEST VESA')]
+    check(vesa and all(re.fullmatch(r'D:TEST VESA [0-9A-F]{4}( linear)?', l) for l in vesa),
+          'D:TEST VESA without the mode: %r' % [l for l in vesa if not re.fullmatch(r'D:TEST VESA [0-9A-F]{4}.*', l)][:1])
+    vrs = [l for l in dl if l.startswith('D:VRS')]
+    check([l.split()[1] for l in vrs] == ['pat=00000000', 'pat=FFFFFFFF'], 'D:VRS records: %r' % vrs)
+    check(all(' err=0 or=00000000:00000000 lanes=0 0 0 0 0 0 0 0' in l for l in vrs), 'D:VRS errors: %r' % vrs)
+    check(not [l for l in dl if l.startswith('D:PLN')], 'D:PLN without a planar error')
+    for l in dl:
+        if l.startswith('D:PPG'):
+            m = re.fullmatch(r'D:PPG bank=([0-9A-F]{2}) exp=([0-9A-F]{8}) got=([0-9A-F]{8}) CR6A=[0-9A-F]{2}', l)
+            check(m is not None and m.group(2) == m.group(3) == '5A5A00' + m.group(1), 'D:PPG %r' % l)
+
+
+def vlog_faulty(out: str, dl: list[str]) -> None:
+    """The faulty run: D:VRS names bit 15 of the upper dword in byte lane 5 alone, with the count the
+    VRAM line prints; the planar check logs its wrong bytes (D:PLN) and the planar pages every bank
+    (D:PPG, all showing bank 0's last write), each followed by a register dump in the mode."""
+    vlog_lines(out, dl, 'faulty run')
+    vr = re.search(r'VRAM all banks.* ([0-9]+) errors, first at', out)
+    check(vr is not None, 'the VRAM test found no error')
+    assert vr is not None
+    vrs = [re.fullmatch(r'D:VRS pat=([0-9A-F]{8}) err=([0-9]+) or=([0-9A-F:]{17}) lanes=0 0 0 0 0 ([0-9]+) 0 0', l)
+           for l in dl if l.startswith('D:VRS')]
+    check(len(vrs) == 2 and all(m and m.group(3) == '00008000:00000000' and m.group(2) == m.group(4) for m in vrs),
+          'D:VRS records do not name bit 15 of the upper dword in lane 5: %r' % [l for l in dl if l.startswith('D:VRS')])
+    check(sum(int(m.group(2)) for m in vrs if m) == int(vr.group(1)), 'D:VRS errors do not add up to the VRAM line')
+    pl = [i for i, l in enumerate(dl) if l.startswith('D:PLN')]
+    if re.search(r'VESA 0104 .*plane 00 @00000000 .*FAIL 0020', out):
+        check(pl and dl[pl[0] + 1].startswith('D:REG'), 'no D:PLN record or no register dump after the first')
+    pg = [i for i, l in enumerate(dl) if l.startswith('D:PPG')]
+    if Machine.vram >= 2:
+        check(len(pg) == Machine.vram * 4, '%d D:PPG records, expected %d' % (len(pg), Machine.vram * 4))
+        last = '5A5A%04X' % (len(pg) - 1)
+        check(all(dl[i].split()[3] == 'got=' + last for i in pg), 'D:PPG: not every bank shows %s' % last)
+        check(dl[pg[-1] + 1].startswith('D:REG'), 'no register dump after the planar pages: %r' % dl[pg[-1] + 1])
+
+
+def t_validate_vlog(c: Ctx) -> str:
+    """VALIDATE /V, the records that diagnose a card run (VLOG_GROUPS): the ROM (D:ENV VROMID=, CRC=),
+    each result line whole in a D:RES record, the VESA tests named with their mode; the VRAM test's
+    D:VRS summary, the planar check's D:PLN and the planar pages' D:PPG records with a register dump
+    in the mode, on a clean model and on one with the faults of the 25 November card runs
+    (vlog_faults). The same run with stdout on the console prints the same and logs the same D:RES
+    records (issue #106: the console output is held outside the program's segment)."""
+    com = c.tool('VALIDATE.COM')
+    r0 = c.machine().run_com(com, VLOG_GROUPS)
+    c.save('VALVLOG', r0)
+    check(r0.exit and r0.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r0.exit,))
+    out0 = r0.stdout.decode('latin1')
+    d0 = check_dbg(r0.files.get('VALIDATE.DBG'), 'VALIDATE.DBG')
+    vlog_clean(c, out0, d0)
+    r1 = c.machine().run_com(com, VLOG_GROUPS, stdout_is_file=False)
+    check(no_time(r1.stdout) == no_time(r0.stdout), 'VALIDATE on the console prints other text than to a file')
+    d1 = check_dbg(r1.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (console)')
+    check([l for l in d1 if l.startswith('D:RES')] == [l for l in d0 if l.startswith('D:RES')],
+          'the D:RES records differ on the console')
+    m = c.machine()
+    vlog_faults(m)
+    r2 = m.run_com(com, VLOG_GROUPS)
+    c.save('VALVLOGF', r2)
+    check(r2.exit and r2.exit[0] == 'exit', 'VALIDATE did not end with the faults: %s' % (r2.exit,))
+    vlog_faulty(r2.stdout.decode('latin1'), check_dbg(r2.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (faults)'))
+    return '%d D:RES records' % sum(1 for l in d0 if l.startswith('D:RES'))
 
 
 def vgalog_info(c: Ctx, m: Machine, blk: bytes, what: str, tail: bytes = bytes(8)) -> None:
@@ -4439,7 +4572,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
@@ -4500,7 +4633,7 @@ TAGS = {
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
-    'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
+    'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
     'validate_mclk_board': 's3 card cleanroom clean',
@@ -4527,7 +4660,7 @@ TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VA
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
-            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_nochip': 30, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'validate_vga': 30,
+            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'validate_vga': 30,
             'sense': 15, 'vgatest': 40}
 
 
