@@ -39,6 +39,9 @@
 ;                                     p at offset a in the plane (bank * 10000h + window offset)
 ;   D:PPG bank= exp= got= CR6A=       VALIDATE planar pages past 256 KB/plane: every bank's dword read
 ;                                     back and CR6A after the 4F05
+;   D:PPV v= CR31= CR3A= CR40= CR35= CR51= CR6A= SR04= got= d d ...   VALIDATE planar window probe,
+;                                     after a planar pages fail: variant v (pptab) with its registers
+;                                     and every bank's dword; tag 5A5A0000h + v x 100h + bank (#99)
 ;   D:DAC try=n ok | i= got= exp=     VALIDATE DAC check, read n (1, 2, or 3 after the BIOS call
 ;                                     again): all entries right, or the first wrong entry with its R G B
 ;   D:END lost=                       end of the log; lost = bytes dropped because the buffer was full
