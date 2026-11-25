@@ -640,7 +640,7 @@ t_post: call unlock
 ; the data book's 60 MHz (MEM-1) as the chip limit. The owner decided on 25 November 2026 to accept
 ; 70 MHz on every 86C764X, because some 86C764X cards shipped with it. CR2F = 20h is a card observation:
 ; the 86C764X card (DSP-3364P) read 20h and both 86C764-P cards read 02h (card runs of 25 November
-; 2026). The question for a rule: return/dirty-side-questions.md Q-2026-11-25-1.
+; 2026). The question for a rule: return/dirty-side-questions.md Q-2026-11-25-2.
 ; In: EAX = MCLK (kHz). Keeps every register.
 MCLKBRD equ 70000                       ; T64-MEM-7: above 70 MHz only as an explicit overclock
 mclkbrd:

@@ -4,7 +4,8 @@
 # fails the build. tools builds the DOS tools (make build/TOOLS.ZIP) and publishes them as
 # tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios-86c764:
 # build/video/rein/86c764p.vbi), runs it in the emulator (make vbios-86c764-test) and publishes
-# rom-<version>-<shortsha>.zip: the ROM with Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
+# rom-<version>-<shortsha>.zip: the ROM (86c764p.vbi, and 86c764p-hi.vbi with the image in the upper
+# half) with Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
 # glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
 # as they are (not zipped again). emu-suite then runs the emulator suite, src/emu/tests.py, on
 # those two artifacts, through src/emu/suite.py (each VALIDATE test group in a process of its own);
@@ -148,7 +149,7 @@ jobs:
           version=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' src/rom/build.py)
           test -n "$version"
           zip="rom-$version-$(git log -1 --format=%H -- src/rom | cut -c1-8).zip"
-          zip -j -q "$zip" build/video/rein/86c764p.vbi build/COPYLEFT.TXT build/FONTS.TXT
+          zip -j -q "$zip" build/video/rein/86c764p.vbi build/video/rein/86c764p-hi.vbi build/COPYLEFT.TXT build/FONTS.TXT
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
 
       # archive: false uploads the file as it is, named after the file, instead of zipping it

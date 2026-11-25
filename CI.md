@@ -43,7 +43,8 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 - The tools version comes from [src/tools/common/version.inc](src/tools/common/version.inc), the ROM
   version from `VERSION` in [src/rom/build.py](src/rom/build.py). The short SHA in the ROM zip name is
   that of the last commit that changed src/rom, as in the sign-on.
-- The ROM zip holds the ROM (`86c764p.vbi`), `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks.
+- The ROM zip holds the ROM (`86c764p.vbi`, and `86c764p-hi.vbi` with the same image in the upper
+  half, for a board that maps it), `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks.
 - Both zips are uploaded as they are (`archive: false`), not zipped again.
 
 ## ROM version check
