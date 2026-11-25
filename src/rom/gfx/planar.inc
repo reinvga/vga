@@ -17,14 +17,20 @@
 ; draw_planar: the glyph at FS:SI in colour BL at the cell at DI, a planar mode: write
 ; mode 0, no set/reset, every bit from the CPU, SR02 choosing the planes (Ferraro 10.5, 10.3).
 ; BL bit 7 = 0: the whole cell is replaced, font bit 1 gives colour BL bits 3-0, font bit 0
-; colour 0 (B09-6): the planes of the colour get the glyph, then the other planes get 00h.
+; colour 0 (B09-6): the planes of the colour get the glyph, then the other planes get 00h. In the
+; 2-colour mode 11h BL bits 6-0 do not count: the colour is 0Fh, every plane (B09-12).
 ; BL bit 7 = 1: the colour is XORed into the pixels whose font bit is 1, the others keep theirs
 ; (B09-7): with the XOR function (GR03 = 18h) each glyph byte is combined with the latches a read
 ; just loaded, in the planes of the colour. Only this path reads video memory; replacing needs
 ; no latches. In: ES = A000h, DS = 0040h. Kept: BX, DX, DI. Clobbers: AX, CX, SI.
 draw_planar:
+        push bx
         push dx
         push di
+        cmp byte [BDA_MODE], 0x11
+        jne .colour
+        or bl, 0x0F             ; 11h: every plane (B09-12)
+.colour:
         SET_GR 0x05, 0x00       ; write mode 0
         SET_GR 0x01, 0x00       ; no set/reset
         SET_GR 0x08, 0xFF       ; every bit from the CPU
@@ -66,6 +72,7 @@ draw_planar:
         jnz .xline
 .done:  pop di
         pop dx
+        pop bx
         ret
 
 

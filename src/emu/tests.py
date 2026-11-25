@@ -40,6 +40,8 @@ Tests
   int10.pixel      AH=0Ch/0Dh: write and read pixels in every graphics mode, XOR, page 1 in mode 0Dh
   int10.gfx_text   AH=06h-0Ah, 0Eh, 13h and AH=05h pages in every graphics mode; CGA: both halves of
                    B800h, codes 80h-FFh from INT 1Fh
+  int10.mono_colour AH=09h/0Ah in 06h and 11h: BL bits 6-0 do not count, the foreground 1 or 0Fh (B09-12)
+  int10.cursor_off AH=01h: CH bits 6-5 = 01b gives CR0Ah/CR0Bh = 1Eh/00h, 10b/11b as given (B01-7)
   int10.cga_palette AH=0Bh: 0040:0066h, the border in mode 03h, background, border and palettes in
                    mode 04h and the same in 05h (B0B-13), the foreground in 06h, mode 0Dh, BH=02h
   int10.m3_calls   the milestone 3 calls in order (Superscape 3D Bench, milestone-calls.md OBS-M3):
@@ -3744,6 +3746,58 @@ def t_int10_gfx_text(c: Ctx) -> None:
                   % (mode, at(3, 0, 1), at(3, 0, 0)))
 
 
+def t_int10_mono_colour(c: Ctx) -> None:
+    """AH=09h in the 2-colour modes 06h and 11h (B09-12): BL bits 6-0 do not change the drawing, so a
+    character written with BL = 00h, 01h or 02h shows and AH=08h reads it back; its pixels (AH=0Dh)
+    are the foreground, 1 in 06h and 0Fh in 11h (every plane), or 0. BL = 81h at the same cell XORs
+    the same foreground away (B09-7), and AH=0Ah draws as AH=09h (B0A-2). Issue #88."""
+    m = c.machine()
+    for mode, fg in ((0x06, 0x01), (0x11, 0x0F)):
+        height = 8 if mode == 0x06 else 16
+        for ah, bl in ((0x09, 0x00), (0x09, 0x01), (0x09, 0x02), (0x0A, 0x00), (0x09, 0x7E)):
+            m.int10(mode)
+            m.int10(0x0200, dx=0)
+            m.int10((ah << 8) | 0x41, bx=bl, cx=1)
+            m.int10(0x0200, dx=0)
+            got = m.int10(0x0800)['ax'] & 0xFF
+            check(got == 0x41, 'mode %02Xh AH=%02Xh BL=%02Xh: AH=08h reads %02Xh, not 41h' % (mode, ah, bl, got))
+            pix = {m.int10(0x0D00, cx=x, dx=y)['ax'] & 0xFF for y in range(height) for x in range(8)}
+            check(pix == {0, fg}, 'mode %02Xh AH=%02Xh BL=%02Xh: pixel values %s, not 00h and %02Xh'
+                  % (mode, ah, bl, ' '.join('%02Xh' % v for v in sorted(pix)), fg))
+            m.int10(0x0941, bx=0x81, cx=1)
+            m.int10(0x0200, dx=0)
+            got = m.int10(0x0800)['ax'] & 0xFF
+            check(got == 0, 'mode %02Xh BL=%02Xh then 81h: AH=08h reads %02Xh, not 00h' % (mode, bl, got))
+
+
+def t_int10_cursor_off(c: Ctx) -> None:
+    """AH=01h with CH bits 6-5 = 01b hides the cursor with CR0Ah/CR0Bh = 1Eh/00h whatever the rest of CX,
+    with cursor emulation on and off, in modes 03h and 07h; 10b and 11b go to CR0Ah/CR0Bh as given, not
+    scaled; 0040:0060h keeps CX as given (B01-7, B01-2). 0607h is still scaled with emulation on
+    (B01-4). Issue #89."""
+    m = c.machine()
+    for emul in (0x00, 0x01):
+        for mode in (0x03, 0x07):
+            m.int10(0x1200 | emul, bx=0x34)
+            m.int10(mode)
+            cr = m.r['crtc']
+            cases = [(cx, 0x1E00) for cx in (0x2000, 0x2607, 0x2F0F, 0x3F00)]
+            cases += [(cx, cx) for cx in (0x4607, 0x6000, 0x7F1F)]
+            for cx, want in cases:
+                m.int10(0x0100, cx=cx)
+                got = cr.get(0x0A, 0) << 8 | cr.get(0x0B, 0)
+                check(got == want and bda(m, 0x60, 2) == cx, 'emulation %s, mode %02Xh, CX=%04X: CR0A/0B %04X, '
+                      '0040:0060h %04X; expected %04X and %04X' % ('off' if emul else 'on', mode, cx, got,
+                                                                    bda(m, 0x60, 2), want, cx))
+            m.int10(0x0100, cx=0x0607)
+            got = cr.get(0x0A, 0) << 8 | cr.get(0x0B, 0)
+            h = bda(m, 0x85)
+            want = 0x0607 if emul else (h - 3) << 8 | (h - 2)
+            check(got == want, 'emulation %s, mode %02Xh, CX=0607h: CR0A/0B %04X, expected %04X'
+                  % ('off' if emul else 'on', mode, got, want))
+    m.int10(0x1200, bx=0x34)
+
+
 def t_int10_cga_palette(c: Ctx) -> None:
     """AH=0Bh (B0B-1 to B0B-7): 0040:0066h takes BL bits 4-0 (BH=00h) or bit 0 as bit 5 (BH=01h);
     mode 03h: the border AR11 only, in RGBI coding (B0B-2, B0B-3); mode 04h: after the mode set
@@ -4647,7 +4701,7 @@ def t_window_map(c: Ctx) -> str:
 CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13), ('int10.palette', t_int10_palette),
-               ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.cga_palette', t_int10_cga_palette),
+               ('int10.font', t_int10_font), ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cga_palette', t_int10_cga_palette),
                ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
@@ -4698,10 +4752,6 @@ EXPECTED_FAIL = {
     # 4F07h; the rest is refused by design
     'validate_vbe': '4F08h (spec C VBE-3: not in milestones 1-4)',
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
-    'vgatest.06': 'AH=09h in the 2-colour modes 06h and 11h with colour 0: VGATEST reads the character back, '
-                  'B09-6 draws it in colour 0 (question Q-2026-11-23-1 to the dirty side)',
-    'vgatest.16': 'AH=01h CX=2000h with cursor emulation on in mode 03h: VGATEST wants CR0Ah/CR0Bh = 1Eh/00h, '
-                  'B01-5 and B01-7 give 20h/00h (question Q-2026-11-23-4 to the dirty side)',
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
     'validate*.vbe.4f08_*': '4F08h (spec C VBE-3: not in milestones 1-4)',
 }

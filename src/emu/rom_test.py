@@ -60,7 +60,7 @@ Tests
                last cell scrolls the page up with the bottom line's first
                attribute, AH=03h reads the cursor and shape back
   int10_window in mode 03h: AH=01h stores CX and scales 0607h to CR0A/0B =
-               0Dh/0Eh; AH=06h/07h scroll a window up and down (only the
+               0Dh/0Eh, CX=2000h gives 1Eh/00h (cursor off); AH=06h/07h scroll a window up and down (only the
                window changes, blanks in BH's attribute, AL=0 clears it);
                AH=05h sets the page, its start and CR0Ch/0Dh
   int10_chars  in mode 03h: AH=09h writes CX cells from the cursor across
@@ -603,7 +603,8 @@ def t_int10_window(c: Ctx) -> None:
     check((cr.get(0x0A), cr.get(0x0B)) == (0x0D, 0x0E), 'CX=0607h: CR0A/0B %02X/%02X, expected 0D/0E'
           % (cr.get(0x0A, 0), cr.get(0x0B, 0)))
     m.far_call(i10x(0x01, cx=0x2000) + b'\xF4')
-    check(cr.get(0x0A, 0) & 0x20, 'CX=2000h did not turn the cursor off (CR0A %02X)' % cr.get(0x0A, 0))
+    check((cr.get(0x0A), cr.get(0x0B)) == (0x1E, 0x00), 'CX=2000h: CR0A/0B %02X/%02X, expected the cursor off '
+          'as 1E/00 (B01-7)' % (cr.get(0x0A, 0), cr.get(0x0B, 0)))
     m.far_call(i10x(0x01, cx=0x0D0E) + b'\xF4')
     # a screen of row letters: row r is 80 cells of 'A' + r in attribute 07h
     m.mu.mem_write(0xB8000, b''.join(bytes([65 + r, 7]) * 80 for r in range(25)))

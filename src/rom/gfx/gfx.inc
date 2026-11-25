@@ -100,8 +100,8 @@ gfx_return:
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
-; gfx_draw: character AL in colour BL at the cell at DI (B09-5 to B09-8), its glyph from the
-; graphics font, one byte per scan line, bit 7 the leftmost pixel: INT 43h, or in the CGA modes
+; gfx_draw: character AL in colour BL at the cell at DI (B09-5 to B09-8, B09-12), its glyph from
+; the graphics font, one byte per scan line, bit 7 the leftmost pixel: INT 43h, or in the CGA modes
 ; INT 43h for codes 00h-7Fh and INT 1Fh for 80h-FFh (B09-5, B08-3); drawn by the routine of the
 ; mode's memory model. In: ES = the video memory (gfx_begin), DS = 0040h. Kept: BX, DX, DI.
 ; Clobbers: AX, CX, SI, FS.
@@ -192,7 +192,7 @@ gfx_read_char:
         jmp gfx_return
 
 ; ---------------------------------------------------------------------------
-; AH=09h, 0Ah in the graphics modes (B09-5 to B09-10, B0A-2): the character AL in colour BL, CX
+; AH=09h, 0Ah in the graphics modes (B09-5 to B09-12, B0A-2): the character AL in colour BL, CX
 ; times from the cursor of page BH on, on page BH (B09-10), the cells following each other to
 ; the right (B09-9); the cursor stays. 0Ah draws exactly as 09h.
 ; ---------------------------------------------------------------------------
