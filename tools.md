@@ -66,13 +66,17 @@ Example, the run RUNTESTS.BAT makes: `VALIDATE /V /S > VALIDATE.LOG`
 ### VBESHOW
 
 Shows the VESA modes the BIOS reports. Each mode shows a white frame and a pattern, and VBESHOW
-measures its refresh, line frequency and total lines.
+measures its refresh, line frequency and total lines. The VESA text modes (108h-10Ch) get the same
+picture in character cells: a frame of white full blocks, 16 colour bars of full blocks above and of
+the 50 % shade below, and the info box in the middle; their result line says `text`. On the current
+ROM 108h shows at 59.9 Hz; 109h-10Ch are held back (issue #98) and refused by 4F01h. The emulator test
+`vbeshow_text` checks all five, with 109h-10Ch as expected failures.
 
 ```
 VBESHOW                 list the VESA modes the BIOS reports
 VBESHOW mode [/L]       show one mode; any key returns
 VBESHOW /I [/L]         interactive: arrows select a mode, Enter shows it, Esc quits
-VBESHOW /A [/L]         every graphics mode in turn, a key for the next, summary at the end
+VBESHOW /A [/L]         every mode in turn, a key for the next, summary at the end
 VBESHOW /R [/L]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 ```
 
@@ -80,8 +84,8 @@ VBESHOW /R [/L]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 | --- | --- |
 | `mode` | the VESA mode to show, in hex (`101`, `0x101`, `101h`) |
 | `/I` | interactive mode list |
-| `/A` | every graphics mode in turn, waiting for a key after each |
-| `/R` | robot: every graphics mode for about 0.5 s, for logs of every mode switch |
+| `/A` | every mode in turn (text modes too), waiting for a key after each |
+| `/R` | robot: every mode for about 0.5 s, for logs of every mode switch |
 | `/L` | a 1-pixel vertical line pattern instead of the colour bars (LCD clock and phase adjustment) |
 | `/O reg=val` | override a register after each mode set, before the picture and the measurement: `SRxx`, `CRxx`, `GRxx` or `ARxx`, index and value in hex with 1-2 digits, up to 8 (repeat `/O`). The S3 extended registers are unlocked for the write and the locks put back. CR00-CR07 are locked by CR11 bit 7, which every mode sets: VBESHOW clears that bit for the write and puts CR11 back as found, so an `/O CR11` given before stays as given (the overrides are applied in order; issue #52) |
 | `/V` | debug log in `VBESHOW.DBG`: the ROM version, the BIOS calls, registers and timing |

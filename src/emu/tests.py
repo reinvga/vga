@@ -110,6 +110,11 @@ Tests
                    parsed timing or the reason the mode was skipped, and every measured line (Hz, kHz,
                    lines total) must match the model's frame() for that mode; /O CR54 and SR18 show
                    in the register dump, and /O CR03=83 too, with CR11 bit 7 back (issue #52)
+  vbeshow_text     VBESHOW in each VESA text mode 108h-10Ch, one check each (vbeshow_text.<mode>h): exit
+                   code 0, the result line (columns x rows x 4 text, the rate within 0.5 % of VBE12_MODES,
+                   the total lines), three D:INF lines and, while VBESHOW waits for its key, the white
+                   frame, the 16 bars and the info box in the text buffer. 109h-10Ch are XFAIL: held back
+                   in the ROM (issue #98), 4F01h refuses them
   vgashow           VGASHOW lists the standard modes 00h-13h and runs them (/A, /R) with measured
                    refresh and line frequency; "VGASHOW 13" prints the result line (mode, resolution,
                    Hz, kHz, lines) and draws the same info centred on the screen (text modes on the
@@ -973,7 +978,7 @@ def t_vbeshow(c: Ctx) -> None:
     res = out.split('/R results:', 1)[1].split('\r\n')
     nores = []
     for mode in sorted(set(want)):
-        hit = [l for l in res if re.match(r'Mode %04X  \S+, [\d.]+ Hz\s+[\d.]+ kHz\s+\d+ lines total' % mode, l)
+        hit = [l for l in res if re.match(r'Mode %04X  \S+(?: text)?, [\d.]+ Hz\s+[\d.]+ kHz\s+\d+ lines total' % mode, l)
                or re.match(r'Mode %04X: \S.*, skipped$' % mode, l)]
         if len(hit) != want.count(mode):
             nores.append('%04X x%d' % (mode, len(hit)))
@@ -986,7 +991,7 @@ def t_vbeshow(c: Ctx) -> None:
     mb = c.machine()
     bad = []
     for l in out.split('\r\n'):
-        mm = re.match(r'Mode ([0-9A-F]{4})  \S+, ([\d.]+) Hz\s+([\d.]+) kHz\s+(\d+) lines total', l)
+        mm = re.match(r'Mode ([0-9A-F]{4})  \S+(?: text)?, ([\d.]+) Hz\s+([\d.]+) kHz\s+(\d+) lines total', l)
         if not mm:
             continue                        # a skipped mode: its line carries the reason, no measurement
         mode, hz, khz, nlines = int(mm.group(1), 16), float(mm.group(2)), float(mm.group(3)), int(mm.group(4))
@@ -1029,6 +1034,64 @@ def t_vbeshow(c: Ctx) -> None:
         check('D:TEST mode 0101' in lines, 'no D:TEST mode 0101')
         check(any(l.startswith('D:REG CR00:') for l in lines), 'no register dump')
         check(any(l.startswith('D:FRM n=31') for l in lines), 'no frame timing')
+
+
+VBESHOW_TEXT = (0x108, 0x109, 0x10A, 0x10B, 0x10C)
+
+
+def vbeshow_text_errors(c: Ctx, com: bytes, mode: int) -> list[str]:
+    """What is wrong with "VBESHOW <mode> /S /V" in a VESA text mode: the run (exit code 0), the result
+    line (the mode, columns x rows x 4 text, the rate within 0.5 % of the VBE12_MODES timing, its
+    total lines), the three D:INF lines and the picture in the text buffer while VBESHOW waits for its
+    key: the white frame (DBh, 0Fh) on every edge cell, the 16 bars (DBh in the top half, B1h in the
+    bottom half, foreground colour = column x 16 / columns) and the info lines centred in it."""
+    cols, rows, _, _, tim, _ = VBE12_MODES[mode]
+    m = c.machine()
+    snap: list[bytes] = []
+    m.on_key = lambda: snap.append(m.mem(0xB8000, cols * rows * 2))
+    r = m.run_com(com, '%X /S /V' % mode)
+    c.save('VBESHOW-%X' % mode, r)
+    out = bytes(r.stdout).decode('latin1')
+    if r.exit != ('exit', 0):
+        return ['ended with %s: %s' % (r.exit, out.strip()[-120:])]
+    err = []
+    mm = re.search(r'Mode %04X  %dx%dx4 text, ([\d.]+) Hz\s+([\d.]+) kHz\s+(\d+) lines total' % (mode, cols, rows), out)
+    want = tim[0] * 1e6 / (tim[1] * tim[2])
+    if not mm:
+        err.append('no result line: %r' % out.strip()[-120:])
+    elif abs(float(mm.group(1)) - want) > want * 0.005 or int(mm.group(3)) != tim[2]:
+        err.append('%s Hz %s lines, expected %.2f Hz %d lines' % (mm.group(1), mm.group(3), want, tim[2]))
+    inf = [l[6:] for l in check_dbg(r.files.get('VBESHOW.DBG'), 'VBESHOW.DBG %X' % mode) if l.startswith('D:INF ')]
+    if len(inf) != 3 or inf[0] != 'Mode %04X  %dx%dx4 text' % (mode, cols, rows):
+        err.append('D:INF lines %s' % inf)
+    if not snap:
+        return err + ['no key read while the picture was up']
+    s = snap[0]
+
+    def cell(y: int, x: int) -> int:
+        return int(s[2 * (y * cols + x)]) | int(s[2 * (y * cols + x) + 1]) << 8
+    edge = [(y, x) for y in range(rows) for x in range(cols) if y in (0, rows - 1) or x in (0, cols - 1)]
+    bad = ['%d,%d=%04X' % (y, x, cell(y, x)) for y, x in edge if cell(y, x) != 0x0FDB]
+    err += ['frame cells %s' % bad[:4]] if bad else []
+    for y, ch in ((1, 0xDB), (rows - 2, 0xB1)):
+        bad = ['%d,%d=%04X' % (y, x, cell(y, x)) for x in range(1, cols - 1) if cell(y, x) != (x * 16 // cols) << 8 | ch]
+        err += ['bar cells %s' % bad[:4]] if bad else []
+    for n, text in enumerate(inf):
+        row = bytes(s[2 * ((rows - 3) // 2 + n) * cols::2][:cols]).decode('latin1')
+        if ' %s ' % text not in row:
+            err.append('info line %d not on the screen: %r' % (n, row.strip()))
+    return err
+
+
+def t_vbeshow_text(c: Ctx) -> str:
+    """VBESHOW in every VESA text mode, 108h-10Ch, one check each (vbeshow_text.<mode>h, see
+    vbeshow_text_errors). 109h-10Ch are held back in the ROM (issue #98): 4F01h refuses them, so their
+    checks are in EXPECTED_FAIL until the modes come back."""
+    com = c.tool('VBESHOW.COM')
+    for mode in VBESHOW_TEXT:
+        err = vbeshow_text_errors(c, com, mode)
+        c.sub('vbeshow_text.%xh' % mode, 'FAIL' if err else 'PASS', '; '.join(err))
+    return '%d text modes' % len(VBESHOW_TEXT)
 
 
 def t_vgashow(c: Ctx) -> None:
@@ -4753,7 +4816,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
@@ -4792,6 +4855,8 @@ EXPECTED_FAIL = {
     # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
     # (docs/cleanroom/spec-d-sense.md)
     'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
+    # VBESHOW in the 132-column text modes: held back in the ROM (vesaparm.py HELD), 4F01h refuses them
+    'vbeshow_text.10[9abc]h': 'VESA 109h-10Ch, held back until issue #98 (132-column text) is fixed',
     # the tests that need VBE as a whole
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
@@ -4807,7 +4872,7 @@ TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
-    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
+    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
