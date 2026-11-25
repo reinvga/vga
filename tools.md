@@ -21,7 +21,7 @@ in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-
 - `VGAREGS.COM`: register snapshot (SR, CR, GR, PCI) appended to VGAREGS.TXT;
 - `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
 - `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots,
-  and packs the logs into `RESULTS.ZIP`;
+  and packs the logs into a numbered archive in `RESULTS` (`RESULTS\764P_001.ZIP`);
 - `ZIP.EXE`: Info-ZIP for DOS, which `RUNTESTS.BAT` packs the results with;
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
 
@@ -180,17 +180,22 @@ Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`
 
 The test run for a real card. It runs VALIDATE, `VBESHOW /R` and `VGASHOW /R`, each
 with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
-and packs the logs into `RESULTS.ZIP` with `ZIP.EXE` (Info-ZIP for DOS). Copy `TOOLS.ZIP`'s files
-to one folder on the DOS machine and run it there, with a label naming the card (up to nine words,
-required):
+and packs the logs with `ZIP.EXE` (Info-ZIP for DOS) into a new archive in the `RESULTS` folder,
+which it makes if needed. Copy `TOOLS.ZIP`'s files to one folder on the DOS machine and run it there,
+with a label naming the card (up to nine words, required); the first word is the chip code, `764P`,
+`764X`, `765` or `775`:
 
 ```
 RUNTESTS 764X 2MB 70MHz
 ```
 
-The label goes to `CARD.TXT`, so every results archive says which card it came from. Without a
-label RUNTESTS says how to give one and stops before any test; it makes no `RESULTS.ZIP`.
-`RESULTS.ZIP` holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
+The archive is named after the chip code and a run number, `RESULTS\764X_001.ZIP` for the first
+run, then `764X_002.ZIP` and so on: one more than the highest number already in `RESULTS` for that
+chip, so no run overwrites an earlier one. The chip code is limited to those four because a longer
+first word (`764-P`) would not fit DOS's 8.3 names. The label goes to `CARD.TXT`, so every results
+archive says which card it came from. Without a label, or with another first word, RUNTESTS says
+how to give one and stops before any test; it also stops before any test when `RESULTS` already
+holds the chip's `_999.ZIP`. The archive name is printed at the end. The archive holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
 `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
 `VGALOG3.BIN` (VGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
 `CRC=` of the `D:ENV ... VROM=` record, [src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).

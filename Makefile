@@ -112,7 +112,7 @@ build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) build/toolsha.txt | b
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
 	cp $< $@
 
-# ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS.ZIP with it
+# ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS\<chip>_<nnn>.ZIP with it
 build/ZIP.EXE: src/tools/ZIP.EXE | build
 	cp $< $@
 
