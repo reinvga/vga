@@ -3740,10 +3740,14 @@ texp:   ; DX pos, BX expected
 ;                              8 lines a row; 2 bytes a column in 04h, 1 in 06h) after AH=06h/07h, full
 ;                              screen and windows, fill = BH: 1 mode 04h AH=06h full, 2 04h AH=07h
 ;                              window, 4 06h AH=06h window, 8 06h AH=07h AL=0 full screen
-;   AH=09h/0Ah graphics XOR    per mode 04h, 06h, 0Dh, 12h: the glyph of AX=1130h written with AH=09h
-;                              (pixels by AH=0Dh: colour where the font bit is set, 0 elsewhere), the
-;                              same with BL bit 7 set leaves the cell 0 (XOR), AH=0Ah writes the
-;                              glyph too: fail bits 1, 2, 4, 8 (one per mode)
+;   AH=09h/0Ah graphics XOR    per mode 04h, 06h, 0Dh, 12h, 11h: the glyph of AX=1130h written with
+;                              AH=09h (pixels by AH=0Dh: the foreground where the font bit is set, 0
+;                              elsewhere), the same with BL bit 7 set leaves the cell 0 (XOR), AH=0Ah
+;                              writes the glyph too: fail bits 1, 2, 4, 8, 10h (one per mode). The
+;                              foreground is BL in 04h, 0Dh and 12h; the 2-colour modes take none from
+;                              BL bits 6-0 (VGATEST test 6 writes there with BL = 00h and reads the
+;                              characters back): 06h is written with BL = 00h and 11h with BL = 02h,
+;                              and the foreground is 1 in 06h and 0Fh (every plane) in 11h
 ;   AX=1120h-1124h fonts       1 1120h: INT 1Fh vector, 2 1121h: INT 43h, BDA 485h height, 484h rows-1
 ;                              for BL=1-3 (14, 25, 43 rows), 4 BL=0 rows from DL, 8 1122h/1123h/1124h:
 ;                              INT 43h = the 8x14/8x8/8x16 table of AX=1130h, height 14/8/16 and 25
@@ -4086,7 +4090,9 @@ txor:   TB C_CGA,'AH=09/0A graphics glyph and XOR'
         je .e
         push si
         mov ah,[si+1]
-        mov [tmpb],ah                   ; colour
+        mov [tmpb],ah                   ; BL
+        mov ah,[si+3]
+        mov [xfg],ah                    ; the foreground it draws
         mov al,[si]
         xor ah,ah
         int 0x10
@@ -4139,7 +4145,7 @@ txor:   TB C_CGA,'AH=09/0A graphics glyph and XOR'
         xor ah,ah
         or [fails],ax
 .ok:    pop si
-        add si,3
+        add si,4
         jmp .m
 .e:     call tend
         ret
@@ -4161,7 +4167,7 @@ xwrite: push ax
 
 xcheck: mov dx,0x0202
         mov al,'M'
-; AL = char, DX = cell: every pixel (AH=0Dh) is the colour [tmpb] where the glyph bit is set, else 0
+; AL = char, DX = cell: every pixel (AH=0Dh) is the foreground [xfg] where the glyph bit is set, else 0
 
 xcheckc:
         push es
@@ -4194,8 +4200,7 @@ xcheckc:
         xor ah,ah
         shl byte [xbits],1
         jnc .z
-        mov ah,[tmpb]
-        and ah,0x7F
+        mov ah,[xfg]
 .z:     cmp al,ah
         jne .x
         inc di
@@ -4208,7 +4213,8 @@ xcheckc:
 .x:     pop es
         ret
 
-xortab: db 0x04,3,1, 0x06,1,2, 0x0D,0x0C,4, 0x12,0x0E,8, 0
+xortab: ;  mode, BL, fail bit, the foreground drawn
+        db 0x04,3,1,3, 0x06,0,2,1, 0x0D,0x0C,4,0x0C, 0x12,0x0E,8,0x0E, 0x11,2,0x10,0x0F, 0
 
 ; ---------------------------------------------------------------- AX=1120h-1124h
 
@@ -4476,6 +4482,7 @@ xx0     dw 0
 xy0     dw 0
 xh      dw 0
 xbits   db 0
+xfg     db 0
 
 ; AH=06/07 scroll up/down, whole screen and a window. Fail bit 1: a character/attribute at a checked
 ; position differs (blank lines must carry the fill attribute).

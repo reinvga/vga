@@ -10,9 +10,10 @@
 ; set_cursor, cursor_of_page, crtc_write_pair.
 
 ; ---------------------------------------------------------------------------
-; AH=01h (B01-1 to B01-8; Ferraro 11.3.1): the cursor shape, CH = start line (bit 5 = cursor
-; off), CL = end line. CX goes to 0040:0060h as given (B01-2); in a text mode CR0Ah/CR0Bh get it,
-; scaled to the character height when cursor emulation is on (cursor_emulate).
+; AH=01h (B01-1 to B01-8; Ferraro 11.3.1): the cursor shape, CH = start line (bits 6-5 = 01b:
+; cursor off), CL = end line. CX goes to 0040:0060h as given (B01-2); in a text mode CR0Ah/CR0Bh
+; get it, 1E00h for a cursor that is off, scaled to the character height when cursor emulation is
+; on (cursor_emulate).
 ; ---------------------------------------------------------------------------
 i10_cursor_shape:
         mov cx, [bp+CALLER_CX]
@@ -24,20 +25,27 @@ i10_cursor_shape:
         call crtc_write_pair
         jmp int10_return
 
-; cursor_emulate: CX = the shape as programs give it for an 8-line CGA cell, scaled to the
-; character height (0040:0085h) when emulation is on (0040:0087h bit 0 = 0; B01-4, B01-5; Ferraro
-; 11.13.7). The scaling is a project choice within Ferraro 11.13.7:
-;   cursor off (CH bit 5), an 8-line cell, or an overbar (end line <= 3): unchanged;
+; cursor_emulate: CX = the shape as programs give it for an 8-line CGA cell, made the CR0Ah/CR0Bh
+; pair. CH bits 6-5 = 01b (cursor off): 1E00h, a start line above the end line (B01-6), whatever
+; the rest of CX and emulation on or off; 10b or 11b: CX as given, never scaled (B01-7). 00b:
+; scaled to the character height (0040:0085h) when emulation is on (0040:0087h bit 0 = 0; B01-4,
+; B01-5; Ferraro 11.13.7). The scaling is a project choice within Ferraro 11.13.7:
+;   an 8-line cell or an overbar (end line <= 3): unchanged;
 ;   an underline (start + 2 >= end): the same thickness, ending on line height - 2 (0607h ->
 ;     0D0Eh at 16 lines, 0B0Ch at 14: IBM's defaults, B00-18);
 ;   a full block (start <= 2): from the start to the last line;
 ;   otherwise a half block: from line height / 2 to the last line.
 ; Clobbers: AX, BL, DL.
 cursor_emulate:
-        test byte [BDA_VIDEO_CTL], VIDEO_CTL_NO_EMUL
+        mov al, ch
+        and al, 0x60
+        jz .emul                ; 00b: a cursor that shows
+        cmp al, 0x20
+        jne .done               ; 10b, 11b: as given (B01-7)
+        mov cx, 0x1E00          ; 01b, off: start 1Eh above end 00h (B01-7)
+        ret
+.emul:  test byte [BDA_VIDEO_CTL], VIDEO_CTL_NO_EMUL
         jnz .done               ; emulation off: as given (B01-3)
-        test ch, 0x20
-        jnz .done               ; cursor off: as given
         mov bl, [BDA_CHAR_HEIGHT]
         cmp bl, 8
         jbe .done               ; an 8-line cell needs no scaling

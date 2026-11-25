@@ -17,13 +17,13 @@
 ; lines alternate between the halves of B800h: after a line in the even half the next is at the
 ; same offset in the odd half (2000h higher), after one in the odd half at the next 80 bytes of
 ; the even half (Ferraro 7.4.3). BL bit 7 = 0: the whole cell is replaced, font bit 1 giving the
-; colour (BL bits 1-0 in 04h/05h, bit 0 in 06h) and font bit 0 colour 0 (B09-6); BL bit 7 = 1:
-; the colour is XORed into the pixels whose font bit is 1 (B09-7).
+; colour (BL bits 1-0 in 04h/05h; in 06h always 1, BL bits 6-0 do not count, B09-12) and font
+; bit 0 colour 0 (B09-6); BL bit 7 = 1: the colour is XORed into the pixels whose font bit is 1
+; (B09-7).
 ; 04h/05h: a glyph byte becomes a word, each font bit 2 bits, its high nibble the first byte
 ; (pixels 0-3) and its low nibble the second, through cga_spread; ANDed with the colour in every
-; 2-bit pixel (colour x 5555h) that is the line's two bytes. 06h: the glyph byte ANDed with FFh
-; for colour 1 or 00h for colour 0. In: ES = B800h, DS = 0040h. Kept: BX, DX, DI.
-; Clobbers: AX, CX, SI.
+; 2-bit pixel (colour x 5555h) that is the line's two bytes. 06h: the glyph byte as it is.
+; In: ES = B800h, DS = 0040h. Kept: BX, DX, DI. Clobbers: AX, CX, SI.
 cga_spread:                     ; a nibble, bit 3 the leftmost pixel, as four 2-bit pixels
 %assign n 0
 %rep 16
@@ -56,21 +56,16 @@ draw_cga:
         call cga_next_line
         jnz .xor2
         jmp .done
-.mono:  mov dl, bl
-        and dl, 0x01
-        neg dl                  ; DL = FFh for colour 1, 00h for colour 0
-        test bl, 0x80
+.mono:  test bl, 0x80          ; 06h: font bit 1 is pixel value 1 (B09-12)
         jnz .xor1
 .put1:  mov al, [fs:si]
         inc si
-        and al, dl
         mov [es:di], al
         call cga_next_line
         jnz .put1
         jmp .done
 .xor1:  mov al, [fs:si]
         inc si
-        and al, dl
         xor [es:di], al
         call cga_next_line
         jnz .xor1
