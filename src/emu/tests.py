@@ -181,6 +181,9 @@ Tests
   vgaregs          VGAREGS.COM and VGAREGSW.EXE (the Win32 one on a 32-bit CPU with the same register
                    model, vgaemu.run_pe32) write the same snapshot, keep indexes and locks, and
                    VGAREGSW /W logs register changes with their time (cursor registers ignored)
+  nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
+                   modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
+                   ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
   mono             (emulator only) monochrome addressing: mode 07h from colour and back (CRTC port, MISC,
                    equipment word bits 4-5, BDA), the grey of attributes 00h/07h/0Fh in 07h (00/2A/3F),
                    text output, cursor and scrolls at B000, 350 lines,
@@ -1869,6 +1872,42 @@ def t_dacdump(c: Ctx) -> str:
     check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'DACDUMP '),
           '/H ended with %s, %r' % (h.exit, bytes(h.stdout)[:60]))
     return '256 entries match the DAC model, header %r' % lines[1]
+
+
+def t_nextname(c: Ctx) -> str:
+    """NEXTNAME.COM writes ZIPNAME.BAT, "set ZIPNAME=RESULTS\\<code>_<nnn>.ZIP": the code of the modelled chip
+    (764X/764P by CR2F 20h/02h on a Trio64, else 764; 765, 775, 732, 767), nnn one more than the highest
+    <code>_<three digits>.ZIP in RESULTS (001 when there is none); other names do not count. With 999 there it
+    ends with exit 1 and leaves no ZIPNAME.BAT, not even a stale one. The file is committed before the exit."""
+    com = c.tool('NEXTNAME.COM')
+    cr2f = chip_ids()[2]
+    code = {'v2': '775', 'vplus': '765', 'trio32': '732', 'uvplus': '767'}.get(
+        Machine.chip, {0x20: '764X', 0x02: '764P'}.get(cr2f, '764'))
+    other = '775' if code != '775' else '765'
+    def run(names: list[str], stale: bool = False) -> tuple[ComResult, str | None]:
+        files = {'RESULTS\\' + n: b'PK' for n in names}
+        if stale:
+            files['ZIPNAME.BAT'] = b'set ZIPNAME=RESULTS\\OLD.ZIP\r\n'
+        r = c.machine().run_com(com, '', name='NEXTNAME.COM', files=files)
+        bat = r.files.get('ZIPNAME.BAT')
+        return r, None if bat is None else bytes(bat).decode('latin1')
+    r, bat = run([])
+    want = 'set ZIPNAME=RESULTS\\%s_001.ZIP\r\n' % code
+    check(r.exit == ('exit', 0) and bat == want, 'empty RESULTS: exit %s, ZIPNAME.BAT %r, expected %r; stdout %r'
+          % (r.exit, bat, want, bytes(r.stdout)))
+    out = bytes(r.stdout).decode('latin1')
+    check(out.startswith('NEXTNAME ') and ', code %s\r\n' % code in out, 'stdout %r: no title or code %s' % (out, code))
+    check('ZIPNAME.BAT' in r.synced, 'ZIPNAME.BAT closed without a commit (AH=68h or AH=0Dh)')
+    r, bat = run(['%s_003.ZIP' % code, '%s_099.ZIP' % code, '%s_12.ZIP' % code, '%s_ABC.ZIP' % code,
+                  '%s_5000.ZIP' % code, '%s_500.ZIP' % other], stale=True)
+    want = 'set ZIPNAME=RESULTS\\%s_100.ZIP\r\n' % code
+    check(r.exit == ('exit', 0) and bat == want, 'after 099: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
+    r, bat = run(['%s_999.ZIP' % code], stale=True)
+    check(r.exit == ('exit', 1) and bat is None, 'with 999: exit %s, ZIPNAME.BAT %r, expected exit 1 and none'
+          % (r.exit, bat))
+    h = c.machine().run_com(com, '/H', name='NEXTNAME.COM')
+    check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'NEXTNAME '), '/H ended with %s' % (h.exit,))
+    return 'code %s: 001, 100 after 099, 999 refused' % code
 
 
 def t_dos_exe(c: Ctx) -> str:
@@ -4619,7 +4658,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -4683,7 +4722,7 @@ TAGS = {
     'validate_nochip': 's3 card cleanroom clean',
     'validate_mclk_board': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',

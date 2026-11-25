@@ -23,7 +23,7 @@ You are restricted in what information you can use in your code.
   | 86C765, Trio64V+ | STB Powergraph 64 and Hercules Terminator 64, 2 MB |
   | 86C775, Trio64V2/DX (and the 86C785 GX) | Gainward GW503A (board ICUVGA-GW503A, 2 MB EDO 40 ns, PCI 5333:8901) and ST775C rev C (1 MB EDO) |
 
-- Layout: `src/tools/` holds the DOS tools (VBESHOW, VGASHOW, VALIDATE, VGALOG, VGAREGS, VGAREGSW, DACDUMP) and shared includes (`src/tools/common/`); 
+- Layout: `src/tools/` holds the DOS tools (VBESHOW, VGASHOW, VALIDATE, VGALOG, VGAREGS, VGAREGSW, DACDUMP, NEXTNAME) and shared includes (`src/tools/common/`); 
   `src/rom/` holds the video bios (the PCI option rom)
   `src/emu/` holds the emulator 
 - Test machine: plain DOS on a 386 or later. Monitors: an Eizo EIZO FlexScan S2134 LCD (native 1600x1200) and a Dell

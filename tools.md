@@ -20,8 +20,10 @@ in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-
 - `VGALOG.COM`: resident INT 10h logger;
 - `VGAREGS.COM`: register snapshot (SR, CR, GR, PCI) appended to VGAREGS.TXT;
 - `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
+- `NEXTNAME.COM`: the name of the next results archive, from the chip on the card
+  (`RESULTS\764P_004.ZIP`), for RUNTESTS.BAT;
 - `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots,
-  and packs the logs into a numbered archive in `RESULTS` (`RESULTS\764P_001.ZIP`);
+  and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `ZIP.EXE`: Info-ZIP for DOS, which `RUNTESTS.BAT` packs the results with;
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
 
@@ -176,26 +178,53 @@ The same snapshot as VGAREGS, in the same format, from a Windows 9x console (a W
 
 Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`
 
+### NEXTNAME
+
+Names RUNTESTS.BAT's next results archive, `RESULTS\<code>_<nnn>.ZIP`, and writes the name to
+`ZIPNAME.BAT` as `set ZIPNAME=RESULTS\764P_004.ZIP` (a .COM program cannot set the environment of
+the batch file that runs it, so RUNTESTS runs `ZIPNAME.BAT` with `CALL`). The code is the chip on
+the card, found as VALIDATE finds it ([src/tools/common/chip.inc](src/tools/common/chip.inc)):
+
+| Code | Chip |
+| --- | --- |
+| `764X` | Trio64 with CR2F 20h, the 86C764X (the DSP-3364P card) |
+| `764P` | Trio64 with CR2F 02h, the 86C764-P (both 764-P cards) |
+| `764` | another Trio64 |
+| `765`, `775`, `785` | Trio64V+, Trio64V2/DX, Trio64V2/GX (CR6F bit 0) |
+| `732`, `767` | Trio32, Trio64UV+ |
+| `3D`, `3D2X` | Trio3D, Trio3D/2X |
+| `NONE` | no chip found |
+
+CR2F 20h and 02h are what our cards read (card runs of 25 November 2026), as in VALIDATE's MCLK
+board policy; the codes have at most four characters so that the name fits DOS's 8.3 names. `nnn` is
+one more than the highest number already in `RESULTS` for that code, `001` when there is none; only
+names of exactly that form count. An old `ZIPNAME.BAT` is deleted first. When `RESULTS` already
+holds the code's `_999.ZIP`, NEXTNAME writes no `ZIPNAME.BAT` and ends with exit code 1, as it
+does when the file cannot be written; else exit code 0. It does not make `RESULTS` (RUNTESTS does).
+
+| Option | Meaning |
+| --- | --- |
+| (none) | find the name, write `ZIPNAME.BAT` |
+| `/H`, `/?` | the help |
+
 ### RUNTESTS.BAT
 
 The test run for a real card. It runs VALIDATE, `VBESHOW /R` and `VGASHOW /R`, each
 with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
 and packs the logs with `ZIP.EXE` (Info-ZIP for DOS) into a new archive in the `RESULTS` folder,
 which it makes if needed. Copy `TOOLS.ZIP`'s files to one folder on the DOS machine and run it there,
-with a label naming the card (up to nine words, required); the first word is the chip code, `764P`,
-`764X`, `765` or `775`:
+with a label naming the card (up to nine words, required):
 
 ```
-RUNTESTS 764X 2MB 70MHz
+RUNTESTS DSP-3364P 2MB 70MHz
 ```
 
-The archive is named after the chip code and a run number, `RESULTS\764X_001.ZIP` for the first
-run, then `764X_002.ZIP` and so on: one more than the highest number already in `RESULTS` for that
-chip, so no run overwrites an earlier one. The chip code is limited to those four because a longer
-first word (`764-P`) would not fit DOS's 8.3 names. The label goes to `CARD.TXT`, so every results
-archive says which card it came from. Without a label, or with another first word, RUNTESTS says
-how to give one and stops before any test; it also stops before any test when `RESULTS` already
-holds the chip's `_999.ZIP`. The archive name is printed at the end. The archive holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
+The archive's name comes from NEXTNAME, before any test: the chip code read from the card and a
+run number, `RESULTS\764X_001.ZIP` for the first run, then `764X_002.ZIP` and so on, so no run
+overwrites an earlier one. The name is printed at the end. The label goes to `CARD.TXT`, so every
+results archive says which card it came from. Without a label RUNTESTS says how to give one and
+stops before any test; it also stops before any test when NEXTNAME finds no name (999 reached).
+The archive holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
 `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
 `VGALOG3.BIN` (VGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
 `CRC=` of the `D:ENV ... VROM=` record, [src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).
@@ -213,8 +242,8 @@ that wrote it, as the ROM's sign-on (`reinVGA-0.1.0-<sha>`) names the ROM.
 
 ## Tests
 
-The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, VGAREGS, VGAREGSW, VGASHOW,
-VBESHOW, VGALOG and VALIDATE (`validate.*`, one result per check) against the ROM, with the tools
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, NEXTNAME, VGAREGS, VGAREGSW,
+VGASHOW, VBESHOW, VGALOG and VALIDATE (`validate.*`, one result per check) against the ROM, with the tools
 built in `build/` (`--build`).
 
 VALIDATE's tests are divided into eight groups, each with a tag (the header of
