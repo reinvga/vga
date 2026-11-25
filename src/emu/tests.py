@@ -1666,25 +1666,28 @@ def vlog_faulty(out: str, dl: list[str]) -> None:
 
 def vlog_ppv(dl: list[str], banks: int, probes: int) -> None:
     """The planar window probe (D:PPV, issue #99), once after each planar check fail (102h, 104h) and
-    once after the planar pages fail: 8 variants each, with their registers and every bank's dword.
+    once after the planar pages fail: 9 variants each, with their registers, every bank's dword and
+    the registers again after the reads (the same in the model: the last bank is set again).
     The model's planar window stays on bank 0 (vlog_faults), so every planar variant shows its last
     tag in every bank; variant 7 (chain 4, CR6A = bank) is the packed path, where each bank shows
     its own tag."""
     pv = [re.fullmatch(r'D:PPV v=([0-9A-F]{2}) CR31=([0-9A-F]{2}) CR3A=[0-9A-F]{2} CR40=[0-9A-F]{2} '
-                       r'CR35=[0-9A-F]{2} CR51=[0-9A-F]{2} CR6A=[0-9A-F]{2} SR04=([0-9A-F]{2}) got=((?: [0-9A-F]{8})+)', l)
+                       r'CR35=[0-9A-F]{2} CR51=[0-9A-F]{2} CR6A=[0-9A-F]{2} SR04=([0-9A-F]{2}) got=((?: [0-9A-F]{8})+) after: (CR31=.*)', l)
           for l in dl if l.startswith('D:PPV')]
-    check(probes > 0 and len(pv) == 8 * probes and all(pv),
+    check(probes > 0 and len(pv) == 9 * probes and all(pv),
           '%d probes expected, D:PPV records: %r' % (probes, [l for l in dl if l.startswith('D:PPV')]))
     for i, m in enumerate(pv):
         assert m is not None
         v = int(m.group(1), 16)
-        check(v == i % 8 + 1, 'D:PPV v=%d out of order' % v)
+        check(v == i % 9 + 1, 'D:PPV v=%d out of order' % v)
         got = m.group(4).split()
         own = ['5A5A%02X%02X' % (v, b) for b in range(banks)]
         want = own if v == 7 else [own[-1]] * banks
         check(got == want, 'D:PPV v=%d: %s, expected %s' % (v, got, want))
         check((int(m.group(3), 16) & 8) == (8 if v == 7 else 0), 'D:PPV v=%d: SR04=%s' % (v, m.group(3)))
-        check(m.group(2) == ('01' if v == 8 else '49'), 'D:PPV v=%d: CR31=%s' % (v, m.group(2)))
+        check(m.group(2) == {8: '01', 9: '41'}.get(v, '49'), 'D:PPV v=%d: CR31=%s' % (v, m.group(2)))
+        before = m.group(0)[m.group(0).index('CR31='):m.group(0).index(' got=')]
+        check(m.group(5) == before, 'D:PPV v=%d: registers changed by the reads: %s, after: %s' % (v, before, m.group(5)))
 
 
 def t_validate_vlog(c: Ctx) -> str:
