@@ -1685,7 +1685,9 @@ def vlog_ppv(dl: list[str], banks: int, probes: int) -> None:
         want = own if v == 7 else [own[-1]] * banks
         check(got == want, 'D:PPV v=%d: %s, expected %s' % (v, got, want))
         check((int(m.group(3), 16) & 8) == (8 if v == 7 else 0), 'D:PPV v=%d: SR04=%s' % (v, m.group(3)))
-        check(m.group(2) == {8: '01', 9: '41'}.get(v, '49'), 'D:PPV v=%d: CR31=%s' % (v, m.group(2)))
+        first = pv[i - i % 9]
+        mode31 = first.group(2) if first else ''    # v=1 of this probe: CR31 as the mode set left it
+        check(m.group(2) == {8: '01', 9: '41'}.get(v, mode31), 'D:PPV v=%d: CR31=%s' % (v, m.group(2)))
         before = m.group(0)[m.group(0).index('CR31='):m.group(0).index(' got=')]
         check(m.group(5) == before, 'D:PPV v=%d: registers changed by the reads: %s, after: %s' % (v, before, m.group(5)))
 

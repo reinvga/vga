@@ -14,10 +14,10 @@
 ; to 00h the same way; with chain 4 (the entry's SR04 = 0Eh) each byte goes to the plane of its
 ; address bits 1-0, so the 64 KB written are every pixel of the screen and more.
 ; A VESA graphics mode: all of video memory to 00h, every 64 KB bank of it in turn through the
-; window at A0000h (CR6A, CR31 bits 0 and 3 = 1 by now: bit 3, the enhanced mapping, reaches
-; past 256 KB, also in a planar mode, VGADOC S3.TXT CR31, issue #99), and bank 0 in the window
-; again at the end (VBE-43: project choice, all M bytes, so the pages off the screen are clean
-; too; MODE-128).
+; window at A0000h (CR6A, CR31 bit 0 = 1 by now; bits 3 and 6 in the packed and direct colour
+; modes, not in the planar ones, whose window wrapped at 256 KB with either on the cards, issue
+; #99), and bank 0 in the window again at the end (VBE-43: project choice, all M bytes, so
+; the pages off the screen are clean too; MODE-128).
 ; In a planar mode a window holds 64 KB of each plane, 256 KB of video memory, 4 of CR6A's 64 KB
 ; pages (T32/64 CR6A: the pages count video memory; spec C 4 of #200 as VALIDATE's planar
 ; pages test has it): the bank goes up by 4, and every byte written goes to the four planes as

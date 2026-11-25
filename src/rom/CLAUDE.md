@@ -63,12 +63,15 @@ What the cards showed that the data book and the emulators do not; each comes wi
   CR31 bit 6 on locked up the machine soon after the mode set (at the latest at the next write to
   video memory or mode set); with it off the text was garbled. So 109h-10Ch are held back
   (`HELD` in [vesaparm.py](vesaparm.py)) until Q-2026-11-24-5 is answered. Issue #98.
-- The planar VESA modes (102h, 104h) need CR31 bit 3 (the enhanced mapping) as well as bit 0. With
-  the IBM mapping (bit 3 = 0) the window reaches only the first 256 KB, so every 4F05h bank
-  aliased to bank 0 on the 764X and 764-P cards (VGADOC S3.TXT CR31 bit 3: "Set to enable access
-  to video memory above 256k"); the data book does not say it. Bit 3 forces doubleword addressing,
-  in which a dword is a byte of each plane, so CR13 and the display start keep their planar
-  values. The emulator wraps the planar window at 256 KB while bit 3 is 0. Issue #99.
+- The planar VESA modes (102h, 104h) keep the IBM mapping: CR31 = 01h, bit 3 (the enhanced
+  mapping) and bit 6 (high speed text font fetch) off, with the bank in CR6A = bank x 4. With bit
+  3 on (ROM 0.1.17, after reading VGADOC S3.TXT CR31 bit 3 "Set to enable access to video memory
+  above 256k") the window wrapped at 256 KB of memory whatever the bank register; CR31 = 01h
+  reached every bank (VALIDATE /V D:PPV, late and early 764-P). Bit 6 does the same: with CR31 =
+  41h (the ROM before 0.1.17, bit 6 from the 40 MHz rule) every bank aliased on the early 764-P and
+  the 764X, and on the early 764-P the probe's 41h aliased where 01h reached every bank. The data
+  book says none of this. The emulator wraps the planar window at 256 KB while bit 3 or bit 6 is
+  1. Issue #99.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`

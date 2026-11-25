@@ -49,9 +49,11 @@ What is emulated
     interleaved bytes of the same memory (plane p, address a is vram[4a + p], so a mode 13h byte at A
     is plane A AND 3 at address A / 4) and the window's plane address starts at page x 16 KB, with the
     plane logic: map mask, read map, bit mask, set/reset, latches, write modes 0-2, read modes 0 and 1.
-    With the IBM VGA mapping (CR31 bit 3 = 0) the plane address wraps at 64 KB, so the window
-    reaches only the first 256 KB whatever the page (VGADOC S3.TXT CR31 bit 3: "Set to enable access
-    to video memory above 256k"; the card runs of issue #99, where every planar bank aliased).
+    With the enhanced mapping (CR31 bit 3 = 1) or the high speed font fetch (CR31 bit 6 = 1) the
+    plane address wraps at 64 KB, so the window reaches only the first 256 KB whatever the page;
+    with both 0 the page reaches the whole plane. The data book says none of it; these are the
+    764-P cards of issue #99 (VALIDATE /V D:PPV: every variant with bit 3 or bit 6 wrapped at
+    256 KB, CR31 = 01h reached every bank).
     With linear addressing on at another base (CR58 bit 4) the window at A0000 is off: writes are
     lost and reads give FFh, as on the chip. It is off the same way while GR06 bits 3-2 map only
     B0000h or B8000h (the text modes; T32/64 GR6), unless CR31 bit 3 forces the 64 KB map at A0000h
@@ -616,10 +618,10 @@ class Machine:
     WINDOW_CR = (0x31, 0x35, 0x51, 0x58, 0x59, 0x5A, 0x6A)
 
     def _plane_size(self) -> int:
-        """The plane addresses the planar window reaches: the whole plane with the enhanced mapping
-        (CR31 bit 3 = 1), else 64 KB of it, 256 KB of memory (module docstring, issue #99)."""
+        """The plane addresses the planar window reaches: the whole plane while CR31 bits 3 and 6
+        are 0, else 64 KB of it, 256 KB of memory (module docstring, issue #99)."""
         n = len(self.vram) // 4
-        return n if self.r['crtc'].get(0x31, 0) & 0x08 else min(n, 0x10000)
+        return min(n, 0x10000) if self.r['crtc'].get(0x31, 0) & 0x48 else n
 
     def _wkey(self) -> tuple[str, int]:
         """What the window at A0000h should show now: ('off' | 'planar' | 'packed', page base)."""
