@@ -115,12 +115,17 @@ Tests
                    the total lines), three D:INF lines and, while VBESHOW waits for its key, the white
                    frame, the 16 bars and the info box in the text buffer. 109h-10Ch are XFAIL: held back
                    in the ROM (issue #98), 4F01h refuses them
-  vgashow           VGASHOW lists the standard modes 00h-13h and runs them (/A, /R) with measured
-                   refresh and line frequency; "VGASHOW 13" prints the result line (mode, resolution,
+  vgashow           VGASHOW lists its modes (00h-03h and 07h at 400 lines, 11h-13h) and runs them (/A, /R) with measured
+                   refresh and line frequency (every mode at its IBM timing, stdshow_check); "VGASHOW 13" prints the result line (mode, resolution,
                    Hz, kHz, lines) and draws the same info centred on the screen (text modes on the
                    text screen, graphics modes as a black box with white 8x16 text); /V log
                    VGASHOW.DBG with D:TEST mode, D:INF info-box lines, D:REG and D:FRM records; all
                    PASS on the current ROMs (mono modes 07h/0Fh measured at 3B4h/3BAh)
+  cgashow          CGASHOW /R /S /V: the CGA modes 00h-06h, the text modes at 200 lines (AH=12h BL=30h
+                   AL=00h before every mode set, 8x8 cells), each at 70 Hz and 449 lines, the IBM
+                   resolutions, 0040:0088h-0089h as before the run, a mode of another tool refused
+  egashow          EGASHOW /R /S /V: 00h-03h and 07h at 350 lines (AL=01h, 8x14 and 9x14 cells) and
+                   0Dh-10h, each at 70 Hz and 449 lines, as cgashow
   validate_vga     VALIDATE's VGA, Mode X and VGA BIOS function parts (built with nasm from the source
                    with the rest cut out): every test passes (registers, BIOS data, refresh, planar
                    memory, palettes, AH=01h-1Ch, AH=13h, CGA scroll, graphics XOR, AX=1120h-1124h, the
@@ -1094,6 +1099,75 @@ def t_vbeshow_text(c: Ctx) -> str:
     return '%d text modes' % len(VBESHOW_TEXT)
 
 
+# The standard mode viewers (src/tools/common/stdshow.inc): each tool's modes with the result line
+# its /R run must print (IBM resolution and colour depth), the refresh in Hz and the CRTC total
+# lines of the IBM VGA timing, and its AH=12h BL=30h scan line choice with the character height
+# (0040:0085h) of its text modes (MODE-3).
+STDSHOW: dict[str, tuple[int, int, dict[int, tuple[str, float, int]]]] = {
+    'CGASHOW': (0, 8, {0x00: ('320x200x16 text', 70.1, 449), 0x01: ('320x200x16 text', 70.1, 449),
+                       0x02: ('640x200x16 text', 70.1, 449), 0x03: ('640x200x16 text', 70.1, 449),
+                       0x04: ('320x200x4 graphics', 70.1, 449), 0x05: ('320x200x4 graphics', 70.1, 449),
+                       0x06: ('640x200x2 graphics', 70.1, 449)}),
+    'EGASHOW': (1, 14, {0x00: ('320x350x16 text', 70.1, 449), 0x01: ('320x350x16 text', 70.1, 449),
+                        0x02: ('640x350x16 text', 70.1, 449), 0x03: ('640x350x16 text', 70.1, 449),
+                        0x07: ('720x350x2 text', 70.1, 449), 0x0D: ('320x200x16 graphics', 70.1, 449),
+                        0x0E: ('640x200x16 graphics', 70.1, 449), 0x0F: ('640x350x2 graphics', 70.1, 449),
+                        0x10: ('640x350x16 graphics', 70.1, 449)}),
+    'VGASHOW': (2, 16, {0x00: ('360x400x16 text', 70.1, 449), 0x01: ('360x400x16 text', 70.1, 449),
+                        0x02: ('720x400x16 text', 70.1, 449), 0x03: ('720x400x16 text', 70.1, 449),
+                        0x07: ('720x400x2 text', 70.1, 449), 0x11: ('640x480x2 graphics', 60.0, 525),
+                        0x12: ('640x480x16 graphics', 60.0, 525), 0x13: ('320x200x8 graphics', 70.1, 449)}),
+}
+
+
+def stdshow_check(c: Ctx, tool: str) -> None:
+    """One /R /S /V run of a standard mode viewer: every mode of STDSHOW[tool] and no other, each with
+    its resolution, refresh (within 0.5 Hz) and total lines; AH=12h BL=30h with the tool's choice
+    before every mode set and the text modes' character height; 0040:0088h-0089h as before the run;
+    a mode the tool does not show refused with exit 1."""
+    sel, height, modes = STDSHOW[tool]
+    com = c.tool(tool + '.COM')
+    m = c.machine(keys=[])
+    bda0 = bytes(m.mu.mem_read(0x488, 2))
+    r = m.run_com(com, '/R /S /V', max_insn=6_000_000_000)
+    c.save(tool + '-R', r)
+    out = r.stdout.decode('latin1')
+    check(r.exit == ('exit', 0) and '/R results:' in out and 'stopped' not in out,
+          '%s /R /S ended with %s' % (tool, r.exit))
+    shown = [int(x, 16) for x in re.findall(r'^Mode ([0-9A-F]{2})h', out, re.M)]
+    check(shown == sorted(modes), '%s /R /S showed %s, not %s' % (tool, [hex(x) for x in shown],
+                                                                [hex(x) for x in sorted(modes)]))
+    for mode, (res, hz, total) in modes.items():
+        g = re.search(r'^Mode %02Xh  (\S+ \S+), ([0-9.]+) Hz  [0-9.]+ kHz  (\d+) lines total' % mode, out, re.M)
+        check(g is not None and g.group(1) == res and abs(float(g.group(2)) - hz) <= 0.5
+              and int(g.group(3)) == total,
+              '%s mode %02Xh: %r, expected %s %.1f Hz %d lines' % (tool, mode, g and g.group(0), res, hz, total))
+    check(bytes(m.mu.mem_read(0x488, 2)) == bda0, '%s: 0040:0088h-0089h %s after the run, %s before' %
+          (tool, bytes(m.mu.mem_read(0x488, 2)).hex(), bda0.hex()))
+    lines = check_dbg(r.files.get(tool + '.DBG'), tool + '.DBG')
+    sets = [l for l in lines if l.startswith('D:I10> AX=12') and ' BX=0030 ' in l]
+    check(len(sets) == len(modes) and all(l.startswith('D:I10> AX=12%02X' % sel) for l in sets),
+          '%s: AH=12h BL=30h AL=%02Xh not once before each mode set: %s' % (tool, sel, sets[:3]))
+    tests = [int(l.split()[2], 16) for l in lines if l.startswith('D:TEST mode ')]
+    bda84 = [l for l in lines if l.startswith('D:REG BDA84:')]
+    for mode, bl in zip(tests, bda84):
+        if modes.get(mode, ('', 0, 0))[0].endswith('text'):
+            check(int(bl.split()[3], 16) == height, '%s mode %02Xh: character height %s, expected %d'
+                  % (tool, mode, bl.split()[3], height))
+    other = next(x for x in (0x13, 0x0D, 0x04) if x not in modes)
+    rb = c.machine().run_com(com, '%02X /S' % other)
+    check(rb.exit == ('exit', 1) and b'not one of the modes' in bytes(rb.stdout),
+          '%s %02X: not refused (%s)' % (tool, other, rb.exit))
+
+
+def t_cgashow(c: Ctx) -> None:
+    stdshow_check(c, 'CGASHOW')
+
+
+def t_egashow(c: Ctx) -> None:
+    stdshow_check(c, 'EGASHOW')
+
+
 def t_vgashow(c: Ctx) -> None:
     com = c.tool('VGASHOW.COM')
     v = ' /V' if has_verbose() else ''
@@ -1114,7 +1188,7 @@ def t_vgashow(c: Ctx) -> None:
     out = rr.stdout.decode('latin1')
     check(rr.exit == ('exit', 0) and '/R results:' in out and 'stopped' not in out,
           'VGASHOW /R /S ended with %s' % (rr.exit,))
-    miss = [m for m in (list(range(8)) + list(range(0x0D, 0x14))) if 'Mode %02Xh' % m not in out]
+    miss = [m for m in STDSHOW['VGASHOW'][2] if 'Mode %02Xh' % m not in out]
     check(not miss, 'VGASHOW /R /S: missing modes %s' % [hex(m) for m in miss])
     # the resolutions of the default 400-line VGA text modes (docs/bios-rules.md MODE-3)
     for want in ('Mode 00h  360x400x16 text', 'Mode 01h  360x400x16 text', 'Mode 02h  720x400x16 text',
@@ -1141,6 +1215,7 @@ def t_vgashow(c: Ctx) -> None:
               and 'Hz' in inf[1] and 'kHz' in inf[1] and 'lines total' in inf[1]
               and inf[2] == 'D:INF Press any key',
               'VGASHOW 13 /V: no info-box D:INF lines: %s' % inf)
+    stdshow_check(c, 'VGASHOW')
 
 
 def no_time(out: bytes | bytearray) -> bytes:
@@ -4816,7 +4891,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vgashow', t_vgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init),
@@ -4872,7 +4947,7 @@ TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
-    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vgashow': 'mda cga ega vga tools card cleanroom clean',
+    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
@@ -4900,7 +4975,7 @@ TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VA
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
-            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'validate_vga': 30,
+            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'validate_vga': 30,
             'sense': 15, 'vgatest': 40}
 
 

@@ -15,15 +15,17 @@ in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-
 
 - `VALIDATE.COM`: the VBIOS test tool: INT 10h, VBE and the chip setup against public sources;
 - `VBESHOW.COM`: shows each VBE mode and measures its refresh and line frequency;
-- `VGASHOW.COM`: shows the standard VGA modes;
+- `VGASHOW.COM`: shows the VGA modes (text at 400 lines, 11h-13h);
+- `EGASHOW.COM`: shows the EGA modes (text at 350 lines, 0Dh-10h);
+- `CGASHOW.COM`: shows the CGA modes (text at 200 lines, 04h-06h);
 - `DACDUMP.COM`: dumps the DAC;
 - `VGALOG.COM`: resident INT 10h logger;
 - `VGAREGS.COM`: register snapshot (SR, CR, GR, PCI) appended to VGAREGS.TXT;
 - `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
 - `NEXTNAME.COM`: the name of the next results archive, from the chip on the card
   (`RESULTS\764P_004.ZIP`), for RUNTESTS.BAT;
-- `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots,
-  and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
+- `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R under VGALOG,
+  with VGAREGS snapshots, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `ZIP.EXE`: Info-ZIP for DOS, which `RUNTESTS.BAT` packs the results with;
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
 
@@ -38,8 +40,8 @@ log write to standard output, so `> FILE.LOG` keeps it.
 
 Monitor warning: VALIDATE and VBESHOW set VESA modes up to a 91 kHz line frequency (1280x1024 at
 85 Hz in the 4F14h refresh test; 1600x1200 at 60 Hz is 75 kHz). An LCD shows "out of range" and
-takes no harm. An old fixed-frequency or low-end CRT can be damaged: do not use one. VGASHOW stays
-within 31.5 kHz and 70 Hz, which every VGA monitor takes.
+takes no harm. An old fixed-frequency or low-end CRT can be damaged: do not use one. VGASHOW,
+EGASHOW and CGASHOW stay within 31.5 kHz and 70 Hz, which every VGA monitor takes.
 
 ### VALIDATE
 
@@ -95,29 +97,44 @@ VBESHOW /R [/L]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 Examples: `VBESHOW 101`, `VBESHOW 111 /L`, `VBESHOW /R /V /S > VBESHOW.LOG`,
 `VBESHOW 101 /O SR18=40`, `VBESHOW 101 /S /O CR03=82` (a CR00-CR07 override, #50)
 
-### VGASHOW
+### VGASHOW, EGASHOW, CGASHOW
 
-Shows the 15 standard modes 00h-13h (MDA, CGA, EGA, VGA): a checker in the text modes, 16 bars in
-the graphics modes, and a box with the mode, resolution and the measured refresh, line frequency
-and total lines. On return it prints a result line for the mode.
+Show the standard modes 00h-13h, split by the adapter that brought them: a checker in the text
+modes, 16 bars in the graphics modes, and a box with the mode, resolution and the measured
+refresh, line frequency and total lines. On return each prints a result line for the mode. Before
+every mode set the tool selects its scan lines with INT 10h AH=12h BL=30h, so the text modes are
+shown as that adapter showed them; at the end it puts back the BIOS data it changed (0040:0088h,
+0040:0089h) and returns to mode 03h. The three share their code
+([src/tools/common/stdshow.inc](src/tools/common/stdshow.inc)).
+
+| Tool | Modes | Expected on the current ROM |
+| --- | --- | --- |
+| CGASHOW | 00h-03h at 200 lines (320x200, 640x200, 8x8 cells), 04h, 05h, 06h | all 70 Hz, 31.5 kHz, 449 lines |
+| EGASHOW | 00h-03h and 07h at 350 lines (320x350, 640x350, 720x350), 0Dh, 0Eh, 0Fh, 10h | all 70 Hz, 31.5 kHz, 449 lines |
+| VGASHOW | 00h-03h and 07h at 400 lines (360x400, 720x400), 11h, 12h, 13h | 11h and 12h 60 Hz, 525 lines; the others 70 Hz, 449 lines |
+
+A graphics mode is the same at every scan line choice, so each is shown by one tool only. 07h has
+no 200-line form and is not in CGASHOW. A mode a tool does not show is refused with exit code 1.
 
 ```
-VGASHOW                 list the 15 standard modes with resolution and colour depth
+VGASHOW                 list the tool's modes with resolution and colour depth
 VGASHOW mode [/S]       show one mode; any key returns
 VGASHOW /A [/S]         every mode in turn, a key for the next, summary at the end
 VGASHOW /R [/S]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 VGASHOW /I [/S]         interactive: arrows select a mode, Enter shows it, Esc quits
 ```
 
+EGASHOW and CGASHOW take the same options.
+
 | Option | Meaning |
 | --- | --- |
 | `mode` | the mode to show, in hex (`0D`, `0x0D`, `0Dh`) |
 | `/A`, `/R`, `/I` | as in VBESHOW |
-| `/V` | debug log in `VGASHOW.DBG`: the ROM version, the BIOS calls, registers and timing |
+| `/V` | debug log in `VGASHOW.DBG` (`EGASHOW.DBG`, `CGASHOW.DBG`): the ROM version, the BIOS calls, registers and timing |
 | `/S` | silent: no key waits |
 | `/H`, `/?`, `/HELP` | the help |
 
-Examples: `VGASHOW 13`, `VGASHOW /R /V /S > VGASHOW.LOG`
+Examples: `VGASHOW 13`, `EGASHOW 10`, `CGASHOW 3`, `VGASHOW /R /V /S > VGASHOW.LOG`
 
 ### DACDUMP
 
@@ -213,8 +230,8 @@ does when the file cannot be written; else exit code 0. It does not make `RESULT
 
 ### RUNTESTS.BAT
 
-The test run for a real card. It runs VALIDATE, `VBESHOW /R` and `VGASHOW /R`, each
-with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
+The test run for a real card. It runs VALIDATE, `VBESHOW /R`, `VGASHOW /R`, `EGASHOW /R` and
+`CGASHOW /R`, each with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
 and packs the logs with `ZIP.EXE` (Info-ZIP for DOS) into a new archive in the `RESULTS` folder,
 which it makes if needed. Copy `TOOLS.ZIP`'s files to one folder on the DOS machine and run it there,
 with a label naming the card (up to nine words, required):
@@ -228,9 +245,9 @@ run number, `RESULTS\764X_001.ZIP` for the first run, then `764X_002.ZIP` and so
 overwrites an earlier one. The name is printed at the end. The label goes to `CARD.TXT`, so every
 results archive says which card it came from. Without a label RUNTESTS says how to give one and
 stops before any test; it also stops before any test when NEXTNAME finds no name (999 reached).
-The archive holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, their
-`.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
-`VGALOG3.BIN` (VGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
+The archive holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, `EGASHOW.LOG`, `CGASHOW.LOG`,
+their `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
+`VGALOG3.BIN` (VGASHOW), `VGALOG4.BIN` (EGASHOW), `VGALOG5.BIN` (CGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
 `CRC=` of the `D:ENV ... VROM=` record, [src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).
 
 ## Requirements
@@ -247,7 +264,7 @@ that wrote it, as the ROM's sign-on (`reinVGA-0.1.0-<sha>`) names the ROM.
 ## Tests
 
 The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, NEXTNAME, VGAREGS, VGAREGSW,
-VGASHOW, VBESHOW, VGALOG and VALIDATE (`validate.*`, one result per check) against the ROM, with the tools
+VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG and VALIDATE (`validate.*`, one result per check) against the ROM, with the tools
 built in `build/` (`--build`).
 
 VALIDATE's tests are divided into eight groups, each with a tag (the header of

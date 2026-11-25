@@ -36,7 +36,7 @@ COMMON = src/tools/common
 INCS = $(wildcard $(COMMON)/*.inc)
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
-TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
+TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764p.vbi
 HIBIOS = build/video/rein/86c764p-hi.vbi
 DIAGBIOS = build/diag/video/rein/vbios-86c764-diag.vbi
@@ -90,7 +90,14 @@ build/VALIDATE.COM: src/tools/validate/validate.asm src/tools/validate/vgaref.in
 build/VBESHOW.COM: src/tools/vbeshow/vbeshow.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
+# the standard mode viewers: one body (common/stdshow.inc), each tool its modes and scan lines
 build/VGASHOW.COM: src/tools/vgashow/vgashow.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
+
+build/EGASHOW.COM: src/tools/egashow/egashow.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
+
+build/CGASHOW.COM: src/tools/cgashow/cgashow.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
 build/DACDUMP.COM: src/tools/dacdump/dacdump.asm $(INCS) build/toolsha.txt | build
@@ -111,8 +118,8 @@ build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) build/toolsha.txt | b
 build/NEXTNAME.COM: src/tools/nextname/nextname.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-# RUNTESTS.BAT, the test run (VALIDATE, VBESHOW /R, VGASHOW /R under VGALOG, VGAREGS snapshots): copied
-# next to the tools
+# RUNTESTS.BAT, the test run (VALIDATE, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R under
+# VGALOG, VGAREGS snapshots): copied next to the tools
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
 	cp $< $@
 
