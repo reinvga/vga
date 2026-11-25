@@ -1,4 +1,4 @@
-; toolbox.inc - shared helpers of S3ROM.COM and VALIDATE.COM (split from S3TEST/S3COMPAT)
+; toolbox.inc - output and test helpers of VALIDATE.COM
 ;
 ; Everything both tools need identically: the output buffer (obuf, written to stdout by the tool's
 ; main or flushed per test when stdout is a file), the print helpers, the S3 register read/unlock
@@ -355,16 +355,6 @@ puts:   push si                         ; DX -> '$' string
 .e:     pop ax
         pop si
         ret
-putz:   push si                         ; SI -> 0-terminated string
-        push ax
-.l:     lodsb
-        or al,al
-        jz .e
-        call putc
-        jmp .l
-.e:     pop ax
-        pop si
-        ret
 putf:   push si                         ; ES:SI -> 0-terminated string, CX chars at most; DS stays
         push ax                         ; the tool's segment (putc is DS-relative)
 .l:     jcxz .e
@@ -472,4 +462,4 @@ pel     dd 0
 pwt     dd 0
 pprev   dw 0
 ; obuf: is NOT defined here: each tool defines it as its very last line, so the output
-; buffer runs to the top of the segment and overwrites nothing (as in the old S3TEST/S3COMPAT).
+; buffer runs to the top of the segment and overwrites nothing.

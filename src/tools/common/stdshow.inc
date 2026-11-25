@@ -1388,7 +1388,7 @@ vexit:  push ax                         ; AX = exit code (AH=4Ch on entry)
         pop ax
         int 0x21
 
-; /V debug log (shared with VBESHOW, S3ROM and VALIDATE)
+; /V debug log (shared with VBESHOW and VALIDATE)
 %include "vdebug.inc"
 
 ; ---------------------------------------------------------------- DOS output
@@ -1405,9 +1405,6 @@ dputz:  push si
         int 0x21
         jmp .l
 .e:     pop si
-        ret
-dputc:  mov ah,2
-        int 0x21
         ret
 dhex2:  push ax
         shr al,4

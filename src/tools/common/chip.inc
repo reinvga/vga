@@ -1,5 +1,5 @@
-; chip.inc - which Trio64-family chip the card has, and that chip's limits (VBESHOW, S3ROM, VALIDATE,
-; VGAREGS, CHIPID). Include it once, in the code part of a tool; it needs no other include.
+; chip.inc - which Trio64-family chip the card has, and that chip's limits (VALIDATE, VGAREGS,
+; NEXTNAME). Include it once, in the code part of a tool; it needs no other include.
 ;
 ; chipfind   finds the card through the PCI BIOS (INT 1Ah AX=B102h, vendor 5333h; the device IDs are
 ;            hardware facts of the public PCI ID database, github.com/pciutils/pciids): 8901h

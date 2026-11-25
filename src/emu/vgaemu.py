@@ -87,11 +87,11 @@ What is not emulated (results that depend on it are meaningless here)
   - Equipment-dependent BIOS state (AH=1Bh +26h alternate display, +2Dh flags).
 
 Usage (see tests.py and rom_test.py for complete examples)
-  m = Machine(open('775M50.BIN','rb').read())
+  m = Machine(open('build/video/rein/86c764p.vbi','rb').read())
   m.post()
   m.int10(0x0003); print(m.snapshot())         # registers after a mode set
-  r = m.run_com(open('build/S3ROM.COM','rb').read(), '/V')
-  print(r.stdout.decode('latin1'), r.files.get('S3ROM.DBG'))
+  r = m.run_com(open('build/VALIDATE.COM','rb').read(), '/V /S')
+  print(r.stdout.decode('latin1'), r.files.get('VALIDATE.DBG'))
 """
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 ;
 ; Purpose
 ;   A visual test: it shows what a VESA mode set by the BIOS looks like on a real monitor, and measures
-;   the timing the monitor receives. S3ROM and VALIDATE check registers; VBESHOW checks the picture.
+;   the timing the monitor receives. VALIDATE checks registers; VBESHOW checks the picture.
 ;
 ; Usage
 ;   VBESHOW                list all VESA modes the BIOS reports (4F00 mode list, 4F01 per mode)
@@ -2081,7 +2081,7 @@ vexit:  push ax                         ; AX = exit code
         pop ax
         int 0x21
 
-; /V debug log (shared with S3ROM and VALIDATE)
+; /V debug log (shared with VALIDATE and the other show tools)
 %include "vdebug.inc"
 
 ; ---------------------------------------------------------------- DOS output

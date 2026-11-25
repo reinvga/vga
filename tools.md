@@ -50,7 +50,7 @@ result line per test: PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the
 3 minutes; a key starts it, Esc cancels. Exit code 0 when nothing failed, 1 otherwise.
 
 ```
-VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG
+VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 ```
 
 | Option | Meaning |
@@ -58,9 +58,7 @@ VALIDATE [/Q] [/V] [/S] [/B] [/N s] [/U] > VALIDATE.LOG
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode |
-| `/B` | set CR31 bit 2 (16-bit VGA bus) for the run; the cleanup puts it back |
-| `/N s` | memory retention check: a pattern is written, `s` seconds waited (1-60), then verified |
-| `/U` | SR18 bit 6 stress: bursts of palette loads against the video memory pattern |
+| `/G tag[,tag...]` | run only these test groups (below) |
 | `/H`, `/?` | the help |
 
 Example, the run RUNTESTS.BAT makes: `VALIDATE /V /S > VALIDATE.LOG`
