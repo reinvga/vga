@@ -17,7 +17,7 @@
 ;   Phase 1 (from S3TEST): the 8-bit checksum of C000:0000-7FFF, the chip ID (INFO; the S3 part number and the CR2F
 ;     variant line are driver-derived and stay with S3ROM), MCLK vs the datasheet PLL rules and the
 ;     memory type (INFO; an MCLK above the data book maximum is WARN, not FAIL - stock BIOSes and
-;     cards run higher, see t_post; on a chip chipfind does not classify the MCLK line is INFO and
+;     cards run higher, see t_post; on the 86C764X, up to 70 MHz is INFO, see mclkbrd; on a chip chipfind does not classify the MCLK line is INFO and
 ;     the phase-2 MCLK test a SKIP, no chip limit is judged), the VGA mode-set clear, font load, mode 13h/text/planar
 ;     scrolls, AH=09h, and the INFO timing lines.
 ;   Phase 2 (from S3COMPAT): the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
@@ -473,6 +473,8 @@ t_chip: mov dx,s_chip
 ; Project test policy: FAIL if the calculated VCO is outside 135 MHz to [mvcomax].
 ; WARN 01 for a reserved SR10 bit 7 or an N/M field below the documented range.
 ; WARN 02 for MCLK above [mclkmax] for the chip and strapped memory type (MEM-1, V2-MEM-1).
+; INFO instead of WARN 02 for an MCLK above it inside a board policy (mclkbrd: the 86C764X up to
+; 70 MHz); the line shows ' board max 70000'.
 ; No chip classified (CHIP_NONE): the values are printed, the limit as n/a, and the line is INFO;
 ; no chip limit is judged (chip.inc). Report the memory type as INFO.
 
@@ -566,6 +568,7 @@ t_post: call unlock
 .judge:
         xor dx,dx                       ; DH = warn bits, DL = verdict (EAX is used for the limits)
         mov dl,1                        ; PASS unless the VCO is out of range
+        mov byte [mbrd],0
         test bl,0x80                    ; SR10 bit 7 reserved (V2-PLL-3): WARN
         jz .c1
         or dh,1
@@ -583,14 +586,28 @@ t_post: call unlock
         mov eax,[mkhz]
         cmp eax,[mlim]
         jbe .mr
-        or dh,2                         ; above the data book maximum (MEM-1/V2-MEM-1): WARN,
+        call mclkbrd                    ; inside a board policy (86C764X up to 70 MHz): INFO
+        jnc .mw
+        mov byte [mbrd],1
+        jmp .mr
+.mw:    or dh,2                         ; above the data book maximum (MEM-1/V2-MEM-1): WARN,
         jmp .mr                         ; stock BIOSes and cards run higher, see the header
 .mf:    xor dl,dl
 .mr:    cmp dl,1                        ; a warning with an otherwise valid PLL is a WARN line,
         jne .go                         ; not a PASS
         test dh,dh
-        jz .go
+        jz .bi
         mov dl,2
+        jmp .go
+.bi:    cmp byte [mbrd],1               ; a valid PLL above the chip limit, inside the board policy
+        jne .go
+        mov dx,s_mbrd
+        call puts
+        mov al,2
+        call ccount
+        mov dx,s_info
+        call puts
+        jmp .mem
 .go:    mov ax,dx                       ; resultw: AL = verdict, AH = warn bits
         call resultw
 .mem:   mov dx,s_edo                    ; memory type: INFO
@@ -615,6 +632,27 @@ t_post: call unlock
         call ccount
         mov dx,s_info
         call puts
+        ret
+
+; mclkbrd: CF=1 when an MCLK above the chip's data book maximum is inside a board MCLK policy, and
+; the MCLK lines are INFO instead of WARN 02: a Trio64 (T64-ID-1) with CR2F = 20h, the 86C764X, up
+; to MCLKBRD kHz. T64-MEM-7 allows 70 MHz on the ExpertColor DSP-3364P as a board overclock and keeps
+; the data book's 60 MHz (MEM-1) as the chip limit. The owner decided on 25 November 2026 to accept
+; 70 MHz on every 86C764X, because some 86C764X cards shipped with it. CR2F = 20h is a card observation:
+; the 86C764X card (DSP-3364P) read 20h and both 86C764-P cards read 02h (card runs of 25 November
+; 2026). The question for a rule: return/dirty-side-questions.md Q-2026-11-25-1.
+; In: EAX = MCLK (kHz). Keeps every register.
+MCLKBRD equ 70000                       ; T64-MEM-7: above 70 MHz only as an explicit overclock
+mclkbrd:
+        cmp byte [chip],CHIP_T64
+        jne .no
+        cmp byte [chipcr2f],0x20
+        jne .no
+        cmp eax,MCLKBRD
+        ja .no
+        stc
+        ret
+.no:    clc
         ret
 
 ; mclklim: EAX = the MCLK limit (kHz) for [chip] and the strapped memory type: [mclkmax], on the
@@ -1563,7 +1601,8 @@ post_tests:
         call unlock
 ; MCLK PLL check: FAIL 01 for a VCO outside [vcodsmin] to [mvcomax] (PLL-1, PLL-2).
 ; WARN 01 for SR10 bit 7 set or N/M below the specified field ranges.
-; WARN 02 for MCLK above the chip and memory rating (MEM-1, V2-MEM-1).
+; WARN 02 for MCLK above the chip and memory rating (MEM-1, V2-MEM-1); INFO instead, with
+; ' board max 70000', for an MCLK inside a board policy (mclkbrd) when nothing else warns or fails.
 ; No chip classified (CHIP_NONE): a SKIP line, no chip limit is judged (chip.inc).
         cmp byte [chip],CHIP_NONE       ; no chip classified: no chip limit is judged (chip.inc)
         jne .mck
@@ -1610,8 +1649,17 @@ post_tests:
         call mclklim                    ; the chip's and memory type's maximum (MEM-1, V2-MEM-1)
         cmp [fout],eax
         jbe .ok
+        mov eax,[fout]
+        call mclkbrd                    ; inside a board policy (86C764X up to 70 MHz): INFO
+        jc .brd
         WARNB 2                         ; above the data book maximum (MEM-1/V2-MEM-1): WARN,
-                                        ; not FAIL - stock BIOSes and cards run a higher MCLK
+        jmp .ok                         ; not FAIL - stock BIOSes and cards run a higher MCLK
+.brd:   PS ' board max 70000'
+        cmp word [fails],0              ; a FAIL or another WARN keeps its verdict
+        jne .ok
+        cmp word [warns],0
+        jne .ok
+        mov byte [infoflag],1
 .ok:    call tend
 .nok:   cmp byte [chip],CHIP_T64V2      ; SR1A exists on the Trio64V2 only
         je .s1a
@@ -9813,6 +9861,7 @@ s_rev   db ' rev $'
 s_na    db 'n/a$'
 s_mclk  db 'S3   MCLK SR10 SR11 kHz/chip max ......... $'
 s_khz   db ' kHz$'
+s_mbrd  db ' board max 70000$'
 s_edo   db 'S3   CR36 memory type (strapping) ........ $'
 memnames dw s_m00,s_m01,s_m10,s_m11      ; CR36 bits 3-2: Trio64V+ and Trio64V2 (01b SGRAM on the V2/GX)
 memn64  dw s_mrs,s_mrs,s_medo,s_m11      ; Trio32/Trio64
@@ -9849,6 +9898,7 @@ base    db 0                    ; CR59 at POST: the real LFB base (bits 31-24)
 mvco    dd 0                    ; MCLK PLL VCO, MCLK and its data book limit at POST (kHz)
 mkhz    dd 0
 mlim    dd 0
+mbrd    db 0                    ; 1: the POST MCLK is above [mlim] inside a board policy (mclkbrd)
 
 s_nomem db 'Not enough memory (needs 256 KB free).',13,10,'$'
 s_vnomem db '/V: not enough memory for the debug buffer, /V ignored.',13,10,'$'

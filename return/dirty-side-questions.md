@@ -440,3 +440,25 @@ combination right after the mode set, on the card.
 **Wanted:** the registers and values, with their order against the clock change and the font
 load, that a 132-column text mode above 40 MHz needs on the Trio64; or the statement that these
 modes run at 40 MHz or below, with the timing a monitor must see.
+
+## Q-2026-11-25-1
+
+**Milestone:** later
+
+**Rules:** T64-ID-1, MEM-1, T64-MEM-7
+
+**Question:** Can a program tell an 86C764X from an 86C764-P (both PCI device 8811h, CR2E = 11h) by
+CR2F or another register it can read, and which values does each read? Does the 70 MHz MCLK of
+T64-MEM-7 hold for 86C764X cards in general, and not only for the DSP-3364P?
+
+**Observed:** Card runs of 25 November 2026 (VALIDATE 1.0.1): the ExpertColor DSP-3364P (86C764X,
+2 MB fast page) reads CR2D-CR30 = 88h 11h 20h E1h, PCI revision 00h. Two 86C764-P cards (1 MB and
+2 MB fast page) read 88h 11h 02h E1h, PCI revision 00h. The owner reports that some 86C764X cards
+shipped with a 70 MHz MCLK. VALIDATE now gives INFO, not WARN 02, for an MCLK from 60 MHz up to
+70 MHz on a Trio64 with CR2F = 20h, and cites this observation.
+
+**Tried:** T32/64 11.3 and T64-ID-1 (CR2E tells the Trio32 from the Trio64, CR2F is not given per
+part); MEM-1 (60 MHz on the Trio32/64); T64-MEM-7 (70 MHz on the DSP-3364P as a board overclock).
+
+**Wanted:** a rule naming the CR2F values (or another readable register) of the 86C764X and the
+86C764-P, and whether T64-MEM-7's 70 MHz may be cited for every 86C764X card.
