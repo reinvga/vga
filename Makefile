@@ -36,7 +36,7 @@ COMMON = src/tools/common
 INCS = $(wildcard $(COMMON)/*.inc)
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
-TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/RUNTESTS.BAT build/ZIP.EXE
+TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764p.vbi
 HIBIOS = build/video/rein/86c764p-hi.vbi
 DIAGBIOS = build/diag/video/rein/vbios-86c764-diag.vbi
@@ -107,12 +107,16 @@ build/VGAREGS.COM: src/tools/vgaregs/vgaregs.asm $(INCS) build/toolsha.txt | bui
 build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
+# NEXTNAME, the name of RUNTESTS.BAT's next results archive (RESULTS\<chip>_<nnn>.ZIP)
+build/NEXTNAME.COM: src/tools/nextname/nextname.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
+
 # RUNTESTS.BAT, the test run (VALIDATE, VBESHOW /R, VGASHOW /R under VGALOG, VGAREGS snapshots): copied
 # next to the tools
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
 	cp $< $@
 
-# ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS.ZIP with it
+# ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS\<chip>_<nnn>.ZIP with it
 build/ZIP.EXE: src/tools/ZIP.EXE | build
 	cp $< $@
 
