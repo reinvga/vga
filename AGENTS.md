@@ -51,6 +51,9 @@ before opening a file in it (an agent that reads a file there loads it automatic
 Builds require NASM. 
 The NASM 3.0.2 version we use is available from ../nasm/ from the repo.
 
+## Bench results
+New results from running tests on physical graphics cards are in /srv/dosshare/rein/results
+
 ## Documentation
 
 - Documentation is part of the change, not an afterthought. Each source file starts with a header
