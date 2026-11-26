@@ -701,7 +701,8 @@ On the VI-940, ROM builds that differ from 0.1.28 only in CR54 in the VESA modes
   (the data book's 9 MCLKs for every one of the M+1 cycles, against the time the FIFO lasts at
   the mode's pixel rate): no streaks at all.
 On the VI-941B (2 MB), the M = 7 build gave no streaks at 800x600 with 64K colours (114h), where the
-same build streaks on the VI-940 (1 MB).
+same build streaks on the VI-940 (1 MB). The M-halved build on the VI-941B: 114h (M = 7) no streaks,
+1024x768 with 64K colours (117h, M = 10) a few streaks, 800x600 with 16M colours (115h, M = 7) more.
 RUNTESTS on the VI-940 with ROM 0.1.28 (results 764p_008): VALIDATE 147 PASS / 0 FAIL, with the
 video memory test clean in every bank.
 
