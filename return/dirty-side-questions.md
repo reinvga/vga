@@ -679,34 +679,29 @@ Vtotal - 2.
 
 **Rules:** MODE-136, MODE-103, MODE-148, T64-MEM-1
 
-**Question:** What display FIFO M value (CR54 bits 7-3) must a program read after INT 10h AX=4F02h
-sets each packed and direct colour VESA mode (100h-107h, 10Dh-117h) on a Trio64? MODE-136 gives
-M = 31 for 101h as a provisional value, and says the data book's 9 + 2M MCLK wait does not bound
-CPU and graphics engine traffic. On the cards, M = 31 in 101h, and the 9 + 2M bound in the other
-VESA modes, give streaks on the screen under CPU and engine traffic. Does the M value depend on the
-installed memory (1 MB with a 32-bit memory bus, or 2 MB), on the MCLK, or on the strapped DRAM
-timing (CR68 bits 3-0), and by what rule? Is there a value or bound that keeps the display FIFO from
-underrunning while the CPU and the engine write to video memory at full speed?
+**Question:** We saw streaks on the screen while drawing in the VESA modes and took them for
+display FIFO underruns. The Trio32/Trio64 data book discusses the display FIFO M parameter (CR54
+bits 7-3) in that context, so we tried other M values in the VESA modes, and they made a clear
+difference. What M value must a program read after INT 10h AX=4F02h sets each packed and direct
+colour VESA mode (100h-107h, 10Dh-117h) on a Trio64? Does it depend on the installed memory (1 MB
+with a 32-bit memory bus, or 2 MB), on the MCLK, or on the strapped DRAM timing (CR68 bits 3-0)?
 
 **Observed:** Windows 98 SE with its S3 Trio32/64 display driver, which sets its modes through
-4F02h and keeps the CR54 the ROM wrote (86Box shows CR54 = F8h on the 640x480 256-colour desktop).
-Moving the mouse pointer leaves horizontal streaks on the screen at 256, 64K and 16M colours, at
-640x480 and 800x600, on every Trio64 card tested (clean ROM 0.1.27 and 0.1.28, 26 November 2026,
-MCLK 50.11 MHz, SR10/SR11 = 41h/28h):
-- ECS VI-940, 86C764-P, 1 MB fast page, CR36 = CEh, CR68 = 00h (RAS precharge 3.5 MCLKs, RAS low
-  4.5 MCLKs, the longest CAS/OE stretch): the most streaks.
+4F02h and keeps the CR54 the ROM wrote. Moving the mouse pointer leaves horizontal streaks on the
+screen at 256, 64K and 16M colours, at 640x480 and 800x600, on every Trio64 card tested (clean ROM
+0.1.27 and 0.1.28, which follow MODE-136, 26 November 2026, MCLK 50.11 MHz):
+- ECS VI-940, 86C764-P, 1 MB fast page, CR36 = CEh, CR68 = 00h: the most streaks.
 - ECS VI-941B, 86C764-P, 2 MB fast page, CR68 bits 3-0 floating between Dh, 4h and 0h from boot to
   boot: fewer.
 - ExpertColor DSP-3364P, 86C764X, 2 MB fast page, CR68 bits 3-0 = Dh: fewer.
 On the VI-940, ROM builds that differ from 0.1.28 only in CR54 in the VESA modes gave:
 - M halved (101h and 103h: 15, 105h: 10, 110h-112h: 13, 113h-115h: 7): bad streaks.
 - M = 7 in every VESA mode: streaks, a little fewer.
-- M from (M + 1) x 9 MCLKs <= the time the FIFO holds at the mode's pixel rate (64 bytes for the
-  modes that fit 1 MB, 128 for the others): 100h and 101h: 13, 103h: 7, 105h: 4, 107h: 5,
-  110h-112h: 6, 113h-115h: 3, 116h and 117h: 4. No streaks at all.
+- 100h and 101h: 13, 103h: 7, 105h: 4, 107h: 5, 110h-112h: 6, 113h-115h: 3, 116h and 117h: 4
+  (the data book's 9 MCLKs for every one of the M+1 cycles, against the time the FIFO lasts at
+  the mode's pixel rate): no streaks at all.
 RUNTESTS on the VI-940 with ROM 0.1.28 (results 764p_008): VALIDATE 147 PASS / 0 FAIL, with the
-video memory test clean in every bank. The MQ-6, MQ-11 and MQ-12 checks on the V1-940 used a still
-picture with no drawing traffic, so they did not show this.
+video memory test clean in every bank.
 
 **Tried:** the Trio32/Trio64 data book section 7.4 (Display Memory Access Control: M "should be
 maximized" without a FIFO underrun; the FIFO filling bandwidth of 120 MB/s with 1 MB and 240 MB/s
@@ -714,6 +709,4 @@ with 2 or 4 MB; "One entry cycle requires 6-9 MCLKs; one page mode cycle require
 CR54, CR60 and CR68 register descriptions, T64-MEM-1, MODE-103, MODE-136 and MODE-148.
 
 **Wanted:** a rule for M in each VESA mode: a value per mode, or a bound by the mode's pixel rate,
-the installed memory, the MCLK and the DRAM timing straps. Or the statement that M may be chosen
-by the BIOS below a bound such as the 9-MCLK entry cycle above, from what the BIOS can find out
-about the board at POST.
+the installed memory, the MCLK and the DRAM timing straps.
