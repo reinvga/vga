@@ -638,3 +638,37 @@ book (registers only, no BIOS mode numbers).
 **Wanted:** a rule: the list of non-VESA mode numbers a program can set on the Trio64 through 4F02h
 (with what each one gives), and whether 4F01h and the 4F00h list must report them; or the statement
 that refusing them with AX = 014Fh is correct.
+
+## Q-2026-11-26-1
+
+**Milestone:** later
+
+**Rules:** MODE-115, MODE-112
+
+**Question:** MODE-115 ends the vertical blank of the VESA modes at the frame's last line (End
+Vertical Blank CR16 = the low 8 bits of Vtotal - 1). On a Trio64 card this blank end is not met in
+800x600 and 1024x768. Should MODE-115 end the vertical blank at Vtotal - 2 instead, as MODE-112 does
+for the horizontal blank (HT - 2)?
+
+**Observed:** ExpertColor DSP-3364P (86C764X, 2 MB fast page), plain DOS, clean ROM 0.1.26, the
+EIZO FlexScan S2134, 26 November 2026. VBESHOW draws a 1-pixel white frame on the edges of the
+visible area. With CR16 = Vtotal - 1 (the ROM's value) 103h (800x600, 256 colours, CR16 = 73h),
+105h (1024x768, 256 colours, CR16 = 25h) and 114h (800x600, 64K colours, CR16 = 73h) show a black
+band at the top of the screen; VBESHOW with /O CR16 = Vtotal - 2 (72h, 24h, 72h), written after
+the mode set, shows the whole picture with the frame. 101h and 111h (640x480, Vtotal 525, CR16 =
+0Ch) show the whole picture with 0Ch and with 0Bh. VBESHOW's register dump after the 114h runs
+(/V) shows CR16 as the only register that differs (73h and 72h) and the same frame period in both
+(about 60.5 Hz). Under Windows 98 SE with its S3 display driver,
+which sets its modes through 4F02h, the same card showed a much taller band at 800x600 than at
+640x480 (where plain DOS shows none; not yet explained).
+A band that runs from the frame's start until the line counter's low 8 bits equal CR16 would be
+115 lines at 800x600 (Vtotal 628) and 37 at 1024x768 (Vtotal 806), which fits what was seen.
+
+**Tried:** the Trio32/Trio64 data book table 11-2 (End Vertical Blank: the low 8 bits of the line
+counter value at which vertical blanking ends; nothing on a value at the frame's last line); VGADOC
+VGAREGS.TXT CR16; VESA DMT 1.13 (the line totals); MODE-112 (the horizontal case, from the 86C764-P
+card runs).
+
+**Wanted:** a rule for End Vertical Blank in the VESA modes (Vtotal - 2, or another value that ends
+the blank inside the frame's last lines), or the statement that the VESA modes may end it at
+Vtotal - 2.

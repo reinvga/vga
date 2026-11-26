@@ -51,6 +51,13 @@ What the cards showed that the data book and the emulators do not; each comes wi
   blacked or darkened the screen. Issue #50; the dirty side made both rules from it: MODE-112
   (the blank ends at HT - 2) and MODE-113 (CR5D bits 3 and 5 stay 0) in
   [spec-b-modeset.md](../../cleanroom-facts/s3/cleanroom/spec-b-modeset.md).
+- The vertical blank ends before the frame's last line: End Vertical Blank (CR16) at the low 8 bits
+  of VT - 2, never VT - 1 (spec B MODE-115 says VT - 1). On the DSP-3364P (86C764X) a blank end of
+  VT - 1 in 103h, 105h and 114h (800x600 and 1024x768) was not met: blanking ran on into the next
+  frame until the line counter's low 8 bits came round to CR16, a black band at the top of the
+  screen, the same under the Windows 98 S3 driver (it sets its modes through 4F02h). `VBESHOW mode
+  /O CR16=` with VT - 2 showed the whole picture. 101h and 111h (640x480) showed it whole either
+  way. Issue #152; sent to the dirty side as Q-2026-11-26-1.
 - A board can choose 3C3h as the chip's setup register. The data book gives CR65 = 00h at
   power-on (setup register 46E8h), but the DSP-3364P (86C764X PnP) comes up with CR65 = 04h: the
   46E8h wake-up reaches nothing, every VGA port and B800h read FFh, and the picture stays black

@@ -68,7 +68,7 @@ Tests
                    (vbe_modes.<mode>) against VBE12_MODES (the resolution and colours of VBE12 4, the
                    DMT and IBM timings): 4F01h's 40 bytes (D0 from the memory, D2, the pages, the
                    colour fields), 4F02h, the rate within 0.5 %, sync polarities, blank and sync
-                   lengths, the clear, the BIOS data, 4F03h, AH=00h with AH=0Fh's number, 4F05h on every bank
+                   lengths, the vertical blank end at VT - 2 (issue #152), the clear, the BIOS data, 4F03h, AH=00h with AH=0Fh's number, 4F05h on every bank
                    (4 CR6A pages a bank in a planar mode), the text calls where D2 = 1 and none
                    elsewhere, refusals of the 2 MB modes on 1 MB, a fresh mode 03h after (MODE-144),
                    4F01h into a buffer that wraps at FFFFh; 4F06h (get, a wider line and its CRTC
@@ -4793,7 +4793,8 @@ def t_vbe_modes(c: Ctx) -> str:
     D0 from the memory: VBE-11, VBE-12; the pages: VBE-34; D2 in the text modes and 102h); a mode
     that fits: 4F02h sets it, its rate within 0.5 % of the timing's (MODE-107) with its pixels and
     lines a frame and the sync polarities in MISC (MODE-106), the blank end not at HT - 1 nor past
-    HT - 2, CR5D bits 3 and 5 clear (issue #50, MODE-112, MODE-113) and, in the modes of spec B's
+    HT - 2, CR5D bits 3 and 5 clear (issue #50, MODE-112, MODE-113), the vertical blank end CR16 at
+    VT - 2 (issue #152) and, in the modes of spec B's
     table (VBE12_HPULSE), HT, the active line, the sync and the blank as it gives them: the blank
     at most 64 and the sync at most 32 character clocks (MODE-113 (all modes), issue #90), all of
     video memory cleared (VBE-43; the 32 KB text buffer to 0720h in a
@@ -4904,6 +4905,12 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
     blank, sync = hpulse(ha, ebl, 0x3F), hpulse(hss, cr.get(5, 0) & 0x1F, 0x1F)
     chk(ebl != (ht - 1) & 0x3F and ha + blank <= ht - 2 and not cr.get(0x5D, 0) & 0x28,
         'horizontal blank %d (end %02Xh, HT %d) or sync %d, CR5D %02X' % (blank, ebl, ht, sync, cr.get(0x5D, 0)))
+    # the vertical blank ends at VT - 2, not VT - 1 (issue #152: on the DSP-3364P a blank end of VT - 1
+    # was not met and blanking ran on into the next frame, a black band at the top)
+    vt = (cr.get(6, 0) + ((cr.get(7, 0) & 1) << 8) + ((cr.get(7, 0) >> 5 & 1) << 9)
+          + ((cr.get(0x5E, 0) & 1) << 10) + 2)
+    chk(cr.get(0x16, 0) == (vt - 2) & 0xFF, 'vertical blank end CR16 %02Xh, expected VT - 2 = %02Xh (VT %d, issue #152)'
+        % (cr.get(0x16, 0), (vt - 2) & 0xFF, vt))
     if mode in VBE12_HPULSE:
         got = (ht, ha, hss, hss + sync, blank)
         chk(got == VBE12_HPULSE[mode], 'HT, active, sync start-end, blank %s, expected %s (MODE-113, issue #90)'
