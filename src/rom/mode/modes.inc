@@ -120,7 +120,9 @@ VM_PARMS    equ 12              ; word: its parameter table entry (PT_*, defs.in
 VM_CR       equ 14              ; word: its S3 CRTC registers, a reg_table list (hw/regs.inc)
 VM_SR       equ 16              ; word: its S3 sequencer registers, a reg_table list
 VM_IMAGE    equ 18              ; dword: the bytes of one picture, all planes (0: a text mode)
-VM_ROW      equ 22
+VM_FIFO1    equ 22              ; byte: CR54 (display FIFO M) with 1 MB; VM_CR has the 2 and 4 MB
+                                ;   value (load_s3; issue #156)
+VM_ROW      equ 23
 section modedata
 %include "vbe/vesaparm.inc"
 section .text

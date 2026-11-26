@@ -1503,6 +1503,44 @@ def t_int10_cr53(c: Ctx) -> None:
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 
+# The display FIFO M after 4F02h (CR54 bits 7-3) by mode, with 1 MB and with 2 or 4 MB: each of M + 1
+# cycles an entry cycle of 9 MCLKs (T32/64 7.4) within the time the 64- or 128-byte FIFO lasts at
+# 50.11 MHz (project choice, issue #156: at the bound the cards were clean, above it they streaked;
+# MODE-136's M = 31 streaked). The planar and text modes keep the VGA modes' 31 (MODE-148).
+# None: the mode needs more than 1 MB.
+FIFO_M: dict[int, tuple[int | None, int]] = {0x100: (13, 27), 0x101: (13, 27), 0x102: (31, 31), 0x103: (7, 16), 0x104: (31, 31),
+          0x105: (4, 9), 0x107: (None, 5), 0x108: (31, 31), 0x10D: (13, 27), 0x10E: (13, 27),
+          0x10F: (6, 13), 0x110: (6, 13), 0x111: (6, 13), 0x112: (None, 6), 0x113: (3, 7),
+          0x114: (3, 7), 0x115: (None, 3), 0x116: (None, 4), 0x117: (None, 4)}
+
+
+def t_vbe_fifo_m(c: Ctx) -> None:
+    """4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), and a VGA mode
+    set after it M = 31 again (MODE-148)."""
+    for mb, col in ((1, 0), (2, 1), (4, 1)):
+        saved = Machine.vram, Machine.fast_page
+        Machine.vram, Machine.fast_page = mb, True
+        try:
+            m = Recorder(c.rom)
+            if m.post()[0] != 0xC000:
+                raise Skip('the ROM has no INT 10h handler yet')
+            bad = []
+            for mode, ms in FIFO_M.items():
+                want = ms[col]
+                if want is None:
+                    continue
+                m.far_call(b'\xB8\x02\x4F\xBB' + mode.to_bytes(2, 'little') + b'\xCD\x10\xF4')
+                got = m.r['crtc'].get(0x54, 0)
+                if got != want << 3:
+                    bad.append('%03Xh CR54 %02Xh, expected %02Xh' % (mode, got, want << 3))
+            m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+            if m.r['crtc'].get(0x54, 0) != 0xF8:
+                bad.append('mode 03h after them: CR54 %02Xh, expected F8h' % m.r['crtc'].get(0x54, 0))
+        finally:
+            Machine.vram, Machine.fast_page = saved
+        check(not bad, '%d MB: %s' % (mb, '; '.join(bad)))
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
@@ -1513,7 +1551,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
-    ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_cr53', t_int10_cr53),
+    ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_cr53', t_int10_cr53), ('vbe_fifo_m', t_vbe_fifo_m),
 ]
 
 

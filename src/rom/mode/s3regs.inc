@@ -9,7 +9,8 @@
 ; below), and the graphics engine's mode register 4AE8h, which is written only while CR40 bit 0
 ; opens the engine registers (T32/64 11.2.2, 4AE8h; MODE-132, MODE-146):
 ;   packed and direct colour VESA modes (TM_VESA with TM_256): the enhanced list (mode_enh_cr,
-;              mode_enh_sr), then the mode's own (its row's VM_CR, VM_SR); 4AE8h = 0001h
+;              mode_enh_sr), then the mode's own (its row's VM_CR, VM_SR; with 1 MB CR54 from
+;              VM_FIFO1, the display FIFO M for the 64-byte FIFO, issue #156); 4AE8h = 0001h
 ;              (enhanced, 8 or more bits a pixel, no linear addressing, no MMIO), and CR40 bit 0
 ;              stays 1, so a program may use the engine at once (MODE-132; MQ-7, answered: left 1)
 ;   the other modes: the VGA list (mode_vga_cr, mode_vga_sr), then, in a planar or text VESA
@@ -33,6 +34,12 @@ load_s3:
         jz .sr
         mov si, [cs:di+VM_CR]
         call reg_table
+        call vram_blocks        ; the FIFO M of 1 MB: half the FIFO on its 32-bit bus (T32/64 7.4;
+        cmp ax, 16              ;   issue #156; vbe/vbe.inc)
+        ja .sr
+        mov ah, [cs:di+VM_FIFO1]
+        mov al, 0x54
+        call cr_set
 .sr:    mov dx, SEQ_INDEX
         mov si, mode_vga_sr
         cmp cl, TM_VESA | TM_256

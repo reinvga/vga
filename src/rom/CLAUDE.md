@@ -88,6 +88,13 @@ What the cards showed that the data book and the emulators do not; each comes wi
   (VGAREGS on the 764X: CR53 10h before, 00h after). 86Box loads the font either way, so only a
   card run shows it; the emulator turns the A0000h window off while CR53 bit 4 or 4AE8h bit 5 is
   1 (rom_test `int10_cr53`). Issue #153.
+- The display FIFO M (CR54 bits 7-3) of a VESA mode is checked with drawing traffic, not on a still
+  picture. MODE-136's M = 31 and its 9 + 2M MCLK method passed `VBESHOW` on the cards but streaked
+  under Windows 98 when the mouse moved, on every 764 card, worst on the 1 MB VI-940 (32-bit bus,
+  64-byte FIFO, the slowest DRAM straps). M is now the bound for an entry cycle of 9 MCLKs on each
+  of the M + 1 cycles (T32/64 7.4, "6-9 MCLKs") within the time the installed memory's FIFO lasts,
+  so two values a mode (VM_FIFO1 for 1 MB, rom_test `vbe_fifo_m`). Test builds on the cards: at the
+  bound clean, above it streaks. Issue #156; a measured M is planned in #157; Q-2026-11-26-2.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`

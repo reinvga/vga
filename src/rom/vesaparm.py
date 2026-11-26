@@ -55,11 +55,16 @@ The rules each value follows (spec B unless named):
 - DCLK by MODE-119 (the first N within 0.5 %), the PLL at the pixel rate, twice it where SR15 bit 4
   halves DCLK (10Dh-10Fh, CLK-7; 107h, colour mode 8); the limits of T32/64 table 8-1 (CLK-1).
 - The memory refresh count n in CR3A (MODE-130) from the line rate of the DCLK produced.
-- The display FIFO M (MODE-136's method for every mode): the largest M up to 31 whose 9 + 2 M MCLKs
-  at the slowest MCLK a build may load (50.11 MHz, POST-23; a faster MCLK drains less in that wait)
-  drain no more than the FIFO, 64 bytes on the 32-bit bus of 1 MB, 128 on 2 and 4 MB (T64-MEM-1):
-  the 64 bytes for every mode that fits 1 MB. The fill bandwidth (120 MB/s with 1 MB, 240 MB/s with
-  2 MB) is checked to exceed the drain.
+- The display FIFO M, two values a mode, by the installed memory (project choice, issue #156, a
+  temporary rule until Q-2026-11-26-2 is answered; #157 plans a measured one). The bound: each of
+  the M + 1 cycles an entry cycle of 9 MCLKs, the slowest T32/64 7.4 gives ("6-9 MCLKs"), at the
+  slowest MCLK a build may load (50.11 MHz, POST-23), within the time the FIFO lasts at the mode's
+  pixel rate: 64 bytes on the 32-bit bus of 1 MB, 128 on 2 and 4 MB (T64-MEM-1); M is that bound
+  for the installed memory. MODE-136's 9 + 2 M MCLKs (one entry cycle, then page-mode cycles) left
+  the Windows 98 desktop streaking under CPU and engine traffic on every 764 card, worst on the 1 MB
+  VI-940. On the cards M at the bound was clean (every mode on the 1 MB VI-940; 114h on the 2 MB
+  VI-941B) and M above it streaked (on 2 MB: 101h at 31, 115h at 7, 117h at 10). The fill bandwidth
+  (120 MB/s with 1 MB, 240 MB/s with 2 MB) is checked to exceed the drain.
 - Packed and direct colour modes: the enhanced mapping (MODE-127), MODE-133's sequencer, attribute
   and graphics registers, CR50 (MODE-126: the width code, 1024 where table 11-3 has no code for the
   width, project choice; the pixel length), the pitch in CR13 and CR51 bits 5-4 (MODE-125), CR3B
@@ -254,15 +259,17 @@ class Mode:
         self.output = number == 0x102                       # TM_OUTPUT (modes.inc)
         self.enhanced = kind in ('packed', 'direct')
         self.refresh = next(n for n in (1, 2, 3) if n * self.hz_line * 0.008 >= 512)  # MODE-130
-        fifo = 64 if self.fits1mb else 128
         if self.enhanced:
-            m = int((fifo * MCLK_SLOWEST / self.rate - 9) // 2)
-            assert m >= 0, hex(number)
-            self.fifo_m = min(31, m)
+            # M + 1 entry cycles of 9 MCLKs within the time the FIFO lasts (T32/64 7.4; issue #156)
+            bound = {f: min(31, int(f * MCLK_SLOWEST / self.rate / 9) - 1) for f in (64, 128)}
+            assert bound[128] >= 0, hex(number)
+            self.fifo_m = bound[128]                        # 2 and 4 MB (CR54 in the CR list)
+            self.fifo_m1 = bound[64] if self.fits1mb else self.fifo_m   # 1 MB (VM_FIFO1)
+            assert self.fifo_m1 >= 0, hex(number)
             assert self.rate < (120 if self.fits1mb else 240), 'fill bandwidth (T64-MEM-1)'
         else:
             # the VGA modes' M = 31 (MODE-148): its 71 MCLKs must drain no more than the FIFO
-            self.fifo_m = 31
+            self.fifo_m = self.fifo_m1 = 31
             assert (9 + 2 * 31) / MCLK_SLOWEST * self.rate <= 64, hex(number)
 
     # ---- the registers
@@ -347,7 +354,7 @@ class Mode:
                     (0x5E, 0xFF, self.cr5e(), 'CR5E: vertical bits 10 (MODE-115, MODE-116)'),
                     (0x3B, 0xFF, fetch & 0xFF, 'CR3B: FIFO fetch start, CR00 - 5 (MODE-134)'),
                     (0x3A, 0xBF, 0x14 | self.refresh, 'CR3A: 8-bit path, %d refreshes a line (MODE-130)' % self.refresh),
-                    (0x54, 0xFF, self.fifo_m << 3, 'CR54: FIFO M = %d (MODE-136)' % self.fifo_m)]
+                    (0x54, 0xFF, self.fifo_m << 3, 'CR54: FIFO M = %d with 2 or 4 MB (issue #156)' % self.fifo_m)]
         rows = []
         if self.kind == 'planar':
             rows.append((0x31, 0xFF, 0x01, 'CR31: the bank in CR6A, IBM mapping, no font fetch bit (#99)'))
@@ -440,8 +447,9 @@ class Mode:
                    self.vpol, ', double-scanned' if self.double else ''),
                '  %s: %.2f kHz, %.2f Hz; HT %d, active %d, sync %d-%d, blank %d-%d character clocks'
                % (clk, self.hz_line / 1e3, self.hz, self.ht, self.ha, self.hss, self.hse, self.ha, self.hbe),
-               '  memory %d bytes (%s), refresh %d a line, FIFO M %d' % (
-                   self.image, 'fits 1 MB' if self.fits1mb else 'needs 2 MB', self.refresh, self.fifo_m)]
+               '  memory %d bytes (%s), refresh %d a line, FIFO M %d (1 MB: %d)' % (
+                   self.image, 'fits 1 MB' if self.fits1mb else 'needs 2 MB', self.refresh, self.fifo_m,
+                   self.fifo_m1)]
         return out + ['  ' + n for n in self.notes]
 
 
@@ -461,14 +469,15 @@ def generate(vgaref: str) -> str:
                     'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
         ms.append(m)
     # the card-checked 101h stays as it was (spec B MODE-104 to MODE-136, issue #50), the blank end CR16
-    # at VT - 2 apart (issue #152: on the DSP-3364P 101h showed the whole picture with 0Ch and 0Bh)
+    # at VT - 2 (issue #152: on the DSP-3364P 101h showed the whole picture with 0Ch and 0Bh) and the FIFO M
+    # (issue #156) apart
     m101 = next(m for m in ms if m.number == 0x101)
     e = m101.entry(s)
     assert e[0x09] == 0xEF and e[0x0A:0x0A + 0x19] == [
         0x5F, 0x4F, 0x50, 0x82, 0x52, 0x9E, 0x0B, 0x3E, 0x00, 0x40, 0, 0, 0, 0, 0, 0,
         0xEA, 0x8C, 0xDF, 0x50, 0x00, 0xDF, 0x0B, 0xE3, 0xFF], e
     assert [(r[0], r[2]) for r in m101.cr_rows()] == [(0x67, 0), (0x51, 0), (0x50, 0x40), (0x5D, 0),
-                                                       (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17), (0x54, 0xF8)]
+                                                       (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17), (0x54, 0xD8)]
     assert m101.pll is not None and m101.pll[:3] == (40, 1, 3)
 
     out = ['; vbe/vesaparm.inc - the VESA modes of this ROM (VBE12 4): the mode list, one row per mode, the',
@@ -503,6 +512,7 @@ def generate(vgaref: str) -> str:
         out.append('        db 0x%02X, 0, 0, 0, 0x%02X, 0x%02X, %s, %s' % (m.ah00, cga[0], cga[1], m.flags(), m.state()))
         out.append('        dw 0x%04X, ' % m.number + ', '.join(names))
         out.append('        dd %d' % (0 if m.text else m.image))
+        out.append('        db 0x%02X                 ; CR54 with 1 MB: FIFO M = %d (issue #156)' % (m.fifo_m1 << 3, m.fifo_m1))
         blocks.append((names, (info, parms, cr, sr), m))
     out += ['VESA_MODES equ ($ - vesa_modes) / VM_ROW', '%if ($ - vesa_modes) % VM_ROW', '%error "vesa_modes: rows of VM_ROW bytes"', '%endif']
     done = set()
