@@ -48,7 +48,10 @@ The rules each value follows (spec B unless named):
   bits of the start gives the full 64 or 32. Only 116h and 117h reach the limits: blank 64 for 78
   (the rest up to HT - 2 shows the overscan colour), sync 32 for DMT's 34; the summary notes name
   them.
-- The vertical values (MODE-115), line compare 7FFh (MODE-116).
+- The vertical values (MODE-115), line compare 7FFh (MODE-116), but the vertical blank ends at
+  VT - 2, not MODE-115's VT - 1: on the DSP-3364P (86C764X) a blank end of VT - 1 was not met and
+  blanking ran on into the next frame, a black band at the top in 800x600 and 1024x768, gone with
+  VT - 2 (issue #152, Q-2026-11-26-1), the vertical twin of MODE-112.
 - DCLK by MODE-119 (the first N within 0.5 %), the PLL at the pixel rate, twice it where SR15 bit 4
   halves DCLK (10Dh-10Fh, CLK-7; 107h, colour mode 8); the limits of T32/64 table 8-1 (CLK-1).
 - The memory refresh count n in CR3A (MODE-130) from the line rate of the DCLK produced.
@@ -231,7 +234,7 @@ class Mode:
         # vertical (MODE-115, MODE-116)
         self.vt, self.vde, self.vss = va + vfp + vs + vbp, va - 1, va + vfp
         self.vse = va + vfp + vs
-        self.vbs, self.vbe = va - 1, self.vt - 1
+        self.vbs, self.vbe = va - 1, self.vt - 2         # VT - 2, not VT - 1 (issue #152, Q-2026-11-26-1)
         self.hpol, self.vpol = hpol, vpol
         self.timing = timing
         # memory
@@ -457,12 +460,13 @@ def generate(vgaref: str) -> str:
         m.source = ('DMT' if t in (DMT_640_480, DMT_800_600, DMT_1024_768, DMT_1280_1024) else
                     'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
         ms.append(m)
-    # the card-checked 101h stays as it was (spec B MODE-104 to MODE-136, issue #50)
+    # the card-checked 101h stays as it was (spec B MODE-104 to MODE-136, issue #50), the blank end CR16
+    # at VT - 2 apart (issue #152: on the DSP-3364P 101h showed the whole picture with 0Ch and 0Bh)
     m101 = next(m for m in ms if m.number == 0x101)
     e = m101.entry(s)
     assert e[0x09] == 0xEF and e[0x0A:0x0A + 0x19] == [
         0x5F, 0x4F, 0x50, 0x82, 0x52, 0x9E, 0x0B, 0x3E, 0x00, 0x40, 0, 0, 0, 0, 0, 0,
-        0xEA, 0x8C, 0xDF, 0x50, 0x00, 0xDF, 0x0C, 0xE3, 0xFF], e
+        0xEA, 0x8C, 0xDF, 0x50, 0x00, 0xDF, 0x0B, 0xE3, 0xFF], e
     assert [(r[0], r[2]) for r in m101.cr_rows()] == [(0x67, 0), (0x51, 0), (0x50, 0x40), (0x5D, 0),
                                                        (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17), (0x54, 0xF8)]
     assert m101.pll is not None and m101.pll[:3] == (40, 1, 3)
