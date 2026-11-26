@@ -89,6 +89,10 @@ mode_vga_cr:
                                 ;   choice: a driver's cursor must not outlive our mode set; the
                                 ;   whole byte is written, as reading CR45 moves the cursor stack,
                                 ;   T32/64 CR45; issue #149)
+        db 0x53, 0xFF, 0x00     ; CR53 = 00h: no memory-mapped I/O, as POST leaves it (project
+                                ;   choice: with bit 4 on, writes to A0000h-A7FFFh go to the
+                                ;   graphics engine, T32/64 13.3.1, so the font load to plane 2
+                                ;   never reached memory after Windows 98's S3 driver; issue #153)
         db 0xFF
 mode_vga_sr:
         db 0x15, 0x71, 0x02     ; SR15 bits 6, 5, 4, 0 = 0, bit 1 = 1 (MODE-145)
@@ -117,6 +121,9 @@ mode_enh_cr:
         db 0x60, 0xFF, 0xFF     ; CR60 = FFh: N (MODE-135)
         db 0x45, 0xFF, 0x00     ; CR45 = 00h: hardware cursor off, as in the VGA table above
                                 ;   (project choice; issue #149)
+        db 0x53, 0xFF, 0x00     ; CR53 = 00h: no memory-mapped I/O, so the bank window at A0000h
+                                ;   holds video memory, as in the VGA table above (project
+                                ;   choice; T32/64 13.3.1; issue #153)
         db 0xFF
 mode_enh_sr:
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-122; 107h sets it again)

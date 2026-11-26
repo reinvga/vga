@@ -1475,6 +1475,34 @@ def t_int10_cr45(c: Ctx) -> None:
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 
+def t_int10_cr53(c: Ctx) -> None:
+    """A mode set turns memory-mapped I/O off (CR53 = 00h, as POST leaves it) whatever a driver left
+    there, so the font load reaches plane 2: with CR53 bit 4 on, A0000h-A7FFFh is the graphics
+    engine's (T32/64 13.3.1). Windows 98's S3 driver leaves CR53 = 10h; its exit to MS-DOS mode (AX =
+    0003h) and its full-screen DOS box (AX = 0083h) then showed one striped glyph in every cell on
+    both 764 cards (project choice, issue #153)."""
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    clean = bytes(m.planes[2][0:0x2000])         # the font as a mode set with CR53 = 00h loads it
+    check(clean[0x41 * 32:0x41 * 32 + 16] != bytes(16), "glyph 41h ('A') is empty")
+    # mov dx,3D4h ; mov ax,0A539h ; out dx,ax ; mov ax,1053h ; out dx,ax: CR39 = A5h, CR53 = 10h
+    mmio = b'\xBA\xD4\x03\xB8\x39\xA5\xEF\xB8\x53\x10\xEF'
+    for name, code in (('mode 03h', b'\xB8\x03\x00\xCD\x10\xF4'),
+                       ('mode 83h', b'\xB8\x83\x00\xCD\x10\xF4'),
+                       ('VBE 101h', b'\xB8\x02\x4F\xBB\x01\x01\xCD\x10\xF4'),
+                       ('VBE 102h', b'\xB8\x02\x4F\xBB\x02\x01\xCD\x10\xF4')):
+        m.planes[2][0:0x2000] = bytes(0x2000)    # no font from the mode set before
+        m.far_call(mmio + code)
+        cr53 = m.r['crtc'].get(0x53, 0)
+        check(cr53 == 0, '%s: CR53 = %02Xh after the mode set, expected 00h' % (name, cr53))
+        if name.startswith('mode'):
+            font = bytes(m.planes[2][0:0x2000])
+            bad = [i // 32 for i in range(0, 0x2000, 32) if font[i:i + 32] != clean[i:i + 32]]
+            check(not bad, '%s with CR53 = 10h before: %d glyphs not loaded, first %s'
+                  % (name, len(bad), ['%02Xh' % g for g in bad[:4]]))
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
@@ -1485,7 +1513,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
-    ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45),
+    ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_cr53', t_int10_cr53),
 ]
 
 
