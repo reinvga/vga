@@ -57,7 +57,11 @@ What is emulated
     With linear addressing on at another base (CR58 bit 4) the window at A0000 is off: writes are
     lost and reads give FFh, as on the chip. It is off the same way while GR06 bits 3-2 map only
     B0000h or B8000h (the text modes; T32/64 GR6), unless CR31 bit 3 forces the 64 KB map at A0000h
-    (T32/64 CR31) or the linear window is on. B0000-BFFFF (text modes, CGA, MDA) is plain RAM.
+    (T32/64 CR31) or the linear window is on. With memory-mapped I/O on (CR53 bit 4 or 4AE8h bit
+    5) A0000-AFFFF belongs to the graphics engine (T32/64 13.3.1: image transfers at A0000-A7FFF,
+    the engine registers above), so the window is off the same way; the engine's side of it is not
+    modelled. On the 764X a mode 3 set with CR53 = 10h left by Windows 98's S3 driver loaded no font
+    (issue #153). B0000-BFFFF (text modes, CGA, MDA) is plain RAM.
 Model defaults (project design choices: no data book gives them; a test result that rests on one is a
 statement about the model, not about a card)
   - A sequencer, CRTC, graphics or attribute register that nothing has written reads 0; CR2D-CR30 and
@@ -311,7 +315,7 @@ class Machine:
         self.win = ('packed', 0)                        # what A0000-AFFFF shows now: (kind, page base)
         self.ge_cmds = 0                                # graphics engine commands written to 9AE8h
         self.engine = Engine(Machine.chip)              # the graphics engine (engine.py)
-        self.advfunc = 0                                # the last word written to 4AE8h with CR40 bit 0 = 1
+        self._advfunc = 0                               # the last word written to 4AE8h with CR40 bit 0 = 1
         self.bee8: set[int] = set()                     # BEE8h indexes written (bits 15-12 of the word)
         self.ge_first: set[int] | None = None           # the BEE8h indexes written before the first command
         # write log for the datasheet rules that concern writes (docs/chip-rules.md): None = off, else a
@@ -633,7 +637,7 @@ class Machine:
         sr4 = self.r['seq'].get(4, 0)
         return not sr4 & 0x08 and sr4 & 0x04 and (self.r['gc'].get(6, 0) >> 2) & 3 == 1
 
-    WINDOW_CR = (0x31, 0x35, 0x51, 0x58, 0x59, 0x5A, 0x6A)
+    WINDOW_CR = (0x31, 0x35, 0x51, 0x53, 0x58, 0x59, 0x5A, 0x6A)
 
     def _plane_size(self) -> int:
         """The plane addresses the planar window reaches: the whole plane while CR31 bits 3 and 6
@@ -641,12 +645,24 @@ class Machine:
         n = len(self.vram) // 4
         return min(n, 0x10000) if self.r['crtc'].get(0x31, 0) & 0x48 else n
 
+    @property
+    def advfunc(self) -> int:
+        """The last word written to 4AE8h (advanced function control) while CR40 bit 0 was 1."""
+        return self._advfunc
+
+    @advfunc.setter
+    def advfunc(self, val: int) -> None:
+        self._advfunc = val
+        self._remap()                                   # bit 5: memory-mapped I/O (_wkey)
+
     def _wkey(self) -> tuple[str, int]:
         """What the window at A0000h should show now: ('off' | 'planar' | 'packed', page base)."""
         """What the window A0000-AFFFF shows (module docstring): ('packed', byte offset), ('planar', plane
         address) or ('off', 0) when linear addressing is on at another base than A0000h or GR06 maps
         only B0000h/B8000h."""
         cr = self.r['crtc']
+        if cr.get(0x53, 0) & 0x10 or self.advfunc & 0x20:
+            return ('off', 0)       # memory-mapped I/O: the engine's (T32/64 13.3.1; issue #153)
         if cr.get(0x58, 0) & 0x10 and not (cr.get(0x58, 0) & 3 == 0 and cr.get(0x59, 0) == 0
                                            and cr.get(0x5A, 0) == 0x0A):
             return ('off', 0)

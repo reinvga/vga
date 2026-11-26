@@ -79,6 +79,15 @@ What the cards showed that the data book and the emulators do not; each comes wi
   the 764X, and on the early 764-P the probe's 41h aliased where 01h reached every bank. The data
   book says none of this. The emulator wraps the planar window at 256 KB while bit 3 or bit 6 is
   1. Issue #99.
+- A mode set writes every S3 register a display driver leaves on that breaks our modes, not only
+  those the spec lists, with POST's value. Windows 98's S3 driver leaves CR45 = 01h (hardware
+  cursor, #149) and CR53 = 10h (memory-mapped I/O). With CR53 bit 4 on, writes to A0000h-A7FFFh
+  go to the graphics engine (T32/64 13.3.1), so mode 3's font load never reached plane 2: after
+  "Restart in MS-DOS mode" every cell showed the same striped glyph, on the 764X and the 764-P,
+  from 16 and 32 bits a pixel. Clearing CR53 with DEBUG before `mode co80` gave a clean prompt
+  (VGAREGS on the 764X: CR53 10h before, 00h after). 86Box loads the font either way, so only a
+  card run shows it; the emulator turns the A0000h window off while CR53 bit 4 or 4AE8h bit 5 is
+  1 (rom_test `int10_cr53`). Issue #153.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`
