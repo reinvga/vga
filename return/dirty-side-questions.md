@@ -784,3 +784,40 @@ registers.
 **Wanted:** a rule: the S3 registers (with their values, or "any value") that a program reads after
 AH=00h and after 4F02h whatever state a driver left, or the statement that MODE-145 to MODE-149 are
 the complete list, with the registers MODE-144 adds after a driver.
+
+## Q-2026-11-27-2
+
+**Milestone:** later
+
+**Rules:** CLK-7, MODE-102, MODE-109, MODE-120, MODE-124, CLK-1, PLL-1
+
+**Question:** How does a Trio64 show a 320x200 picture in colour mode 13 (CR67 bits 7-4 = 1101b,
+four bytes a pixel), as VESA mode 10Fh needs? MODE-102 (MQ-9) gives the 12.59 MHz pixel clock of
+320x200 at 70 Hz as a 25.175 MHz DCLK halved by SR15 bit 4 (CLK-7), and that works in colour modes
+9 and 10, but not in colour mode 13 on our cards. Does SR15 bit 4 work in colour mode 13 at all? If
+it does, what else must a program read after INT 10h AX=4F02h with 10Fh (for example in CR67,
+CR43, SR01, the horizontal CRTC values or the pitch)? If it does not, how is the pixel clock of
+such a mode made, or is 10Fh a mode a Trio64 BIOS does not offer?
+
+**Observed:** Clean ROM 0.1.29, 27 November 2026, `VBESHOW 10F` (it writes the picture byte by byte
+through the bank window, as for every other VESA mode). After 4F02h with 10Fh: CR67 = D0h, SR15 =
+12h, SR12 = 61h, SR13 = 28h (25.06 MHz before the halving), CR00-CR06 = 2Dh 27h 28h 90h 29h 8Fh BFh,
+CR13 = A0h, CR51 = 00h (1280 bytes a line), CR50 = 30h, CR3A = 17h, CR3B = 28h, CR43 = 00h,
+SR01 = 01h. Measured on the cards: 69.7 Hz, 31.2 kHz, 449 lines: the timing is right.
+- ExpertColor DSP-3364P (86C764X, 2 MB, CR36 = 8Eh): each line shows the same short slice from its
+  left end, about 32 pixels, about ten times across the screen. The vertical layout is right.
+- ECS VI-940 (86C764-P, 1 MB, 32-bit memory bus, CR36 = CEh, CR68 = 00h): narrow copies of the
+  white frame across the screen, the bars black, the white shown cyan.
+- CR54 = F8h or 00h written after the mode set gives the same picture. SR15 = 02h (no halving)
+  gives a line rate the monitor rejects.
+- 10Dh and 10Eh (the same timing and SR15 value in colour modes 9 and 10, CR00 = 5Fh, CR01 =
+  4Fh) show their pictures correctly on the VI-940. 112h (640x480, colour mode 13, SR15 bit 4 =
+  0) is correct on both cards.
+
+**Tried:** the Trio32/Trio64 data book 8.1.5 (colour mode 13: "One pixel is transferred to the
+DACs each VCLK"), 9.3 (VCLK; the SR15 bit 4 uses it names are colour mode 8 and the VGA 256-colour
+modes), table 8-1 (50 MHz in colour mode 13), the SR15, SR01, CR43 and CR67 descriptions; spec B
+MODE-102, MODE-109, MODE-124 and CLK-7.
+
+**Wanted:** a rule: the registers a program reads after 4F02h with 10Fh on a Trio64, or the
+statement that colour mode 13 does not run with SR15 bit 4 and that 10Fh is not offered.
