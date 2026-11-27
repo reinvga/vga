@@ -75,8 +75,9 @@ SHIFT = 0x2A
 # Emulated time run after each key press and release. Without it the keys of a running machine
 # arrive in real time, faster than a busy guest reads them: the BIOS keyboard buffer holds 15 keys,
 # and the rest of a command line typed while the previous command still runs is lost (seen
-# 24 November 2026 in FreeDOS: "edit c:\m6\t.txt" arrived as "edit c:\m6\t.tx"). 40 ms lost none.
-TYPE_GAP_MS = 40
+# 24 November 2026 in FreeDOS: "edit c:\m6\t.txt" arrived as "edit c:\m6\t.tx"). 40 ms lost none; 33 ms (typing 20 % faster,
+# owner, 27 November 2026) is the gap now.
+TYPE_GAP_MS = 33
 
 
 def die(msg: str) -> NoReturn:

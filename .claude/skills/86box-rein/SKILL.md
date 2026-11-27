@@ -227,9 +227,9 @@ typed while the previous command still runs (a COPY, a program loading) overflow
 24 November 2026 in FreeDOS: `md`, `copy` and `edit c:\m6\t.txt` typed in one go reached the
 guest as `edit c:\m6\t.tx`, and EDIT opened an empty file. So:
 
-- `type` runs 40 ms of emulated time after each key press and release (`TYPE_GAP_MS` in
-  `rein86.py`); with it no key was lost. A client of its own (a script on the socket) does the
-  same: `step 40` after each `key down` and `key up`.
+- `type` runs 33 ms of emulated time after each key press and release (`TYPE_GAP_MS` in
+  `rein86.py`). 40 ms lost no key; 33 ms types 20 % faster (27 November 2026). A client of its
+  own (a script on the socket) does the same: `step 33` after each `key down` and `key up`.
 - Type one command, then let it finish (`cmd step <ms>` or `cmd wait text ...`) before typing the
   next; the gap does not cover a long command.
 - Check the echoed command line on the screen before trusting the result.
