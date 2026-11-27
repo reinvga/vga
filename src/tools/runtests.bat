@@ -11,19 +11,27 @@
 @rem more than the highest number already there for it (RESULTS\764P_001.ZIP, then 764P_002.ZIP),
 @rem so an earlier run's archive is never overwritten. NEXTNAME writes the name to ZIPNAME.BAT.
 @rem RUNTESTS label: the words after RUNTESTS name the card (for example RUNTESTS DSP-3364P 2MB 70MHz)
-@rem and go to CARD.TXT, which is packed too. The label is required: without it RUNTESTS stops
-@rem before any test, so no archive is made without the card's name in it. RUNTESTS also stops
-@rem before any test when NEXTNAME finds no name (RESULTS holds the chip's 999).
+@rem and go to CARD.TXT, which is packed too. The label is optional: without it CARD.TXT says
+@rem "no label" and the run goes on (the chip code in the archive's name and the logs still say
+@rem which chip ran). RUNTESTS stops before any test when NEXTNAME finds no name (RESULTS holds
+@rem the chip's 999).
 @rem Echo stays on, so the screen shows each tool as it runs (VGALOG, VGAREGS, the tests, ZIP). The
 @rem rest (the IF, CALL, GOTO and SET lines, the file shuffling) starts with @ and is not shown,
 @rem and the messages are @echo lines, so each is printed once without its echo command.
-@if "%1"=="" goto nolabel
+@rem CARD.TXT is written behind a GOTO, not by two IF lines: COMMAND.COM opens the file of a
+@rem redirection on an IF line even when the condition is false, so a second IF line emptied it
+@rem (seen in FreeDOS in 86Box, 27 November 2026).
 @if not exist results\nul md results
 @nextname
 @if errorlevel 1 goto noname
 @if not exist zipname.bat goto noname
 @call zipname
+@if "%1"=="" goto nolabel
 @echo %1 %2 %3 %4 %5 %6 %7 %8 %9 > card.txt
+@goto labelled
+:nolabel
+@echo no label > card.txt
+:labelled
 vgalog /M /XL
 @if exist vgaregs.txt del vgaregs.txt
 vgaregs before tests
@@ -75,11 +83,6 @@ zip -q %ZIPNAME% card.txt
 
 :noname
 @echo RUNTESTS: NEXTNAME found no name for the results archive.
-@echo No test was run.
-@goto end
-
-:nolabel
-@echo RUNTESTS: name the card first, for example: RUNTESTS 764-P early 1MB 50MHz
 @echo No test was run.
 :end
 @set ZIPNAME=
