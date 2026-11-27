@@ -6,7 +6,9 @@ use, and whether any of them met a ROM fault. None did. Two follow-ups came out 
 ROM version field in VGALOG's files ([issue #170](https://github.com/reinvga/vga/issues/170),
 pull request #171) and a question on VBE window B (Q-2026-11-27-3 in
 [return/dirty-side-questions.md](../return/dirty-side-questions.md), pull request #172). The
-recordings themselves are kept outside the repository, by the owner.
+recordings themselves are kept outside the repository, by the owner. A second run on 27 and 28
+November 2026 added 406 recordings of shareware games from 1983 to 1992 ("Shareware games, 1983 to 1992" below);
+it found one compatibility gap, the index the ROM keeps in 0040:008Ah.
 
 ## Setup
 
@@ -152,3 +154,74 @@ Descent in a VESA mode (version 1.0 has none).
 - VGALOG left the ROM version field of its files empty with our ROM, which has no "Vers" text in
   its first 256 bytes: issue #170, fixed by pull request #171, whose build made the last 44
   recordings.
+
+## Shareware games, 1983 to 1992
+
+The owner's shareware collection, one numbered folder per game in each year's folder, copied to
+`C:\SHAREWARE` (in DOS without long names `C:\SHAREW~1`). Recorded: the first 20 folders of each year,
+and for 1990, 1991 and 1992 the first 100; 406 recordings. Setup as above, with these differences:
+
+- The CPU at 100 MHz instead of 550 MHz (the owner's choice, to cut the games' speed faults).
+- No choices made by hand: each game was started from a fresh boot with the command its folder
+  suggests, then given Enter, Space and Enter. Games 1 to 20 ran 19 s, games 21 to 100 30 s, with a
+  screenshot after each key. Many games stop at their first question or exit on a key, so the
+  recordings hold mostly the start of each game.
+- Not recorded: folders with only an installer (20, all in 1990 to 1992), only BASIC source (Square,
+  Carlson's Icosahedron) or no program (Chinese Checkers 2.1).
+
+| Year | Recordings | Calls logged | Modes set |
+| --- | --- | --- | --- |
+| 1983 | 8 | 1060 | 02h, 03h |
+| 1984 | 20 | 24496 | 01h-04h, 06h |
+| 1985 | 20 | 4603 | 00h-07h |
+| 1986 | 19 | 2584 | 01h-05h, 10h |
+| 1987 | 20 | 5755 | 01h, 02h, 04h-06h, 10h |
+| 1988 | 20 | 1701 | 01h, 02h, 0Dh, 10h, 12h |
+| 1989 | 20 | 703 | 01h-04h, 0Dh, 10h, 12h, 13h |
+| 1990 | 97 | 3784571 | 01h-04h, 0Dh, 0Eh, 10h, 12h, 13h |
+| 1991 | 93 | 923588 | 01h-04h, 0Dh, 10h, 12h, 13h |
+| 1992 | 89 | 8237 | 01h-04h, 0Dh, 0Eh, 10h, 12h, 13h, 8Eh |
+
+4757288 calls logged in all, 37876 of them kept. Most of the count is a few games that call one
+function in a loop: Crossword Creator 4.20 asks AH=0Fh about 2 million times in 30 s, Loyd sets the
+cursor shape (AH=01h), Cipher cycles colours with AX=1010h, Dueling Starships (1984) sets the CGA
+palette (AH=0Bh) 22056 times. The functions: the modes above (8Eh: 0Eh without the clear); AH=01h,
+05h, 06h, 07h, 0Bh, 0Fh; AX=1000h-1003h, 1010h, 1012h, 1013h, 1015h, 1017h; AX=1100h, 1104h, 1111h,
+1112h, 1122h-1124h, 1130h; AH=12h with BL = 10h, 30h, 31h, 33h, 36h; AH=1Ah, 1Bh, AX=1C00h; VBE 4F00h
+and 4F03h (both answered 004Fh). Counted, not logged: AH=02h, 03h, 08h, 09h, 0Ah, 0Dh, 0Eh, 13h. No
+call came back with the carry flag set.
+
+Findings:
+
+- Fallout! (1991, twice, and 1992) stops with "A Color VGA or MCGA video card is required to run
+  FallOut". It calls AX=1A00h, which answers BX = 0008h (VGA, colour display), but then reads
+  0040:008Ah itself and wants at least 7 there (its code, unpacked from its LZEXE 0.91 file:
+  `call` to a routine doing `mov ax,1A00h / int 10h / mov al,[0040:008Ah]`, then `cmp ax,7 / jnl`).
+  The ROM keeps 00h there: its DCC table has one entry, VGA with a colour display, at index 0
+  ([src/rom/tables/tables.inc](../src/rom/tables/tables.inc), `post_bda` in
+  [src/rom/post/s3state.inc](../src/rom/post/s3state.inc)). RBIL's tables M0039 and M0040, our
+  sources, give the table's layout but not where in it an entry sits, so the one-entry table meets
+  them; a program that reads the index directly expects a longer table with the VGA entry further
+  down. A compatibility gap, not yet an issue: the fix needs the order of the common table, a
+  question for the dirty side.
+- No other ROM fault. The pictures that looked wrong, or the games that stopped, were the games:
+  - Googol Math Games 3.3: "Division by zero in module MENU at address 04CD:0351". The routine it
+    calls counts the loops of a delay for 18 timer ticks and divides 500 times the count by 100;
+    above 13107 loops a second the quotient no longer fits 16 bits. Googol 2.1 runs.
+  - Animated Memory Game (GRASP runtime): the screen stays black. The BIOS data area is overwritten
+    from 0040:0000h (the COM port words read FC00h, the columns and the rows 0, the timer tick stops
+    at 3F00h) before its last calls, so its AH=0Fh honestly returns columns 0 and mode 0. Animated
+    Math and Animated Shapes, the same runtime with the same INT 10h calls, run.
+  - Speed or file faults: IBM PC Conference Chess (divide overflow), Arctic Adventure (runtime error
+    200), Battle Ground's BG.COM (a garbled title, then "Too many files"), Corewar (wants its
+    COREWAR.CFG), Dr. Sleeptite (drive A), 3D Ball Blaster (wants 1936 KB of XMS), Caves of Thor
+    (stays at its "Loading" screen), several "File not found" from BASIC runtimes.
+  - No INT 10h call at all: MS-Trek, Disk Crash and Econland-2001 (they write to the screen
+    themselves), Galactix 1.0B (it wants its INSTALL run), Dr. Sleeptite and 3D Ball Blaster (above),
+    and Crystal Ball, where the archive tool ARCE.EXE was started instead of the game.
+- Calls nobody answers, passed by unchanged: AH=F4h and F5h (the EGA register interface of a driver
+  such as EGA.SYS; 31 games), AH=EFh (74 games; in RBIL a call of MSHERC.COM, the Hercules graphics
+  driver of Microsoft's compilers) and AH=EEh, AH=70h, 6Fh and 5Fh (other makers' card probes, the
+  GRASP runtime and Gamblers & Money Grubbers), AH=51h (Battle Ground). None is a function of this
+  ROM.
+
