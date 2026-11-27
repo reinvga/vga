@@ -1,0 +1,4 @@
+winter: 2 calls logged, 2 in the ring; ROM 
+text/pixel calls counted (AH 02 03 08 09 0A 0C 0D 0E 13): 516 0 0 516 0 0 0 177 0
+#   0 AX=0004 BX=0000 CX=0200 DX=0161 ES:DI=0000:FFFE -> AX=0004 BX=0000 CX=0200 DX=0161 CF=0 depth=0 tick=63127
+#   1 AX=0004 BX=0100 CX=0101 DX=0000 ES:DI=2050:FFFE -> AX=0004 BX=0100 CX=0101 DX=0000 CF=0 depth=0 tick=63127
