@@ -26,8 +26,10 @@
 ;
 ; The test pattern and what to expect
 ;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
-;   modes: 16 vertical bars (or as many as the colours), written directly to A0000h (planar modes
-;   with the map mask set to all planes; the CGA modes get their interleaved 16 KB filled). On top
+;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:
+;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
+;   GR06 and GR08 left as the mode set made them; the CGA modes their interleaved 16 KB at B8000h
+;   (up to tools 1.0.2 at A0000h, a black screen, issue #167). On top
 ;   of the pattern, centred, an info box with three lines: the mode with resolution and colour
 ;   depth, the measured refresh in Hz, line frequency in kHz and the CRTC total lines, and the key
 ;   that follows. Text modes: the lines are written into the text screen; graphics modes: a black
@@ -44,7 +46,9 @@
 ; without keys, each with its IBM resolution, 70 Hz (within 0.5 Hz) and 449 lines total;
 ; EGASHOW.DBG has AH=12h BL=30h AL=01h once before each mode set and a character height of
 ; 14 (07h too) in the text modes; 0040:0088h-0089h are as before the run; "EGASHOW 13" is refused
-; with exit 1. All PASS on the current ROMs.
+; with exit 1. t_stdshow_gfx (issue #164): in 0Dh-10h every byte of the frame holds its bar's
+; colour in all four planes before the info box, and SR02, GR05, GR06 and GR08 in the /V dump are as
+; the mode set left them. All PASS on the current ROMs.
 ;
 ; Cleanroom rule (AGENTS.md): EGASHOW stays cleanroom permissible, as stdshow.inc says.
 bits 16
