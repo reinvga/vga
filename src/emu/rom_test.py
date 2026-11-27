@@ -128,6 +128,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 import argparse
+import copy
 import functools
 import os
 import re
@@ -219,20 +220,37 @@ class Recorder(Machine):
               % (self.mu.reg_read(UC_X86_REG_CS), ip))
 
 
-class Ctx:
-    """The ROM file, and one machine that has run POST (shared by the tests that only look)."""
+# what Recorder records (the port writes and INT 10h calls of POST), kept with a POST snapshot
+RECORDED = ('p43', 'p42', 'p61', 'raw', 'p46e8', 'p3c3', 'wake', 'used', 'i10', 'tty')
 
-    def __init__(self, data: bytes) -> None:
+
+class Ctx:
+    """The ROM file, and one machine that has run POST (shared by the tests that only look).
+    cache: POST snapshots by model and ROM (tests.py passes its own): a Recorder starts from one,
+    with what POST recorded, instead of running POST again."""
+
+    def __init__(self, data: bytes, cache: dict[tuple[Any, ...], dict[str, Any]] | None = None) -> None:
         self.data = data
         self.rom = data[:IMAGE]                  # the image the BIOS copies
         self._m: Recorder | None = None
         self._vec: tuple[int, int] | None = None
         self.notes: list[str] = []
+        self.cache = cache
 
     def posted(self) -> tuple[Recorder, tuple[int, int]]:
         if self._m is None:
             self._m = Recorder(self.rom)
-            self._vec = self._m.post()
+            key = (Machine.chip, chip_ids(), Machine.vram, Machine.fast_page, Machine.monitor, self.rom)
+            snap = None if self.cache is None else self.cache.get(key)
+            if snap is None:
+                self._vec = self._m.post()
+                if self.cache is not None:
+                    self.cache[key] = {'post': self._m.post_snapshot(),
+                                       'rec': copy.deepcopy({k: getattr(self._m, k) for k in RECORDED})}
+            else:
+                self._vec = self._m.load_post_snapshot(snap['post'])
+                for k, v in copy.deepcopy(snap['rec']).items():
+                    setattr(self._m, k, v)
         assert self._vec is not None
         return self._m, self._vec
 
