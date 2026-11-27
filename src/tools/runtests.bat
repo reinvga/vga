@@ -18,13 +18,20 @@
 @rem Echo stays on, so the screen shows each tool as it runs (VGALOG, VGAREGS, the tests, ZIP). The
 @rem rest (the IF, CALL, GOTO and SET lines, the file shuffling) starts with @ and is not shown,
 @rem and the messages are @echo lines, so each is printed once without its echo command.
+@rem CARD.TXT is written behind a GOTO, not by two IF lines: COMMAND.COM opens the file of a
+@rem redirection on an IF line even when the condition is false, so a second IF line emptied it
+@rem (seen in FreeDOS in 86Box, 27 November 2026).
 @if not exist results\nul md results
 @nextname
 @if errorlevel 1 goto noname
 @if not exist zipname.bat goto noname
 @call zipname
-@if "%1"=="" echo no label > card.txt
-@if not "%1"=="" echo %1 %2 %3 %4 %5 %6 %7 %8 %9 > card.txt
+@if "%1"=="" goto nolabel
+@echo %1 %2 %3 %4 %5 %6 %7 %8 %9 > card.txt
+@goto labelled
+:nolabel
+@echo no label > card.txt
+:labelled
 vgalog /M /XL
 @if exist vgaregs.txt del vgaregs.txt
 vgaregs before tests
