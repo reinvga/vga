@@ -317,9 +317,22 @@ textfill: push ds
         pop es
         ret
 
-; gfxfill: 16 vertical bars in A0000h. Planar modes: map mask all planes, one byte = 8 pixels of the
-; bar colour. Packed 13h: one byte per pixel. CGA modes: the interleaved 16 KB filled linearly with
-; a 64-byte pattern. One line of the pattern is built in [pat], then copied per row.
+; gseg: AX = the segment of a graphics mode's frame: B800h in the CGA modes 04h-06h (GR06 maps
+; B8000h-BFFFFh there), A000h otherwise. Up to tools 1.0.2 every mode was drawn at A000h, so the
+; CGA modes stayed black (issue #167).
+gseg:   mov ax,0xA000
+        cmp byte [kind],3
+        jne .r
+        mov ax,0xB800
+.r:     ret
+
+; gfxfill: 16 vertical bars in the frame (gseg). Planar modes: one plane at a time through the map mask
+; (SR02), each byte FFh where the bar colour has that plane's bit, so one byte = 8 pixels of the bar
+; colour; the map mask is 0Fh again afterwards, as the mode set left it. Up to tools 1.0.2 the bar
+; number went to all four planes at once (8 pixels showing its bits in colours 0 and 15), and the
+; map mask was "restored" by writing GR06 = 01h (issue #164). Packed 13h: one byte per pixel. CGA
+; modes: the interleaved 16 KB filled linearly with a 64-byte pattern. One line of the pattern is
+; built in [pat], then copied per row.
 gfxfill: push ds
         push es
         mov ax,cs
@@ -354,9 +367,11 @@ gfxfill: push ds
         inc bx
         cmp bx,[bpline]
         jb .pl
-        mov ax,0xA000
+        call gseg
         mov es,ax
         xor di,di
+        cmp byte [kind],2
+        je .planar
         cmp byte [kind],3
         jne .nr
         mov cx,256                      ; 0x4000 / 64
@@ -369,14 +384,39 @@ gfxfill: push ds
         rep movsb
         pop cx
         loop .fr
-        cmp byte [kind],2               ; planar: put the map mask back to one plane
-        jne .done
-        mov dx,0x3CE
-        mov al,6
-        out dx,al
+        jmp .done
+.planar:
+        mov dx,0x3C4
+        mov al,2
+        out dx,al                       ; SR02, the map mask
         inc dx
-        mov al,1
-        out dx,al
+        mov bl,1                        ; the plane's bit
+.pp:    mov si,pat                      ; ppat: FFh where the bar colour has the plane's bit
+        mov di,ppat
+        mov cx,[bpline]
+.pb2:   lodsb
+        test al,bl
+        mov al,0
+        jz .pz
+        mov al,0xFF
+.pz:    mov [di],al
+        inc di
+        loop .pb2
+        mov al,bl
+        out dx,al                       ; this plane only
+        xor di,di
+        mov cx,[yres]
+.pr:    push cx
+        mov cx,[bpline]
+        mov si,ppat
+        rep movsb
+        pop cx
+        loop .pr
+        shl bl,1
+        cmp bl,0x10
+        jb .pp
+        mov al,0x0F
+        out dx,al                       ; all planes, as the mode set left them
 .done:  pop es
         pop ds
         ret
@@ -469,7 +509,7 @@ oline:  VS 'D:INF '
         ret
 
 ; drawline: tbuf centred at pixel row [ty]: a black box behind it and the glyphs of the ROM 8x16
-; font (AX=1130h BH=6) in white, pixel by pixel through A0000h (putpix). Graphics kinds only.
+; font (AX=1130h BH=6) in white, pixel by pixel (putpix). Graphics kinds only.
 drawline:
         push es
         push bp
@@ -560,9 +600,11 @@ drawline:
         jmp .g
 .done:  ret
 
-; putpix: AL colour index at CX=x, BP=y, through A0000h only (the standard modes map their whole
+; putpix: AL colour index at CX=x, BP=y, in the frame at gseg (the standard modes map their whole
 ; frame there; no bank switch). kind 1 packed: one byte per pixel. kind 2 planar: write mode 2
-; with the bit mask of the one pixel and all planes mapped. kind 3 CGA: read-modify-write of the
+; with the bit mask of the one pixel and all planes mapped, after a read that loads the latches;
+; GR05 = 00h and GR08 = FFh again afterwards (up to tools 1.0.2 the routine skipped the read and
+; wrote FFh into GR05, which put the display in the 256-colour shift mode, issue #164). kind 3 CGA: read-modify-write of the
 ; interleaved byte (80 bytes per line, odd lines at +2000h). Keeps CX, BP.
 putpix: push es
         push cx
@@ -571,7 +613,7 @@ putpix: push es
         push ebx
         push edx
         mov [pcol],al
-        mov ax,0xA000
+        call gseg
         mov es,ax
         cmp byte [kind],1
         jne .pl
@@ -617,14 +659,14 @@ putpix: push es
         mov al,0x80
         shr al,cl
         out dx,al                       ; bit mask: the one pixel
+        mov al,[es:di]                  ; load the latches: the other 7 pixels keep their colours
         mov al,[pcol]
         mov [es:di],al
-        mov al,5
         dec dx
-        out dx,al                       ; write mode 0 back
-        inc dx
-        mov al,0xFF
-        out dx,al                       ; bit mask FFh back
+        mov ax,0x0005
+        out dx,ax                       ; write mode 0 back
+        mov ax,0xFF08
+        out dx,ax                       ; bit mask FFh back
         mov dx,0x3C4
         mov al,2
         out dx,al
@@ -1514,6 +1556,7 @@ pwt     dd 0
 t0      dd 0
 tbuf    times 96 db 0
 pat     times 320 db 0
+ppat    times 80 db 0                   ; gfxfill: one plane's bytes of a planar line
 section .bss
 rbuf    resb 4096
 stat    resb 100

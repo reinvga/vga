@@ -28,8 +28,10 @@
 ;
 ; The test pattern and what to expect
 ;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
-;   modes: 16 vertical bars (or as many as the colours), written directly to A0000h (planar modes
-;   with the map mask set to all planes; the CGA modes get their interleaved 16 KB filled). On top
+;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:
+;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
+;   GR06 and GR08 left as the mode set made them; the CGA modes their interleaved 16 KB at B8000h
+;   (up to tools 1.0.2 at A0000h, a black screen, issue #167). On top
 ;   of the pattern, centred, an info box with three lines: the mode with resolution and colour
 ;   depth, the measured refresh in Hz, line frequency in kHz and the CRTC total lines, and the key
 ;   that follows. Text modes: the lines are written into the text screen; graphics modes: a black
@@ -47,7 +49,9 @@
 ; (the /V log's D:TEST mode 0001) and quits with exit 0; /V writes VGASHOW.DBG with D:TEST mode,
 ; D:INF (the three info-box lines of each mode shown), D:REG and D:FRM records; stdshow_check
 ; (as in CGASHOW) checks each mode's resolution and timing, AL=02h, the character height 16 and
-; that "VGASHOW 0D" is refused with exit 1. All PASS on the current ROMs.
+; that "VGASHOW 0D" is refused with exit 1. t_stdshow_gfx (issue #164): in 11h and 12h every
+; byte of the frame holds its bar's colour in all four planes before the info box, and SR02, GR05,
+; GR06 and GR08 in the /V dump are as the mode set left them. All PASS on the current ROMs.
 ;
 ; Cleanroom rule (AGENTS.md): VGASHOW stays cleanroom permissible, as stdshow.inc says.
 bits 16
