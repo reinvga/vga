@@ -244,7 +244,7 @@ The test run for a real card. It runs VALIDATE, `VBESHOW /R`, `VGASHOW /R`, `EGA
 `CGASHOW /R`, each with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
 and packs the logs with `ZIP.EXE` (Info-ZIP for DOS) into a new archive in the `RESULTS` folder,
 which it makes if needed. Copy `TOOLS.ZIP`'s files to one folder on the DOS machine and run it there,
-with a label naming the card (up to nine words, required):
+optionally with a label naming the card (up to nine words):
 
 ```
 RUNTESTS DSP-3364P 2MB 70MHz
@@ -253,8 +253,8 @@ RUNTESTS DSP-3364P 2MB 70MHz
 The archive's name comes from NEXTNAME, before any test: the chip code read from the card and a
 run number, `RESULTS\764X_001.ZIP` for the first run, then `764X_002.ZIP` and so on, so no run
 overwrites an earlier one. The name is printed at the end. The label goes to `CARD.TXT`, so every
-results archive says which card it came from. Without a label RUNTESTS says how to give one and
-stops before any test; it also stops before any test when NEXTNAME finds no name (999 reached).
+results archive says which card it came from. Without a label `CARD.TXT` says `no label` and the
+run goes on. RUNTESTS stops before any test when NEXTNAME finds no name (999 reached).
 The archive holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, `EGASHOW.LOG`, `CGASHOW.LOG`,
 their `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
 `VGALOG3.BIN` (VGASHOW), `VGALOG4.BIN` (EGASHOW), `VGALOG5.BIN` (CGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
