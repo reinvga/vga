@@ -663,6 +663,11 @@ which sets its modes through 4F02h, the same card showed a much taller band at 8
 640x480 (where plain DOS shows none; not yet explained).
 A band that runs from the frame's start until the line counter's low 8 bits equal CR16 would be
 115 lines at 800x600 (Vtotal 628) and 37 at 1024x768 (Vtotal 806), which fits what was seen.
+Clean ROM 0.1.27 sets CR16 = Vtotal - 2 in every VESA mode (results 764x_008: CR16 is the only
+VESA register that changed against 0.1.26). With it the Windows 98 bands are gone on the
+DSP-3364P at 640x480 and 800x600 (26 November 2026), and every VESA mode keeps its frame rate in
+VALIDATE. The 86C764-P cards (ECS VI-940 and VI-941B) were not checked for the band under
+Windows 98, with either value.
 
 **Tried:** the Trio32/Trio64 data book table 11-2 (End Vertical Blank: the low 8 bits of the line
 counter value at which vertical blanking ends; nothing on a value at the frame's last line); VGADOC
@@ -703,8 +708,29 @@ On the VI-940, ROM builds that differ from 0.1.28 only in CR54 in the VESA modes
 On the VI-941B (2 MB), the M = 7 build gave no streaks at 800x600 with 64K colours (114h), where the
 same build streaks on the VI-940 (1 MB). The M-halved build on the VI-941B: 114h (M = 7) no streaks,
 1024x768 with 64K colours (117h, M = 10) a few streaks, 800x600 with 16M colours (115h, M = 7) more.
-RUNTESTS on the VI-940 with ROM 0.1.28 (results 764p_008): VALIDATE 147 PASS / 0 FAIL, with the
+RUNTESTS on the VI-940 with ROM 0.1.28 (results 764p_008): VALIDATE 148 PASS / 0 FAIL, with the
 video memory test clean in every bank.
+Clean ROM 0.1.29 sets M from the 9-MCLK worst case for every VESA mode, by the installed memory
+(the FIFO of 64 bytes with 1 MB, 128 with 2 MB):
+
+| Modes | 1 MB | 2 MB | 0.1.28 |
+| --- | --- | --- | --- |
+| 100h, 101h, 10Dh, 10Eh | 13 | 27 | 31 |
+| 103h | 7 | 16 | 31 |
+| 105h | 4 | 9 | 20 |
+| 107h | - | 5 | 25 |
+| 10Fh, 110h, 111h | 6 | 13 | 27 |
+| 112h | - | 6 | 27 |
+| 113h, 114h | 3 | 7 | 15 |
+| 115h | - | 3 | 15 |
+| 116h, 117h | - | 4 | 20 |
+
+102h, 104h and 108h keep M = 31. Windows 98 with 0.1.29, 27 November 2026: no streaks on any of
+the three cards. On the VI-941B and the DSP-3364P that holds at every resolution and colour depth
+tried, 640x480 and 800x600 at 256 colours (M = 27 and 16) included, and on the DSP-3364P also
+while playing video. RUNTESTS with 0.1.29 (results 764x_009, 764p_009 on the VI-941B, 764p_010
+on the VI-940): VALIDATE 158, 158 and 148 PASS / 0 FAIL, line for line the same as with 0.1.27
+and 0.1.28 apart from timing, and CR54 read after each 4F02h as in the table.
 
 **Tried:** the Trio32/Trio64 data book section 7.4 (Display Memory Access Control: M "should be
 maximized" without a FIFO underrun; the FIFO filling bandwidth of 120 MB/s with 1 MB and 240 MB/s
@@ -713,3 +739,48 @@ CR54, CR60 and CR68 register descriptions, T64-MEM-1, MODE-103, MODE-136 and MOD
 
 **Wanted:** a rule for M in each VESA mode: a value per mode, or a bound by the mode's pixel rate,
 the installed memory, the MCLK and the DRAM timing straps.
+
+## Q-2026-11-27-1
+
+**Milestone:** later
+
+**Rules:** MODE-144, MODE-145, MODE-146, MODE-147, MODE-149, MODE-143, POST-36, B00-22
+
+**Question:** After a display driver has programmed the Trio64 and then hands the screen back to DOS
+through INT 10h, which S3 extension registers must a program read with defined values after
+AH=00h (and after 4F02h with a VESA mode), whatever the driver left in them, so that the result is
+the same as the same mode set after POST? MODE-144 asks for a clean result after a packed mode
+set by the BIOS itself, and MODE-145 to MODE-149 list the registers such a mode changes. Does
+MODE-144 also hold after a driver, and if so, which registers does it add: for example the
+hardware cursor (CR45-CR4F), memory-mapped I/O and the linear window (CR53, CR58-CR5A), the
+graphics engine (CR40, 4AE8h, the engine registers), CR55 and the general output port CR5C?
+
+**Observed:** Windows 98 SE with its S3 Trio32/64 display driver, on the ExpertColor DSP-3364P
+(86C764X), the ECS VI-940 (86C764-P, 1 MB) and in 86Box with the clean ROM. Windows' exit
+("Restart in MS-DOS mode") calls AH=00h AL=03h twice; its switch of an MS-DOS Prompt to full screen
+calls AX=0083h only. Three cases where the result depended on what the driver left:
+- 86Box, clean ROM 0.1.24 and 0.1.25: after "Restart in MS-DOS mode" the prompt was in video memory
+  but the screen stayed black. The attribute controller held index 14h with the palette address
+  source (bit 5) at 0, and AR14 = 20h. The clean ROM's mode set since 0.1.26 reads Input Status 1
+  before its last 3C0h write, and the prompt shows (on the cards too, ROM 0.1.29).
+- 86Box, clean ROM 0.1.25: CR45 = 01h (hardware cursor on, as the driver set it) at the DOS prompt
+  and after 4F02h with 101h. The clean ROM's mode sets write CR45 bit 0 = 0 since 0.1.26; on the
+  DSP-3364P with 0.1.29 VBESHOW's 101h picture after the restart shows no cursor.
+- DSP-3364P and an 86C764-P card, clean ROM 0.1.27: after "Restart in MS-DOS mode" (and on the
+  DSP-3364P in the full-screen MS-DOS box) the text was unreadable; on the DSP-3364P every
+  character showed the same pattern. VGAREGS there read CR53 = 10h (memory-mapped I/O on), left by
+  the driver, with SR09 = 00h; writing CR53 = 00h and then `mode co80` gave a correct prompt. The clean ROM's mode sets write CR53 = 00h since 0.1.28.
+RUNTESTS after a Windows session (results 764x_008 and 764p_008, 26 November 2026) shows driver
+values in CR46-CR4F in mode 03h (`01 D1 D0 2A` and `01 5E 58 48` in CR46-CR49), where runs after a
+plain boot read `07 FF F8 FF`. VGAREGS reads neither the engine registers nor the memory-mapped
+registers, so what the driver leaves there has not been seen.
+
+**Tried:** the Trio32/Trio64 data book 11.2 (register access and the locks), 11.4.3 (the hardware
+cursor "only works in Enhanced mode"), 13.3.1 (image transfers through the memory-mapped window),
+the CR40, CR45-CR4F, CR53, CR55, CR58-CR5A and CR5C descriptions; spec B MODE-143 to MODE-149; spec A
+POST-36 (the values POST leaves); bios-rules B00-22; IBM's references, which have no extension
+registers.
+
+**Wanted:** a rule: the S3 registers (with their values, or "any value") that a program reads after
+AH=00h and after 4F02h whatever state a driver left, or the statement that MODE-145 to MODE-149 are
+the complete list, with the registers MODE-144 adds after a driver.
