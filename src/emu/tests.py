@@ -4799,7 +4799,8 @@ def t_vbe_modes(c: Ctx) -> str:
     that fits: 4F02h sets it, its rate within 0.5 % of the timing's (MODE-107) with its pixels and
     lines a frame and the sync polarities in MISC (MODE-106), the blank end not at HT - 1 nor past
     HT - 2, CR5D bits 3 and 5 clear (issue #50, MODE-112, MODE-113), the vertical blank end CR16 at
-    VT - 2 (issue #152) and, in the modes of spec B's
+    VT - 2 (issue #152), the FIFO fetch start CR3B at CR00 - 5 but at least CR02 + 4 where CR34
+    bit 4 enables it (MODE-134, issue #165) and, in the modes of spec B's
     table (VBE12_HPULSE), HT, the active line, the sync and the blank as it gives them: the blank
     at most 64 and the sync at most 32 character clocks (MODE-113 (all modes), issue #90), all of
     video memory cleared (VBE-43; the 32 KB text buffer to 0720h in a
@@ -4916,6 +4917,13 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
           + ((cr.get(0x5E, 0) & 1) << 10) + 2)
     chk(cr.get(0x16, 0) == (vt - 2) & 0xFF, 'vertical blank end CR16 %02Xh, expected VT - 2 = %02Xh (VT %d, issue #152)'
         % (cr.get(0x16, 0), (vt - 2) & 0xFF, vt))
+    # the FIFO fetch start CR3B (CR34 bit 4 on): CR00 - 5 (MODE-134), but at least 4 character clocks
+    # past the blank start (issue #165: in 10Fh CR00 - 5 = CR02 showed the first FIFO's worth of each
+    # line again and again on the cards)
+    if cr.get(0x34, 0) & 0x10:
+        fetch = cr.get(0x3B, 0) + ((cr.get(0x5D, 0) >> 6 & 1) << 8)
+        chk(fetch == max(ht - 10, ha + 4), 'FIFO fetch start CR3B %d, expected max(CR00 - 5, CR02 + 4) = %d '
+            '(HT %d, blank start %d, MODE-134, issue #165)' % (fetch, max(ht - 10, ha + 4), ht, ha))
     if mode in VBE12_HPULSE:
         got = (ht, ha, hss, hss + sync, blank)
         chk(got == VBE12_HPULSE[mode], 'HT, active, sync start-end, blank %s, expected %s (MODE-113, issue #90)'

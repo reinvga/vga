@@ -68,7 +68,13 @@ The rules each value follows (spec B unless named):
 - Packed and direct colour modes: the enhanced mapping (MODE-127), MODE-133's sequencer, attribute
   and graphics registers, CR50 (MODE-126: the width code, 1024 where table 11-3 has no code for the
   width, project choice; the pixel length), the pitch in CR13 and CR51 bits 5-4 (MODE-125), CR3B
-  (MODE-134).
+  (MODE-134: CR00 - 5), but at least 4 character clocks past the blank start (CR02 + 4). From the
+  cards, not the data book (issue #165, Q-2026-11-27-2): in 10Fh, the one mode whose short line puts
+  CR00 - 5 on the blank start itself (both 28h), the screen showed the first FIFO's worth of each
+  line again and again (32 pixels ten times on the 2 MB DSP-3364P, 16 pixels twenty times on the
+  1 MB VI-940); with CR3B = 2Ah or 2Ch the DSP-3364P showed the whole picture. T32/64 7.4 gives the
+  time before CR3B to RAM refresh and the cursor fetch, so the larger of the two values that worked.
+  Every other mode has CR00 - 5 10 character clocks past the blank start and keeps it.
 - Planar modes 102h, 104h: the VGA's 4-bit path with mode 12h's sequencer, attribute and graphics
   registers (Ferraro Table 9.6), byte addressing (CR17 = E3h, CR13 = the bytes of a line / 2),
   CR32 bit 6 = 0 (no wrap at 256 KB, MODE-129) and CR31 = 01h at every clock: bit 0 so the bank
@@ -343,8 +349,8 @@ class Mode:
         if self.enhanced:
             width = {640: 0x40, 800: 0x80, 1024: 0x00, 1280: 0xC0}.get(self.x, 0x00)
             pixlen = {1: 0x00, 2: 0x10, 4: 0x30}[self.bpp_bytes]
-            fetch = self.ht - 10                            # CR3B = CR00 - 5 (MODE-134)
-            assert fetch >= self.ha
+            fetch = max(self.ht - 10, self.ha + 4)          # CR3B = CR00 - 5 (MODE-134), at least
+            assert fetch <= self.ht - 6                     # 4 past the blank start (issue #165)
             cr5d = (bits(self.ht - 5, 8, 0) | bits(self.ha - 1, 8, 1) | bits(self.ha, 8, 2)
                     | bits(self.hss, 8, 4) | bits(fetch, 8, 6))
             return [(0x67, 0xFF, self.cmode << 4, 'CR67: colour mode %d (MODE-124, T32/64 table 8-1)' % self.cmode),
@@ -352,7 +358,8 @@ class Mode:
                     (0x50, 0xFF, width | pixlen, 'CR50: engine width and pixel length (MODE-126)'),
                     (0x5D, 0xFF, cr5d, 'CR5D: horizontal bits 8 (MODE-111, MODE-118)'),
                     (0x5E, 0xFF, self.cr5e(), 'CR5E: vertical bits 10 (MODE-115, MODE-116)'),
-                    (0x3B, 0xFF, fetch & 0xFF, 'CR3B: FIFO fetch start, CR00 - 5 (MODE-134)'),
+                    (0x3B, 0xFF, fetch & 0xFF, 'CR3B: FIFO fetch start, CR00 - 5 (MODE-134)' if fetch == self.ht - 10
+                     else 'CR3B: FIFO fetch start, CR02 + 4, not CR00 - 5 (issue #165)'),
                     (0x3A, 0xBF, 0x14 | self.refresh, 'CR3A: 8-bit path, %d refreshes a line (MODE-130)' % self.refresh),
                     (0x54, 0xFF, self.fifo_m << 3, 'CR54: FIFO M = %d with 2 or 4 MB (issue #156)' % self.fifo_m)]
         rows = []

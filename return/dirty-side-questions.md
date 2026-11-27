@@ -813,6 +813,12 @@ SR01 = 01h. Measured on the cards: 69.7 Hz, 31.2 kHz, 449 lines: the timing is r
 - 10Dh and 10Eh (the same timing and SR15 value in colour modes 9 and 10, CR00 = 5Fh, CR01 =
   4Fh) show their pictures correctly on the VI-940. 112h (640x480, colour mode 13, SR15 bit 4 =
   0) is correct on both cards.
+- Later the same day: the number of copies is the display FIFO's size (T32/64 7.4: 16 x 8 bytes,
+  32 pixels, on 2 MB; 16 x 4 bytes, 16 pixels, on 1 MB). In 10Fh CR3B (28h, CR00 - 5 by MODE-134)
+  equals CR02, the blank start; in every other mode CR00 - 5 lies 10 character clocks past it. On
+  the DSP-3364P, `VBESHOW 10F` with CR3B = 2Ah, 2Ch or 2Fh written after the mode set, or with
+  CR34 = 00h, showed the whole picture; CR3B = 20h (before the display end) did not. Clean ROM
+  0.1.30 sets CR3B = 2Ch in 10Fh: CR00 - 5, but at least CR02 + 4.
 
 **Tried:** the Trio32/Trio64 data book 8.1.5 (colour mode 13: "One pixel is transferred to the
 DACs each VCLK"), 9.3 (VCLK; the SR15 bit 4 uses it names are colour mode 8 and the VGA 256-colour
@@ -820,4 +826,5 @@ modes), table 8-1 (50 MHz in colour mode 13), the SR15, SR01, CR43 and CR67 desc
 MODE-102, MODE-109, MODE-124 and CLK-7.
 
 **Wanted:** a rule: the registers a program reads after 4F02h with 10Fh on a Trio64, or the
-statement that colour mode 13 does not run with SR15 bit 4 and that 10Fh is not offered.
+statement that colour mode 13 does not run with SR15 bit 4 and that 10Fh is not offered; in
+particular, the CR3B a mode needs when CR00 - 5 falls on or before the blank start (MODE-134).

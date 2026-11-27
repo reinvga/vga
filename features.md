@@ -122,7 +122,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 107h | 1280x1024 | 256 | 2 MB | Yes | Card, 86Box, Emu |
 | 108h | 80x60 text | 16 | 1 MB | Yes | Card, 86Box, Emu |
 | 109h-10Ch | 132x25, 43, 50, 60 text | 16 | | No | Held back: lock up or a garbled picture on the DSP-3364P (#98) |
-| 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | 1 MB | Yes | Card, Emu (86Box shows them at 140 Hz, an 86Box fault) |
+| 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | 1 MB | Yes | Card, Emu (86Box shows them at 140 Hz, an 86Box fault). 10Fh up to ROM 0.1.29 repeated a slice of each line on the 764 cards (issue #165) |
 | 110h, 111h | 640x480 | 32K, 64K | 1 MB | Yes | Card, 86Box, Emu |
 | 112h | 640x480 | 16.8M | 2 MB | Yes | Card, 86Box, Emu |
 | 113h, 114h | 800x600 | 32K, 64K | 1 MB | Yes | Card, 86Box, Emu; DMT sync and blank (#90) |
