@@ -129,7 +129,8 @@ Tests
                    with the rest cut out): every test passes (registers, BIOS data, refresh, planar
                    memory, palettes, AH=01h-1Ch, AH=13h, CGA scroll, graphics XOR, AX=1120h-1124h, the
                    video save pointer table), only the known 8x14 font warnings (mode 10h, AX=1130h
-                   BH=2, AX=1122h); with /V the output is the same and VALIDATE.DBG is well formed
+                   BH=2, AX=1120h-1124h), and of the mono palette in modes 07h and 0Fh; with /V the
+                   output is the same and VALIDATE.DBG is well formed
   validate_dac_retry VALIDATE's DAC checks with one DAC access corrupted by the model (vgaemu dac_fault):
                    AX=101Bh entry 39h read wrong once WARN 02, its write lost once WARN 04 (right after
                    the call again), lost every time FAIL 0001 ("again same"); mode 13h entry 68h lost
@@ -143,7 +144,8 @@ Tests
   validate_vbe     VALIDATE's extra VBE function tests alone (4F00 capabilities vs 4F08, 4F04 per state mask,
                    invalid subfunctions and undefined functions refused, 4F0A table layout, 4F10 DPMS
                    states and SR0D sync control, 4F14 S3 OEM functions with the refresh rates measured):
-                   each of the nine labels exactly once, and each result may be PASS or INFO on any ROM
+                   4F15 DDC, the DCLK VCO): each of the nine labels exactly once, and each result may be
+                   PASS or INFO on any ROM; one AH=0Eh text line for each direct colour mode, all PASS
   validate_bench  VALIDATE's bench observation section alone (#200): the 4F07 display start near
                    the end of memory and the planar 102h pages past 256 KB/plane PASS, and cleanup
                    still finds the mode 03 baseline; that line may be WARN 01
@@ -168,7 +170,8 @@ Tests
   vgalog           VGALOG installs, writes the file header with the chip and ROM block (CR2D-CR30, CR36,
                    ROM size, SR10/SR11, the ROM version) and logs 32 bytes per call, returns the BIOS
                    results with the caller's interrupt flag; second install refused, /H, /U closes the
-                   file and unhooks; /M and /T files carry the same block
+                   file and unhooks (nothing logged after it, a second /U refused); /M and /T files
+                   carry the same block
   vgalog_mem       VGALOG /M keeps the calls in memory (the text/pixel calls AH=02h,03h,08h,09h,0Ah,0Ch,
                    0Dh,0Eh,13h skipped but counted, nested BIOS calls with their depth,
                    registers in and out, SR10/SR11 and CR58-5A/6D after), /D writes them in call order
@@ -945,8 +948,8 @@ GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS 
 def t_validate_groups(c: Ctx) -> str:
     """VALIDATE /G: a bad tag is refused before any test, the tags are read without case, after a
     colon, as a comma list and from several /G, a group left out is one SKIP line, and only the
-    sections of the groups named run. Short runs: post, bench and biosfn are the quickest groups
-    (core and the VESA modes take longer and are run by validate.<group> anyway)."""
+    sections of the groups named run. The selections use the quickest groups (post, bench,
+    biosfn): what is tested is the parsing, and validate.<group> runs every group anyway."""
     com = c.tool('VALIDATE.COM')
     for arg in ('/S /G nosuch', '/S /G post,', '/S /G posts', '/S /G'):
         r = c.machine().run_com(com, arg, max_insn=50_000_000)
@@ -969,6 +972,13 @@ def t_validate_groups(c: Ctx) -> str:
 
 
 def t_vbeshow(c: Ctx) -> None:
+    """VBESHOW: mode 101h runs and prints the monitor warning on stderr with a key prompt, the same
+    output with and without /V (VBESHOW.DBG well formed: D:TEST, D:REG, D:FRM); the monitor note in
+    the /H and /? help of VBESHOW and VALIDATE and once before the /I list, Esc at the warning
+    cancels; /R /S runs every mode of the 4F00h list without keys, one results line per listing
+    (a parsed timing or the reason it was skipped), each measured line equal to the model's frame()
+    within 1 Hz and 1 kHz; /O CR54=1F SR18=40 show in the register dump, and /O CR03=83 with CR11
+    bit 7 lifted for the write and put back (issue #52)."""
     com = c.tool('VBESHOW.COM')
     v = ' /V' if has_verbose() else ''
     r1 = c.machine().run_com(com, '101' + v)
@@ -1227,14 +1237,23 @@ def stdshow_check(c: Ctx, tool: str) -> None:
 
 
 def t_cgashow(c: Ctx) -> None:
+    """CGASHOW /R /S /V: modes 00h-06h, the text modes at 200 lines, each at 70 Hz and 449 lines and
+    the IBM resolution, 0040:0088h-0089h as before the run, a mode of another tool refused
+    (stdshow_check)."""
     stdshow_check(c, 'CGASHOW')
 
 
 def t_egashow(c: Ctx) -> None:
+    """EGASHOW /R /S /V: modes 00h-03h and 07h at 350 lines and 0Dh-10h, each at 70 Hz and 449 lines,
+    checked as CGASHOW (stdshow_check)."""
     stdshow_check(c, 'EGASHOW')
 
 
 def t_vgashow(c: Ctx) -> None:
+    """VGASHOW: its modes (00h-03h and 07h at 400 lines, 11h-13h) each at its IBM timing (/R,
+    stdshow_check); "VGASHOW 13" prints the result line and draws the same text centred on the
+    screen; /V logs D:TEST, D:INF, D:REG and D:FRM records; /I with Down, Enter, Esc ends back in
+    the menu."""
     com = c.tool('VGASHOW.COM')
     v = ' /V' if has_verbose() else ''
     r0 = c.machine().run_com(com, '', name='VGASHOW.COM')
@@ -1499,8 +1518,9 @@ def t_validate_pass2(c: Ctx) -> str:
     - 4F02h refuses its second call on the mode 13h line, and the DAC loses every write of mode 13h's
       entry 68h blue (dac_fault), so the mode 13h DAC check sets the modes again: the mode 13h line
       fails with bit 80h (and 20h, the DAC), the others not.
-    The two fixtures share one run: they touch other lines. The run with both functions intact is
-    the validate test (every line names the mode it set)."""
+    The two fixtures share one run, as they touch other lines (0111h/4111h and mode 13h): no line
+    but mode 13h may fail with bit 80h. The run with both functions intact is the validate test
+    (every line names the mode it set)."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_pass2(tmp)
     old_noop = Machine.noop
@@ -1620,6 +1640,10 @@ def t_validate_bench(c: Ctx) -> str:
 
 
 def t_validate_vbe(c: Ctx) -> str:
+    """VALIDATE's VBE function tests alone (vesa_more: 4F00 vs 4F08, 4F04 state masks, invalid and
+    undefined functions, 4F0A table, 4F10 power, 4F14 S3 OEM, 4F15 DDC, the DCLK VCO): each of the
+    nine lines exactly once, each PASS or INFO (4F15 its own check, validate_vbe.4f15); and one
+    'AH=0Eh text in mode xxxx' line for each direct colour mode the ROM offers, every one PASS."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_vbe(tmp)
     r = c.machine().run_com(com, '')
@@ -1702,6 +1726,11 @@ def t_validate_direct_text(c: Ctx) -> str:
 
 
 def t_validate_vga(c: Ctx) -> str:
+    """VALIDATE's VGA modes, Mode X and VGA BIOS function parts alone (build_validate_vga): each mode
+    line in the category of its mode, at least 21 mode and 35 function lines, every line PASS but
+    the known WARN 01 lines (mode 10h and AX=1130h BH=2, AX=1120h-1124h: no 8x14 font; modes 07h and
+    0Fh: the mono palette), one check each (validate_vga.<category>.<check>); with /V the same output
+    as /S and VALIDATE.DBG with a D:TEST record per test."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_vga(tmp)
     v = '/V' if has_verbose() else ''
@@ -1943,6 +1972,10 @@ def vgalog_info(c: Ctx, m: Machine, blk: bytes, what: str, tail: bytes = bytes(8
 
 
 def t_vgalog(c: Ctx) -> str | None:
+    """VGALOG: installs resident, writes the file header with the chip and ROM block, logs 32 bytes per
+    INT 10h call (a B and an A record each) and returns the BIOS results with the caller's interrupt
+    flag; a second install is refused, /H, /U closes the file and puts the INT 10h vector back,
+    nothing is logged after it, and a second /U is refused."""
     if not os.path.exists(os.path.join(TOOLS, 'vgalog', 'vgalog.asm')):
         raise Skip('no src/tools/vgalog/ in this tree')
     com = c.tool('VGALOG.COM')

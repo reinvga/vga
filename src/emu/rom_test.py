@@ -123,6 +123,26 @@ Tests
                AH=06h/07h scroll it; AH=13h draws a string, which AH=08h reads
                back (00h from a blank cell); SR02, GR03, GR05, GR08 and the
                indexes come back as the caller left them
+  int10_palette
+               in mode 03h, AH=10h: AL=00h/07h one palette register (also with the attribute
+               flip-flop at data), 01h/08h the overscan, 02h/09h all 16 and the overscan (the buffer
+               byte after them kept), 03h blink (AR10 bit 3 and 0040:0065h bit 5, the other AR10
+               bits kept), 10h/15h one DAC entry, 12h/17h a block of entries (the entry and the
+               buffer byte after it kept), 13h/1Ah the colour page, 18h/19h the PEL mask, 1Bh the
+               weighted grey (30 R + 59 G + 11 B, within 1) and 10h with grey summing on; the
+               dynamic save area gets AR00-0Fh and AR11; after every call SI, DI, BP and ES are as
+               given and the attribute index has PAS = 1; an undefined AL changes nothing
+  int10_attr_flip
+               a mode set turns the video on (AR index bit 5) with the flip-flop at "index",
+               whatever moved it after AR00-14 were loaded: AR index 20h and AR14 = 00h afterwards
+               (B00-8, B00-9; issue #148)
+  int10_cr45   a mode set turns the hardware cursor off (CR45 = 00h, as POST leaves it) whatever a
+               driver left there (project choice, issue #149)
+  int10_cr53   a mode set turns memory-mapped I/O off (CR53 = 00h, as POST leaves it) whatever a
+               driver left there, so the font load reaches plane 2 (Windows 98's S3 driver leaves
+               CR53 = 10h; project choice, issue #153)
+  vbe_fifo_m   4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), and a
+               VGA mode set after it M = 31 again (MODE-148)
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -269,6 +289,8 @@ def pcir(rom: bytes) -> int:
 
 
 def t_header(c: Ctx) -> None:
+    """55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (class 030000h VGA, image length =
+    size byte, code type 0, last image), FFh padding with no second image after the 32 KB."""
     rom = c.rom
     check(rom[:2] == b'\x55\xAA', 'no 55AAh signature')
     check(rom[2] * 512 == IMAGE, 'size byte %02Xh, expected 40h (32 KB)' % rom[2])
@@ -291,6 +313,9 @@ def t_header(c: Ctx) -> None:
 
 
 def t_post(c: Ctx) -> None:
+    """The init runs code and returns to the caller's far call; before its first register write it
+    wakes the chip with the 46E8h sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h
+    write."""
     m, vec = c.posted()                          # raises when the far call is not returned to
     check(m.t > 0, 'the virtual clock did not move: no code ran')
     # the wake-up before any register write (POST-2): the data book's 46E8h sequence; this
@@ -303,6 +328,9 @@ def t_post(c: Ctx) -> None:
 
 
 def t_signon(c: Ctx) -> None:
+    """Mode 03h set first (AH=00h, POST-34), then the sign-on message on the INT 10h teletype
+    (AH=0Eh): a title, then the chip, its memory size and type and the MCLK read from the chip
+    line, then "Card vvvv:dddd" with the PCIR vendor:device IDs."""
     m, _ = c.posted()
     # POST sets mode 03h first (POST-34), then prints on the teletype
     check(m.i10[:1] == [0x00] and set(m.i10[1:]) == {0x0E},
@@ -355,6 +383,9 @@ def signon_name(ids: tuple[int, int, int, int]) -> str:
 
 
 def t_signon_chips(c: Ctx) -> None:
+    """The chip line names the 86C764X (CR2F 20h) and 86C764-P (02h) of the card runs, "86C764" for
+    any other Trio64 CR2F, the Trio32, and "chip ID" with CR2D:CR2E for an unknown chip (issue
+    #109)."""
     # the chip line for each ID the sign-on tells apart (signon_chip; issue #109): the 86C764X
     # (CR2F 20h) and 86C764-P (02h) of the card runs, a Trio64 with another CR2F (00h, and the
     # Trio64V+'s 40h, which is no 86C764X or -P), the Trio32, an unknown CR2E and a CR30 without an ID
@@ -379,6 +410,9 @@ def t_signon_chips(c: Ctx) -> None:
 
 
 def t_memsize(c: Ctx) -> None:
+    """1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the size (110b,
+    100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA bit 6 is set only on
+    fast page while 4 MB is tried, and stays 1 only with 4 MB."""
     # (MB, fast page, CR36 bits 7-5): the 4 MB candidate is tried on fast page memory only, with SRA
     # bit 6 = 1, which stays 1 exactly when 4 MB holds (POST-15, POST-17); a 2 MB fast page board
     # tries it, fails and goes on to 2 MB with SRA bit 6 = 0 again; EDO never sets it
@@ -403,6 +437,10 @@ def t_memsize(c: Ctx) -> None:
 
 
 def t_wake3c3(c: Ctx) -> None:
+    """A board whose setup register is 3C3h (CR65 = 04h, the chip asleep until 3C3h bit 0 = 1;
+    DSP-3364P, issue #58): POST adds 3C3h = 01h after the 46E8h sequence and reaches the sign-on,
+    and AH=12h BL=32h AL=01h, 00h and BL=35h AL=02h, 03h turn the chip off and on again (issue
+    #143)."""
     # a board whose setup register is 3C3h (CR65 bit 2 = 1 at reset, the DSP-3364P): the chip
     # ignores 46E8h and answers nothing until 3C3h bit 0 = 1 (issue #58). POST must wake it,
     # and AH=12h BL=32h must turn it off and on again.
@@ -440,6 +478,7 @@ def t_wake3c3(c: Ctx) -> None:
 
 
 def t_quiet(c: Ctx) -> None:
+    """POST makes no sound: no 61h write with the speaker data bit set."""
     m, _ = c.posted()
     # POST may time its hold on PIT channel 2 with the speaker off: no 61h write with the
     # speaker data bit (1) set, and port 61h as found at the end
@@ -450,6 +489,7 @@ def t_quiet(c: Ctx) -> None:
 
 
 def t_hold(c: Ctx) -> None:
+    """POST holds the sign-on about 2 s (36 x 65536 PIT clocks on channel 2) before it returns."""
     m, _ = c.posted()
     # 36 periods of 65536 PIT clocks on channel 2: about 2.0 s of machine time (the virtual clock
     # counts PIT clocks), so the sign-on can be read
@@ -459,11 +499,14 @@ def t_hold(c: Ctx) -> None:
 
 
 def t_image(c: Ctx) -> None:
+    """The image sum is still 00h after POST (the ROM is not written, ROM-6)."""
     m, _ = c.posted()
     check(m.mem(0xC0000, IMAGE) == c.rom, 'the image in C0000 changed during POST (ROM-6)')
 
 
 def t_once(c: Ctx) -> None:
+    """A second init call does nothing (no new text, no PIT use); after a warm reset (INT 10h the
+    system BIOS's again) the init runs again."""
     m, _ = c.posted()
     p43, g61, tty = len(m.p43), len(m.p61), len(m.tty)
     m.far_call(b'\x9A\x03\x00\x00\xC0\xF4')      # call far C000:0003 ; hlt
@@ -488,6 +531,7 @@ def t_once(c: Ctx) -> None:
 
 
 def t_int10_hook(c: Ctx) -> None:
+    """INT 10h hooked into C000h (SKIP while the ROM has no INT 10h handler)."""
     _, vec = c.hooked()
     check(vec[0] == 0xC000, 'INT 10h vector %04X:%04X' % vec)
 
@@ -496,6 +540,8 @@ IPC = 0x4F0                                      # 0040:00F0h-00FFh, the inter-a
 
 
 def t_ipc_area(c: Ctx) -> None:
+    """POST and the INT 10h calls AH=0Fh, 03h, 0Eh, 00h, AX=1A00h, 4F00h leave the
+    inter-applications area 0040:00F0h-00FFh as they found it (BDA-20, issue #86)."""
     # BDA-20: the area belongs to programs; a pattern there before POST must still be there after
     # POST and after the calls of the dirty side's finding (findings.md, BDA-20)
     m = Recorder(c.rom)
@@ -511,6 +557,8 @@ def t_ipc_area(c: Ctx) -> None:
 
 
 def t_int10_regs(c: Ctx) -> None:
+    """One INT 10h call with an unused AH gives every register (all 32 bits) and the flags back as
+    given."""
     m, _ = c.hooked()
     # one INT 10h with every 32-bit register and DS/ES set to known values, the flags with CF
     # and ZF set: everything must come back as given (the skeleton carries out no function)
@@ -533,6 +581,9 @@ def t_int10_regs(c: Ctx) -> None:
 
 
 def t_int10_segs(c: Ctx) -> None:
+    """FS, GS, DS, ES and bits 31-16 of EAX-EBP come back as given from the calls that load FS or GS
+    inside (AH=00h, 10h, 11h, 13h in a graphics mode, 1Bh, 4Fh), CONV-4 and spec C's "General
+    rule" (issue #47: X-VESA keeps its screen in FS)."""
     m, _ = c.hooked()
     buf = 0x8000                                 # 0800:0000h, a free buffer for ES:BP, ES:DX, ES:DI
     m.mu.mem_write(buf, b'FSGS!' + bytes(0x1000 - 5))
@@ -567,6 +618,8 @@ def t_int10_segs(c: Ctx) -> None:
 
 
 def t_int10_mode3(c: Ctx) -> None:
+    """INT 10h AX=0003h returns and AH=0Fh reports mode 03h, 80 columns (SKIP while the handler
+    carries out no function)."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10'           # mov ax,0003h ; int 10h
                b'\xB4\x0F\xCD\x10\xF4')          # mov ah,0Fh ; int 10h ; hlt
@@ -587,6 +640,9 @@ def i10(ah: int, al: int = 0, bh: int = 0, dx: int | None = None) -> bytes:
 
 
 def t_int10_tty(c: Ctx) -> None:
+    """In mode 03h: AH=02h sets the cursor (BIOS data, CR0Eh/0Fh), AH=0Eh writes characters and does
+    CR and LF, a wrap in the last cell scrolls the page up with the bottom line's first
+    attribute, AH=03h reads the cursor and shape back."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mov ax,0003h ; int 10h ; hlt
     if m.mem(0x449, 1)[0] != 3:
@@ -627,6 +683,9 @@ def i10x(ah: int, al: int = 0, bh: int = 0, cx: int = 0, dx: int = 0) -> bytes:
 
 
 def t_int10_window(c: Ctx) -> None:
+    """In mode 03h: AH=01h stores CX and scales 0607h to CR0A/0B = 0Dh/0Eh, CX=2000h gives 1Eh/00h
+    (cursor off); AH=06h/07h scroll a window up and down (only the window changes, blanks in BH's
+    attribute, AL=0 clears it); AH=05h sets the page, its start and CR0Ch/0Dh."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
     if m.mem(0x449, 1)[0] != 3:
@@ -675,6 +734,10 @@ def t_int10_window(c: Ctx) -> None:
 
 
 def t_int10_chars(c: Ctx) -> None:
+    """In mode 03h: AH=09h writes CX cells from the cursor across the row end without moving it,
+    AH=0Ah keeps the attributes, AH=08h reads a cell, control codes are written as characters,
+    and page 1 is written and read while page 0 shows; AH=06h, 07h, 09h, 0Ah and 0Eh set SR02 =
+    0Fh back to 03h."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
     if m.mem(0x449, 1)[0] != 3:
@@ -718,6 +781,8 @@ def t_int10_chars(c: Ctx) -> None:
 
 
 def t_int10_font(c: Ctx) -> None:
+    """AH=00h loads the same font into plane 2 when a program left GR01 (set/reset), GR03 (XOR) and
+    GR08 (bit mask) changed."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
     if m.mem(0x449, 1)[0] != 3:
@@ -744,6 +809,9 @@ MODES = {0x00: (40, 0xB8000, 0x3D4, 0x2C, 0x20, 0x67, 0xA3),
 
 
 def t_int10_modes(c: Ctx) -> None:
+    """AH=00h sets modes 00h-03h and 07h at 400 and 350 lines (0040:0089h bits 7, 4): AH=0Fh,
+    columns, CRTC port, 0040:0065h, character height, equipment bits 5-4, MISC, and the buffer
+    (B800h or B000h) cleared to 0720h; mode 07h at 350 lines is 9x14 (MISC A6h, SR01 bit 0 = 0)."""
     m, _ = c.hooked()
     vga = m.mem(0x489, 1)[0]
     try:
@@ -776,6 +844,9 @@ def t_int10_modes(c: Ctx) -> None:
 
 
 def t_int10_string(c: Ctx) -> None:
+    """In mode 03h: AH=13h writes a string with attribute BL (AL=0, the cursor unchanged) and with
+    attribute bytes (AL=3, the cursor left after it); CR and LF act and are not written, a wrap
+    on the last row scrolls, page 1 is written while page 0 shows."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mov ax,0003h ; int 10h ; hlt: a clear page 0
 
@@ -828,6 +899,10 @@ def t_int10_string(c: Ctx) -> None:
           'page 1: cursor %r, active page %d' % (m.mem(0x452, 2), m.mem(0x462, 1)[0]))
 
 def t_int10_ident(c: Ctx) -> None:
+    """AH=04h returns AH = 00h (no light pen, the rest as given); AH=12h BL=10h returns BX = 0003h
+    and CX from 0040:0088h (0009h), AH kept; AH=12h BL=36h turns the screen off and on (SR01 bit
+    5 only, AL = 12h, the sequencer index kept); AX=1A00h returns AL = 1Ah, BX = 0008h; other BL
+    and AL come back as given."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')           # mode 03h: the CRTC at 3D4h
 
@@ -868,6 +943,10 @@ def t_int10_ident(c: Ctx) -> None:
 
 
 def t_int10_alt(c: Ctx) -> None:
+    """AH=12h BL=30h-34h: AL = 12h; 30h the scan line bits of 0040:0089h (and 350 lines at the next
+    mode set: 0040:0085h = 14), 31h palette loading (bit 3: the DAC kept by a mode set), 32h
+    46E8h = 00h, 08h (and 3C3h = 00h at off), 33h grey summing (bit 1: DAC entry 1 is 05,05,05
+    after a mode set), 34h 0040:0087h bit 0; an undefined AL comes back as given."""
     m, _ = c.hooked()
 
     def bda(a: int) -> int:
@@ -919,6 +998,14 @@ def t_int10_alt(c: Ctx) -> None:
 
 
 def t_int10_mode12(c: Ctx) -> None:
+    """AX=0012h (640x480, 16 colours): AH=0Fh, the BIOS data (80x30, 8x16 cells, page length A000h,
+    0065h = 1Eh, 0066h = 3Fh, cursor shape 0), MISC E3h, the four planes cleared, INT 43h at the
+    ROM 8x16 font; AH=09h draws the glyph in colour BL (CX cells, background 0, the cursor kept),
+    BL bit 7 XORs it away again; AH=0Eh draws and moves the cursor, a line feed on the last row
+    scrolls the screen up; AH=06h fills a window with colour BH (FFh in its planes, 00h in the
+    others, nothing outside), and AH=06h/07h scroll it; AH=13h draws a string, which AH=08h reads
+    back (00h from a blank cell); SR02, GR03, GR05, GR08 and the indexes come back as the caller
+    left them."""
     m, _ = c.hooked()
     try:
         mode12(m)
@@ -1030,6 +1117,14 @@ def mode12(m: Recorder) -> None:
 
 
 def t_int10_fonts(c: Ctx) -> None:
+    """In mode 03h, AH=11h: AX=1130h returns the INT 1Fh/43h vectors and the ROM fonts (BH=06h is
+    the 8x16 font in plane 2, 04h is 03h + 1024), CX = height, DL = rows - 1, BH=08h as given;
+    AX=1100h puts a user table into the slots of block BL (0, 2, 5: at 0, 32 KB, 24 KB), the rest
+    of each slot and the text kept, then the mode's plane access, SR03, the height and the index
+    registers as before; AX=1103h sets SR03; AX=1111h, 1112h, 1114h load the ROM font and
+    recalculate (0040:0084h, 0085h, 004Ch, CR09, CR12/CR07, CR0A/0B; CR11 bit 7 kept); AX=1110h
+    BH=0 does nothing; AX=1120h-1124h set INT 1Fh/43h, 0040:0085h and the rows of BL (or DL);
+    undefined AL change nothing."""
     m, _ = c.hooked()
     vectors = m.mem(0x7C, 4), m.mem(0x10C, 4)    # INT 1Fh and INT 43h as POST left them
     try:
@@ -1183,6 +1278,13 @@ def ferraro_dac() -> list[list[int]]:
 
 
 def t_int10_mode13(c: Ctx) -> None:
+    """AX=0013h (320x200, 256 colours): AH=0Fh, the BIOS data (40x25, 8x8 cells, page length 2000h,
+    0065h = 1Eh, 0066h = 3Fh, cursor shape 0), MISC 63h, SR04 0Eh (chain 4), video memory
+    cleared, INT 43h at the ROM 8x8 font, all 256 DAC entries = Ferraro Table 8.14 (read from the
+    cleared extract, not from the ROM); grey summing makes entry 20h grey, palette loading off
+    keeps the DAC; AH=09h draws in the 8-bit colour BL (no XOR), AH=0Eh draws and scrolls on the
+    last row, AH=06h/07h fill with BH and scroll, AH=08h reads a character back (00h from a blank
+    cell)."""
     m, _ = c.hooked()
     vga = m.mem(0x489, 1)
     try:
@@ -1277,6 +1379,14 @@ def mode13(m: Recorder) -> None:
 
 
 def t_int10_palette(c: Ctx) -> None:
+    """In mode 03h, AH=10h: AL=00h/07h one palette register (also with the attribute flip-flop at
+    data), 01h/08h the overscan, 02h/09h all 16 and the overscan (the buffer byte after them
+    kept), 03h blink (AR10 bit 3 and 0040:0065h bit 5, the other AR10 bits kept), 10h/15h one DAC
+    entry, 12h/17h a block of entries (the entry and the buffer byte after it kept), 13h/1Ah the
+    colour page, 18h/19h the PEL mask, 1Bh the weighted grey (30 R + 59 G + 11 B, within 1) and
+    10h with grey summing on; the dynamic save area gets AR00-0Fh and AR11; after every call SI,
+    DI, BP and ES are as given and the attribute index has PAS = 1; an undefined AL changes
+    nothing."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')     # mode 03h
     try:
