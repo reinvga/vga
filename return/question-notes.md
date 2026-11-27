@@ -271,3 +271,26 @@ and the POST and FIFO rules the ROM cites are T32/T64-only. The questions:
 
 **Card run wanted:** none possible yet; the STB Powergraph 64 and Hercules Terminator 64 need a V+
 image first.
+
+### Q-2026-11-27-1: the registers a mode set defines after a display driver (open, 27 November 2026)
+
+**Background:** three bugs came from state Windows 98's S3 driver left behind that our mode set
+did not overwrite: the attribute controller flip-flop (#148), the hardware cursor in CR45 (#149)
+and memory-mapped I/O in CR53 (#153). Each was fixed only after it was seen (ROM 0.1.26 and
+0.1.28). MODE-144 covers a standard mode set after one of our own packed modes, not after a driver,
+so the question asks for the whole list instead of waiting for the next leftover to show.
+
+**Plan while open:** the mode sets keep writing what MODE-145 to MODE-149 name, plus CR45 bit 0 = 0
+and CR53 = 00h. When the rule comes back, add every register it names to the VGA and VESA mode
+sets, and an emulator test per register that presets a driver's value and checks it after
+AH=00h and 4F02h (as `int10_cr45` and `int10_cr53` do).
+
+**Not asked, public documents wanted instead:** the VBE/DDC standard (4F15h, #136) and the VBE/PM
+standard (4F10h, #81, FDAPM VGAOFF). VBE 3.0 refers to both for the details, and both are VESA
+documents, so they belong in [standards/vesa/](../standards/vesa/) rather than in a question. Both
+are in VESA's own public standards collection, kept at the Internet Archive (item
+VESAPublicStandards, files `VBE/VBEDDC11.PDF`, VBE/DDC 1.1 of 18 November 1999, and
+`VBE/VBEPM10.pdf`, VBE/PM 1.0 of 4 February 1994); copies sit in the main checkout's
+standards/vesa/, not yet added to the repository. VGADOC's
+[VESA.TXT](../standards/thoegersen/VESA.TXT) also covers 4F10h. The wiring of the DDC lines on each board (#136) can be measured at the general output port
+pins.
