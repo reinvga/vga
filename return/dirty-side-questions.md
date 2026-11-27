@@ -828,3 +828,34 @@ MODE-102, MODE-109, MODE-124 and CLK-7.
 **Wanted:** a rule: the registers a program reads after 4F02h with 10Fh on a Trio64, or the
 statement that colour mode 13 does not run with SR15 bit 4 and that 10Fh is not offered; in
 particular, the CR3B a mode needs when CR00 - 5 falls on or before the blank start (MODE-134).
+
+## Q-2026-11-27-3
+
+**Milestone:** later
+
+**Rules:** VBE-32, VBE-50, VBE-37, VBE-56
+
+**Question:** What does a program read about window B on a Trio64 in the VESA modes: after INT 10h
+AX=4F01h, WinBAttributes and WinBSegment (mode information +03h and +0Ah), and after AX=4F05h with
+BL = 01h (BH = 00h set, BH = 01h get), the AX that comes back? VBE-32 says there is no window B
+(WinBAttributes 00h, WinBSegment 0000h) and VBE-50 that BL = 01h is refused with AX = 014Fh. Do
+these hold for what a Trio64 BIOS shows a program, or does it describe a second window, for
+example one that overlaps window A at A000h (VBE 1.2 5.2.2.1), and accept BL = 01h?
+
+**Observed:** Clean ROM 0.1.29 in 86Box (DFI K6BV3+, 27 November 2026), VGALOG /M recordings of 44
+DOS games. SimCity 2000 calls 4F01h and 4F02h with 101h, then changes the bank with a pair of 4F05h
+calls each time: BX = 0000h (window A) and DX = the bank, answered AX = 004Fh, then BX = 0001h
+(window B) with the same DX, answered AX = 014Fh: every window B call, half of the 4F05h calls
+(16 of the first 32, 512 of the last 1024 kept of 1432 calls). The picture is right, as the game
+draws through window A. No other game in
+the recordings asks for window B. Transport Tycoon and Transport Tycoon Deluxe use 101h without
+4F05h in the logged calls.
+
+**Tried:** VBE 1.2 (vbe12.txt) 5.2.1, 5.2.2 and 5.2.2.1 (single and dual window systems, read
+and write windows sharing A000h), 6.3 (WinAAttributes and WinBAttributes bit 0, "window
+supported"), 6.7 (4F05h); the Trio32/Trio64 data book 13-1 (one 64 KB page through CR6A bits 5-0
+with CR31 bit 0) and the CR31, CR35, CR51 and CR6A descriptions: one bank for both reads and
+writes; spec C VBE-32 and VBE-50.
+
+**Wanted:** a rule: the window B fields of 4F01h and the answer to 4F05h with BL = 01h on a Trio64,
+or the statement that VBE-32 and VBE-50 already describe what a program sees there.
