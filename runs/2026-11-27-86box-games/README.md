@@ -1,6 +1,6 @@
 # INT 10h recordings of DOS games in 86Box, 27 November 2026
 
-What DOS games ask of the clean ROM 0.1.29 (`reinVGA-0.1.29-8362ba97`): 88 recordings of their INT
+What DOS games ask of the clean ROM 0.1.29 (`reinVGA-0.1.29-8362ba97`): 89 recordings of their INT
 10h calls, made with VGALOG in 86Box, and what was found in them. No ROM bug was found; two
 follow-ups came out of it: the empty ROM version field in VGALOG's files ([issue
 #170](https://github.com/reinvga/vga/issues/170), pull request #171) and a question on window B
@@ -19,7 +19,7 @@ request #172).
 - The system: Windows 98 SE's MS-DOS 7.1, started with "Command prompt only" (boot menu option 5):
   HIMEM, `EMM386 NOEMS`, CuteMouse 2.1b4 (CTMOUSE), then `VGALOG /M` from `C:\TOOLS` in
   AUTOEXEC.BAT: VGALOG 1.0.2-b5b8a5a4 for the first 46 recordings, the build of pull request #171
-  (1.0.2-ccdfcc86+) for the 14 Sierra games and the 28 recordings of the games added later (below).
+  (1.0.2-ccdfcc86+) for the 14 Sierra games and the 29 recordings of the games added later (below).
   Each game was started from a fresh boot through the menu's `C:\MENU\GO.BAT <folder> <program>`.
   Games that ask were set up without sound and at the lowest graphics setting.
 - Keys: sent through the automation socket, held 300 ms each (Alley Cat missed shorter ones).
@@ -36,7 +36,7 @@ sits in an upper memory block behind EMM386's paging). Each `.bin` is written in
 calls in total, the records in the file, the flags (0), the 32-byte chip and ROM block, 32 bytes a
 call (oldest first), then the `VGALOGC1` part with the counts of the text and pixel calls
 (AH=02h, 03h, 08h, 09h, 0Ah, 0Ch, 0Dh, 0Eh, 13h). The ROM version field of the block is empty in
-the first 46 files (issue #170) and holds `0.1.29-8362ba97` in the 42 files made after them. Each
+the first 46 files (issue #170) and holds `0.1.29-8362ba97` in the 43 files made after them. Each
 `.txt` is the same recording decoded, one call a line: the registers given, the registers
 returned, the carry flag, the nesting depth and the BIOS tick.
 
@@ -73,7 +73,8 @@ text call counts include the boot's.
 | `heretic` | Heretic, its title | 18 | 13h | right |
 | `homealo1` | Home Alone, through HACRACK | 15 | 13h | right |
 | `homealo2` | Home Alone 2 | 9 | 13h | right |
-| `indy500` | Indianapolis 500, its crack intro | 3 | 0Dh | right |
+| `indy500_intro` | Indianapolis 500, its crack intro | 3 | 0Dh | right |
+| `indy500` | Indianapolis 500, played by the owner for about 3.5 minutes, to the exit | 14 | 0Dh, 03h, 0Dh (AX=1012h), 03h | right |
 | `jones` | Jones in the Fast Lane | 20 | 13h | the professor's face garbled: the game fails on CPUs faster than a 486 at 20 MHz (owner) |
 | `keen1` to `keen5` | Commander Keen 1-5 | 15-29 | 0Dh | right |
 | `kq1sci` | King's Quest (SCI, EGA) | 3 | 0Dh | right |
@@ -127,7 +128,7 @@ Also not recorded: FastDoom with Plutonia and TNT
 
 ## The functions used
 
-3717 calls logged, 3309 of them in the files. Modes 01h, 02h, 03h, 04h, 05h, 06h, 0Dh, 0Eh, 10h,
+3731 calls logged, 3323 of them in the files. Modes 01h, 02h, 03h, 04h, 05h, 06h, 0Dh, 0Eh, 10h,
 12h, 13h and 90h (10h without the clear), VBE 101h; AH=01h, 05h, 06h, 0Bh, 0Fh; AX=1000h-1003h,
 1012h, 1013h, 1017h; AX=1103h, 1110h, 1130h; AH=12h with BL = 10h, 30h, 36h; AH=1Ah; VBE 4F00h,
 4F01h, 4F02h, 4F05h. Counted, not logged: AH=02h, 03h, 08h, 09h, 0Eh. No call came back with the
@@ -152,9 +153,9 @@ carry flag set, and every VBE call but the window B ones answered 004Fh.
   B (BX = 0001h), which the ROM refuses with AX = 014Fh as VBE-32 and VBE-50 ask: 16 of the first
   32 4F05h calls, 512 of the last 1024. The game draws through window A. Question Q-2026-11-27-3.
 - Descent draws without the BIOS once in mode 13h: a minute of its demo with `/XL` added no call.
-- Heretic looks for other makers' cards: AX=6F00h, AX=5F00h and AH=12h BL=80h, none a function
-  of this ROM, which leaves them as given; Indianapolis 500 calls AH=12h with BL=00h, also not a
-  function. Both go on with the standard VGA calls.
+- Heretic looks for other makers' cards: AX=6F00h, AX=5F00h and AH=12h BL=80h, none a function of
+  this ROM, which leaves them as given; Indianapolis 500's crack intro calls AH=12h with BL=00h,
+  also not a function. Both go on with the standard VGA calls.
 - Double Dragon draws its title in CGA mode 04h whatever card is chosen, and switches to mode 0Dh
   when play starts with EGA chosen.
 - VGALOG's ROM version field is empty in the first 46 files: issue #170, fixed by pull request
