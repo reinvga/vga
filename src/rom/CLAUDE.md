@@ -58,6 +58,13 @@ What the cards showed that the data book and the emulators do not; each comes wi
   screen, the same under the Windows 98 S3 driver (it sets its modes through 4F02h). `VBESHOW mode
   /O CR16=` with VT - 2 showed the whole picture. 101h and 111h (640x480) showed it whole either
   way. Issue #152; sent to the dirty side as Q-2026-11-26-1.
+- The display FIFO fetch start CR3B (with CR34 bit 4 on) lies past the blank start: CR00 - 5
+  (MODE-134), but at least CR02 + 4. In 10Fh, whose 50-character line puts CR00 - 5 on the blank
+  start itself (CR02 = CR3B = 28h), the 764X and the 764-P showed the first FIFO's worth of each
+  line again and again across the screen (128 bytes on 2 MB, 64 on 1 MB); `VBESHOW 10F /O CR3B=`
+  2Ah, 2Ch, 2Fh and `/O CR34=00` showed the whole picture, 20h (before the display end) did not.
+  86Box and our emulator do not model the FIFO, so only a card run catches it. Issue #165; sent to
+  the dirty side as Q-2026-11-27-2.
 - A board can choose 3C3h as the chip's setup register. The data book gives CR65 = 00h at
   power-on (setup register 46E8h), but the DSP-3364P (86C764X PnP) comes up with CR65 = 04h: the
   46E8h wake-up reaches nothing, every VGA port and B800h read FFh, and the picture stays black

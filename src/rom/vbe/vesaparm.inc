@@ -444,7 +444,7 @@ vesa_cr_8:                ; S3 CRTC registers of 10Fh
         db 0x50, 0xFF, 0x30     ; CR50: engine width and pixel length (MODE-126)
         db 0x5D, 0xFF, 0x00     ; CR5D: horizontal bits 8 (MODE-111, MODE-118)
         db 0x5E, 0xFF, 0x40     ; CR5E: vertical bits 10 (MODE-115, MODE-116)
-        db 0x3B, 0xFF, 0x28     ; CR3B: FIFO fetch start, CR00 - 5 (MODE-134)
+        db 0x3B, 0xFF, 0x2C     ; CR3B: FIFO fetch start, CR02 + 4, not CR00 - 5 (issue #165)
         db 0x3A, 0xBF, 0x17     ; CR3A: 8-bit path, 3 refreshes a line (MODE-130)
         db 0x54, 0xFF, 0x68     ; CR54: FIFO M = 13 with 2 or 4 MB (issue #156)
         db 0xFF
