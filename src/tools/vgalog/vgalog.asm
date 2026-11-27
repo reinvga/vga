@@ -70,7 +70,8 @@
 ;   +4  CR36 (memory size and type, as strapped)    +5  ROM size in 512-byte blocks (C000:0002)
 ;   +6  SR10, +7 SR11 (the memory clock PLL the POST set)
 ;   +8  the ROM version: the word after "Version" or "Vers." in C000:0000-00FFh, up to 15 characters,
-;       zero-padded
+;       zero-padded; without it, what follows our own sign-on "reinVGA-" anywhere in the ROM image
+;       (the version and the commit, 0.1.29-8362ba97; the sign-on is past C000:00FFh, issue #170)
 ;   +24 dd the far calls through the hooked window function (/W; 0 otherwise), at /D
 ;   +28 dd the BIOS's window function (offset, segment) that /W hooked, at /D (0 when none was hooked)
 ;
@@ -1444,7 +1445,7 @@ tdump:  mov eax,[es:ttotal]
 
 ; The chip and ROM block into info (DS = CS): CR2D-CR30 and CR36 with the S3 registers unlocked (CR38,
 ; CR39 and the CRTC index put back), SR10/SR11 (through s3regs, which also puts SR08 and the indexes
-; back), the ROM size and version from C000h. Keeps all registers.
+; back), the ROM size and version from C000h (block +8 in the header). Keeps all registers.
 getinfo:
         pusha
         push es
@@ -1500,6 +1501,29 @@ getinfo:
         inc si
         cmp si,0x100 - 4
         jb .f
+        movzx bx,byte [es:2]            ; no "Vers": our own sign-on, "reinVGA-" and the version
+        shl bx,9                        ; BX = the ROM size in bytes (0 = 128 blocks, 64 KB)
+        sub bx,8                        ; the last place "reinVGA-" fits (FFF8h for 64 KB)
+        xor si,si
+.g:     cmp dword [es:si],'rein'
+        jne .gn
+        cmp dword [es:si+4],'VGA-'
+        je .gf
+.gn:    inc si
+        cmp si,bx
+        jbe .g
+        jmp .r
+.gf:    add si,8                        ; the version and the commit after it (0.1.29-8362ba97)
+        mov di,info+8
+        mov cx,15
+.gc:    mov al,[es:si]
+        cmp al,' '
+        jbe .r                          ; ends at a blank, CR, LF or 0
+        mov [di],al
+        inc di
+        inc si
+        jz .r                           ; the end of the segment
+        loop .gc
         jmp .r
 .w:     add si,4
 .s1:    mov al,[es:si]                  ; the rest of the word ("ion", ".")

@@ -168,10 +168,10 @@ Tests
                    fall back to 0101h) and with a refusal of the second mode set of the mode 13h DAC
                    check (that line fails with bit 80h); these two fixtures share one run
   vgalog           VGALOG installs, writes the file header with the chip and ROM block (CR2D-CR30, CR36,
-                   ROM size, SR10/SR11, the ROM version) and logs 32 bytes per call, returns the BIOS
-                   results with the caller's interrupt flag; second install refused, /H, /U closes the
-                   file and unhooks (nothing logged after it, a second /U refused); /M and /T files
-                   carry the same block
+                   ROM size, SR10/SR11, the ROM version: what follows the sign-on's "reinVGA-") and
+                   logs 32 bytes per call, returns the BIOS results with the caller's interrupt flag;
+                   second install refused, /H, /U closes the file and unhooks (nothing logged after
+                   it, a second /U refused); /M and /T files carry the same block
   vgalog_mem       VGALOG /M keeps the calls in memory (the text/pixel calls AH=02h,03h,08h,09h,0Ah,0Ch,
                    0Dh,0Eh,13h skipped but counted, nested BIOS calls with their depth,
                    registers in and out, SR10/SR11 and CR58-5A/6D after), /D writes them in call order
@@ -2035,7 +2035,7 @@ def vgalog_dump(m: Machine, com: bytes, what: str = 'VGALOG.BIN has no memory-mo
 
 
 def vgalog_info(c: Ctx, m: Machine, blk: bytes, what: str, tail: bytes = bytes(8)) -> None:
-    """Check the hardware fields and the /W trailer of the 32-byte VGALOG block."""
+    """Check the hardware fields, the ROM version and the /W trailer of the 32-byte VGALOG block."""
     ids = chip_ids()
     cr36 = {1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram]
     if Machine.chip in ('trio64', 'trio32'):
@@ -2043,6 +2043,16 @@ def vgalog_info(c: Ctx, m: Machine, blk: bytes, what: str, tail: bytes = bytes(8
     hardware = bytes(ids) + bytes([cr36, c.rom[2], m.r['seq'].get(0x10, 0), m.r['seq'].get(0x11, 0)])
     check(len(blk) == 32 and blk[:8] == hardware and blk[24:] == tail,
           '%s: unexpected chip, ROM-size, clock or window-function fields: %s' % (what, blk.hex(' ')))
+    check(blk[8:24] == rom_version(c.rom), '%s: ROM version field %r, expected %r (issue #170)'
+          % (what, blk[8:24].rstrip(bytes(1)), rom_version(c.rom).rstrip(bytes(1))))
+
+
+def rom_version(rom: bytes) -> bytes:
+    """VGALOG's ROM version field (block +8): the version and commit after our sign-on's "reinVGA-",
+    up to 15 characters, zero-padded to 16 bytes (empty for a ROM without the sign-on)."""
+    i = rom.find(b'reinVGA-')
+    word = rom[i + 8:].split(b' ')[0].split(b'\r')[0].split(b'\0')[0][:15] if i >= 0 else b''
+    return word.ljust(16, b'\0')
 
 
 def t_vgalog(c: Ctx) -> str | None:
