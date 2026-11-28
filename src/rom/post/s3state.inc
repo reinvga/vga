@@ -44,7 +44,12 @@ engine_close:
 ; ---------------------------------------------------------------------------
 ; post_s3_state: the S3 registers after POST that no step above set (POST-36, rows b to z: the
 ; data book's power-on values, T32/64 sections 15-17). The mode set (mode/modeset.inc) writes the
-; rest. Clobbers: AX, BX, DX, SI.
+; rest. The Trio64V+ forms of the rows (POST-50) are in the same tables: CR65 bits 4-3 (the BLANK
+; delay, 00b, POST-50d) are cleared on every chip, power-on 00h on both; bit 2, the Trio64's
+; setup port select, stays as the chip's own reset leaves it (spec A open question 3), and bits
+; 2-0 are reserved on the V+. CR66 bit 3 (V+) is cleared in a write of its own before bits 7-6,
+; the order REG-2 asks for (bit 3 = 1 with bit 7 = 0 hangs the system); on the Trio64 it is one
+; of the reserved bits 5-0, 0 at power-on (POST-36x). Clobbers: AX, BX, DX, SI.
 ; ---------------------------------------------------------------------------
 post_s3_state:
         call crtc_port
@@ -74,6 +79,8 @@ post_cr:
         db 0x56, 0xFF, 0x00     ; CR56 = 00h (36u)
         db 0x57, 0xFF, 0x00     ; CR57 = 00h (36u)
         db 0x63, 0xFF, 0x00     ; CR63 = 00h (36u)
+        db 0x65, 0x18, 0x00     ; CR65 bits 4-3 = 0: no BLANK delay (36x, 50d)
+        db 0x66, 0x08, 0x00     ; CR66 bit 3 = 0, before bit 7 (50e, REG-2)
         db 0x66, 0xC0, 0x00     ; CR66 bits 7-6 = 0: no disconnects, pixel bus driven (36x)
         db 0x67, 0xFF, 0x00     ; CR67 = 00h: colour mode 0 (36s)
         db 0x69, 0xFF, 0x00     ; CR69 = 00h (36y)

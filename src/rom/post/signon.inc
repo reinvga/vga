@@ -4,6 +4,7 @@
 ; The sign-on is two lines, every value read from the chip while the S3 registers are unlocked:
 ;   reinVGA-0.1.0-a76af67e
 ;   S3 Trio64 86C764-P rev 02, 2MB EDO 50.1MHz
+;   S3 Trio64V+ 86C765 rev 54, 2MB 1-cycle EDO 50.1MHz    (a Trio64V+)
 ; Line 1 is the ROM's own name and version a.b.c with the commit of its source (build.py: the short
 ; SHA of the last commit that changed src/rom, "+" when src/rom had changes not committed; ROM-8),
 ; padded with trailing spaces to a fixed width so its length never changes (build.py VERSION_FIELD). Line 2 names the chip maker and
@@ -31,6 +32,9 @@ signon:
 ; Presence of a Trio32/64", CR2D-CR30). CR30 bits 7-4 = Eh says CR2D-CR2F hold an ID; then
 ; CR2E = 11h is the Trio64 (86C764), 10h the Trio32 (86C732). Any other chip shows "chip ID" and
 ; CR2D/CR2E. " rev nn" is CR2F.
+; A Trio64 with CR2F bit 6 = 1 is the Trio64V+ (86C765), named as such (POST-44, POST-39; V+
+; 13.3: the data book's own test masks bit 6 alone). The name takes the ID alone: a Trio64V+ in
+; the Trio64-compatible mode (CR6F bit 0 = 1, is_vplus) is still a Trio64V+.
 ; The Trio64 part from CR2F: 20h the 86C764X, 02h the 86C764-P, as our card runs of 25 November
 ; 2026 read them (ExpertColor DSP-3364P; two plain 86C764-P cards). The data book gives no
 ; per-part values (T64-ID-1) and the ROM need not tell them apart (POST-6): this is a project
@@ -49,6 +53,11 @@ signon_chip:
         je .name
         cmp ah, 0x11
         jne .other
+        mov al, 0x2F
+        call cr_get
+        mov si, s_trio64vp
+        test ah, 0x40
+        jnz .name               ; CR2F bit 6 = 1: the Trio64V+ (POST-44)
         mov si, s_trio64
         call puts
         mov al, 0x2F
@@ -83,8 +92,9 @@ signon_chip:
         ret
 
 ; signon_memory: the size POST found, CR36 bits 7-5 (110b 1 MB, 100b 2 MB, 000b 4 MB; POST-15) and the
-; strapped type, CR36 bits 3-2 (10b EDO, 11b fast page; POST-14, T64-MEM-5). The reserved
-; type codes 00b and 01b show no type.
+; strapped type, CR36 bits 3-2 (10b EDO, 11b fast page; POST-14, T64-MEM-5). 00b is 1-cycle EDO
+; on a Trio64V+ (is_vplus; POST-47, VP-MEM-3), whose 10b is 2-cycle EDO, shown as "EDO" as
+; POST-47 names it. The reserved codes show no type: 01b, and 00b on a Trio64.
 signon_memory:
         mov al, 0x36
         call cr_get
@@ -108,7 +118,12 @@ signon_memory:
         je .type
         mov si, s_fpm
         cmp ah, 0x0C
-        jne .done
+        je .type
+        test ah, ah
+        jnz .done               ; 01b: reserved
+        call is_vplus
+        jnz .done               ; 00b: reserved on a Trio64
+        mov si, s_edo1
 .type:  call puts
 .done:  ret
 
@@ -216,6 +231,7 @@ puthex: mov cx, 4
 s_banner:     db "reinVGA-", REIN_VERSION, 0x0D, 0x0A, 0
 s_s3:         db "S3 ", 0
 s_trio64:     db "Trio64 86C764", 0
+s_trio64vp:   db "Trio64V+ 86C765", 0
 s_764x:       db "X", 0
 s_764p:       db "-P", 0
 s_trio32:     db "Trio32 86C732", 0
@@ -226,5 +242,6 @@ s_2mb:        db ", 2MB", 0
 s_4mb:        db ", 4MB", 0
 s_unknown_mb: db ", ?MB", 0
 s_edo:        db " EDO", 0
+s_edo1:       db " 1-cycle EDO", 0
 s_fpm:        db " FPM", 0
 s_mhz:        db "MHz", 0x0D, 0x0A, 0
