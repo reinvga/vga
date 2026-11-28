@@ -14,8 +14,9 @@
 ;   764P   Trio64 with CR2F 02h, the 86C764-P (both 764-P cards; the same card runs)
 ;   764    another Trio64
 ;   765    Trio64V+          775   Trio64V2/DX        785   Trio64V2/GX (CR6F bit 0, data book)
+;   755    Trio64V2/DX on PCI device 8900h (86C755 in The PCI ID Repository), whatever CR6F holds
 ;   732    Trio32            767   Trio64UV+          3D, 3D2X   Trio3D, Trio3D/2X (PCI 8904h, 8A13h)
-;   NONE   no chip that chipfind classifies (no S3 card, or an 8811h it does not name)
+;   NONE   no chip that chipfind classifies (no S3 card, or an 8811h or 8813h it does not name)
 ;   CR2F 20h and 02h are card observations, as in VALIDATE's mclkbrd and the emulator's CHIP_CR2F.
 ;
 ; Usage
@@ -202,7 +203,8 @@ quit:   push ax
         mov ah,0x4C
         int 0x21
 
-; pickcode: [chip], [chipcr2f], [chipcr6f] -> SI = the chip code (ASCIZ). Keeps the other registers.
+; pickcode: [chip], [chipcr2f], [chipcr6f], [chipdev] -> SI = the chip code (ASCIZ). Keeps the other
+; registers.
 pickcode:
         push bx
         movzx bx,byte [chip]
@@ -220,7 +222,11 @@ pickcode:
         jmp .e
 .v2:    cmp byte [chip],CHIP_T64V2      ; CR6F bit 0: the GX (data book)
         jne .e
-        test byte [chipcr6f],1
+        cmp word [chipdev],0x8900       ; the 86C755 (The PCI ID Repository)
+        jne .gx
+        mov si,c_755
+        jmp .e
+.gx:    test byte [chipcr6f],1
         jz .e
         mov si,c_785
 .e:     pop bx
@@ -305,6 +311,7 @@ c_764   db '764',0
 c_764x  db '764X',0
 c_764p  db '764P',0
 c_765   db '765',0
+c_755   db '755',0
 c_775   db '775',0
 c_785   db '785',0
 c_767   db '767',0
@@ -331,8 +338,8 @@ s_use   db 'NEXTNAME ',VERSION,' - the name of the next results archive, RESULTS
         db '  NEXTNAME      finds the chip and the highest <nnn> for it in RESULTS, then writes',13,10
         db '                ZIPNAME.BAT: set ZIPNAME=RESULTS\<code>_<nnn+1>.ZIP (001 when none)',13,10
         db '  NEXTNAME /H   this help',13,10
-        db 'Codes: 764X (Trio64, CR2F 20h), 764P (CR2F 02h), 764, 765, 775, 785 (V2/GX), 732, 767,',13,10
-        db '       3D, 3D2X, NONE (no chip found).',13,10
+        db 'Codes: 764X (Trio64, CR2F 20h), 764P (CR2F 02h), 764, 765, 775, 785 (V2/GX),',13,10
+        db '       755 (PCI 8900h), 732, 767, 3D, 3D2X, NONE (no chip found).',13,10
         db 'Exit 0 when ZIPNAME.BAT was written, 1 otherwise (999 reached, a write error).',13,10,0
 
 codep   dw 0

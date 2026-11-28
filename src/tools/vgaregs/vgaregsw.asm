@@ -18,7 +18,8 @@
 ;
 ; What is read and what is left alone
 ;   MISC, FEAT, PEL mask; SR00-SR1F (SR08 = 06h while reading, restored); CR00-CRFF (CR38 = 48h and
-;   CR39 = A5h while reading, restored); GR00-GR08; PCI configuration 00h-3Fh of 5333:8901, 8811 or 8814 through
+;   CR39 = A5h while reading, restored); GR00-GR08; PCI configuration 00h-3Fh of 5333:8901, 8900, 8811, 8813,
+;   8814 or 8905-890F (8900, 8813 and 8905-890F from The PCI ID Repository, pci-ids.ucw.cz) through
 ;   ports CF8h/CFCh (CF8h restored). CR45, CR4A and CR4B are not read (a read moves the hardware cursor
 ;   colour stack), nor CRC5, CRCA and CRCB (the same registers on the Trio32/Trio64, which decode CRTC
 ;   index bits 6-0 only, #74), and the attribute controller is not touched. The 3C4h, 3CEh and 3D4h
@@ -482,7 +483,7 @@ snapshot:
         cmp ebx,9
         jb .gr
         call crlf
-        mov esi,s_pci                   ; PCI 5333:8901, 8811 or 8814 (the Trio64 family), mechanism 1
+        mov esi,s_pci                   ; PCI 5333: the Trio64 family (the header), mechanism 1
         call str
         mov dx,0xCF8
         in eax,dx
@@ -495,10 +496,21 @@ snapshot:
         in eax,dx
         cmp eax,0x89015333              ; Trio64V2/DX/GX
         je .fo
+        cmp eax,0x89005333              ; Trio64V2/DX, 86C755 (The PCI ID Repository)
+        je .fo
         cmp eax,0x88115333              ; Trio32, Trio64, Trio64V+
+        je .fo
+        cmp eax,0x88135333              ; Trio32/64 vers 3 (The PCI ID Repository)
         je .fo
         cmp eax,0x88145333              ; Trio64UV+
         je .fo
+        mov edx,eax                     ; 8905h-890Fh: Trio64V+ family (The PCI ID Repository)
+        sub edx,0x89055333
+        test dx,dx                      ; vendor 5333h
+        jnz .nx
+        cmp edx,0x890F0000-0x89050000
+        jbe .fo
+.nx:
         add ecx,0x800
         cmp ecx,0x80010000
         jb .fd
