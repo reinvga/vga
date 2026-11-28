@@ -15,7 +15,7 @@ POST-50). Every change below is checked in the emulator only; no card has run a 
   board may map either half; `86c764p-hi.vbi` is gone (ROM-4, #195). The file is `86c764.vbi`,
   for the 86C764-P and the 86C764X alike (it was `86c764p.vbi`), and `make vbios-86c765` copies it
   to `86c765.vbi` for the Trio64V+; CI runs the ROM tests and the whole emulator suite on the
-  Trio64V+ model too (#198, #199). Our
+  Trio64V+ model too (#198, #200). Our
   86Box fork loads the two names (reinvga/86Box#5, #6).
 - Trio64V+ (#197, group E, #118): the sign-on names "Trio64V+ 86C765" and "1-cycle EDO"; POST
   writes 3C3h = 01h on it, tries 4 MB with EDO memory too, and clears CR65 bits 4-3 and CR66 bit 3
