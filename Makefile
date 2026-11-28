@@ -7,6 +7,9 @@
 #   make vbios-86c764 MCLK=60   (the memory clock in MHz, 50 to 70, default 50; nearest PLL setting)
 #   make vbios   (the same as make vbios-86c764)
 #   make vbios-86c764-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py)
+#   make vbios-86c765   (build/video/rein/86c765.vbi for the Trio64V+: a copy of 86c764p.vbi, as
+#                        one image serves both chips, which share the PCI IDs 5333:8811, POST-43)
+#   make vbios-86c765-test   (the emulator tests of rom_test.py on it, with the Trio64V+ model)
 #   make typecheck   (mypy on our Python code, then src/funclen.py: no function over 120 lines;
 #                     python.md; needs pip install .[typecheck])
 #   make check   (build the tools and the ROM, then run the emulator suite, src/emu/tests.py -t clean,
@@ -37,6 +40,7 @@ INCS = $(wildcard $(COMMON)/*.inc)
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764p.vbi
+VBIOS765 = build/video/rein/86c765.vbi
 DIAGBIOS = build/diag/video/rein/vbios-86c764-diag.vbi
 # the ROM source: s3trio64.asm and the .inc files it includes, in src/rom and its topic folders
 ROM_INCS = $(wildcard src/rom/*.inc src/rom/*/*.inc)
@@ -62,7 +66,7 @@ SHA := $(shell git log -1 --format=%H -- src/rom 2>/dev/null | cut -c1-8)$(shell
 TOOLSHA := $(shell git rev-parse --short=8 HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- src/tools 2>/dev/null || echo +)
 TOOLDEFS = $(if $(TOOLSHA),-DGITSHA="'$(TOOLSHA)'") $(if $(VERSION),-DVERSION="'$(VERSION)'")
 
-all: tools build/TOOLS.ZIP vbios-86c764 $(NOTICE)
+all: tools build/TOOLS.ZIP vbios-86c764 vbios-86c765 $(NOTICE)
 
 # the bundled NASM 3.02: unpacked from the tarball once its SHA-256 matches
 $(NASM_LOCAL): $(NASM_TGZ)
@@ -169,6 +173,14 @@ $(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.t
 
 vbios-86c764: $(VBIOS) $(NOTICE)
 
+# the Trio64V+ (86C765) target: the same image under the chip's name (POST-43: one ROM for the
+# Trio64 and the Trio64V+, the system BIOS loads it on either by 5333:8811), so a card run or a
+# flash names the chip it is for; VENDOR/DEVICE/MCLK/PAD as for $(VBIOS), which it copies
+$(VBIOS765): $(VBIOS)
+	cp $< $@
+
+vbios-86c765: $(VBIOS765) $(NOTICE)
+
 build/diag/video/rein:
 	mkdir -p $@
 
@@ -186,6 +198,9 @@ rom-bump:
 
 vbios-86c764-test: $(VBIOS)
 	python3 src/emu/rom_test.py $(VBIOS)
+
+vbios-86c765-test: $(VBIOS765)
+	python3 src/emu/rom_test.py $(VBIOS765) --chip 765
 
 # the return export (cleanroom-facts/s3/cleanroom/return-export.md): the ROM, its build record,
 # the emulator test output, the card logs and the questions, checked and packed into $(DIR).zip;
@@ -225,4 +240,4 @@ clean:
 
 FORCE:
 
-.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test typecheck rom-bump vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag check
+.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test typecheck rom-bump vbios vbios-86c764 vbios-86c764-test vbios-86c764-diag vbios-86c765 vbios-86c765-test check
