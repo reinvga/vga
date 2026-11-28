@@ -859,3 +859,33 @@ writes; spec C VBE-32 and VBE-50.
 
 **Wanted:** a rule: the window B fields of 4F01h and the answer to 4F05h with BL = 01h on a Trio64,
 or the statement that VBE-32 and VBE-50 already describe what a program sees there.
+
+## Q-2026-11-28-1
+
+**Milestone:** later
+
+**Rules:** BDA-18, TAB-22, B1A00-3, B1A01-1
+
+**Question:** On a Trio64 with a colour analogue display and no second display, what does a program
+read at 0040:008Ah after POST, and what is the display combination code table it finds through
+0040:00A8h (save pointer table offset 10h, then offset 02h): the number of entries, the version,
+the highest display type code, and every entry's pair in order? BDA-18 and TAB-22 give the table's
+layout and that 0040:008Ah is the number of the active entry, but not which entries the table holds
+or where the VGA colour entry sits, so a value for 0040:008Ah cannot be derived from them.
+
+**Observed:** Clean ROM 0.1.29 in 86Box (DFI K6BV3+, 100 MHz, 27 and 28 November 2026), VGALOG /M
+recordings of 406 shareware games. After POST 0040:008Ah = 00h and the DCC table has one entry,
+08h 00h (VGA with colour display, no second display); AX=1A00h returns AL = 1Ah, BX = 0008h. The
+game Fallout! (1991 and 1992 versions) calls AX=1A00h, ignores what it returns, reads 0040:008Ah
+itself and stops with "A Color VGA or MCGA video card is required to run FallOut" unless the byte
+is 07h or more (its code, unpacked from its LZEXE file: `mov ax,1A00h`, `int 10h`, then the byte at
+0040:008Ah compared with 7, `jnl` past the message). No other game of the 406 reads it this way.
+Issue #176.
+
+**Tried:** RBIL MEM 0040:008Ah, MEM 0040:00A8h, tables #M0037 to #M0040 (the layouts and the display
+type codes, no entry list); VGADOC VGABIOS.TXT; Ferraro 9.4.6 and 11.15.1; spec B BDA-18, TAB-22,
+B1A00-1 to B1A00-3, B1A01-1.
+
+**Wanted:** a rule: the DCC table a Trio64 BIOS offers (its header bytes and the pairs in order),
+and the value of 0040:008Ah after POST with a colour display; or, if it varies, at least the entry
+number of the pair 08h 00h.
