@@ -54,6 +54,10 @@
 ;                                     INT 43h font (segment:offset)
 ;   D:DTX r= c= l= x= got= exp=       the first wrong pixel of a cell: row, column, glyph line, pixel
 ;                                     in the line, the pixel read and expected
+;   D:EFL mclk= col= row= ok= cr31= cr50= sr01= cr68=   VALIDATE engine fill speed (#157): the MCLK
+;                                     (kHz, decimal), the PIT counts of the three column and the three
+;                                     row runs (decimal), 1 when every run finished, the registers as
+;                                     found and CR68 (the DRAM timing straps)
 ;   D:END lost=                       end of the log; lost = bytes dropped because the buffer was full
 ;
 ; Tool contract

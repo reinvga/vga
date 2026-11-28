@@ -157,6 +157,11 @@ Tests
                    n/a, the phase-2 MCLK test a SKIP and no result (no chip limit is judged); classified:
                    one phase-2 MCLK result and no SKIP. SKIP on a model that
                    is no 8811h chip (the Trio64V2, the Trio64UV+)
+  validate_engine_fill  VALIDATE's engine fill speed lines (#157) alone: two S3 INFO lines with MCLKs a
+                   pixel, the time and the MCLK, and a D:EFL record with ok=1; with the engine stuck
+                   from the first fill both say 'engine did not finish' (D:EFL ok=0) and VALIDATE ends
+                   cleanly; with 4F02h 101h a no-op one SKIP line. The values are not judged (the model
+                   has no memory timing)
   validate_mclk_board  VALIDATE's POST and phase-2 MCLK lines on a Trio64 with CR2F 20h (86C764X): 70 MHz
                    is INFO with 'board max 70000' (T64-MEM-7, the owner's decision of 25 November
                    2026), 72.4 MHz and 70 MHz with CR2F 02h (86C764-P) WARN 02, 50 MHz PASS. SKIP on
@@ -1494,6 +1499,91 @@ def t_validate_nochip(c: Ctx) -> str:
     finally:
         chip['ids'], Machine.cr2f = ids, old_cr2f
     return '%d cases' % len(cases)
+
+
+def build_validate_efill(tmp: str) -> bytes:
+    """VALIDATE with only the engine fill speed lines (t_efill, issue #157) of phase 1 and no phase 2."""
+    cuts = [("        call t_vclr\n        call t_font\n        call t_scr13\n        call t_txscr\n"
+             "        call t_ah09\n        call t_plscr\n        call t_time\n", ""),
+            ("        call compat_run                 ; phase 2\n", "")]
+    return build_validate_cut(tmp, 'valefill', cuts)
+
+
+EFILL_RE = re.compile(r'^Engine fill: (column, 4 KB apart|row, one run) \.+ (.*)  INFO$')
+
+
+def efill_lines(out: str, what: str) -> dict[str, str]:
+    """VALIDATE's two engine fill lines (category S3, INFO), {kind: the details}."""
+    got = {}
+    for cat, l in tagged(out, 'VALIDATE'):
+        mm = EFILL_RE.match(l.rstrip())
+        if mm:
+            check(cat == 'S3', '%s: engine fill line in category %s' % (what, cat))
+            check(mm.group(1) not in got, '%s: engine fill %s twice' % (what, mm.group(1)))
+            got[mm.group(1)] = mm.group(2)
+    check(len(got) == 2, '%s: not both engine fill lines: %s' % (what, got))
+    return got
+
+
+def t_validate_engine_fill(c: Ctx) -> str:
+    """VALIDATE's engine fill speed lines (t_efill, issue #157): INFO only, never a verdict. On the
+    model both lines give MCLKs a pixel, the time and the MCLK, the /V record D:EFL has the three
+    runs of each kind and ok=1; with the engine stuck from the test's first fill both lines say it
+    did not finish and VALIDATE ends cleanly (the 42E8h reset); with 4F02h refused there is one SKIP
+    line and no engine fill line. The model has no memory timing (every fill takes its bytes / 128
+    PIT counts), so the values are not checked: the card runs give them."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_validate_efill(tmp)
+    m = c.machine()
+    r = m.run_com(com, '/S /V /G core')
+    c.save('VALEFILL', r)
+    check(r.exit == ('exit', 0), 'VALIDATE did not end cleanly: %s' % (r.exit,))
+    out = r.stdout.decode('latin1')
+    lines = efill_lines(out, 'clean')
+    for kind, d in lines.items():
+        check(re.fullmatch(r'\d+\.\d MCLK/px, \d+\.\d us at \d+ kHz', d) is not None and not d.startswith('0.0'),
+              'clean: engine fill %s: %r' % (kind, d))
+    dbg = check_dbg(r.files.get('VALIDATE.DBG'), 'VALIDATE.DBG')
+    efl = [l for l in dbg if l.startswith('D:EFL ')]
+    check(len(efl) == 1 and re.match(r'D:EFL mclk=\d+ col=\d+,\d+,\d+ row=\d+,\d+,\d+ ok=1 cr31=[0-9A-F]{2} '
+                                      r'cr50=[0-9A-F]{2} sr01=[0-9A-F]{2} cr68=[0-9A-F]{2}$', efl[0]) is not None,
+          'D:EFL records: %s' % efl)
+    m = c.machine()
+    write = m.engine.write
+    stuck_once: list[int] = []
+
+    def stick(mm: Any, port: int, size: int, val: int) -> None:
+        # stuck from t_efill's first fill on (a command with CR31 bit 1 set): the 101h mode set's
+        # engine clear before it would reset the engine (42E8h) and clear the fault
+        if mm.r['crtc'].get(0x31, 0) & 0x02 and port == 0x9AE8 and not stuck_once:
+            mm.engine.stuck = True
+            stuck_once.append(port)
+        write(mm, port, size, val)
+    m.engine.write = stick  # type: ignore[method-assign, assignment]
+    r = m.run_com(com, '/S /V /G core')
+    c.save('VALEFILL-STUCK', r)
+    check(r.exit == ('exit', 0), 'stuck engine: VALIDATE did not end cleanly: %s' % (r.exit,))
+    bad = {k: d for k, d in efill_lines(r.stdout.decode('latin1'), 'stuck engine').items()
+           if d != 'engine did not finish'}
+    check(not bad, 'stuck engine: lines that do not say so: %s' % bad)
+    efl = [l for l in check_dbg(r.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (stuck)') if l.startswith('D:EFL ')]
+    check(len(efl) == 1 and ' ok=0 ' in efl[0], 'stuck engine: D:EFL records: %s' % efl)
+    old_noop = Machine.noop
+    try:
+        Machine.noop = [{'ax': 0x4F02, 'bx': 0x0101}]
+        m = Machine(c.rom, keys=[])
+        m.post()
+        r = m.run_com(com, '/S /G core')
+    finally:
+        Machine.noop = old_noop
+    c.save('VALEFILL-NO101', r)
+    check(r.exit == ('exit', 0), '4F02h refused: VALIDATE did not end cleanly: %s' % (r.exit,))
+    out = r.stdout.decode('latin1')
+    sk = [l for l in skips_counted(out, 'VALIDATE') if 'Engine fill' in l]
+    check(len(sk) == 1 and sk[0].rstrip().endswith('SKIP: 4F02h 101h refused'), '4F02h refused: SKIP lines %s' % sk)
+    check(not [l for _, l in tagged(out, 'VALIDATE') if l.startswith('Engine fill')],
+          '4F02h refused: an engine fill result line')
+    return ', '.join('%s %s' % (k.split(',')[0], d.split(',')[0]) for k, d in lines.items())
 
 
 def t_validate_mclk_board(c: Ctx) -> str:
@@ -5418,7 +5508,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -5477,6 +5567,7 @@ TAGS = {
     'validate_direct_text': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
+    'validate_engine_fill': 's3 card cleanroom clean',
     'validate_mclk_board': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
     'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
@@ -5502,7 +5593,7 @@ TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VA
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
-            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
+            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_engine_fill': 10, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
             'sense': 15, 'vgatest': 40}
 
 

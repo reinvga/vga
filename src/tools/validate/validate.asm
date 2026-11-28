@@ -16,7 +16,9 @@
 ;     memory type (INFO; an MCLK above the data book maximum is WARN, not FAIL - stock BIOSes and
 ;     cards run higher, see t_post; on the 86C764X, up to 70 MHz is INFO, see mclkbrd; on a chip chipfind does not classify the MCLK line is INFO and
 ;     the phase-2 MCLK test a SKIP, no chip limit is judged), the VGA mode-set clear, font load, mode 13h/text/planar
-;     scrolls, AH=09h, and the INFO timing lines.
+;     scrolls, AH=09h, the INFO timing lines, and the graphics engine fill speed (two INFO lines,
+;     MCLKs a pixel for a column fill and a row fill, the measurement issue #157 plans for the POST;
+;     t_efill).
 ;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
 ;     blocks per mode, the DAC), the BIOS function tests, every listed VESA mode banked and linear,
 ;     the VBE 2.0 functions, AH=0Eh text in every direct colour mode (issue #77, dtext: all PASS on
@@ -32,7 +34,8 @@
 ;   validate.<tag>). Setup (the initial state, the mode 03h baseline, VRAM zeroed) and cleanup
 ;   (mode 03h vs the baseline) run in every run; no group reads what another one leaves behind.
 ;     post       ROM checksum, chip ID, POST MCLK and memory type (phase 1), the POST tests (phase 2)
-;     core       phase 1 BIOS checks: mode-set clear, font load, scrolls, AH=09h, INFO timing lines
+;     core       phase 1 BIOS checks: mode-set clear, font load, scrolls, AH=09h, INFO timing lines,
+;                the engine fill speed (INFO)
 ;     vgamodes   pass 1: every VGA mode and the Mode X family vs the IBM reference tables
 ;     biosfn     the VGA BIOS function tests
 ;     vesamodes  4F00h information, every listed VESA mode banked and linear, the S3 SVGA modes
@@ -309,6 +312,7 @@ phase1: test byte [groups],G_POST
         call t_ah09
         call t_plscr
         call t_time
+        call t_efill                    ; engine fill speed, INFO (#157)
 .r:     ret
 
 ; Phase 2: the rest of the tests, as one run; each part runs when /G selects its
@@ -1398,14 +1402,7 @@ t_time: VS 'D:TEST timings'
         call vnl
         call vflush
         mov byte [vquiet],1
-        pushf
-        cli
-        mov al,0x34
-        out 0x43,al
-        xor al,al
-        out 0x40,al
-        out 0x40,al
-        popf
+        call pit2
         mov dx,s_t03
         mov bx,tm_03
         call time3
@@ -1436,17 +1433,8 @@ t_time: VS 'D:TEST timings'
         mov ax,0x0003
         int 0x10
         mov byte [vquiet],0
-        cmp byte [vflag],1              ; /V keeps mode 2 for its call timing (vdone restores)
-        je .r
-        pushf
-        cli
-        mov al,0x36
-        out 0x43,al
-        xor al,al
-        out 0x40,al
-        out 0x40,al
-        popf
-.r:     ret
+        call pit3                       ; /V keeps mode 2 for its call timing (vdone restores)
+        ret
 
 ; DX = line text, BX = routine to time. Prints "text <ms or us with one decimal>  INFO".
 
@@ -1541,6 +1529,380 @@ tm_pcl: mov ax,0x0600
         mov dx,0x1D4F
         int 0x10
         ret
+
+; ---------------- graphics engine fill speed (INFO, issue #157) ----------------
+; How long the graphics engine takes to write video memory, in MCLKs a pixel: the measurement #157
+; plans for the POST to choose the display FIFO M (CR54 bits 7-3) from. Observation only, two INFO
+; lines, no verdict: the limits of the speed classes are to be set from these card runs (#157 step
+; 6). The engine writes memory inside the chip, so the result does not depend on the CPU or the bus;
+; the PIT (1.193 MHz on every machine) times it.
+;   column  32 fills 1 pixel wide and 256 lines high, side by side (8192 pixels). The engine
+;           lines are 4 KB apart (CR50: 1024 pixels of 2 bytes, CR31 bit 1 = 1 makes 1024 read as
+;           2048; T32/64 CR50, CR31), more than a DRAM page, so every pixel is an entry cycle: 6-9
+;           MCLKs (T32/64 7.4, by the CR68 timing straps).
+;   row     32 fills 256 pixels wide and 1 line high (8192 pixels, the same bytes in runs of 512):
+;           page mode cycles, 2 MCLKs each (T32/64 7.4), several pixels a cycle on the 32 or 64 bit
+;           memory bus. It checks the column result (#157 step 2).
+; Each line: MCLKs a pixel = PIT counts x MCLK / (1193.182 kHz x 8192), then the time of the best
+; of 3 runs (the shortest) and the MCLK from SR10/SR11 (PLL-1, as t_post). The time includes the
+; 32 commands' register writes; the next command goes into the FIFO while one runs (5 slots free,
+; 9AE8h bit 3 = 0, T32/64 18 GP_STAT), so only the first one's and the last idle read are not
+; hidden. The run is in mode 101h with the screen off (SR01 bit 5, T32/64 SR1), so no display
+; fetch takes memory cycles (#157 step 1), and interrupts off.
+; Engine programming as the ROM's engine_clear (src/rom/mode/clear.inc): CR40 bit 0 = 1, 4AE8h =
+; 0001h (the engine draws in enhanced mode, T32/64 11.4.2), BEE8h index D and E written (POST-32,
+; ENG-1), command bit 0 = 1 (T64-ENG-1), the rectangle fill 40B1h (T32/64 13.3.3.3).
+; Not judged, an INFO line saying so: 4F02h 101h refused (a SKIP line), the engine not idle or
+; not finishing within EF_BOUND PIT counts (about 27 ms; the column run should take 1 to 2 ms).
+; CR31, CR40, CR50 and SR01 are put back, then mode 03h.
+; /V: D:EFL mclk= col= row= ok= (the PIT counts of the three runs each, decimal; 1 when all finished)
+; and the registers as found (CR31, CR50, SR01) and CR68 (the DRAM timing straps).
+
+EF_CMDS  equ 32                         ; fills a run
+EF_PX    equ EF_CMDS*256                ; pixels a run
+EF_DEN   equ (1193182*EF_PX+5000)/10000 ; tenths of an MCLK a pixel = counts x kHz / EF_DEN
+EF_BOUND equ 0x8000                     ; PIT counts a run may take (27 ms)
+ENG_CUR_Y   equ 0x82E8                  ; T32/64 section 18
+ENG_CUR_X   equ 0x86E8
+ENG_MAJ     equ 0x96E8
+ENG_CMD     equ 0x9AE8                  ; written: CMD; read: GP_STAT
+ENG_FCOLOR  equ 0xA6E8
+ENG_WMASK   equ 0xAAE8
+ENG_FMIX    equ 0xBAE8
+ENG_MULTI   equ 0xBEE8
+ENG_ADVFN   equ 0x4AE8
+
+t_efill:
+        VS 'D:TEST engine fill'
+        call vnl
+        call vflush
+        call unlock
+        mov ax,0x4F02
+        mov bx,0x0101
+        int 0x10
+        cmp ax,0x004F
+        je .go
+        SKIPL C_S3,'Engine fill: column and row','4F02h 101h refused'
+        jmp .m3
+.go:    call mclkrd
+        mov [efmk],eax
+        mov al,0x31                     ; the registers as found, put back after the runs
+        call rdcr
+        mov [efcr31],ah
+        mov al,0x40
+        call rdcr
+        mov [efcr40],ah
+        mov al,0x50
+        call rdcr
+        mov [efcr50],ah
+        mov al,0x01
+        call rdsr
+        mov [efsr01],ah
+        mov dx,0x3C4                    ; screen off (SR01 bit 5)
+        mov al,0x01
+        or ah,0x20
+        out dx,ax
+        mov dx,0x3D4
+        mov al,0x40                     ; the engine registers open (CR40 bit 0)
+        mov ah,[efcr40]
+        or ah,0x01
+        out dx,ax
+        mov al,0x31                     ; CR31 bit 1: the engine's 1024 reads as 2048
+        mov ah,[efcr31]
+        or ah,0x02
+        out dx,ax
+        mov ax,0x1050                   ; CR50: 1024 (2048) wide, 2 bytes a pixel
+        out dx,ax
+        mov dx,ENG_ADVFN                ; enhanced mode: the engine draws
+        mov ax,0x0001
+        out dx,ax
+        call pit2
+        xor di,di                       ; 65536 status reads at most (a stopped PIT)
+        mov dword [efel],0
+        pushf
+        cli
+        call rdcnt
+        mov [eflast],ax
+        mov ax,0x0200                   ; idle before the setup (ENG-3)
+        call efwait
+        jc .nidle
+        mov si,efregs
+.rg:    mov dx,[si]
+        test dx,dx
+        jz .rgd
+        mov ax,[si+2]
+        out dx,ax
+        add si,4
+        jmp .rg
+.rgd:   mov ax,0x0200                   ; idle again: 10 writes, the Trio32 FIFO has 8 slots
+        call efwait                     ;   (T32/64 9AE8h)
+        jc .nidle
+        popf
+        jmp .runs
+.nidle: popf
+        jmp .fail
+.runs:  mov si,efcnt                    ; 3 column runs, then 3 row runs
+        mov cx,6
+.r1:    push cx
+        cmp cx,3
+        seta al                         ; AL = 1 column (the first three), 0 row
+        call efrun
+        mov [si],eax
+        pop cx
+        jc .fail
+        add si,4
+        loop .r1
+        mov byte [efok],1
+        jmp .back
+.fail:  mov byte [efok],0
+        mov dx,0x42E8                   ; reset the engine (POST-30)
+        mov ax,0x800F
+        out dx,ax
+        mov ax,0x400F
+        out dx,ax
+.back:  mov dx,0x3D4                    ; the registers back
+        mov al,0x50
+        mov ah,[efcr50]
+        out dx,ax
+        mov al,0x31
+        mov ah,[efcr31]
+        out dx,ax
+        mov al,0x40
+        mov ah,[efcr40]
+        out dx,ax
+        mov dx,0x3C4
+        mov al,0x01
+        mov ah,[efsr01]
+        out dx,ax
+        call pit3
+        call efvlog
+        mov dx,s_efcol
+        mov si,efcnt
+        call efline
+        mov dx,s_efrow
+        mov si,efcnt+12
+        call efline
+.m3:    mov ax,0x0003
+        int 0x10
+        ret
+
+; efrun: one timed run of EF_CMDS fills. AL = 1 column (fill k at x = k, 1 x 256), 0 row (fill k at
+; y = k, 256 x 1). Out: EAX = PIT counts from before the first command to idle, CF = 1 when the
+; engine took EF_BOUND counts (or 65536 status reads in the run: a stopped PIT). Interrupts off inside.
+; Clobbers: EBX, CX, DX, DI.
+efrun:  mov bl,al
+        xor di,di
+        mov dword [efel],0
+        pushf
+        cli
+        call rdcnt
+        mov [eflast],ax
+        xor cx,cx                       ; CX = the fill
+.c:     mov ax,0x0008                   ; 5 FIFO slots free (GP_STAT bit 3 = 0)
+        call efwait
+        jc .r
+        xor ax,ax
+        test bl,bl
+        jz .row
+        mov dx,ENG_CUR_X                ; column: x = k, y = 0, 1 wide, 256 high
+        mov ax,cx
+        out dx,ax
+        mov dx,ENG_CUR_Y
+        xor ax,ax
+        out dx,ax
+        mov dx,ENG_MAJ
+        out dx,ax
+        mov ax,255                      ; MIN_AXIS_PCNT, BEE8h index 0
+        jmp .cmd
+.row:   mov dx,ENG_CUR_X                ; row: x = 0, y = k, 256 wide, 1 high
+        out dx,ax
+        mov dx,ENG_CUR_Y
+        mov ax,cx
+        out dx,ax
+        mov dx,ENG_MAJ
+        mov ax,255
+        out dx,ax
+        xor ax,ax
+.cmd:   mov dx,ENG_MULTI
+        out dx,ax
+        mov dx,ENG_CMD                  ; rectangle fill, +X +Y, draw, bit 0 = 1
+        mov ax,0x40B1
+        out dx,ax
+        inc cx
+        cmp cx,EF_CMDS
+        jb .c
+        mov ax,0x0200                   ; idle (GP_STAT bit 9 = 0)
+        call efwait
+.r:     mov eax,[efel]
+        jc .late
+        popf
+        clc
+        ret
+.late:  popf
+        stc
+        ret
+
+; efwait: read GP_STAT until the bits in AX read 0, adding the PIT counts to [efel] ([eflast] =
+; the last count). CF = 1 when [efel] reaches EF_BOUND or DI (the reads left, 0 = 65536) runs out.
+; Clobbers: AX, DX.
+efwait: push bx
+        push cx
+        mov bx,ax
+.p:     mov dx,ENG_CMD
+        in ax,dx
+        mov cx,ax
+        call rdcnt
+        mov dx,[eflast]
+        mov [eflast],ax
+        sub dx,ax                       ; mode 2 counts down
+        movzx edx,dx
+        add [efel],edx
+        test cx,bx                      ; (clears CF)
+        jz .r
+        cmp dword [efel],EF_BOUND
+        jae .late
+        dec di
+        jnz .p
+.late:  stc
+.r:     pop cx
+        pop bx
+        ret
+
+; efline: DX = the line text, SI = the three PIT counts of a run kind. Prints the line with the
+; MCLKs a pixel and the time of the shortest run and the MCLK, or 'engine did not finish', INFO.
+efline: call puts
+        cmp byte [efok],1
+        je .m
+        PS 'engine did not finish'
+        jmp .i
+.m:     mov eax,[si]                    ; the shortest of the three
+        cmp eax,[si+4]
+        jbe .a
+        mov eax,[si+4]
+.a:     cmp eax,[si+8]
+        jbe .b
+        mov eax,[si+8]
+.b:     push eax
+        mul dword [efmk]                ; tenths of an MCLK a pixel
+        mov ecx,EF_DEN
+        div ecx
+        call pdec10
+        PS ' MCLK/px, '
+        pop eax
+        mov ecx,10000000                ; tenths of a us
+        mul ecx
+        mov ecx,1193182
+        div ecx
+        call pdec10
+        PS ' us at '
+        mov eax,[efmk]
+        call pdec
+        PS ' kHz'
+.i:     mov al,2
+        call ccount
+        mov dx,s_tinfo
+        call puts
+        ret
+
+; efvlog: /V record D:EFL mclk= col= row= cr31= cr50= sr01= cr68= (see the routine block above).
+efvlog: cmp byte [vflag],1
+        jne .r
+        VS 'D:EFL mclk='
+        mov eax,[efmk]
+        call vdec
+        VS ' col='
+        mov si,efcnt
+        call .three
+        VS ' row='
+        call .three
+        VS ' ok='
+        movzx eax,byte [efok]
+        call vdec
+        VS ' cr31='
+        mov al,[efcr31]
+        call vhex2
+        VS ' cr50='
+        mov al,[efcr50]
+        call vhex2
+        VS ' sr01='
+        mov al,[efsr01]
+        call vhex2
+        VS ' cr68='
+        mov al,0x68
+        call rdcr
+        mov al,ah
+        call vhex2
+        call vnl
+.r:     ret
+.three: mov cx,3
+.t:     mov eax,[si]
+        call vdec
+        add si,4
+        dec cx
+        jz .tr
+        VS ','
+        jmp .t
+.tr:    ret
+
+; mclkrd: EAX = MCLK (kHz) from SR10/SR11: VCO = 14318 x (M+2) / (N+2), MCLK = VCO / 2^R (PLL-1,
+; PLL-2; as t_post). The S3 registers unlocked. Keeps the other registers.
+mclkrd: push bx
+        push cx
+        push edx
+        mov al,0x10
+        call rdsr
+        mov bl,ah
+        mov al,0x11
+        call rdsr
+        movzx eax,ah
+        and al,0x7F
+        add eax,2
+        imul eax,eax,14318
+        movzx ecx,bl
+        and cl,0x1F
+        add ecx,2
+        xor edx,edx
+        div ecx
+        mov cl,bl
+        shr cl,5
+        and cl,3
+        shr eax,cl
+        pop edx
+        pop cx
+        pop bx
+        ret
+
+; pit2: PIT channel 0 to mode 2 (rate generator, counts down by 1, count 0 = 65536), for the timing.
+pit2:   pushf
+        cli
+        mov al,0x34
+        out 0x43,al
+        xor al,al
+        out 0x40,al
+        out 0x40,al
+        popf
+        ret
+
+; pit3: PIT channel 0 back to mode 3, except with /V, which keeps mode 2 for its call timing
+; (vdone restores it).
+pit3:   cmp byte [vflag],1
+        je .r
+        pushf
+        cli
+        mov al,0x36
+        out 0x43,al
+        xor al,al
+        out 0x40,al
+        out 0x40,al
+        popf
+.r:     ret
+
+; The fill registers (as engine_clear's, src/rom/mode/clear.inc): the scissors 0-4095 (BEE8h index
+; 1-4), PIX_CNTL 0 (index A), both MB fields 0 (index D, E), every plane written, FRGD_MIX: the
+; foreground colour with the mix NEW (0027h), colour 0.
+efregs: dw ENG_MULTI,0x1000, ENG_MULTI,0x2000, ENG_MULTI,0x3FFF, ENG_MULTI,0x4FFF
+        dw ENG_MULTI,0xA000, ENG_MULTI,0xD000, ENG_MULTI,0xE000
+        dw ENG_WMASK,0xFFFF, ENG_FMIX,0x0027, ENG_FCOLOR,0x0000, 0
 
 ; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h (T64-REG-1: T32/64 data
 ; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-4).
@@ -10941,6 +11303,8 @@ s_tscr  db 'VGA  Time: mode 13h scroll AH=06h (ms) .. $'
 s_ttcl  db 'CGA  Time: text clear AH=06h AL=0 (ms) .. $'
 s_tpcl  db 'VGA  Time: mode 12h clear AH=06h AL=0 (ms) $'
 s_tinfo db '  INFO',13,10,'$'
+s_efcol db 'S3   Engine fill: column, 4 KB apart ..... $'
+s_efrow db 'S3   Engine fill: row, one run ........... $'
 silent  db 0                            ; /S given
 
 tmp     dw 0
@@ -10955,6 +11319,15 @@ mvco    dd 0                    ; MCLK PLL VCO, MCLK and its data book limit at 
 mkhz    dd 0
 mlim    dd 0
 mbrd    db 0                    ; 1: the POST MCLK is above [mlim] inside a board policy (mclkbrd)
+efmk    dd 0                    ; t_efill: the MCLK (kHz)
+efel    dd 0                    ; PIT counts of the run so far
+efcnt   dd 0,0,0,0,0,0          ; PIT counts of the 3 column and 3 row runs
+eflast  dw 0                    ; the last PIT count read
+efok    db 0                    ; 1: every run finished
+efcr31  db 0                    ; CR31, CR40, CR50, SR01 as found
+efcr40  db 0
+efcr50  db 0
+efsr01  db 0
 
 s_nomem db 'Not enough memory (needs 256 KB free).',13,10,'$'
 s_vnomem db '/V: not enough memory for the debug buffer, /V ignored.',13,10,'$'
