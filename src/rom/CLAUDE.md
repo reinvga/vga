@@ -52,12 +52,13 @@ What the cards showed that the data book and the emulators do not; each comes wi
   (the blank ends at HT - 2) and MODE-113 (CR5D bits 3 and 5 stay 0) in
   [spec-b-modeset.md](../../cleanroom-facts/s3/cleanroom/spec-b-modeset.md).
 - The vertical blank ends before the frame's last line: End Vertical Blank (CR16) at the low 8 bits
-  of VT - 2, never VT - 1 (spec B MODE-115 says VT - 1). On the DSP-3364P (86C764X) a blank end of
+  of VT - 2, never VT - 1. On the DSP-3364P (86C764X) a blank end of
   VT - 1 in 103h, 105h and 114h (800x600 and 1024x768) was not met: blanking ran on into the next
   frame until the line counter's low 8 bits came round to CR16, a black band at the top of the
   screen, the same under the Windows 98 S3 driver (it sets its modes through 4F02h). `VBESHOW mode
   /O CR16=` with VT - 2 showed the whole picture. 101h and 111h (640x480) showed it whole either
-  way. Issue #152; sent to the dirty side as Q-2026-11-26-1.
+  way. Issue #152; sent to the dirty side as Q-2026-11-26-1, which made MODE-115 (CR16 at VT - 2,
+  decision VBLANK-2) in [spec-b-modeset.md](../../cleanroom-facts/s3/cleanroom/spec-b-modeset.md).
 - The display FIFO fetch start CR3B (with CR34 bit 4 on) lies past the blank start: CR00 - 5
   (MODE-134), but at least CR02 + 4. In 10Fh, whose 50-character line puts CR00 - 5 on the blank
   start itself (CR02 = CR3B = 28h), the 764X and the 764-P showed the first FIFO's worth of each

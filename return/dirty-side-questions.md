@@ -366,6 +366,8 @@ MODE-113.
 
 ## Q-2026-11-24-3
 
+**Status:** answered for 109h and 10Ah (export 7851ace, 28 November 2026) by open question 1 of [spec-c-vbe.md](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md): 70.53 Hz, 449 lines a frame (31.67 kHz), 400 displayed lines in 109h and 345 in 10Ah; any 132-column line that gives these rates with a DCLK of at most 40 MHz meets the intent, the cell width and horizontal totals are the ROM's own choice. 10Bh and 10Ch stay open (a project choice; the data book names 132x43 as its limit).
+
 **Milestone:** later
 
 **Rules:** MODE-104, MODE-106, MODE-119
@@ -412,6 +414,8 @@ it interlaced. If it must be listed, at which timing?
 
 ## Q-2026-11-24-5
 
+**Status:** answered (export 7851ace, 28 November 2026) by open question 18 of [spec-c-vbe.md](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md): a 132-column text mode runs its DCLK at 40 MHz or below, with CR31 bit 6 = 0 and CR3A bit 5 = 0 (T64-CLK-2); what a DCLK above 40 MHz needs is not answered and not asked for.
+
 **Milestone:** later
 
 **Rules:** MODE-119, MODE-121
@@ -443,6 +447,8 @@ modes run at 40 MHz or below, with the timing a monitor must see.
 
 ## Q-2026-11-25-1
 
+**Status:** not answered in the export 7851ace, 28 November 2026: ROM-4 in [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md) is unchanged (the 32 KB image twice).
+
 **Milestone:** later
 
 **Rules:** ROM-4
@@ -467,6 +473,8 @@ mapping), or the reason the image must be in both halves of one file despite the
 
 ## Q-2026-11-25-2
 
+**Status:** answered (export 7851ace, 28 November 2026) by T64-MEM-7 in [chip-rules.md](../cleanroom-facts/s3/chip-rules.md) (owner decision CR2F-NONE): no data book register tells the 86C764X from the 86C764-P, the 70 MHz is cited for the DSP-3364P only, and a program judges every Trio64 against MEM-1 (60 MHz).
+
 **Milestone:** later
 
 **Rules:** T64-ID-1, MEM-1, T64-MEM-7
@@ -488,6 +496,8 @@ part); MEM-1 (60 MHz on the Trio32/64); T64-MEM-7 (70 MHz on the DSP-3364P as a 
 86C764-P, and whether T64-MEM-7's 70 MHz may be cited for every 86C764X card.
 
 ## Q-2026-11-25-3
+
+**Status:** answered (export 7851ace, 28 November 2026) by POST-6, POST-43 and POST-44 in [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md) (decision VP-A3): one ROM for the Trio64 and the Trio64V+; a V+ is CR30 = E1h, CR2E = 11h and CR2F bit 6 = 1, then CR6F bit 0 picks LPB or Trio64-compatible mode; the sign-on names it. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags the sign-on (POST-44, POST-39).
 
 **Milestone:** later
 
@@ -514,6 +524,8 @@ outside; and a rule giving the CR2E/CR2F test that identifies a Trio64V+ (upper 
 or a list of revisions), with what a program must do with a revision the rule does not list.
 
 ## Q-2026-11-25-4
+
+**Status:** answered in part (export 7851ace, 28 November 2026) by POST-45 to POST-50 in [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md) ("The Trio64V+ (86C765): milestone 7") and VP-SYS-1, VP-CLK-1, VP-CLK-2, VP-MEM-1, VP-MEM-3 to VP-MEM-5, VP-MEM-7, REG-2, ENG-1 in [chip-rules.md](../cleanroom-facts/s3/chip-rules.md). Still open: the black picture after POST on the LPB-strapped board (open question 15, with the bench results of 28 November 2026) and the LPB and streams registers after a warm boot (open question 16). [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags POST-46 (3C3h) and POST-47 (1-cycle EDO in the sign-on).
 
 **Milestone:** later
 
@@ -558,6 +570,8 @@ a Trio64V+, for a card strapped for LPB mode (CR6F bit 0 = 0) and for Trio64-com
 
 ## Q-2026-11-25-5
 
+**Status:** answered (export 7851ace, 28 November 2026) by MODE-153 in [spec-b-modeset.md](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md) (decision VP-FIFO), with VP-MEM-5, VP-MEM-7 and VP-CLK-2 in [chip-rules.md](../cleanroom-facts/s3/chip-rules.md): the mode set writes the Trio64 registers (CR54 bit 2 = 0, CR60 = FFh, CR3B as MODE-134) and leaves MM81EC as POST left it.
+
 **Milestone:** later
 
 **Rules:** MODE-135, MODE-148, T64-MEM-1, T64-MEM-2, T64-CLK-2, MEM-1, CLK-1
@@ -582,6 +596,8 @@ colour mode and memory type, or the statement that MODE-135 and MODE-148 hold un
 V+ form of T64-MEM-1, T64-MEM-2 and T64-CLK-2.
 
 ## Q-2026-11-25-6
+
+**Status:** answered (export 7851ace, 28 November 2026) by open question 16 of [spec-c-vbe.md](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md) (owner decision): VBE-31 unchanged, D2 = 0 in the 256-colour VESA modes, and no standard output function has to draw there.
 
 **Milestone:** later
 
@@ -617,6 +633,8 @@ behaviour per mode).
 mode.
 
 ## Q-2026-11-25-7
+
+**Status:** answered (export 7851ace, 28 November 2026) by S3M-7 and open question 17 of [spec-c-vbe.md](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md) (owner decision S3-2XX): 0201h and 0203h set the modes of 0101h and 0103h, 4F03h returns the number set, every other 02xxh is refused; VBE-30 and VBE-41 name the exception.
 
 **Milestone:** later
 
@@ -656,6 +674,8 @@ that refusing them with AX = 014Fh is correct.
 
 ## Q-2026-11-26-1
 
+**Status:** answered (export 7851ace, 28 November 2026) by MODE-115 in [spec-b-modeset.md](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md) (decision VBLANK-2): CR16 = the low 8 bits of Vtotal - 2.
+
 **Milestone:** later
 
 **Rules:** MODE-115, MODE-112
@@ -694,6 +714,8 @@ the blank inside the frame's last lines), or the statement that the VESA modes m
 Vtotal - 2.
 
 ## Q-2026-11-26-2
+
+**Status:** answered (export 7851ace, 28 November 2026) by MODE-136, MODE-137 (all modes), MODE-103 and MODE-148 in [spec-b-modeset.md](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md) (decision FIFO-9): M = floor(F x MCLK / (9 x P x B)) - 1, limited to 0-31, in the packed and direct modes; 102h, 104h and the VGA modes keep M = 31. T64-MEM-8 in [chip-rules.md](../cleanroom-facts/s3/chip-rules.md) records the cost figures.
 
 **Milestone:** later
 
@@ -757,6 +779,8 @@ the installed memory, the MCLK and the DRAM timing straps.
 
 ## Q-2026-11-27-1
 
+**Status:** answered (export 7851ace, 28 November 2026) by MODE-152 in [spec-b-modeset.md](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md) (owner decision DRV-1): besides MODE-143 and MODE-145 to MODE-149 the mode set writes CR45 bits 0 and 4 = 0 and CR53 = 00h; the registers it lists may keep the driver's values. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) records that the ROM meets it (bench run #391). MQ-17 (the garbled shutdown picture) stays an open observation.
+
 **Milestone:** later
 
 **Rules:** MODE-144, MODE-145, MODE-146, MODE-147, MODE-149, MODE-143, POST-36, B00-22
@@ -802,6 +826,8 @@ the complete list, with the registers MODE-144 adds after a driver.
 
 ## Q-2026-11-27-2
 
+**Status:** answered (export 7851ace, 28 November 2026) by MODE-102 (all modes) in [spec-b-modeset.md](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md) and VBE-10 in [spec-c-vbe.md](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md) (owner decision M10F-1): 10Fh is not offered on the Trio64 (not listed, 4F01h and 4F02h return 014Fh); 10Dh and 10Eh may be offered. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags the ROM (M10F-1).
+
 **Milestone:** later
 
 **Rules:** CLK-7, MODE-102, MODE-109, MODE-120, MODE-124, CLK-1, PLL-1
@@ -846,6 +872,8 @@ particular, the CR3B a mode needs when CR00 - 5 falls on or before the blank sta
 
 ## Q-2026-11-27-3
 
+**Status:** answered (export 7851ace, 28 November 2026) by VBE-32 and VBE-50 in [spec-c-vbe.md](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md) (owner decision WINB-1): one window A, no window B, 4F05h with BL = 01h refused. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) records that the ROM meets it.
+
 **Milestone:** later
 
 **Rules:** VBE-32, VBE-50, VBE-37, VBE-56
@@ -877,6 +905,8 @@ or the statement that VBE-32 and VBE-50 already describe what a program sees the
 
 ## Q-2026-11-28-1
 
+**Status:** answered (export 7851ace, 28 November 2026) by TAB-22, BDA-18 and B1A01-1 in [bios-rules.md](../cleanroom-facts/s3/bios-rules.md) (decision DCC-IBM), with the primary extract [ibm-bios-dcc-table.md](../cleanroom-facts/s3/cleanroom/primary-extracts/ibm-bios-dcc-table.md): the 16 entries of IBM's Figure 3-21 in their order, 0040:008Ah = 0Bh after POST, a pair absent from the table returns AL = 1Ah and records nothing. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags the ROM.
+
 **Milestone:** later
 
 **Rules:** BDA-18, TAB-22, B1A00-3, B1A01-1
@@ -907,6 +937,8 @@ and the value of 0040:008Ah after POST with a colour display; or, if it varies, 
 number of the pair 08h 00h.
 
 ## Q-2026-11-28-2
+
+**Status:** answered (export 7851ace, 28 November 2026) by VBE-84 and VBE-3 in [spec-c-vbe.md](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md) (owner decision DDC-NONE): on a board without reachable DDC lines BL = 00h returns AX = 004Fh, BX = 0000h; BL = 01h and 02h-FFh return 014Fh, and nothing changes. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags the ROM.
 
 **Milestone:** later
 

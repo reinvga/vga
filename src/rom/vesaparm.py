@@ -48,10 +48,10 @@ The rules each value follows (spec B unless named):
   bits of the start gives the full 64 or 32. Only 116h and 117h reach the limits: blank 64 for 78
   (the rest up to HT - 2 shows the overscan colour), sync 32 for DMT's 34; the summary notes name
   them.
-- The vertical values (MODE-115), line compare 7FFh (MODE-116), but the vertical blank ends at
-  VT - 2, not MODE-115's VT - 1: on the DSP-3364P (86C764X) a blank end of VT - 1 was not met and
-  blanking ran on into the next frame, a black band at the top in 800x600 and 1024x768, gone with
-  VT - 2 (issue #152, Q-2026-11-26-1), the vertical twin of MODE-112.
+- The vertical values (MODE-115), line compare 7FFh (MODE-116); the vertical blank ends at VT - 2
+  (MODE-115, decision VBLANK-2, answering Q-2026-11-26-1): on the DSP-3364P (86C764X) a blank end
+  of VT - 1 was not met and blanking ran on into the next frame, a black band at the top in 800x600
+  and 1024x768, gone with VT - 2 (issue #152), the vertical twin of MODE-112.
 - DCLK by MODE-119 (the first N within 0.5 %), the PLL at the pixel rate, twice it where SR15 bit 4
   halves DCLK (10Dh-10Fh, CLK-7; 107h, colour mode 8); the limits of T32/64 table 8-1 (CLK-1).
 - The memory refresh count n in CR3A (MODE-130) from the line rate of the DCLK produced.
@@ -245,7 +245,7 @@ class Mode:
         # vertical (MODE-115, MODE-116)
         self.vt, self.vde, self.vss = va + vfp + vs + vbp, va - 1, va + vfp
         self.vse = va + vfp + vs
-        self.vbs, self.vbe = va - 1, self.vt - 2         # VT - 2, not VT - 1 (issue #152, Q-2026-11-26-1)
+        self.vbs, self.vbe = va - 1, self.vt - 2         # VT - 2 (MODE-115, VBLANK-2; issue #152)
         self.hpol, self.vpol = hpol, vpol
         self.timing = timing
         # memory
