@@ -95,7 +95,7 @@ post_sr:
 ;   0088h = 09h: switch setting 9h, no feature connector bits (BDA-15)
 ;   0089h = 11h: 400 lines for the text modes (bits 7, 4 = 01b), VGA active (bit 0); default
 ;           palette loading on, grey summing off, colour display (bits 3-1 = 0) (BDA-16)
-;   008Ah = 00h: DCC table entry 0 (BDA-18)
+;   008Ah = 0Bh: the DCC table entry of a VGA with a colour display, no alternate (BDA-18, TAB-22)
 ;   00A8h: the save pointer table in the ROM (BDA-19, TAB-16; tables/tables.inc)
 ; INT 1Fh: the 8x8 glyphs of codes 80h-FFh; INT 43h: the 8x8 font (TAB-28).
 ; INT 6Dh: our INT 10h entry (TAB-30). INT 42h was set when init hooked INT 10h.
@@ -108,7 +108,7 @@ post_bda:
         mov byte [BDA_VIDEO_CTL], 0x60
         mov byte [BDA_SWITCHES], 0x09
         mov byte [BDA_VGA_FLAGS], 0x11
-        mov byte [BDA_DCC_INDEX], 0x00
+        mov byte [BDA_DCC_INDEX], 0x0B
         mov word [BDA_SAVE_PTR], save_ptr_table
         mov word [BDA_SAVE_PTR+2], ROMSEG
         pop ds
