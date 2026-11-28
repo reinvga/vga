@@ -1821,9 +1821,9 @@ def t_validate_vbe(c: Ctx) -> str:
     count = {n: sum(1 for l in tests if l.startswith(n)) for n in names}
     wrong = ['%s x%d' % (n, k) for n, k in count.items() if k != 1]
     check(not wrong, 'VBE lines not there exactly once: %s; lines %s' % (', '.join(wrong), tests))
-    # PASS or INFO: the model has no DDC lines and the ROM's 4F15h fails every read (INFO "DDC2 not
-    # offered"), and a BIOS may lack the VBE 2.0 functions or the S3 OEM 4F14h (INFO); a FAIL or WARN
-    # is an error on every ROM. The 4F15 line is its own check (validate_vbe.4f15), so that
+    # PASS or INFO: the model has no DDC lines and the ROM's 4F15h BL=00h reports no DDC level
+    # (VBE-84, INFO "DDC2 not offered"), and a BIOS may lack the VBE 2.0 functions or the S3 OEM 4F14h
+    # (INFO); a FAIL or WARN is an error on every ROM. The 4F15 line is its own check (validate_vbe.4f15), so that
     # EXPECTED_FAIL can name it alone
     ddc = [l.strip() for l in tests if l.startswith('4F15 DDC')]
     ok = ('PASS', 'INFO')
@@ -4515,16 +4515,20 @@ def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
         r = m.int10(ax, bx=0x0101, cx=0, dx=0)
         check(r['ax'] & 0xFF != 0x4F, 'VBE-3: AX=%04Xh returned AX %04X (AL 4Fh: supported)' % (ax, r['ax']))
     check(vga_state(m) == before, 'VBE-3: an unsupported function changed the video state')
-    # VBE-1, VBE-2: 4F15h (VBE/DDC, the owner's decision of 25 November 2026) is supported and fails
-    # every subfunction, so no EDID is read (RBIL AX=4F15h AH=01h); the EDID buffer stays as it was
-    for bl in (0x00, 0x01, 0x02, 0xFF):
+    # VBE-84: 4F15h (VBE/DDC, the owner's decision of 25 November 2026) on a board without DDC lines:
+    # BL=00h AX 004Fh, BX 0000h (no DDC level, BH 0 whatever it was); BL=01h (read EDID) and 02h-FFh
+    # AX 014Fh, BX as given; every other register as given, the EDID buffer and the video state
+    # untouched (issue #189 group H: BL=00h gave 014Fh)
+    for bx in (0x5A00, 0x0000, 0x5A01, 0x0001, 0x0002, 0x0080, 0x00FF):
         m.mu.mem_write(0x9000, b'\xEE' * 0x80)
-        r = m.int10(0x4F15, bx=bl, cx=0, dx=0, es=0x0900, di=0)
-        check((r['ax'], r['bx'], r['cx'], r['dx'], r['es']) == (0x014F, bl, 0, 0, 0x0900),
-              'VBE-1: 4F15h BL=%02X returned AX %04X BX %04X CX %04X DX %04X ES %04X'
-              % (bl, r['ax'], r['bx'], r['cx'], r['dx'], r['es']))
-        check(m.mem(0x9000, 0x80) == b'\xEE' * 0x80, 'VBE-2: 4F15h BL=%02X wrote the EDID buffer' % bl)
-    check(vga_state(m) == before, 'VBE-2: 4F15h changed the video state')
+        r = int10x(m, 0x4F15, bx=bx, cx=0x1234, dx=0x5678, si=0x9ABC, di=0x0010, bp=0xDEF0, es=0x0900)
+        want = dict(ax=0x014F, bx=bx, cx=0x1234, dx=0x5678, si=0x9ABC, di=0x0010, bp=0xDEF0, es=0x0900)
+        if bx & 0xFF == 0:
+            want.update(ax=0x004F, bx=0x0000)
+        wrong = ['%s %04X not %04X' % (k, r[k], v) for k, v in want.items() if r[k] != v]
+        check(not wrong, 'VBE-84: 4F15h BX=%04X returned %s' % (bx, ', '.join(wrong)))
+        check(m.mem(0x9000, 0x80) == b'\xEE' * 0x80, 'VBE-84: 4F15h BX=%04X wrote the EDID buffer' % bx)
+    check(vga_state(m) == before, 'VBE-84: 4F15h changed the video state')
     # VBE-41, VBE-2: refused numbers change nothing
     for bx in (0x0106, 0x8106, 0x0118, 0x011A, 0x017F, 0x01FF, 0x0200, 0x4101, 0x4100, 0x0013, 0x0003, 0x0000):
         r = m.int10(0x4F02, bx=bx, cx=0x1234, dx=0x5678)

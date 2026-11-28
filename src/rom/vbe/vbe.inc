@@ -42,12 +42,14 @@
 ;          milestone set
 ;   4F08h  set or get the DAC width: always 6 bits (VBE12 6.10; added by the owner's decision of
 ;          25 November 2026, past VBE-3's milestone set)
-;   4F15h  VBE/DDC, the monitor's EDID: every subfunction fails, AX = 014Fh, and changes nothing.
-;          RBIL INT 10h AX=4F15h: AL = 4Fh "function supported", AH = 01h "failed (e.g. non-DDC
-;          monitor)". The ROM has no DDC yet, so it says no EDID can be read: a caller that tests
-;          AX = 004Fh (BL=00h capabilities, BL=01h read EDID) goes on without one, as it did when
-;          4F15h was not supported. Added by the owner's decision of 25 November 2026, past VBE-3's
-;          milestone set, so that VALIDATE does not WARN that VBE/DDC is missing
+;   4F15h  VBE/DDC, the monitor's EDID, as on a board whose DDC lines the BIOS cannot reach
+;          (VBE-84, owner decision DDC-NONE): BL=00h (capabilities) AX = 004Fh, BX = 0000h, no DDC
+;          level and no time for a block; BL=01h (read EDID) and 02h-FFh AX = 014Fh, the buffer
+;          untouched. None of the project's 764 boards wires DDC lines, and a V+ has its serial
+;          port in LPB mode only (VBE-84). A caller that reads an EDID only when BL=00h reports
+;          DDC1 or DDC2 (BL bits 0-1, RBIL INT 10h AX=4F15h) goes on without one. Added by the
+;          owner's decision of 25 November 2026, past VBE-3's milestone set, so that VALIDATE does
+;          not WARN that VBE/DDC is missing; BL=00h answered 014Fh before VBE-84 (issue #189 H)
 ;   others AX = 0100h: AL is not 4Fh, the function is not supported (VBE-1, VBE-3)
 ; The status (VBE-1): AX = 004Fh success, 014Fh failure, and a failed call changes nothing
 ; (VBE-2). The int10 frame gives every register a function does not name back as the caller gave
@@ -57,9 +59,9 @@
 ; caller's segment: a 256-byte buffer at ES:FF80h goes on at ES:0000h, as the 16-bit offset wraps
 ; (a word or dword write across FFFFh would fault on a 386 or later, i486 PRM, real-address mode).
 ;
-; Routines: i10_vbe (the dispatch), vbe_info, vbe_mode_info, vbe_set_mode, vbe_current, vbe_state,
-; vbe_window, vbe_window_far (the window function), window_ctl, vbe_line_len, vbe_start, vbe_dac,
-; vbe_geometry, line_bytes, plane_memory, vram_blocks, vbe_block.
+; Routines: i10_vbe (the dispatch), vbe_ddc, vbe_info, vbe_mode_info, vbe_set_mode, vbe_current,
+; vbe_state, vbe_window, vbe_window_far (the window function), window_ctl, vbe_line_len, vbe_start,
+; vbe_dac, vbe_geometry, line_bytes, plane_memory, vram_blocks, vbe_block.
 
 VBE_LIST_END equ 0xFFFF         ; ends the mode list (VBE-25)
 VBE_DDC equ 0x15                ; 4F15h, VBE/DDC (RBIL INT 10h AX=4F15h)
@@ -70,7 +72,7 @@ VBE_DDC equ 0x15                ; 4F15h, VBE/DDC (RBIL INT 10h AX=4F15h)
 i10_vbe:
         movzx bx, byte [bp+CALLER_AL]
         cmp bl, VBE_DDC
-        je vbe_fail                     ; 4F15h: no EDID to give (header, RBIL)
+        je vbe_ddc                      ; 4F15h: no DDC lines (header, VBE-84)
         cmp bl, VBE_LAST
         ja vbe_unsupported
         add bx, bx
@@ -99,6 +101,16 @@ vbe_fail:
 vbe_ok:
         mov word [bp+CALLER_AX], 0x004F ; supported, done (VBE-1)
         jmp int10_return
+
+; ---------------------------------------------------------------------------
+; 4F15h (VBE/DDC, RBIL INT 10h AX=4F15h) on a board without reachable DDC lines (VBE-84): BL=00h
+; reports no DDC level, every other subfunction fails, and nothing else changes.
+; ---------------------------------------------------------------------------
+vbe_ddc:
+        cmp byte [bp+CALLER_BL], 0
+        jne vbe_fail                    ; BL=01h read EDID, 02h-FFh: failed (VBE-84)
+        mov word [bp+CALLER_BX], 0      ; BL=00h: no DDC1 or DDC2, BH = 0 seconds (VBE-84)
+        jmp vbe_ok
 
 ; ---------------------------------------------------------------------------
 ; 4F00h (VBE 1.2 6.2): the VbeInfoBlock, 256 bytes at ES:DI, whatever signature the caller put in
