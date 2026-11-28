@@ -2954,30 +2954,35 @@ def _mono_dcc(m: Machine, chk: Callable[[str, object, str], None]) -> list[tuple
     """Part 5 of t_mono, the display combination code; returns the DCC table's (active, alternate) pairs."""
     # each pair of the BIOS's DCC table (save pointer table, secondary table, DCC table; 4-byte header,
     # then 2 bytes an entry: the alternate, then the active display) set with AX=1A01h reads back with
-    # AX=1A00h as the same pair: BX in either order (the BIOS, as IBM's, gives the display that matches
-    # the current mono/colour addressing as the active one), and BDA 48Ah holds the index of that table
-    # entry (IBM PS/2)
+    # AX=1A00h as the same pair, and BDA 48Ah holds the index of that table entry (B1A01-1). The table
+    # is IBM's 16 entries in IBM's order (TAB-22), and POST leaves 48Ah at 0Bh, the VGA with a colour
+    # display (BDA-18): a game reads the byte itself and stops below 07h (issue #176)
+    chk('dcc_post', m.mem(0x48A, 1)[0] == 0x0B, 'BDA 48Ah after POST %02X (expected 0Bh)' % m.mem(0x48A, 1)[0])
     sp = struct.unpack('<HH', m.mem(0x4A8, 4))
     sec = struct.unpack('<HH', m.mem(sp[1] * 16 + sp[0] + 16, 4))
     pairs = []
+    head = b''
     if sec != (0, 0):
         dcc = struct.unpack('<HH', m.mem(sec[1] * 16 + sec[0] + 2, 4))
         t = m.mem(dcc[1] * 16 + dcc[0], 4 + 2 * 16)
+        head = bytes(t[:4])
         pairs = [(t[5 + 2 * k], t[4 + 2 * k]) for k in range(min(t[0], 16))]    # (active, alternate)
-    chk('dcc', pairs, 'no DCC table found through 0040:00A8')
+    ibm = [(0, 0), (1, 0), (2, 0), (1, 2), (4, 0), (1, 4), (5, 0), (5, 2), (6, 0), (6, 1), (6, 5), (8, 0),
+           (8, 1), (7, 0), (7, 2), (6, 2)]
+    chk('dcc', head == b'\x10\x01\x08\x00' and pairs == ibm, 'DCC table header %s, pairs %s (expected IBM\'s 16)'
+        % (head.hex(), pairs))
     for k, (a, b) in enumerate(pairs):
         r1 = m.int10(0x1A01, bx=(b << 8) | a)
         r2 = m.int10(0x1A00)
-        chk('dcc', r1['ax'] & 0xFF == 0x1A and r2['bx'] in ((b << 8) | a, (a << 8) | b) and pairs.index((a, b)) ==
-            m.mem(0x48A, 1)[0], 'AX=1A01h BX=%04X: read back %04X, index %d (expected %d)'
-            % ((b << 8) | a, r2['bx'], m.mem(0x48A, 1)[0], k))
+        chk('dcc', r1['ax'] & 0xFF == 0x1A and r2['bx'] == (b << 8) | a and m.mem(0x48A, 1)[0] == k,
+            'AX=1A01h BX=%04X: read back %04X, index %d (expected %d)' % ((b << 8) | a, r2['bx'], m.mem(0x48A, 1)[0], k))
     m.int10(0x1A01, bx=0x0008)
-    # a pair no entry holds (MDA and CGA, 01h/02h) changes nothing and AL stays as given (project
-    # choice, src/rom/info/info.inc; Ferraro 11.15.1: AL other than 1Ah, the call was invalid)
+    # a pair no entry holds (active CGA, alternate MDA, 0102h; the table has only the other order)
+    # returns AL = 1Ah and records nothing (B1A01-1)
     idx = m.mem(0x48A, 1)[0]
-    r1 = m.int10(0x1A01, bx=0x0201)
-    chk('dcc_unknown', r1['ax'] == 0x1A01 and m.mem(0x48A, 1)[0] == idx and m.int10(0x1A00)['bx'] == 0x0008,
-        'AX=1A01h BX=0201h: AX %04X, index %d (was %d)' % (r1['ax'], m.mem(0x48A, 1)[0], idx))
+    r1 = m.int10(0x1A01, bx=0x0102)
+    chk('dcc_unknown', r1['ax'] == 0x1A1A and m.mem(0x48A, 1)[0] == idx and m.int10(0x1A00)['bx'] == 0x0008,
+        'AX=1A01h BX=0102h: AX %04X, index %d (was %d)' % (r1['ax'], m.mem(0x48A, 1)[0], idx))
     return pairs
 
 
