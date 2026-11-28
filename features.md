@@ -16,7 +16,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 - VBE 1.2 is in: 23 VESA modes up to 1280x1024 in 256 colours and 1024x768 in 64K colours, and
   functions 4F00h-4F08h. 4F08h (ROM 0.1.22) reports the Trio64's fixed 6-bit DAC.
 - Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no power
-  management. 4F15h (VBE/DDC) answers but reads no EDID: every call fails with AX=014Fh.
+  management. 4F15h (VBE/DDC) answers but reads no EDID: BL=00h reports no DDC level (AX=004Fh, BX=0000h), every
+  other call fails with AX=014Fh (VBE-84).
 - The graphics engine clears video memory at a VESA graphics mode set (#72), and is used nowhere
   else yet. The emulator models its fill, BitBLT and colour expansion (#71), and a card showed the
   details the model assumes (#138), ready for the text output of #74. In VESA graphics modes other
@@ -105,7 +106,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 4F08h DAC palette width | Yes | Card, Emu | Always 6 bits, the Trio64's DAC. The one VALIDATE FAIL on the cards up to ROM 0.1.21; passes on the VI-941B and the DSP-3364P from 0.1.22 |
 | 4F09h-4F0Ah (VBE 2.0) | No | | Out of scope: VBE 1.2 only |
 | 4F10h power management (VBE/PM) | No | | Held off for ROM space (#68) |
-| 4F15h DDC, EDID | Stub | Emu | Every subfunction fails (AX=014Fh, no EDID); VALIDATE gives an INFO, before it a WARN |
+| 4F15h DDC, EDID | Stub | Emu | As a board without DDC lines (VBE-84): BL=00h AX=004Fh, BX=0000h (no DDC level); BL=01h and the others fail with AX=014Fh, no EDID; VALIDATE gives an INFO, before it a WARN |
 | Linear frame buffer | No | | VBE 2.0 feature |
 
 ## VESA modes
