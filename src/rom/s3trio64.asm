@@ -234,29 +234,34 @@ pcir:   db "PCIR"               ; 00h: signature
 ; registers (CONV-14), and hold the screen about 2 s, silently, so the sign-on can be read
 ; before the system BIOS goes on.
 ;
-; Once per machine, not once per call: a BIOS may call the entry twice (the old PCI BIOS
-; convention) or find a second copy of the image while scanning for 55h AAh, so a later call
-; returns at once while INT 10h already points at an int10 of ours in the ROM area (init_once).
-; The entry does not test CF, because not every system BIOS sets it for the first call (project
-; choice; PCI 2.3 6.3.3.1.2). A warm reset puts the system BIOS's INT 10h vector back, so the
-; init runs again then. No flag in RAM: the BIOS data area outside the video fields is not ours
-; (BDA-20, issue #86).
+; Every call runs the whole POST, cold or warm (POST-27, POST-34): the memory clock, the S3 state
+; and mode 03h are set again even when INT 10h already points at an int10 of ours (a BIOS may call
+; the entry twice, the old PCI BIOS convention). Two steps are first-call only, by init_once: the
+; INT 10h hook, because hooking again would save our own handler as the system BIOS's (INT 42h,
+; TAB-30) and AH values we pass on would loop; and the 2 s hold, because the sign-on of the first
+; call has been read by then (project choice). The entry does not test CF, because not every
+; system BIOS sets it for the first call (project choice; PCI 2.3 6.3.3.1.2). A warm reset puts the
+; system BIOS's INT 10h vector back, so the next call is a first call again. No flag in RAM: the
+; BIOS data area outside the video fields is not ours (BDA-20, issue #86).
 ; The image is never written (ROM-6): all state lives in RAM or on the stack.
 ; ---------------------------------------------------------------------------
 INIT_AX equ 18                  ; [bp+INIT_AX] = AX at entry: PUSHA (8 words), DS, ES
+INIT_AGAIN equ -2               ; [bp+INIT_AGAIN] = FFFFh when POST ran already since the last reset
 
 init:   pusha
         push ds
         push es
         mov bp, sp
-        call init_once
-        jc .done                ; ran already since the last reset
+        call init_once          ; CF = 1: POST ran already since the last reset
+        sbb ax, ax
+        push ax                 ; [bp+INIT_AGAIN]
+        jnz .again              ; INT 10h is ours already: not hooked twice
         call hook_int10
-        push cs
+.again: push cs
         pop ds                  ; DS = the ROM, for the sign-on strings
         call post_wake          ; POST-2, POST-3, POST-35
         mov bx, [bp+INIT_AX]
-        call post_pci           ; POST-1, POST-9
+        call post_pci           ; POST-1, POST-9; CF = 1: not our device
         call post_linear        ; POST-11, POST-13
         call post_mclk          ; POST-21 to POST-27
         call mem_size           ; POST-41, POST-14 to POST-17
@@ -275,13 +280,16 @@ init:   pusha
         call diag_point
 %endif
         call post_lock          ; POST-8, CONV-14
+        cmp word [bp+INIT_AGAIN], 0
+        jne .done               ; a repeated call: no second hold
         mov cx, 36              ; 36 x 54.9 ms: about 2 s
         call hold
 %ifdef DIAG
         mov al, 3               ; P3: when the init returns
         call diag_point
 %endif
-.done:  pop es
+.done:  mov sp, bp              ; drop INIT_AGAIN
+        pop es
         pop ds
         popa
         clc                     ; CF = 0: success

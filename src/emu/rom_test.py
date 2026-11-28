@@ -5,8 +5,9 @@
     make vbios-86c764-test
 
 The Machine loads the image at C0000 and post() far-calls C000:0003 like a
-system BIOS (with CF clear - the emulator does not use the old PCI BIOS CF
-convention, and neither must the ROM). The tests watch what the ROM does on
+system BIOS, with AX = 0048h, the card's PCI address, and with CF clear (the
+emulator does not use the old PCI BIOS CF convention, and neither must the
+ROM). The tests watch what the ROM does on
 the way: the INT 10h calls it makes (the emulator's IRET stub stays behind
 the vector, so the text is recorded, not shown), what it programs into
 PIT channel 2 (ports 43h/42h), the speaker gate at port 61h and the machine
@@ -31,7 +32,10 @@ Tests
                with CR2D:CR2E for an unknown chip (issue #109)
   memsize      1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the
                size (110b, 100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA
-               bit 6 is set only on fast page while 4 MB is tried, and stays 1 only with 4 MB
+               bit 6 is set only on fast page while 4 MB is tried, and stays 1 only with 4 MB,
+               also when SRA = C0h before POST (a warm boot; EDO clears it, POST-17)
+  post_pci     POST with AX = 0050h, an empty slot: CR59/CR5A left as found; with
+               AX = 0048h, the card: CR5A bits 6-0 cleared, bit 7 kept (POST-1, POST-11)
   wake3c3      a board whose setup register is 3C3h (CR65 = 04h, the chip
                asleep until 3C3h bit 0 = 1; DSP-3364P, issue #58): POST adds
                3C3h = 01h after the 46E8h sequence and reaches the sign-on, and
@@ -42,9 +46,10 @@ Tests
                channel 2) before it returns
   image        the image sum is still 00h after POST (the ROM is not written,
                ROM-6)
-  once         a second init call does nothing (no new text, no PIT use);
-               after a warm reset (INT 10h the system BIOS's again) the init
-               runs again
+  once         a second init call (INT 10h ours) runs the whole POST again: the
+               MCLK, SRD = 00h, mode 03h, the sign-on (POST-27, POST-34), but
+               no second INT 10h hook and no second hold; after a warm reset
+               (INT 10h the system BIOS's again) the init runs as a first call
   ipc_area     POST and the INT 10h calls AH=0Fh, 03h, 0Eh, 00h, AX=1A00h,
                4F00h leave the inter-applications area 0040:00F0h-00FFh as
                they found it (BDA-20, issue #86)
@@ -419,10 +424,12 @@ def t_signon_chips(c: Ctx) -> None:
 def t_memsize(c: Ctx) -> None:
     """1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the size (110b,
     100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA bit 6 is set only on
-    fast page while 4 MB is tried, and stays 1 only with 4 MB."""
+    fast page while 4 MB is tried, and stays 1 only with 4 MB, also when a warm boot left SRA = C0h."""
     # (MB, fast page, CR36 bits 7-5): the 4 MB candidate is tried on fast page memory only, with SRA
     # bit 6 = 1, which stays 1 exactly when 4 MB holds (POST-15, POST-17); a 2 MB fast page board
-    # tries it, fails and goes on to 2 MB with SRA bit 6 = 0 again; EDO never sets it
+    # tries it, fails and goes on to 2 MB with SRA bit 6 = 0 again; EDO never sets it, and clears it
+    # when a warm boot left it set (SRA = C0h before POST: the dirty side's finding of 28 November
+    # 2026, issue #189)
     for mb, fpm, code in ((1, False, 0x6), (2, False, 0x4), (2, True, 0x4), (4, True, 0x0)):
         saved = Machine.vram, Machine.fast_page
         Machine.vram, Machine.fast_page = mb, fpm  # the card's memory, on a machine of its own
@@ -430,6 +437,7 @@ def t_memsize(c: Ctx) -> None:
             m = Recorder(c.rom)
             sra: list[Any] = []
             m.wlog = sra                         # every SR/CR write with its old value
+            m.r['seq'][0x0A] = 0xC0              # as a warm boot after a 4 MB setting may leave it
             m.post()
         finally:
             Machine.vram, Machine.fast_page = saved
@@ -441,6 +449,22 @@ def t_memsize(c: Ctx) -> None:
         check(bool(bit6) == (mb == 4), '%s: SRA bit 6 = %d after POST' % (card, bool(bit6)))
         set6 = any(w[0] == 'SR' and w[1] == 0x0A and w[2] & 0x40 for w in sra)
         check(set6 == fpm, '%s: SRA bit 6 %s during POST' % (card, 'set' if set6 else 'never set'))
+
+
+def t_post_pci(c: Ctx) -> None:
+    """POST with AX = 0050h, an empty slot (configuration reads FFFFFFFFh): CR59 and CR5A are left as
+    found (the PCI base is unknown), CR5A = 55h stays; with AX = 0048h, the card, CR5A bits 6-0 are
+    cleared and bit 7 kept (POST-1, POST-11). POST-1 names 5333h:8811h alone, so a chip model with
+    another device ID (the Trio64V2's 8901h) counts as not ours at 0048h too."""
+    ours = CHIPS[Machine.chip]['dev'] == 0x8811
+    for ax, pre, want in ((0x0050, 0x55, 0x55), (0x0048, 0x55, 0x00), (0x0048, 0xD5, 0x80)):
+        want = want if ours or ax != 0x0048 else pre
+        m = Recorder(c.rom)
+        m.r['crtc'].update({0x59: 0xE0, 0x5A: pre})
+        m.post(ax=ax)
+        cr59, cr5a = m.r['crtc'].get(0x59, 0), m.r['crtc'].get(0x5A, 0)
+        check((cr59, cr5a) == (0xE0, want), 'POST with AX = %04Xh and CR5A = %02Xh: CR59/CR5A %02Xh/%02Xh, '
+              'expected E0h/%02Xh (POST-1, POST-11)' % (ax, pre, cr59, cr5a, want))
 
 
 def t_wake3c3(c: Ctx) -> None:
@@ -512,15 +536,33 @@ def t_image(c: Ctx) -> None:
 
 
 def t_once(c: Ctx) -> None:
-    """A second init call does nothing (no new text, no PIT use); after a warm reset (INT 10h the
-    system BIOS's again) the init runs again."""
-    m, _ = c.posted()
-    p43, g61, tty = len(m.p43), len(m.p61), len(m.tty)
-    m.far_call(b'\x9A\x03\x00\x00\xC0\xF4')      # call far C000:0003 ; hlt
-    check(len(m.p43) == p43 and len(m.p61) == g61,
-          'a second init call used the PIT or port 61h again (43h %d -> %d, 61h %d -> %d)'
-          % (p43, len(m.p43), g61, len(m.p61)))
-    check(len(m.tty) == tty, 'a second init call printed again')
+    """A second init call while INT 10h is ours runs the whole POST again (POST-27, POST-34): the
+    MCLK loaded, SRD = 00h, mode 03h, the sign-on; but INT 10h is not hooked a second time (INT 42h
+    stays the system BIOS's) and there is no second 2 s hold. After a warm reset (INT 10h the
+    system BIOS's again) the init runs as a first call, with the hold."""
+    m = Recorder(c.rom)                          # a machine of its own: the shared one stays as POST left it
+    m.post()
+    mclk = (m.r['seq'].get(0x10), m.r['seq'].get(0x11))
+    vecs = m.mem(0x40, 4), m.mem(0x42 * 4, 4)
+    # the dirty side's case (finding of 28 November 2026, issue #189): mode 13h, another MCLK,
+    # SRD = F0h (sync off) left by a program, then the entry called again with AX = 0048h
+    m.int10(0x0013)
+    m.r['seq'].update({0x10: 0x22, 0x11: 0x33, 0x0D: 0xF0})
+    p43, g61, tty, t = len(m.p43), len(m.p61), len(m.tty), m.t
+    m.far_call(b'\xB8\x48\x00\x9A\x03\x00\x00\xC0\xF4', limit=200_000_000)  # mov ax,0048h ; call far C000:0003
+    got = (m.r['seq'].get(0x10), m.r['seq'].get(0x11))
+    check(got == mclk, 'a second init call: SR10/SR11 %s, expected the MCLK of POST %s (POST-27)'
+          % ('/'.join('%02Xh' % (v or 0) for v in got), '/'.join('%02Xh' % (v or 0) for v in mclk)))
+    check(m.r['seq'].get(0x0D, 0) == 0, 'a second init call: SRD %02Xh, expected 00h (POST-36e)'
+          % m.r['seq'].get(0x0D, 0))
+    check(m.mem(0x449, 1) == b'\x03', 'a second init call: mode %02Xh, expected 03h (POST-34)' % m.mem(0x449, 1)[0])
+    check(len(m.tty) > tty, 'a second init call did not print the sign-on (POST-39)')
+    check((m.mem(0x40, 4), m.mem(0x42 * 4, 4)) == vecs, 'a second init call changed INT 10h/42h: %r, before %r'
+          % ((m.mem(0x40, 4), m.mem(0x42 * 4, 4)), vecs))
+    ch2 = sum(1 for v in m.p43[p43:] if v & 0xC0 == 0x80)
+    check(ch2 == 0 and len(m.p61) == g61 and (m.t - t) / 1193182 < 1.0,
+          'a second init call held again: %d channel 2 commands, %d 61h writes, %.2f s'
+          % (ch2, len(m.p61) - g61, (m.t - t) / 1193182))
     # a warm reset (Ctrl+Alt+Del): RAM survives, the system BIOS puts its own INT 10h vector
     # back; the init must run again. On a machine of its own, so the shared one stays as POST
     # left it
@@ -530,7 +572,7 @@ def t_once(c: Ctx) -> None:
     ivt = m.mem(0x40, 4)
     m.mu.mem_write(0x40, struct.pack('<HH', 0xF065, 0xF000))
     m.mu.mem_write(0x449, b'\x07')
-    m.far_call(b'\x9A\x03\x00\x00\xC0\xF4', limit=200_000_000)
+    m.far_call(b'\xB8\x48\x00\x9A\x03\x00\x00\xC0\xF4', limit=200_000_000)  # mov ax,0048h ; call far C000:0003
     check(len(m.tty) > tty, 'after a warm reset the init did not run again (no sign-on)')
     check(m.mem(0x42, 2) == b'\x00\xC0' and m.mem(0x449, 1) == b'\x03',
           'after a warm reset: INT 10h %r, mode %r' % (m.mem(0x40, 4), m.mem(0x449, 1)))
@@ -1689,7 +1731,7 @@ def t_vbe_fifo_m(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
