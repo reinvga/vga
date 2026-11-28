@@ -202,8 +202,8 @@ Findings:
   [src/rom/post/s3state.inc](../src/rom/post/s3state.inc)). RBIL's tables M0039 and M0040, our
   sources, give the table's layout but not where in it an entry sits, so the one-entry table meets
   them; a program that reads the index directly expects a longer table with the VGA entry further
-  down. A compatibility gap, not yet an issue: the fix needs the order of the common table, a
-  question for the dirty side.
+  down. A compatibility gap: [issue #176](https://github.com/reinvga/vga/issues/176); the entries
+  and their order are asked in Q-2026-11-28-1 (pull request #177).
 - No other ROM fault. The pictures that looked wrong, or the games that stopped, were the games:
   - Googol Math Games 3.3: "Division by zero in module MENU at address 04CD:0351". The routine it
     calls counts the loops of a delay for 18 timer ticks and divides 500 times the count by 100;
