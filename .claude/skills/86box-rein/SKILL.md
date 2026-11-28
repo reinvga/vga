@@ -139,10 +139,8 @@ C0000h.
      data directories) may have a `video` directory holding anything but the clean ROM (a link to
      `build/video/rein/86c764p.vbi` passes), and the executable's `roms/` must exist. The clean ROM's place
      is `video/rein/`: `make` builds it as `build/video/rein/86c764p.vbi`, so `-R build` (the bios
-     repo's `build/`) is a ROM path with the clean ROM in it, and the only `video/` there. `make`
-     also builds `86c764p-hi.vbi` there, our image in the last 32 KB of the file (for a board that
-     maps the upper half of its EEPROM); it is ours too and passes, if its last 32 KB equal the
-     clean ROM's image. 86Box never loads it.
+     repo's `build/`) is a ROM path with the clean ROM in it, and the only `video/` there. An
+     `86c764p-hi.vbi` left by an older build fails the check; `make vbios-86c764` removes it.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`, or `k6bv3p_a`, the DFI K6BV3+ with an Award BIOS: `prepare k6bv3p_a`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
      with the BIOS choice "reinVGA Trio64" (`bios = rein_trio64_pci` under `[S3 Trio64 PCI #1]`;

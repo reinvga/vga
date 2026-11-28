@@ -5,8 +5,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 ## Summary
 
 - One ROM image, `86c764p.vbi`, a 32 KB PCI option ROM for the S3 Trio64 (PCI 5333:8811). Other
-  PCI IDs can be written into it at build time. `86c764p-hi.vbi` holds the same image in the upper
-  half of the EEPROM, for a board that maps that half (the DSP-3364P).
+  PCI IDs can be written into it at build time. The 64 KB file holds the image twice (ROM-4), so a
+  board may map either half of the EEPROM (the DSP-3364P maps the upper half).
 - The current ROM has been run on the 764 test cards: the ECS VI-941B (86C764-P, 2 MB) and the
   ExpertColor DSP-3364P (86C764X, 2 MB) with 0.1.23. The ECS VI-940 (86C764-P, 1 MB) last ran
   0.1.19. On the Hercules Terminator 64 (86C765, 2 MB) 0.1.30 runs, but the picture stays black

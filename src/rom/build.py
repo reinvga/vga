@@ -4,17 +4,14 @@
 Assembles s3trio64.asm with NASM, pads the code with 00h to a 32 KB image
 (ROM-3), patches the expansion ROM checksum (offset 06h) so the sum of all
 image bytes is 0 mod 256, optionally overwrites the vendor/device IDs in the
-PCI data structure (the source has the Trio64's, 5333h:8811h), and writes the 32 KB image once at offset 0, padding the
-rest of the part with FFh (ROM-4). A system BIOS that scans the whole ROM
-window for 55h AAh then finds exactly one image and calls its init once -
-repeating the image would make such a BIOS run both copies and beep twice.
-64 KB (--pad 64, the default) or 128 KB (--pad 128) parts are the usual
-sockets; --pad 32 is a 32 KB part with no padding. The image goes in the
-first 32 KB; --offset KB places it at another 32 KB boundary instead, with
-FFh before it, for a board that maps the upper block of its decode window
-(the default file is then still --pad KB large, so keep it no larger than
-the part: a file larger than the part wraps around when flashed and its
-last blocks overwrite the image).
+PCI data structure (the source has the Trio64's, 5333h:8811h), and writes the 32 KB image into
+every 32 KB block of the part, byte for byte the same (ROM-4: the 64 KB part holds it twice, at
+0000h and 8000h). The chip decodes a 64 KB ROM range and a board may map either half of it (the
+DSP-3364P maps the upper half, issue #78), so one file serves every board. A system BIOS that
+scans the ROM window for 55h AAh may find the second copy and call its init too; the init
+knows a repeated call by the INT 10h vector (s3trio64.asm init).
+64 KB (--pad 64, the default) or 128 KB (--pad 128, four copies) parts are the usual sockets;
+--pad 32 is a 32 KB part, one copy.
 
 --mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 50): the
 PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
@@ -30,9 +27,9 @@ tables it builds)
 are read from the --fonts folder, build/fonts by default.
 
 Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
-                [--pad 64] [--offset 0] [--fonts build/fonts] [--mclk 50]
+                [--pad 64] [--fonts build/fonts] [--mclk 50]
        build.py --bump      (the ROM version a.b.c becomes a.b.c+1, see VERSION)
-Out: a --pad KB file: the image, then FFh padding, one valid checksum.
+Out: a --pad KB file: the image in each 32 KB block, each copy with a valid checksum.
 """
 from __future__ import annotations
 from typing import NoReturn
@@ -140,7 +137,7 @@ def bump() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--nasm", default="nasm", help="NASM 3.02 binary")
-    ap.add_argument("-o", "--out", help="output file (64 KB)")
+    ap.add_argument("-o", "--out", help="output file (--pad KB)")
     ap.add_argument("--bump", action="store_true",
                     help="raise the last number of the ROM version (VERSION a.b.c) by one in"
                          " this file and stop; a and b are set by hand")
@@ -157,14 +154,9 @@ def main() -> None:
                          " nearest PLL setting is taken (POST-23), e.g. 60 gives 59.96"
                          % (MCLK_MIN, MCLK_MAX, MCLK_DEFAULT))
     ap.add_argument("--pad", type=int, default=PAD_KB,
-                    help="pad the image with FFh to this file size in KB: 64 for a"
-                         " 64 KB EEPROM (the default), 128 for a 128 KB EEPROM,"
-                         " 32 for a 32 KB part with no padding")
-    ap.add_argument("--offset", type=int, default=0,
-                    help="place the image at this offset in KB (a multiple of 32),"
-                         " FFh before it; e.g. --pad 128 --offset 96 puts it in the"
-                         " last 32 KB, which survives flashing a 128 KB file into a"
-                         " 32 KB EEPROM (wraparound)")
+                    help="the file size in KB, the image repeated in every 32 KB block"
+                         " (ROM-4): 64 for a 64 KB EEPROM (the default), 128 for a"
+                         " 128 KB EEPROM, 32 for a 32 KB part")
     args = ap.parse_args()
     if args.bump:
         bump()
@@ -174,9 +166,6 @@ def main() -> None:
     if args.pad < IMAGE_SIZE // 1024 or args.pad % (IMAGE_SIZE // 1024):
         die("--pad must be a multiple of %d KB (32, 64, 128, ...)"
             % (IMAGE_SIZE // 1024))
-    if args.offset % (IMAGE_SIZE // 1024) or not 0 <= args.offset <= args.pad - IMAGE_SIZE // 1024:
-        die("--offset must be a multiple of %d KB between 0 and --pad minus %d KB"
-            % (IMAGE_SIZE // 1024, IMAGE_SIZE // 1024))
 
     if not MCLK_MIN <= args.mclk <= MCLK_MAX:
         die("--mclk must be %g to %g MHz (POST-22)" % (MCLK_MIN, MCLK_MAX))
@@ -221,8 +210,7 @@ def main() -> None:
     if (sum(rom) & 0xFF) != 0:
         die("checksum patch failed")
 
-    out = (b"\xFF" * (args.offset * 1024) + bytes(rom)
-           + b"\xFF" * (args.pad * 1024 - args.offset * 1024 - IMAGE_SIZE))
+    out = bytes(rom) * (args.pad * 1024 // IMAGE_SIZE)     # every 32 KB block (ROM-4)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "wb") as f:
         n = f.write(out)
@@ -233,9 +221,8 @@ def main() -> None:
         print("build.py: warning: vendor/device IDs are 0000h/0000h; a PCI 2.1\n"
               "POST skips an image whose IDs do not match the card (section\n"
               "6.3.2): build with --vendor and --device", file=sys.stderr)
-    print("build.py: %s, %d KB, one %d KB image at %02Xh0000h plus FFh padding,"
-          " checksum %02Xh" % (args.out, len(out) // 1024, IMAGE_SIZE // 1024,
-                              args.offset, rom[6]))
+    print("build.py: %s, %d KB: %d x the %d KB image, checksum %02Xh"
+          % (args.out, len(out) // 1024, len(out) // IMAGE_SIZE, IMAGE_SIZE // 1024, rom[6]))
     print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh"
           % (pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5), args.mclk, sr10, sr11))
 
