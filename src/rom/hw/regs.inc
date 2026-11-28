@@ -10,7 +10,7 @@
 ;   load_regs, regs_save   write or read a run of registers from or to memory (mode set, AH=1Ch)
 ;   attr_get, attr_set, attr_done, attr_index_put   attribute controller registers (the
 ;                      index/data flip-flop)
-;   s3_unlock, s3_lock the S3 register keys (POST-3, POST-8)
+;   s3_unlock          the S3 register keys open (POST-3); post_lock closes them (post/s3state.inc)
 ;   s3_open, s3_close  the CRTC keys open for one INT 10h call, then back as found (CONV-8, CONV-9)
 ;   s3_open_call       call a routine with the S3 registers open, keys and indexes kept (CONV-8, CONV-9)
 ;   s3_vga_writable    clear the S3 write protections of the standard registers (POST-35)
@@ -282,14 +282,6 @@ s3_open_call:
         pop ax
         mov dx, SEQ_INDEX
         out dx, al
-        ret
-
-; s3_lock: SR08, CR38, CR39 = 00h, the power-on (locked) state POST leaves (POST-8).
-; Clobbers: AX.
-s3_lock:
-        SET_SR 0x08, 0x00
-        SET_CR 0x38, 0x00
-        SET_CR 0x39, 0x00
         ret
 
 ; s3_open: open the S3 CRTC registers for one call: CR38 = 48h (CR30-CR3F), CR39 = A5h (CR40 and

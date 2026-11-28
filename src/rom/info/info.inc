@@ -21,11 +21,9 @@
 ; FFh, FFh (unknown).
 ;
 ; AX=1A01h (B1A01-1, BDA-18): BL = the active, BH = the alternate display code. 0040:008Ah = the
-; number of the table entry that holds the pair, and AL = 1Ah. An entry is a display combination,
-; one display type per byte (TAB-22; RBIL #M0039 gives no order within it), so the pair matches an
-; entry in either order; AX=1A00h then gives it in the table's order. A pair no entry holds
-; changes nothing and AL stays as given, not 1Ah: there is no entry number to record (project
-; choice; Ferraro 11.15.1: any AL but 1Ah means the call was invalid).
+; number of the table entry that holds the pair, and AL = 1Ah. An entry stores the alternate
+; display type, then the active one (TAB-22), so the pair has to match in that order. A pair no
+; entry holds also returns AL = 1Ah but records nothing: 0040:008Ah keeps its value (B1A01-1).
 ; ---------------------------------------------------------------------------
 i10_dcc:
         mov al, [bp+CALLER_AL]
@@ -35,28 +33,24 @@ i10_dcc:
         jne int10_return
         call dcc_get
         mov [bp+CALLER_BX], ax
-        mov byte [bp+CALLER_AL], 0x1A
+.done:  mov byte [bp+CALLER_AL], 0x1A
         jmp int10_return
 
 dcc_set:
         call dcc_table_ptr      ; ES:SI = the DCC table
         mov ax, [bp+CALLER_BX]  ; AL = active, AH = alternate
+        xchg al, ah             ; as the table stores them: alternate, active
         movzx cx, byte [es:si]  ; CX = the entries
         xor bx, bx              ; BL = the entry number
 .next:  cmp bx, cx
-        jae int10_return        ; in no entry: nothing changes (project choice, above)
-        mov dx, [es:si+4]       ; DX = the pair of entry BL
-        cmp dx, ax
-        je .found
-        xchg dl, dh             ; the same pair the other way round
-        cmp dx, ax
+        jae i10_dcc.done        ; in no entry: nothing recorded (B1A01-1)
+        cmp [es:si+4], ax       ; the pair of entry BL
         je .found
         inc bx
         add si, 2
         jmp .next
 .found: mov [BDA_DCC_INDEX], bl
-        mov byte [bp+CALLER_AL], 0x1A
-        jmp int10_return
+        jmp i10_dcc.done
 
 ; dcc_table_ptr: ES:SI = the DCC table: 0040:00A8h -> the save pointer table, its offset 10h ->
 ; the secondary save pointer table, its offset 02h -> the DCC table (B1A00-3). In: DS = 0040h.
@@ -76,7 +70,8 @@ dcc_get:
         cmp bl, [es:si]
         jae .done               ; past the end: unknown
         add bx, bx
-        mov ax, [es:si+4+bx]    ; AL = active, AH = alternate
+        mov ax, [es:si+4+bx]    ; AL = alternate, AH = active (TAB-22)
+        xchg al, ah
 .done:  pop es
         ret
 

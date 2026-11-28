@@ -188,7 +188,8 @@ pal_get_all:
 
 ; AL=13h (B1013-1, B1013-2; Ferraro 11.11.3, 10.6.3): BL=00h the paging mode, AR10 bit 7 = BH
 ; (0 four pages of 64 entries, 1 sixteen of 16); BL=01h the page BH, in AR14 bits 3-2 with four
-; pages, bits 3-0 with sixteen. The other bits of AR10 and AR14 are kept.
+; pages, bits 3-0 with sixteen. With four pages AR14 bits 1-0 become 0 (B1013-2, decision
+; AR14-4P), so AX=1007h BL=14h and AX=101Ah see 0 there. The other bits of AR10 and AR14 are kept.
 pal_paging:
         mov bx, [bp+CALLER_BX]
         cmp bl, 0x01
@@ -207,7 +208,7 @@ pal_paging:
         call attr_get           ; AH = AR14
         test cl, 0x80
         jnz .sixteen
-        and ah, 0xF3            ; four pages: bits 3-2
+        and ah, 0xF0            ; four pages: bits 3-2, bits 1-0 = 0 (B1013-2)
         and bh, 0x03
         shl bh, 2
         or ah, bh

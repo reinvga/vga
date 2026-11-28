@@ -1,10 +1,10 @@
 ; mode/bda.inc - the BIOS data area fields a mode set fills, and INT 43h in a graphics mode
-; (B00-16 to B00-19, BDA-1 to BDA-13; IBM section 3 "BIOS Data Area", RBIL MEMORY.LST
+; (B00-16 to B00-19, BDA-1 to BDA-14; IBM section 3 "BIOS Data Area", RBIL MEMORY.LST
 ; 0040:0049h-0089h; Ferraro 9.3.2). The order of the mode set is in mode/modeset.inc.
 ;
 ; Routines: mode_bda.
 
-; mode_bda: the BIOS data of the mode (B00-17 to B00-19, BDA-1 to BDA-13).
+; mode_bda: the BIOS data of the mode (B00-17 to B00-19, BDA-1 to BDA-13, 0040:0087h bit 1 of BDA-14).
 ; In: ES:SI = the entry, DS = 0040h. Clobbers: EAX, BH, DX, DI.
 mode_bda:
         movzx ax, byte [es:si+PT_COLUMNS]
@@ -34,8 +34,10 @@ mode_bda:
         mov [BDA_CHAR_HEIGHT], ax
         and byte [BDA_EQUIPMENT], 0xCF  ; equipment bits 5-4 (BDA-1): 10b colour 80x25,
         mov al, 0x20                    ; 11b for mode 07h (monochrome)
-        test byte [cs:di+TM_FLAGS], TM_MONO
-        jz .equip
+        and byte [BDA_VIDEO_CTL], ~VIDEO_CTL_MONO & 0xFF        ; 0087h bit 1 follows the mode,
+        test byte [cs:di+TM_FLAGS], TM_MONO                     ;   1 after 07h and 0Fh, 0 after
+        jz .equip                                               ;   any other (BDA-14, decision
+        or byte [BDA_VIDEO_CTL], VIDEO_CTL_MONO                 ;   MONO-BIT; no monitor sense)
         mov al, 0x30
 .equip: or [BDA_EQUIPMENT], al
         test byte [cs:di+TM_FLAGS], TM_GRAPHICS
