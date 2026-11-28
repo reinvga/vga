@@ -47,10 +47,10 @@ import tarfile
 import tempfile
 import zipfile
 
-# the build: placeholders {nasm} {fonts} {out} {sha8} {pad} {offset} {ids}, run in the committed tree;
+# the build: placeholders {nasm} {fonts} {out} {sha8} {pad} {ids}, run in the committed tree;
 # {sha8} is the last commit that changed src/rom (the sign-on's commit, build.py), not the export's
 DEFAULT_BUILD = ('python3 src/rom/build.py --nasm {nasm} --fonts {fonts} -o {out} --sha {sha8}'
-                 ' --pad {pad} --offset {offset}{ids}')
+                 ' --pad {pad}{ids}')
 DEFAULT_ROM_NAME = '86c764p.vbi'
 # the emulator tests: NAME=command, placeholders {nasm} {rom} {logs} {jobs}; output to logs/emu/NAME.txt,
 # the files the command writes to {logs} to logs/emu/NAME/
@@ -154,7 +154,7 @@ def build_rom(a: argparse.Namespace, tree: str, export: str, commit: str, rom_na
     ids = ''.join(' --%s %s' % (k, shlex.quote(v)) for k, v in
                   (('vendor', a.vendor), ('device', a.device), ('mclk', a.mclk)) if v)
     values = dict(nasm=a.nasm, fonts=os.path.abspath(a.fonts), out=out_rel, sha8=source[:8],
-                  pad=str(a.pad), offset=str(a.offset), ids=ids)
+                  pad=str(a.pad), ids=ids)
     template = a.build_cmd if a.build_cmd is not None else DEFAULT_BUILD
     cmd = fill(template, **values)
     os.makedirs(os.path.join(tree, os.path.dirname(out_rel)), exist_ok=True)
@@ -438,10 +438,9 @@ def parse() -> argparse.Namespace:
     ap.add_argument('--mclk', help='the MCLK in MHz the image was built with (build.py --mclk;'
                     ' not given: the default)')
     ap.add_argument('--pad', type=int, default=64, help='build.py --pad (default 64)')
-    ap.add_argument('--offset', type=int, default=0, help='build.py --offset (default 0)')
     ap.add_argument('--rom-name', default=DEFAULT_ROM_NAME, help='the name the build gives the image')
     ap.add_argument('--build-cmd', help='the build, run in the committed tree: placeholders {nasm}'
-                    ' {fonts} {out} {sha8} {pad} {offset} {ids}')
+                    ' {fonts} {out} {sha8} {pad} {ids}')
     ap.add_argument('--emu-cmd', action='append', help='NAME=command, repeatable: placeholders {nasm}'
                     ' {rom} {logs} {jobs}')
     ap.add_argument('--source', action='append', help='the ROM source folders for RX-16 (default src/rom)')

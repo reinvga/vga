@@ -43,7 +43,8 @@ belongs to programs (issue #86).
 ### Answers in the cleanroom export of 28 November 2026 (7851ace)
 
 The export (dirty-side commit 101e717) answered every question from Q-2026-11-24-3 on but
-Q-2026-11-25-1 (ROM-4, one image per EEPROM file), which stays open, and part of Q-2026-11-25-4
+Q-2026-11-25-1 (ROM-4, one image per EEPROM file; withdrawn by the owner on 28 November 2026, when
+the build went to ROM-4's two copies), and part of Q-2026-11-25-4
 (the black picture on the LPB-strapped Trio64V+ and the LPB registers after a warm boot, open
 questions 15 and 16 of [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md)). Its
 [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) is the dirty side's check of the ROM of

@@ -447,7 +447,7 @@ modes run at 40 MHz or below, with the timing a monitor must see.
 
 ## Q-2026-11-25-1
 
-**Status:** not answered in the export 7851ace, 28 November 2026: ROM-4 in [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md) is unchanged (the 32 KB image twice).
+**Status:** withdrawn by the owner, 28 November 2026: the clean side follows ROM-4 in [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md) as it stands. The 64 KB file holds the 32 KB image twice, and the file with the image in the upper half alone is no longer built. No answer is wanted; the question is removed after the next return export.
 
 **Milestone:** later
 

@@ -148,8 +148,8 @@
 ; ===========================================================================================
 ; The image is exactly 32 KB: the header's size byte and the PCIR image length say so, and
 ; build.py pads the code with 00h and patches the checksum byte at offset 6 so all 32768 bytes
-; sum to 0 (ROM-1, ROM-3; PCI 2.3 6.3.3.1.3). build.py writes the image once into a 64 KB file
-; and fills the rest with FFh (its docstring says why one copy rather than ROM-4's two). The
+; sum to 0 (ROM-1, ROM-3; PCI 2.3 6.3.3.1.3). build.py writes the image into a 64 KB file
+; twice, at 0000h and 8000h, so a board may map either half (ROM-4). The
 ; vendor/device IDs are the Trio64's, 5333h:8811h (PCI-IDS; ROM-2); a PCI 2.1 POST skips an image
 ; whose IDs do not match the card (PCI 2.3 6.3.2), so build.py --vendor/--device write another
 ; card's IDs. The image itself is never written at run time, so its sum stays 0 (ROM-6).

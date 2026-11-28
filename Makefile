@@ -1,9 +1,8 @@
 # The clean-room distribution: the allowlisted tools, and the VBIOS, PCI option ROM, built from
 # src/rom/ with NASM and run in the emulator.
 #   make tools NASM=/path/to/nasm-3.02
-#   make vbios-86c764   (build/video/rein/86c764p.vbi with the Trio64's PCI IDs, 5333:8811, and
-#                        86c764p-hi.vbi, the same image in the last 32 KB of the file, for a board
-#                        that maps the upper half of its EEPROM)
+#   make vbios-86c764   (build/video/rein/86c764p.vbi with the Trio64's PCI IDs, 5333:8811: the
+#                        32 KB image twice in the 64 KB file, so a board may map either half, ROM-4)
 #   make vbios-86c764 VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
 #   make vbios-86c764 MCLK=60   (the memory clock in MHz, 50 to 70, default 50; nearest PLL setting)
 #   make vbios   (the same as make vbios-86c764)
@@ -38,15 +37,12 @@ INCS = $(wildcard $(COMMON)/*.inc)
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764p.vbi
-HIBIOS = build/video/rein/86c764p-hi.vbi
 DIAGBIOS = build/diag/video/rein/vbios-86c764-diag.vbi
 # the ROM source: s3trio64.asm and the .inc files it includes, in src/rom and its topic folders
 ROM_INCS = $(wildcard src/rom/*.inc src/rom/*/*.inc)
-# PAD/OFFSET are not prerequisites of $(VBIOS): after changing them, make clean first
+# PAD (the file size in KB, the image in every 32 KB block) is not a prerequisite of $(VBIOS):
+# after changing it, make clean first
 PAD ?= 64
-OFFSET ?= 0
-# the -hi file's image offset: the last 32 KB of the PAD KB file (ROM-4: one image, never two)
-HIOFFSET = $(shell expr $(PAD) - 32)
 # the memory clock POST loads, in MHz, 50 to 70 (build.py --mclk; the nearest PLL setting is taken,
 # POST-23: MCLK=60 gives 59.96 MHz); build/mclk.txt builds the ROM again when it changes
 MCLK ?= 50
@@ -147,7 +143,7 @@ build/toolsha.txt: FORCE | build
 build/video/rein:
 	mkdir -p $@
 
-# the VBIOS, PCI option ROM: one 32 KB image at OFFSET KB, FFh to PAD KB; VENDOR/DEVICE = another card's IDs
+# the VBIOS, PCI option ROM: the 32 KB image in every 32 KB block of PAD KB (ROM-4); VENDOR/DEVICE = another card's IDs
 # (the image has the Trio64's, 5333:8811)
 # the ROM fonts: Gil's FNTCOL16 from its public origin, checked against the allowlist hashes,
 # and the 9-dot alternate tables built from them
@@ -165,22 +161,19 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
+# the rm: 86c764p-hi.vbi (the image in the upper half alone) is no longer built, as both halves now
+# hold the image (ROM-4); a stale copy from an older build would fail the 86Box ROM check
 $(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt build/mclk.txt | build/video/rein
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --mclk $(MCLK) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+	rm -f build/video/rein/86c764p-hi.vbi
 
-# the same image in the last 32 KB block, FFh below it, for a board that maps the upper half of the
-# part (the DSP-3364P, #78); a second build, then cmp checks that both files carry the same image
-$(HIBIOS): $(VBIOS)
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(HIOFFSET) --mclk $(MCLK) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
-	cmp -n 32768 -i $$(($(OFFSET) * 1024)):$$(($(HIOFFSET) * 1024)) $(VBIOS) $@
-
-vbios-86c764: $(VBIOS) $(HIBIOS) $(NOTICE)
+vbios-86c764: $(VBIOS) $(NOTICE)
 
 build/diag/video/rein:
 	mkdir -p $@
 
 $(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt build/mclk.txt | build/diag/video/rein
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --offset $(OFFSET) --mclk $(MCLK) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
 vbios-86c764-diag: $(DIAGBIOS) $(NOTICE)
 
@@ -196,12 +189,12 @@ vbios-86c764-test: $(VBIOS)
 
 # the return export (cleanroom-facts/s3/cleanroom/return-export.md): the ROM, its build record,
 # the emulator test output, the card logs and the questions, checked and packed into $(DIR).zip;
-# VENDOR/DEVICE/PAD/OFFSET/MCLK as the image was built with them, so that the export can build it again
+# VENDOR/DEVICE/PAD/MCLK as the image was built with them, so that the export can build it again
 QUESTIONS ?= return/dirty-side-questions.md
 return-export: $(FONTS) | nasm-check
 	@test -n "$(DIR)" -a -n "$(ROM)" || { echo "return-export: set DIR=<folder> and ROM=<image>"; exit 2; }
 	python3 return/return_export.py --dir "$(DIR)" --rom "$(ROM)" --questions "$(QUESTIONS)" \
-	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) --offset $(OFFSET) \
+	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) \
 	  $(if $(CARDLOGS),--cardlogs "$(CARDLOGS)") $(if $(ALLOW_MODIFIED),--allow-modified) \
 	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
 	  $(if $(filter-out 50,$(MCLK)),--mclk $(MCLK))
@@ -226,7 +219,7 @@ check: tools $(if $(ROM),,$(VBIOS)) | nasm-check
 	  -j $(JOBS) --logs src/emu/logs --chip $(CHIP)
 
 # empty build/ (the tools, the ROM and everything else in it);
-# without this, a stale build/video/rein/86c764p.vbi (or -hi.vbi) makes "make all" say "Nothing to be done" forever
+# without this, a stale build/video/rein/86c764p.vbi makes "make all" say "Nothing to be done" forever
 clean:
 	rm -rf build
 

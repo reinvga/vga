@@ -12,14 +12,14 @@ clean-room distribution: its contents, related repositories, and the emulator se
 - `build/video/rein/86c764p.vbi`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
   from [src/rom/s3trio64.asm](src/rom/s3trio64.asm) and the `.inc` files it includes, one topic each
   (the file map, the provenance statement and the citation legend are in its header), by
-  [src/rom/build.py](src/rom/build.py), checksum patched) followed by FFh padding.
+  [src/rom/build.py](src/rom/build.py), checksum patched) twice, at 0000h and 8000h (ROM-4 in
+  [spec-a-post.md](cleanroom-facts/s3/cleanroom/spec-a-post.md)). The chip decodes a 64 KB ROM range and a
+  board may map either half of the part (the ExpertColor DSP-3364P maps the upper half, #78), so one file
+  serves every board. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
+  its init as well; the init knows such a repeated call by the INT 10h vector (`init` in
+  [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). Up to ROM 0.7.1 the image was written once with FFh after
+  it, and `86c764p-hi.vbi` carried it in the upper half.
   It is in `video/rein/`, its place in an 86Box ROM set, so that 86Box finds it with `-R build`.
-- `build/video/rein/86c764p-hi.vbi`: the same 32 KB image in the last 32 KB of the file, FFh below it, for a
-  board that maps the upper half of its EEPROM (the ExpertColor DSP-3364P, #78). Flash the file that matches
-  the board: the image is never written twice in one file, as a system BIOS that scans the whole ROM window
-  for 55h AAh then runs both copies (POST twice, two beeps; ROM-4 in
-  [cleanroom-facts/s3/86c764-rom.md](cleanroom-facts/s3/86c764-rom.md)). The build checks with `cmp` that
-  both files carry the same image.
 - `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
 - `build/FONTS.TXT`: which ROM fonts are Gil's (unmodified) and which are ours (the narrowed 8x16 glyphs, the 9x14
   alternates), from `src/rom/FONTS.TXT`; it ships with the ROM too.
@@ -51,9 +51,8 @@ governs the use of the fonts and is kept whole with them.
 
 `make all` and `make vbios` are the same as `make vbios-86c764`. The image carries the S3 Trio64's PCI IDs,
 5333:8811 (`86c764/765 [Trio32/64/64V+]` in the PCI ID database). Options: `VENDOR=0x.... DEVICE=0x....`
-write another card's PCI IDs into the image, `PAD=32|64|128` sets the file size in KB, and `OFFSET=` moves the
-image of `86c764p.vbi` to another 32 KB boundary (`make clean` after changing `PAD` or `OFFSET`); the `-hi` file
-always has it in the last 32 KB of the `PAD` KB file. `MCLK=` sets the memory
+write another card's PCI IDs into the image, and `PAD=32|64|128` sets the file size in KB, with the image in
+every 32 KB block (one, two or four copies; `make clean` after changing `PAD`). `MCLK=` sets the memory
 clock POST loads, in MHz, 50 to 70 (default 50): [src/rom/build.py](src/rom/build.py) takes the PLL setting
 nearest to it (spec A POST-23), so `MCLK=60` gives 59.96 MHz (SR10/SR11 = 42h/41h) and the default
 50.11 MHz (41h/28h); the build prints the clock and the sign-on shows it. The data book limit is 60 MHz:
@@ -149,7 +148,7 @@ for the free space of the 32 KB image (about 5.5 KB at main 7c91c30, 6,046 bytes
 GitHub Actions (`.github/workflows/build.yml`, Python 3.15) runs on every push to `main` and on pull requests, in
 three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
 flat, as in `build/TOOLS.ZIP`; the version and the 8-digit SHA are the ones the tools print). `rom` builds and tests the ROM and publishes
-`rom-<version>-<shortsha>.zip`: `86c764p.vbi` and `86c764p-hi.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
+`rom-<version>-<shortsha>.zip`: `86c764p.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
 flat; the version and the 8-digit SHA are the ones the sign-on shows (the last commit that
 changed `src/rom`, so a commit elsewhere leaves the image as it was). Both zips are uploaded as the
 files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` release.

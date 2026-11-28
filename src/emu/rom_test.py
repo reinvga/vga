@@ -16,8 +16,8 @@ what the ROM does not have yet); the exit code is 1 when a test failed.
 Tests
   header       55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (class
                030000h VGA, image length = size byte, code type 0, last
-               image), FFh padding with
-               no second image after the 32 KB
+               image), and the same 32 KB image in every 32 KB block of the
+               file (ROM-4: twice in 64 KB, so a board may map either half)
   post         the init runs code and returns to the caller's far call; before
                its first register write it wakes the chip with the 46E8h
                sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h write
@@ -290,7 +290,7 @@ def pcir(rom: bytes) -> int:
 
 def t_header(c: Ctx) -> None:
     """55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (class 030000h VGA, image length =
-    size byte, code type 0, last image), FFh padding with no second image after the 32 KB."""
+    size byte, code type 0, last image), and the same image in every 32 KB block of the file (ROM-4)."""
     rom = c.rom
     check(rom[:2] == b'\x55\xAA', 'no 55AAh signature')
     check(rom[2] * 512 == IMAGE, 'size byte %02Xh, expected 40h (32 KB)' % rom[2])
@@ -306,8 +306,10 @@ def t_header(c: Ctx) -> None:
           % (struct.unpack_from('<H', rom, p + 0x10)[0], rom[2]))
     check(rom[p + 0x14] == 0, 'PCIR code type %02Xh, not 00h (x86)' % rom[p + 0x14])
     check(rom[p + 0x15] & 0x80, 'PCIR indicator %02Xh: not the last image' % rom[p + 0x15])
-    pad = c.data[IMAGE:]
-    check(pad == b'\xFF' * len(pad), 'the padding after the image is not all FFh')
+    blocks = [c.data[o:o + IMAGE] for o in range(0, len(c.data), IMAGE)]
+    check(len(c.data) % IMAGE == 0 and all(b == rom for b in blocks),
+          'the %d KB file does not hold the image in every 32 KB block (ROM-4): blocks %s differ'
+          % (len(c.data) // 1024, [i for i, b in enumerate(blocks) if b != rom]))
     c.note('%d KB file, PCIR at %04Xh, IDs %04X:%04X'
            % (len(c.data) // 1024, p, *struct.unpack_from('<HH', rom, p + 4)))
 
