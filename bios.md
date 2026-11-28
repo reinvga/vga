@@ -172,8 +172,7 @@ and the VBE 1.2 calls 4F00h, 4F01h, 4F02h, 4F03h, 4F04h (save/restore state, the
 S3 registers, [src/rom/state/svga.inc](src/rom/state/svga.inc)), 4F05h with its far window function, 4F06h, 4F07h
 and 4F08h (a 6-bit DAC, [src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)) for every VBE 1.2 mode the chip can show at a VESA DMT or IBM
 timing (below, "VESA modes"), and a 4F15h (VBE/DDC) that fails every call with AX=014Fh, as no EDID
-is read. The tests and checks that need more (the monitor sense of milestone 5, the held-back
-132-column text modes) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
+is read. The tests and checks that need more (the held-back 132-column text modes) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
 and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
 remove its entry). An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`,
 empty now): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
