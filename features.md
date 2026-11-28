@@ -1,22 +1,27 @@
 # Features
 
-What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows how it got here.
+What the reinVGA ROM supports, at ROM 0.7.4. [CHANGELOG.md](CHANGELOG.md) shows how it got here.
 
 ## Summary
 
-- One ROM image, `86c764p.vbi`, a 32 KB PCI option ROM for the S3 Trio64 (PCI 5333:8811). Other
-  PCI IDs can be written into it at build time. The 64 KB file holds the image twice (ROM-4), so a
-  board may map either half of the EEPROM (the DSP-3364P maps the upper half).
-- The current ROM has been run on the 764 test cards: the ECS VI-941B (86C764-P, 2 MB) and the
-  ExpertColor DSP-3364P (86C764X, 2 MB) with 0.1.23. The ECS VI-940 (86C764-P, 1 MB) last ran
-  0.1.19. The STB Powergraph 64 (86C765, 2 MB) runs 0.7.4 with a picture (2026-11-28, run 765_003,
-  158 PASS). On the Hercules Terminator 64 (86C765, 2 MB) 0.7.4 passes the same tests, but the
-  picture stays black at most cold boots (#182). The 775 cards have not been run with the current
-  ROM.
+- One ROM image, a 32 KB PCI option ROM for the S3 Trio64 and the Trio64V+ (PCI 5333:8811), in
+  `86c764.vbi` for the 86C764-P and the 86C764X and, the same file, `86c765.vbi` for the 86C765
+  (`make vbios-86c765`). Other PCI IDs can be written into it at build time. The 64 KB file holds
+  the image twice (ROM-4), so a board may map either half of the EEPROM (the DSP-3364P maps the
+  upper half).
+- All three 764 test cards ran 0.1.30 code (2026-11-28): the ECS VI-941B (86C764-P, 2 MB) and the
+  ExpertColor DSP-3364P (86C764X, 2 MB) give 158 PASS, 0 FAIL, 0 WARN in VALIDATE, the ECS VI-940
+  (86C764-P, 1 MB) 148, 0, 0. The STB Powergraph 64 (86C765, 2 MB) runs 0.7.4 with a picture
+  (2026-11-28, run 765_003, 158 PASS). On the Hercules Terminator 64 (86C765, 2 MB) 0.7.4 passes
+  the same tests, but the picture stays black at most cold boots (#182). The 764 cards have not
+  run a 0.7 ROM yet (0.7.0 to 0.7.4: the fixes of #189 and the Trio64V+ rows). The 775 cards have
+  not been run with the current ROM.
 - All standard VGA modes (00h-13h) and the standard INT 10h functions AH=00h-13h, 1Ah, 1Bh and 1Ch
   are in.
 - VBE 1.2 is in: 23 VESA modes up to 1280x1024 in 256 colours and 1024x768 in 64K colours, and
   functions 4F00h-4F08h. 4F08h (ROM 0.1.22) reports the Trio64's fixed 6-bit DAC.
+- Up to 4 MB of video memory on every chip, as far as its data book allows (owner's decision,
+  2026-11-28); no VESA mode needs more than 2 MB yet.
 - Nothing from VBE 2.0 or later: no linear frame buffer, no protected mode interface, no power
   management. 4F15h (VBE/DDC) answers but reads no EDID: BL=00h reports no DDC level (AX=004Fh, BX=0000h), every
   other call fails with AX=014Fh (VBE-84).
@@ -25,10 +30,11 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
   details the model assumes (#138), ready for the text output of #74. In VESA graphics modes other
   than 102h, the BIOS text and pixel calls draw nothing, except AH=0Eh in the direct colour modes
   10Dh-117h, so that DOS output is seen there (#77; the engine scrolls).
-- Every feature is tested in the emulator. On the VI-941B and the DSP-3364P (2026-11-25, ROM
-  0.1.23) VALIDATE gives 146 PASS, 0 FAIL and 0 WARN (4F15h is an INFO, "DDC2 not offered"), and
-  every VESA mode runs at its expected refresh rate. The engine clear takes the 101h mode set with
-  clear from 21.4 to 11.8 ms on the VI-941B and from 19.9 to 11.6 ms on the DSP-3364P. The 765 and 775 are checked in the emulator and, for the VESA modes, in
+- Every feature is tested in the emulator, and CI runs the ROM tests and the emulator suite on
+  the Trio64 and the Trio64V+ models. On the 764 cards (2026-11-28, 0.1.30 code) every VESA mode runs at its
+  expected refresh rate (4F15h is an INFO, "DDC2 not offered"). The engine clear takes the 101h
+  mode set with clear from 21.4 to 11.8 ms on the VI-941B and from 19.9 to 11.6 ms on the
+  DSP-3364P (0.1.23). The 765 and 775 are checked in the emulator and, for the VESA modes, in
   86Box.
 
 ## Legend
@@ -41,8 +47,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 
 | Chip | Test cards | ROM | Checked on | Notes |
 | --- | --- | --- | --- | --- |
-| 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. The VI-941B passes every VALIDATE test with ROM 0.1.24, the VI-940 all but 4F08h with 0.1.19 (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
-| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.24 passes every VALIDATE test at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. Its strapping pins float, a fault of that board: CR36, CR37 and CR68 read 9Eh 7Fh FDh or 8Eh 0Eh 8Dh from boot to boot. Only VL-Bus and monitor ID bits change (T32/64 Table 5-2); the DRAM timing (CR68 bits 3-0) stays fixed, and VALIDATE gives the same result in both states |
+| 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. With 0.1.30 code (2026-11-28, runs 764p_011, 764p_012) the VI-941B passes all 158 VALIDATE tests and the VI-940 all 148 it runs with 1 MB. The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
+| 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.30 passes all 158 VALIDATE tests at the default 50 MHz memory clock (2026-11-28, run 764x_010). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. Its strapping pins float, a fault of that board: CR36, CR37 and CR68 read 9Eh 7Fh FDh or 8Eh 0Eh 8Dh from boot to boot. Only VL-Bus and monitor ID bits change (T32/64 Table 5-2); the DRAM timing (CR68 bits 3-0) stays fixed, and VALIDATE gives the same result in both states |
 | 86C765, Trio64V+ | STB Powergraph 64, Hercules Terminator 64 | Partial | Card, 86Box | Same image. `make vbios-86c765` writes it as `86c765.vbi`. Both boards read CR36 = 92h (2 MB, 1-cycle EDO), CR37 = FFh, CR68 = FFh and CR6F = 1Eh (LPB mode), and 0.7.4 names them "Trio64V+ 86C765" with "1-cycle EDO" in the sign-on. The V+ pulls its strapping pins high inside the chip (V+ 5), so these bits cannot float: the 00b memory type is the board's own pull-downs. On the STB Powergraph 64 (CR2F = 41h, PCI revision 40h) ROM 0.7.4 shows the picture (2026-11-28, run 765_003): VALIDATE passes every test (158 PASS, the counts of the 764X), and VBESHOW, VGASHOW, EGASHOW and CGASHOW give the Hercules board's results. On the Hercules Terminator 64 (CR2F = 54h) ROM 0.7.4 gives the same results (run 765_002, 158 PASS), but the picture is black at most cold boots: one boot gave the picture and the next three were black (2026-11-28). ROM 0.1.30 was black there too (run 765_001). The board's own BIOS never gives a black boot. On a black boot the attribute palette reads 00h and the DAC takes no write ([cleanroom-facts/s3/cleanroom/spec-a-post.md](cleanroom-facts/s3/cleanroom/spec-a-post.md), open question 15); the cause is open (#182). In 86Box the BIOS choice "reinVGA Trio64V+" of the S3 Trio64V+ PCI card runs the same image and shows the picture |
 | 86C775, Trio64V2/DX | Gainward GW503A, ST775C | Partial | none | Needs `DEVICE=0x8901` at build; not run |
 | 86C732 Trio32, 86C767 Trio64UV+ | none | No | none | Found by the tools only |
@@ -51,11 +57,13 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 
 | Feature | Status | Checked on | Notes |
 | --- | --- | --- | --- |
-| Wake, unlock and identify the chip | Yes | Card | Includes the 3C3h wake the DSP-3364P needs (#58) |
+| Power-up pause | Yes | Emu | At least 2 ms on the PIT before the first access to the chip, for the DRAM and the chip after power-on (ROM 0.7.4, owner's choice) |
+| Wake, unlock and identify the chip | Yes | Card | Includes the 3C3h wake the DSP-3364P needs (#58); a Trio64V+ gets 3C3h = 01h after the unlock (POST-46, ROM 0.7.4, Emu) |
 | Memory size, 1, 2 or 4 MB | Yes | Card | Up to 4 MB on every chip, as far as its data book allows (owner's project decision, 2026-11-28): 4 MB is tried first, on a Trio64 with fast page memory only (the book requires it for 4 MB), on a Trio64V+ with fast page or EDO memory (from ROM 0.7.4). No 4 MB card has been run. No VESA mode needs more than 2 MB yet |
 | Memory clock | Yes | Card | 50 MHz default, `make MCLK=50..70` |
-| Sign-on with chip, memory, clock, version | Yes | Card | Names the 86C764X and 86C764-P by CR2F (#109); the 86C765 is #118 |
-| Mode 03h at boot, re-run on warm reset | Yes | Card | |
+| Sign-on with chip, memory, clock, version | Yes | Card | Names the 86C764X and 86C764-P by CR2F (#109), and from ROM 0.7.4 the Trio64V+ ("Trio64V+ 86C765", "1-cycle EDO"; #118, Emu) |
+| Mode 03h at boot, re-run on warm reset | Yes | Card | From ROM 0.7.3 every init call runs the whole POST, apart from the INT 10h hook and the 2 s hold (#189 group D, Emu) |
+| Registers left after POST | Yes | Emu | S3 registers locked, index registers on SR04, GR06 and CR0F (ROM 0.7.2, #189 group A); the Trio64V+ forms of CR65 and CR66 (ROM 0.7.4) |
 | Inter-applications area 0040:00F0h-00FFh left alone | Yes | Card | #86 |
 
 ## Standard VGA modes
@@ -75,15 +83,15 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | AH | Function | Status | Checked on | Notes |
 | --- | --- | --- | --- | --- |
 | 00h, 0Fh | Set and get mode | Yes | Card | |
-| 01h-03h | Cursor shape and position | Yes | Card | Cursor off writes CR0Ah/CR0Bh = 1Eh/00h (#89) |
+| 01h-03h | Cursor shape and position | Yes | Card | Cursor off writes CR0Ah/CR0Bh = 1Eh/00h (#89). Cursor emulation does not yet adjust 8-line cells and some shapes (#189 group B) |
 | 04h | Light pen | Partial | Card | Returns "no light pen" |
 | 05h | Active page | Yes | Card | |
 | 06h, 07h | Scroll window | Yes | Card | Text and graphics modes |
-| 08h-0Ah | Read and write character | Yes | Card | Colour 0 drawn in modes 06h and 11h (#88) |
+| 08h-0Ah | Read and write character | Yes | Card | Colour 0 drawn in modes 06h and 11h (#88). Open: AH=09h with BH not 0 in the one-page graphics modes, and the mode 13h background (#189 group F) |
 | 0Bh | CGA palette | Yes | Card | |
 | 0Ch, 0Dh | Write and read pixel | Yes | Card | |
 | 0Eh, 13h | Teletype, write string | Yes | Card | |
-| 10h | Palette registers and DAC | Yes | Card | |
+| 10h | Palette registers and DAC | Yes | Card | AX=1013h four-page mode clears AR14 bits 1-0 (ROM 0.7.2, #189 group G, Emu) |
 | 11h | Fonts | Yes | Card | |
 | 12h | Alternate select, BL=10h, 20h, 30h-34h, 36h | Yes | Card | |
 | 12h | BL=35h display switch | Yes | Card | Decoders off and on through 46E8h and 3C3h, as BL=32h (#143); VALIDATE passes on both 764 cards (764p_006, 764x_006) |
@@ -152,5 +160,8 @@ the VI-941B and the DSP-3364P (2 MB).
 | Issue | What |
 | --- | --- |
 | #98 | VESA 109h-10Ch (132-column text) lock up the DSP-3364P; the modes are held back |
+| #182 | The Hercules Terminator 64 (86C765) shows a black picture with ROM 0.1.30; 0.7.4 writes 3C3h = 01h on a V+, not yet run on it |
+| #189 | The dirty side's findings, groups B (cursor emulation) and F (AH=09h in the graphics modes) |
 
-Fixed since ROM 0.1.15 and verified on the cards: #86, #88, #89, #90, #99.
+Fixed since ROM 0.1.15 and verified on the cards: #86, #88, #89, #90, #99, #143, #148, #149, #152,
+#153, #156, #165. Fixed in 0.7.x, emulator only so far: #176 and #189 groups A, C, D, E, G, H.

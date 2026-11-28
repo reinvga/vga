@@ -38,10 +38,10 @@ VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
 TOOLS = BIOS  # the tools are in this repository (src/tools); make tools builds them in build/
 ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM in it
-# the clean ROM's file names under a ROM path: make builds the image as 86c764p.vbi and copies it
+# the clean ROM's file names under a ROM path: make builds the image as 86c764.vbi and copies it
 # to 86c765.vbi (make vbios-86c765); our fork's reinVGA Trio64 entry loads roms/<the first>, its
 # reinVGA Trio64V+ entry roms/<the second>. Both are the same bytes
-CARD_ROMS = {"764": "video/rein/86c764p.vbi", "765": "video/rein/86c765.vbi"}
+CARD_ROMS = {"764": "video/rein/86c764.vbi", "765": "video/rein/86c765.vbi"}
 CARD_ROM = CARD_ROMS[os.environ.get("REIN_CARD", "764")]
 ROM = ROMS / CARD_ROM
 DIAG = ROMS / "diag"  # the diagnostic build's ROM set (make vbios-86c764-diag), never a ROM path
