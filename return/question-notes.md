@@ -267,10 +267,13 @@ and the POST and FIFO rules the ROM cites are T32/T64-only. The questions:
   the Hercules card's 54h as well; the 764X (20h) and 764-P (02h) have bit 6 = 0.
 - Q-2026-11-25-4: which POST rules hold on the V+, and the V+-only registers (SR1A-SR1C, the
   Streams Processor in CR67 bits 3-2, the LPB, CR54 bit 2). POST already writes CR67 = 00h.
+  Extended 28 November 2026 with the first card run and part (5): the registers that decide
+  whether the picture shows (3C3h, SRD, SR18, the LPB enable on an LPB-strapped card), issue #182.
 - Q-2026-11-25-5: the display FIFO values per mode on the V+ (1-cycle EDO), and T64-CLK-2.
 
-**Card run wanted:** none possible yet; the STB Powergraph 64 and Hercules Terminator 64 need a V+
-image first.
+**Card run:** the Hercules Terminator 64 ran the common image (0.1.30, 28 November 2026, run
+765_001): the ROM runs and VALIDATE passes blind (158/0/0), but the picture stays black (#182).
+The STB Powergraph 64 is not run yet.
 
 ### Q-2026-11-27-1: the registers a mode set defines after a display driver (open, 27 November 2026)
 
