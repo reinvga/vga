@@ -85,7 +85,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | 12h | Alternate select, BL=10h, 20h, 30h-34h, 36h | Yes | Card | |
 | 12h | BL=35h display switch | Yes | Card | Decoders off and on through 46E8h and 3C3h, as BL=32h (#143); VALIDATE passes on both 764 cards (764p_006, 764x_006) |
 | 1Ah | Display combination, get | Yes | Card | |
-| 1Ah | Display combination, set (AL=01h) | Yes | Card | VALIDATE sets every DCC table entry and reads it back; passes on both 764 cards (764p_006, 764x_006) |
+| 1Ah | Display combination, set (AL=01h) | Yes | Card | VALIDATE sets every DCC table entry and reads it back; passes on both 764 cards (764p_006, 764x_006). The table is IBM's 16 entries, 0040:008Ah = 0Bh after POST (issue #176, ROM 0.7.2; emulator only so far) |
 | 1Bh | Functionality and state block | Yes | Card | |
 | 1Ch | Save and restore video state | Yes | Card | |
 | 14h-19h | none on a VGA | N/A | Emu | Not applicable to a VGA: 14h and 15h are PC Convertible LCD calls, 16h-19h are not defined; they return unchanged, as VALIDATE checks (#126) |

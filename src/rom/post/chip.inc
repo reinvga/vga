@@ -14,6 +14,8 @@
 ;   post_s3_state  the S3 registers after POST                      (POST-36)
 ;   post_bda       BIOS data area, vectors and tables               (POST-37)
 ;                  the last four: post/s3state.inc
+; After the mode set and the sign-on (post/signon.inc), post_lock (post/s3state.inc) locks the
+; S3 registers and leaves the index registers on standard registers (POST-8, CONV-14).
 ;
 ; A newcomer's map: what a video BIOS must do at POST is not one standard but the sum of
 ; several. PCI 2.3 section 6.3 says how the system BIOS finds and calls the ROM; the chip's data
@@ -45,22 +47,25 @@ post_wake:
 ; post_pci: if the device at the PCI address the system BIOS passed in AX is ours (vendor 5333h,
 ; device 8811h, PCI-IDS), set its command register bits 0 and 1 (I/O and memory space decoding)
 ; and keep every other bit (POST-1, POST-9; PCI 2.3 6.2.2 "Device Control"). If another device
-; is there the PCI side is left as found. Only the low 16-bit command word is written: the
-; status word above it has write-1-to-clear bits that must not be touched.
-; In: BX = the PCI address (bus in BH, device/function in BL). Clobbers: EAX, CL, DX.
+; is there, or none (FFFFFFFFh), the PCI side is left as found and the base address is unknown:
+; CF = 1 tells post_linear to leave CR5A as found too (POST-1). Only the low 16-bit command word
+; is written: the status word above it has write-1-to-clear bits that must not be touched.
+; In: BX = the PCI address (bus in BH, device/function in BL). Out: CF = 1 if it is not our
+; device. Clobbers: EAX, CL, DX.
 ; ---------------------------------------------------------------------------
 post_pci:
         xor cl, cl
         call pci_read           ; register 00h: vendor (bits 15-0), device (31-16)
         cmp eax, 0x88115333
-        jne .done
+        stc
+        jne .done               ; not ours: CF = 1
         mov cl, 0x04
         call pci_read           ; register 04h: command (bits 15-0), status (31-16)
         mov dx, ax
         and dx, 0x0003
         cmp dx, 0x0003
-        je .done                ; already on
-        or ax, 0x0003
+        je .done                ; already on (CF = 0)
+        or ax, 0x0003           ; CF = 0
         mov dx, PCI_CONFIG_DATA
         out dx, ax              ; the command word alone
 .done:  ret
@@ -68,11 +73,13 @@ post_pci:
 ; ---------------------------------------------------------------------------
 ; post_linear: CR5A bits 6-0 = 0 (bit 7 mirrors BAR0 bit 23 and is kept; CR59 is not written);
 ; CR58 bits 7, 4, 3 = 0: no linear addressing, the strapped RAS timing, no VL-Bus delay
-; (POST-11, POST-13; T32/64 CR58, CR59, CR5A). Clobbers: AX, BL.
+; (POST-11, POST-13; T32/64 CR58, CR59, CR5A). With CF = 1 from post_pci (AX did not address
+; our device) the base is unknown and CR5A stays as found (POST-1). Clobbers: AX, BL.
 ; ---------------------------------------------------------------------------
 post_linear:
+        jc .cr58
         MOD_CR 0x5A, 0x7F, 0x00
-        MOD_CR 0x58, 0x98, 0x00
+.cr58:  MOD_CR 0x58, 0x98, 0x00
         ret
 
 ; ---------------------------------------------------------------------------

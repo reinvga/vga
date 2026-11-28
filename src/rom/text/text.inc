@@ -27,12 +27,21 @@
 ; and never in the font in plane 2. Why: a system BIOS POST seen on a real mainboard drew its
 ; logo with SR02 = 0Fh in mode 03h and then printed with AH=09h; without this its text would
 ; overwrite the font, as any program's that leaves SR02 changed in a text mode (project choice).
+; The sequencer index comes back as found (CONV-9): a program may have set 3C4h for its own
+; writes to 3C5h before it prints.
 ; Clobbers: AX.
 text_wr:
         call text_seg
         jc .done                ; a graphics mode: SR02 as it is
         push ax
+        push dx
+        mov dx, SEQ_INDEX
+        in al, dx
+        push ax                 ; the sequencer index as found
         SET_SR 0x02, 0x03
+        pop ax
+        out dx, al
+        pop dx
         pop ax                  ; AX = the text buffer, CF = 0
 .done:  ret
 

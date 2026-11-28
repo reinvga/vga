@@ -203,7 +203,10 @@ Findings:
   sources, give the table's layout but not where in it an entry sits, so the one-entry table meets
   them; a program that reads the index directly expects a longer table with the VGA entry further
   down. A compatibility gap: [issue #176](https://github.com/reinvga/vga/issues/176); the entries
-  and their order are asked in Q-2026-11-28-1 (pull request #177).
+  and their order are asked in Q-2026-11-28-1 (pull request #177). The answer (TAB-22, BDA-18,
+  decision DCC-IBM) gives IBM's 16-entry table with the VGA colour entry at 0Bh; ROM 0.7.2 has it,
+  and leaves 0Bh in 0040:008Ah after POST: in 86Box both the 1991 and the 1992 Fallout! reach
+  their level menu (28 November 2026).
 - No other ROM fault. The pictures that looked wrong, or the games that stopped, were the games:
   - Googol Math Games 3.3: "Division by zero in module MENU at address 04CD:0351". The routine it
     calls counts the loops of a delay for 18 timer ticks and divides 500 times the count by 100;

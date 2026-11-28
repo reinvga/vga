@@ -29,14 +29,31 @@ save_ptr_table2:
         dd 0, 0, 0              ; 0Eh, 12h, 16h: reserved
 
 ; The display combination code table (TAB-22; RBIL #M0039, #M0040), read by AX=1A00h and
-; searched by AX=1A01h (info/info.inc): one entry, a VGA with an analogue colour display and no
-; second display.
+; searched by AX=1A01h (info/info.inc). The IBM list in IBM's order (IBM PS/2 and PC BIOS Interface
+; Technical Reference, April 1987, Figure 3-21; decision DCC-IBM): programs read 0040:008Ah
+; directly and expect the VGA with a colour display at entry 0Bh (BDA-18). Each entry is stored
+; as the figure prints it: the alternate display type, then the active one.
 dcc_table:
-        db 1                    ; 00h: number of entries
+        db 16                   ; 00h: number of entries
         db 1                    ; 01h: version
         db 0x08                 ; 02h: highest display type code in the table
         db 0                    ; 03h: reserved
-        db 0x08, 0x00           ; entry 0: VGA, analogue colour (08h); none (00h)
+        db 0x00, 0x00           ; entry 00h: no displays
+        db 0x00, 0x01           ; entry 01h: MDA
+        db 0x00, 0x02           ; entry 02h: CGA
+        db 0x02, 0x01           ; entry 03h: MDA, CGA alternate
+        db 0x00, 0x04           ; entry 04h: EGA, colour
+        db 0x04, 0x01           ; entry 05h: MDA, EGA alternate
+        db 0x00, 0x05           ; entry 06h: EGA, mono
+        db 0x02, 0x05           ; entry 07h: EGA mono, CGA alternate
+        db 0x00, 0x06           ; entry 08h: PGC
+        db 0x01, 0x06           ; entry 09h: PGC, MDA alternate
+        db 0x05, 0x06           ; entry 0Ah: PGC, EGA mono alternate
+        db 0x00, 0x08           ; entry 0Bh: VGA, analogue colour (POST, BDA-18)
+        db 0x01, 0x08           ; entry 0Ch: VGA colour, MDA alternate
+        db 0x00, 0x07           ; entry 0Dh: VGA, analogue mono
+        db 0x02, 0x07           ; entry 0Eh: VGA mono, CGA alternate
+        db 0x02, 0x06           ; entry 0Fh: PGC, CGA alternate (as Figure 3-21 prints it)
 
 ; The static functionality table (TAB-1 to TAB-7; RBIL #00045-#00047; Ferraro 9.4.4, Tables
 ; 9.16-9.20): what this ROM supports, for programs that ask through AH=1Bh (its offset 00h points

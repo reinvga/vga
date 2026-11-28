@@ -6051,11 +6051,14 @@ bdacmp: push ds
 
 ; Fail bit 1 per test: AH=1Ah display combination not 08h (VGA colour) or set not accepted;
 ; AH=1Ah also: 2 an entry of the DCC table (0040:00A8h -> save pointer table +10h -> secondary
-; table +02h; IBM PS/2 BIOS reference, TAB-22) set with AX=1A01h, 0040:008Ah spoiled to FFh first,
-; did not give AL = 1Ah, 0040:008Ah = the entry's number and AX=1A00h the pair (either order), or
-; no table was found; WARN 1 the pair 0Bh/0Ch (two MCGA displays, no table holds it) was accepted
-; or changed 0040:008Ah or AX=1A00h (project choice of this ROM: a pair no entry holds changes
-; nothing, src/rom/info/info.inc); 0040:008Ah is put back as found;
+; table +02h; IBM PS/2 BIOS reference Figure 3-21, TAB-22: each entry the alternate display type,
+; then the active one) set with AX=1A01h (BL = the active, BH = the alternate), 0040:008Ah spoiled
+; to FFh first, did not give AL = 1Ah, 0040:008Ah = the entry's number and AX=1A00h the same pair,
+; or no table was found; WARN 1 the pair 0Bh/0Ch (two MCGA displays, no table holds it) did not
+; return AL = 1Ah or changed 0040:008Ah or AX=1A00h (B1A01-1: a pair no entry holds is accepted
+; and records nothing); WARN 2 0040:008Ah was not 0Bh before the test's first AX=1A01h, the entry
+; of a VGA with a colour display in IBM's table (BDA-18; a game reads the byte itself, issue #176);
+; 0040:008Ah is put back as found;
 ; AH=12h BL=10h not 'colour, 256 KB' (BX=0003h); AH=1Bh static table not the IBM modes mask
 ; (FFh E0h 0Fh) and 7 scan line flags.
 ;   AH=14h-19h no action  in mode 03h, each AH from 14h to 19h called with AL=FFh and a pattern in
@@ -6088,6 +6091,7 @@ dccset: xor ax,ax
         mov cx,16
 .k:     xor dx,dx                       ; DL = the entry's number
 .l:     mov bx,[es:si+4]
+        xchg bl,bh                      ; BL = the active, BH = the alternate display
         mov [tmpw],bx
         mov byte [fs:0x48A],0xFF
         push cx
@@ -6111,9 +6115,6 @@ dccset: xor ax,ax
         jne .f
         cmp bx,[tmpw]
         je .ok
-        xchg bl,bh
-        cmp bx,[tmpw]
-        je .ok
 .f:     FAILB 2
 .ok:    add si,2
         inc dx
@@ -6133,7 +6134,7 @@ dccset: xor ax,ax
         mov bx,0x0C0B
         int 0x10
         cmp al,0x1A
-        je .w
+        jne .w
         xor ax,ax
         mov fs,ax
         mov al,[fs:0x48A]
@@ -6155,7 +6156,12 @@ misc_bios:
         int 0x10
         TB C_VGA,'AH=1A display combination code'
         call tdots
-        mov ax,0x1A00
+        xor ax,ax
+        mov fs,ax
+        cmp byte [fs:0x48A],0x0B        ; the index POST left (BDA-18)
+        je .p
+        WARNB 2
+.p:     mov ax,0x1A00
         int 0x10
         cmp al,0x1A
         jne .a
