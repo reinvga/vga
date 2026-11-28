@@ -49,11 +49,16 @@ SCRATCH = OUT / "vm"
 CFG = SCRATCH / "86box.cfg"
 DISK = SCRATCH / "hdd.vhd"
 SOCK = OUT / "automation.sock"
-CARD = "s3_trio64_pci"  # the only video card allowed, with the BIOS choice below
-# the card's BIOS choice "reinVGA Trio64" in our fork's vid_s3.c, which loads CARD_ROM; 86Box's
-# default, Phoenix, and the others load vendor ROM files
+# The video card allowed, with its BIOS choice: our fork's vid_s3.c entry that loads CARD_ROM;
+# 86Box's default, Phoenix, and the others load vendor ROM files. REIN_CARD=765 picks the
+# Trio64V+ ("reinVGA Trio64V+", the same clean ROM file) instead of the Trio64.
 # (86Box writes the card's section as "S3 Trio64 PCI #1", and reads it without the "#1" too)
-CARD_BIOS = ("S3 Trio64 PCI #1", "bios", "rein_trio64_pci", "reinVGA Trio64")
+CARDS = {
+    "764": ("s3_trio64_pci", ("S3 Trio64 PCI #1", "bios", "rein_trio64_pci", "reinVGA Trio64")),
+    "765": ("s3_trio64vplus_pci",
+            ("S3 Trio64V+ PCI #1", "bios", "rein_trio64vplus_pci", "reinVGA Trio64V+")),
+}
+CARD, CARD_BIOS = CARDS[os.environ.get("REIN_CARD", "764")]
 HOSTS = {"ninja", "k6bv3p_a"}  # host boards checked to have no onboard video (docs/86box-runs.md)
 # Boards prepare can put in the scratch VM instead of the VM's own, with the [Machine] settings
 # they need. k6bv3p_a, the DFI K6BV3+ (rev. A+): VIA Apollo MVP3, Award BIOS, the nearest to the
@@ -172,7 +177,7 @@ def check_cfg(path: str | Path, scratch: bool = False) -> None:
             if k.startswith("gfxcard_") and v != "none"]
     sec, key, want, name = CARD_BIOS
     choices = [cfg[s][key] for s in (sec, sec.removesuffix(" #1")) if key in cfg.get(s, {})]
-    choice = " and ".join(choices) or "px_trio64_pci (unset: the default)"
+    choice = " and ".join(choices) or "unset (the default, a vendor ROM)"
     if gfx == CARD and choice != want:
         bad.append(f"[{sec}] {key} = {choice}: not {want} (\"{name}\"), which loads {CARD_ROM}")
     for s, k, v in rom_keys(cfg):

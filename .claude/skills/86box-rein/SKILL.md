@@ -40,7 +40,10 @@ a name 86Box already uses for a vendor ROM. Never reuse such a name for convenie
 the BIOS choice "reinVGA Trio64" of the S3 Trio64 PCI card; in a VM config, under
 `[S3 Trio64 PCI #1]` (86Box adds the `#1`), `bios = rein_trio64_pci`. It is in
 the fork's `master` ([reinvga/86Box#1](https://github.com/reinvga/86Box/pull/1)): a build of
-`master` has it.
+`master` has it. A second entry, the BIOS choice "reinVGA Trio64V+" of the S3 Trio64V+ PCI card
+(`bios = rein_trio64vplus_pci` under `[S3 Trio64V+ PCI #1]`), loads the same file on 86Box's
+Trio64V+ (86C765) model; `REIN_CARD=765` makes `rein86.py` set up, check and run that card
+instead (commit `3ed43aa0a` in `master`, 28 November 2026).
 
 We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
 `/home/perhenden/devel/rein/86Box` (`../86Box` from the bios repo). Build it there with the
@@ -85,8 +88,9 @@ with what was seen, the run (ROM version, commit) and why it is 86Box and not th
 
 A pull request to upstream 86Box ([86Box/86Box](https://github.com/86Box/86Box)) must never
 include our ROM's entry: commit `41e6e0083c5c1178f3ec4cffccb33618476b82f8` ("S3 Trio64 PCI: add
-the reinVGA Trio64 BIOS", `vid_s3.c`), nor its merge into our `master` (`bbdfae09a`). Our
-`master` has both, so an upstream branch never starts from it:
+the reinVGA Trio64 BIOS", `vid_s3.c`), nor its merge into our `master` (`bbdfae09a`), nor the
+Trio64V+ entry (`3ed43aa0a`, "S3 Trio64V+ PCI: add the reinVGA Trio64V+ BIOS choice"). Our
+`master` has them all, so an upstream branch never starts from it:
 
     git remote add upstream https://github.com/86Box/86Box.git   # once
     git fetch upstream
@@ -97,6 +101,7 @@ Before pushing it and opening the pull request, check that the commit is not in 
 the branch has only the commits meant for upstream:
 
     git merge-base --is-ancestor 41e6e0083c5c1178f3ec4cffccb33618476b82f8 HEAD && echo "STOP: our ROM entry is in it"
+    git merge-base --is-ancestor 3ed43aa0a HEAD && echo "STOP: our V+ ROM entry is in it"
     git log --oneline upstream/master..HEAD
     git diff upstream/master...HEAD -- src/video/vid_s3.c | grep -i rein    # must print nothing
 
@@ -108,6 +113,7 @@ If any of them shows it, stop and tell the user; never open the pull request.
 |---|---|---|
 | 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
+| The card: `764` the S3 Trio64 PCI, `765` the S3 Trio64V+ PCI, each with our BIOS choice | `764` | `REIN_CARD` |
 | The clean ROM, built by `make` | `build/video/rein/86c764p.vbi`, found through `-R build` | |
 | The tools, built by `make tools` | `build/*.COM`, `*.EXE`, `*.BAT` of the same checkout | |
 
@@ -274,4 +280,4 @@ VM's own disk the same way (`REIN_VM` unchanged, then `prepare`, then `disk get`
 - Start `86Box` by hand without `-R build`, `--assume_copied_vm` and a passing `check`.
 - Run the VM `rein_1` itself: always the scratch copy.
 - Work around a failed check: stop and tell the user.
-- Open a pull request to upstream 86Box that contains commit `41e6e0083`.
+- Open a pull request to upstream 86Box that contains commit `41e6e0083` or `3ed43aa0a`.
