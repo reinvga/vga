@@ -166,9 +166,19 @@ class ReturnExport(unittest.TestCase):
         with open(bad, 'w') as f:
             f.write(QUESTIONS.replace('**Rules:** POST-1, B00-7\n', ''))
         self.assertExit(self.export(questions=bad), 1)
+        bad = os.path.join(self.tmp, 'q-qualifier.md')      # a qualifier needs an ID before it
+        with open(bad, 'w') as f:
+            f.write(QUESTIONS.replace('POST-1, B00-7', 'POST-1, (all modes)'))
+        self.assertExit(self.export(questions=bad), 1)
         good = os.path.join(self.tmp, 'q-chip-rules.md')    # issue #108: chip-rules IDs pass
         with open(good, 'w') as f:
             f.write(QUESTIONS.replace('POST-1, B00-7', 'T64-ID-1, VP-ID-1, V2-PCI-1, B12.35-4'))
+        self.assertExit(self.export(questions=good), 0)
+        shutil.rmtree(self.out)
+        os.remove(self.out + '.zip')
+        good = os.path.join(self.tmp, 'q-qualified.md')     # issue #206: a qualified row passes
+        with open(good, 'w') as f:
+            f.write(QUESTIONS.replace('POST-1, B00-7', 'M10F-1, MODE-102 (all modes), VBE-10'))
         self.assertExit(self.export(questions=good), 0)
 
     def test_9_commit_outside_rom_source(self) -> None:

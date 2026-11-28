@@ -349,3 +349,19 @@ question 9).
 **Deferred, not asked yet (owner, 28 November 2026):** AH=0Eh in the direct colour modes (#77;
 the owner wants it, the question waits) and 4F10h (VBE/PM, #81, FDAPM VGAOFF). Output in 104h
 (#75) is asked only if the survey #73 finds programs that use it.
+
+### Q-2026-11-28-4: 4F15h (VBE/DDC) on the Trio64V+ boards (open, 28 November 2026)
+
+**Background:** issue #136. Both V+ boards are strapped for LPB mode (CR6F = 1Eh), where the V+ has
+its Serial Port register for DDC2 and I2C (V+ 12.6, MMFF20), so VBE-84 does not cover them and the
+ROM's "no DDC" answer rests on no rule there. Milestone 7 judges DDC on the 775 (GW503A); the
+Trio64V2 has the same serial port, so one DDC2 routine may serve both chips. The owner chose to ask
+(28 November 2026) after the V+ features were reviewed: the graphics engine, the streams processor,
+the LPB itself, packed 24 bits/pixel and the host pass-through are left to drivers, and DDC is the
+one V+ addition for the ROM.
+
+**Plan while open:** keep VBE-84's answers on the V+. CR6F bit 2 = 1 on both boards, so the register
+is at its MMIO address only unless bit 2 is cleared; in real mode the old MMIO window (CR53 bits 4-3
+= 10b, A8000h-AFFFFh, V+ 15.3.1) reaches offset FF20h at AFF20h. Part (3) can also be answered on
+the clean side: drive MMFF20 bits 1-0 on a card and read the lines, or trace pins 205 and 206 to
+the connector.

@@ -1006,3 +1006,47 @@ and 9.3 (SR15 bit 4); spec B MODE-134.
 CR02 + 4, and MODE-134 extended with that bound. If the dirty side still finds 10Fh outside what a
 program may rely on, a statement of what a program would see go wrong, so that the owner can weigh
 it.
+
+## Q-2026-11-28-4
+
+**Milestone:** later
+
+**Rules:** VBE-84, VBE-3, VBE-4, VP-DDC-1, VP-SYS-1, POST-44, POST-49
+
+**Question:** What does a program see from INT 10h AX=4F15h (VBE/DDC) on the project's two
+Trio64V+ (86C765) boards, the STB Powergraph 64 and the Hercules Terminator 64? Both are strapped
+for LPB mode (CR6F bit 0 = 0), so VBE-84, which covers a Trio64 and a Trio64V+ in Trio64-compatible
+mode, does not name them, and VP-DDC-1 gives them a Serial Port register (MMFF20). In particular:
+(1) with BL = 00h, the AX, BL (DDC1, DDC2, screen blanked) and BH (seconds for one block) that come
+back, with a DDC2 monitor attached and with none; (2) with BL = 01h, CX = 0 and DX = 0, whether the
+128-byte EDID block comes back at ES:DI, and the AX with no monitor or a monitor without DDC;
+(3) on each board, whether pins 205 (clock) and 206 (data) reach the VGA connector's DDC pins 15
+and 12, and whether a General Output Port bit (SR1C, V+ 12.6) must have a given value for that, or
+the statement that a board has no DDC path; (4) at which addresses a program reaches the Serial
+Port register on these boards after POST (MMIO offset FF20h, or I/O E2h or E8h by CR6F bits 2-1),
+and which registers (CR53, CR58, CR6F bits 2-1, MMFF20, SR1C) read the same before and after a
+4F15h call; (5) whether the screen, the BIOS time of day and serial input carry on while a block is
+read.
+
+**Observed:** Clean ROM 0.7.4 answers 4F15h on these boards as VBE-84 gives it: BL = 00h AX =
+004Fh, BX = 0000h; BL = 01h and 02h-FFh AX = 014Fh. VALIDATE gives
+`VBE  4F15 DDC EDID  caps 0000 DDC2 not offered  INFO` on both (runs 765_002, Hercules, CR2F = 54h,
+and 765_003, STB, CR2F = 41h with PCI revision 40h, 28 November 2026). Both boards read CR6F = 1Eh
+after POST: bit 0 = 0 (LPB mode), bit 2 = 1 (the Serial Port register at its MMIO address only, no
+I/O), bit 1 = 1. The Serial Port register has not been read or driven on either board, and the
+pins have not been traced. The test monitors, the EIZO FlexScan S2134 and the Dell 2001FP, are DDC2
+monitors; the Dell gives its EDID over DDC2 under Windows 98.
+
+**Tried:** the Trio64V+ data book DB018-A: 1.4 (the serial port is an LPB-mode feature), 12.6 (the
+serial communications port, the General Output Port selecting I2C or DDC lines), 15.3.1 and
+15.3.2 (the memory-mapped register windows), CR53, CR6F and MMFF20 (section 22); VESA VBE/DDC
+Standard 1.1: 3.2.1 (BL = 00h) and 3.2.2 (BL = 01h); E-DDC 1.2 (DDC2B at I2C address A0h/A1h);
+chip rules VP-DDC-1 and VP-SYS-1; spec A POST-44, POST-49 and open question 15 (SR1C); spec C
+VBE-84, VBE-3 and VBE-4; milestone 7 (M7-DDC); Q-2026-11-28-2 and its answer.
+
+**Wanted:** the milestone 7 rows of 4F15h for a Trio64V+ in LPB mode, which VBE-84 says are still
+to be written: the answers to BL = 00h and BL = 01h on each of the two boards; whether each board
+wires pins 205 and 206 to the monitor and any General Output Port value that needs; the address a
+program may use for the Serial Port register and the registers a 4F15h call must leave as found;
+and whether interrupts may be enabled during the read (VBE-4). If a board has no DDC path, the
+statement that VBE-84's answers hold on it.
