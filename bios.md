@@ -9,7 +9,7 @@ clean-room distribution: its contents, related repositories, and the emulator se
 
 `make all` (or just `make`) builds:
 
-- `build/video/rein/86c764p.vbi`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
+- `build/video/rein/86c764.vbi`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
   from [src/rom/s3trio64.asm](src/rom/s3trio64.asm) and the `.inc` files it includes, one topic each
   (the file map, the provenance statement and the citation legend are in its header), by
   [src/rom/build.py](src/rom/build.py), checksum patched) twice, at 0000h and 8000h (ROM-4 in
@@ -18,7 +18,9 @@ clean-room distribution: its contents, related repositories, and the emulator se
   serves every board. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
   its init as well; the init knows such a repeated call by the INT 10h vector (`init` in
   [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). Up to ROM 0.7.1 the image was written once with FFh after
-  it, and `86c764p-hi.vbi` carried it in the upper half.
+  it, and `86c764p-hi.vbi` carried it in the upper half. Up to 28 November 2026 the file was named
+  `86c764p.vbi`; it is `86c764.vbi` now, as the same image serves the 86C764-P and the 86C764X
+  (and, as `86c765.vbi`, the Trio64V+).
   It is in `video/rein/`, its place in an 86Box ROM set, so that 86Box finds it with `-R build`.
 - `build/video/rein/86c765.vbi`: the same file under the Trio64V+ (86C765) name, for flashing a V+ card
   (`make vbios-86c765`; `make vbios-86c765-test` runs the rom_test tests on it with the Trio64V+ model).
@@ -152,13 +154,14 @@ for the free space of the 32 KB image (about 5.5 KB at main 7c91c30, 6,046 bytes
 GitHub Actions (`.github/workflows/build.yml`, Python 3.15) runs on every push to `main` and on pull requests, in
 three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
 flat, as in `build/TOOLS.ZIP`; the version and the 8-digit SHA are the ones the tools print). `rom` builds and tests the ROM and publishes
-`rom-<version>-<shortsha>.zip`: `86c764p.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
+`rom-<version>-<shortsha>.zip`: `86c764.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
 flat; the version and the 8-digit SHA are the ones the sign-on shows (the last commit that
 changed `src/rom`, so a commit elsewhere leaves the image as it was). Both zips are uploaded as the
 files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
 
 The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
-artifacts, unpacked, through [src/emu/suite.py](src/emu/suite.py): each VALIDATE test group
+artifacts, unpacked, twice: on the Trio64 model (`--chip 764p`, `86c764.vbi`) and on the Trio64V+
+model (`--chip 765`, `86c765.vbi`), through [src/emu/suite.py](src/emu/suite.py): each VALIDATE test group
 (`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, so do the longest
 other tests (alone or in small parts, `REST_PARTS`), and the other tests in one more process; the
 number of cores plus one of them run at a time (`--at-once`, 3 on the two-core runner), the slowest
@@ -180,13 +183,13 @@ and report XFAIL, so only a new failure fails the build (an XPASS means a test o
 remove its entry). An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`,
 empty now): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
 per check, so one entry names one check. The counts and the result lines go to the job summary, the
-output and logs to the `emu-suite` artifact. The tests of the DOS tools use the tools from the tools
+output and logs to the `emu-suite-764p` and `emu-suite-765` artifacts. The tests of the DOS tools use the tools from the tools
 zip (`--build build/tools`); the tests that assemble a cut-down VALIDATE use NASM 3.02, and the vgatest
 test takes `standards/VGATEST2.ZIP`.
 
 Locally: `make check` builds the tools and the ROM and runs the tests tagged `clean` on it, with
 the bundled NASM 3.02 (`ROM=<image>` for another image); `tests.py` refuses another NASM version.
 Without `-t clean` it runs every test:
-`python3 src/emu/tests.py --rom build/video/rein/86c764p.vbi -j $(nproc)`.
+`python3 src/emu/tests.py --rom build/video/rein/86c764.vbi -j $(nproc)`.
 `--list` lists the tests, `-k`, `-t` and `--tests` select them, `--logs` keeps the tools' output.
-`python3 src/emu/suite.py --out emu-logs -- --rom build/video/rein/86c764p.vbi` runs it as CI does.
+`python3 src/emu/suite.py --out emu-logs -- --rom build/video/rein/86c764.vbi` runs it as CI does.
