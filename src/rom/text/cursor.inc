@@ -10,7 +10,7 @@
 ; set_cursor, cursor_of_page, crtc_write_pair.
 
 ; ---------------------------------------------------------------------------
-; AH=01h (B01-1 to B01-8; Ferraro 11.3.1): the cursor shape, CH = start line (bits 6-5 = 01b:
+; AH=01h (B01-1 to B01-10; Ferraro 11.3.1): the cursor shape, CH = start line (bits 6-5 = 01b:
 ; cursor off), CL = end line. CX goes to 0040:0060h as given (B01-2); in a text mode CR0Ah/CR0Bh
 ; get it, 1E00h for a cursor that is off, scaled to the character height when cursor emulation is
 ; on (cursor_emulate).
@@ -28,13 +28,18 @@ i10_cursor_shape:
 ; cursor_emulate: CX = the shape as programs give it for an 8-line CGA cell, made the CR0Ah/CR0Bh
 ; pair. CH bits 6-5 = 01b (cursor off): 1E00h, a start line above the end line (B01-6), whatever
 ; the rest of CX and emulation on or off; 10b or 11b: CX as given, never scaled (B01-7). 00b:
-; scaled to the character height (0040:0085h) when emulation is on (0040:0087h bit 0 = 0; B01-4,
-; B01-5; Ferraro 11.13.7). The scaling is a project choice within Ferraro 11.13.7:
-;   an 8-line cell or an overbar (end line <= 3): unchanged;
-;   an underline (start + 2 >= end): the same thickness, ending on line height - 2 (0607h ->
-;     0D0Eh at 16 lines, 0B0Ch at 14: IBM's defaults, B00-18);
-;   a full block (start <= 2): from the start to the last line;
-;   otherwise a half block: from line height / 2 to the last line.
+; adjusted to the character height H (0040:0085h) when emulation is on (0040:0087h bit 0 = 0;
+; B01-4, B01-5; Ferraro 11.13.7, Tables 11.23 and 11.24), with start s = CH bits 4-0 and end
+; e = CL bits 4-0, the first case that matches:
+;   e = 0: unchanged (B01-10);
+;   s above e: e to the last line, CL / H - 1 (B01-10, decision CUR-WRAP);
+;   e = H - 1 with H = 8 or 16, a shape already made for this cell: unchanged (B01-9, CUR-0F);
+;   an overbar (e <= 3): unchanged (B01-5);
+;   an underline (s + 2 >= e): the same thickness, ending on line H - 2 (0607h -> 0D0Eh at 16
+;     lines, 0B0Ch at 14: IBM's defaults, B00-18), on H - 1 in an 8-line cell (B01-5, CUR-8);
+;   a full block (s <= 2): from the start to the last line;
+;   otherwise a half block: from line H / 2 to the last line.
+; The 8-line cell of the 200-line modes is adjusted too (B01-5, decision CUR-8).
 ; Clobbers: AX, BL, DL.
 cursor_emulate:
         mov al, ch
@@ -47,26 +52,38 @@ cursor_emulate:
 .emul:  test byte [BDA_VIDEO_CTL], VIDEO_CTL_NO_EMUL
         jnz .done               ; emulation off: as given (B01-3)
         mov bl, [BDA_CHAR_HEIGHT]
-        cmp bl, 8
-        jbe .done               ; an 8-line cell needs no scaling
+        mov dl, bl
+        dec dl                  ; DL = the last line of the cell
         mov al, ch
         and al, 0x1F            ; AL = start
         mov ah, cl
         and ah, 0x1F            ; AH = end
+        jz .done                ; end line 0 (B01-10)
+        cmp al, ah
+        ja .wrap
+        cmp ah, dl
+        jne .adjust
+        cmp bl, 8
+        je .done                ; ends on the last of 8 lines (B01-9)
+        cmp bl, 16
+        je .done                ; ends on the last of 16 lines (B01-9)
+.adjust:
         cmp ah, 3
         jbe .done               ; overbar
-        mov dl, al
-        add dl, 2
-        cmp dl, ah
-        jb .block
-        sub ah, al              ; underline: AH = its thickness - 1
-        mov cl, bl
-        sub cl, 2               ; end on height - 2
-        mov ch, cl
-        sub ch, ah
+        sub ah, al              ; AH = end - start
+        cmp ah, 2
+        ja .block               ; start + 2 below end: a block
+        cmp bl, 8
+        je .under               ; an 8-line cell: the underline ends on its last line
+        dec dl                  ; others on the line above it
+.under: mov cl, dl
+        mov ch, dl
+        sub ch, ah              ; the same thickness as given
         ret
-.block: mov cl, bl              ; a block ends on the last line
-        dec cl
+.wrap:  mov ch, ah              ; start above end: CL to the last line (B01-10)
+        mov cl, dl
+        ret
+.block: mov cl, dl              ; a block ends on the last line
         cmp al, 2
         jbe .done               ; full block: its start stays
         mov ch, bl              ; half block: from the middle

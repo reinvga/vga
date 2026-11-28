@@ -83,7 +83,7 @@ What the reinVGA ROM supports, at ROM 0.7.4. [CHANGELOG.md](CHANGELOG.md) shows 
 | AH | Function | Status | Checked on | Notes |
 | --- | --- | --- | --- | --- |
 | 00h, 0Fh | Set and get mode | Yes | Card | |
-| 01h-03h | Cursor shape and position | Yes | Card | Cursor off writes CR0Ah/CR0Bh = 1Eh/00h (#89). Cursor emulation does not yet adjust 8-line cells and some shapes (#189 group B) |
+| 01h-03h | Cursor shape and position | Yes | Card | Cursor off writes CR0Ah/CR0Bh = 1Eh/00h (#89). Cursor emulation adjusts every cell height, 8 lines too (#189 group B, emulator only) |
 | 04h | Light pen | Partial | Card | Returns "no light pen" |
 | 05h | Active page | Yes | Card | |
 | 06h, 07h | Scroll window | Yes | Card | Text and graphics modes |
@@ -161,7 +161,7 @@ the VI-941B and the DSP-3364P (2 MB).
 | --- | --- |
 | #98 | VESA 109h-10Ch (132-column text) lock up the DSP-3364P; the modes are held back |
 | #182 | The Hercules Terminator 64 (86C765) shows a black picture with ROM 0.1.30; 0.7.4 writes 3C3h = 01h on a V+, not yet run on it |
-| #189 | The dirty side's findings, groups B (cursor emulation) and F (AH=09h in the graphics modes) |
+| #189 | The dirty side's findings, group F (AH=09h in the graphics modes) |
 
 Fixed since ROM 0.1.15 and verified on the cards: #86, #88, #89, #90, #99, #143, #148, #149, #152,
-#153, #156, #165. Fixed in 0.7.x, emulator only so far: #176 and #189 groups A, C, D, E, G, H.
+#153, #156, #165. Fixed in 0.7.x, emulator only so far: #176 and #189 groups A, B, C, D, E, G, H.

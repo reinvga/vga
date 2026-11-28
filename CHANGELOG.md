@@ -5,6 +5,16 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.7.6 (2026-11-28)
+
+Cursor emulation (#189 group B); emulator only.
+
+- With cursor emulation on, AH=01h adjusts the shape in an 8-line cell too (80x50, the 200-line
+  modes: 0104h gives 01h/07h), keeps a shape that ends on the last line of an 8- or 16-line cell
+  (0E0Fh at 16 lines), and turns a start above a non-zero end into the end line down to the last
+  line (0201h gives 01h/0Fh at 16 lines) (B01-5, B01-9, B01-10). 0607h still gives 0D0Eh at 16
+  lines and 0B0Ch at 14.
+
 ## ROM 0.7.5 (2026-11-28)
 
 Three POST waits and a shorter sign-on hold, all owner's choices; emulator only (#202, for #182).
