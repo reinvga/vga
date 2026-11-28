@@ -9,8 +9,9 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
   board may map either half of the EEPROM (the DSP-3364P maps the upper half).
 - The current ROM has been run on the 764 test cards: the ECS VI-941B (86C764-P, 2 MB) and the
   ExpertColor DSP-3364P (86C764X, 2 MB) with 0.1.23. The ECS VI-940 (86C764-P, 1 MB) last ran
-  0.1.19. On the Hercules Terminator 64 (86C765, 2 MB) 0.1.30 runs, but the picture stays black
-  (2026-11-28, run 765_001, #182). The 775 cards have not been run with the current ROM.
+  0.1.19. On the Hercules Terminator 64 (86C765, 2 MB) 0.7.4 runs with a picture (2026-11-28, run
+  765_002, 158 PASS); 0.1.30 gave a black picture there (#182). The 775 cards have not been run
+  with the current ROM.
 - All standard VGA modes (00h-13h) and the standard INT 10h functions AH=00h-13h, 1Ah, 1Bh and 1Ch
   are in.
 - VBE 1.2 is in: 23 VESA modes up to 1280x1024 in 256 colours and 1024x768 in 64K colours, and
@@ -41,7 +42,7 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | --- | --- | --- | --- | --- |
 | 86C764-P, Trio64 | ECS VI-940 (two, 1 MB), ECS VI-941B (2 MB) | Yes | Card | The card baseline. The VI-941B passes every VALIDATE test with ROM 0.1.24, the VI-940 all but 4F08h with 0.1.19 (2026-11-25). The VI-941B's strapping pins float, so its DRAM timing (CR68 bits 3-0) changes from boot to boot, a fault of that board |
 | 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB | Yes | Card | ROM 0.1.24 passes every VALIDATE test at the default 50 MHz memory clock (2026-11-25). The card's own BIOS runs 70 MHz (`make MCLK=70`); its VRAM test passed at 70 MHz. Its strapping pins float, a fault of that board: CR36, CR37 and CR68 read 9Eh 7Fh FDh or 8Eh 0Eh 8Dh from boot to boot. Only VL-Bus and monitor ID bits change (T32/64 Table 5-2); the DRAM timing (CR68 bits 3-0) stays fixed, and VALIDATE gives the same result in both states |
-| 86C765, Trio64V+ | STB Powergraph 64, Hercules Terminator 64 | Partial | Card, 86Box | Same image. `make vbios-86c765` writes it as `86c765.vbi`. On the Hercules Terminator 64 (CR2F = 54h, 2 MB 1-cycle EDO) ROM 0.1.30 runs, but the picture stays black (2026-11-28, run 765_001): the system BIOS finds the card, the monitor gets a signal, and VALIDATE, run blind, passes every test (158 PASS, the counts of the 764X) with the 764X's refresh rates. The cause is open (#182). The STB Powergraph 64 is not run. In 86Box the BIOS choice "reinVGA Trio64V+" of the S3 Trio64V+ PCI card runs the same image and shows the picture. From ROM 0.7.4 the sign-on names the chip ("Trio64V+ 86C765") and "1-cycle EDO", and POST writes 3C3h = 01h on it (issue #189, group E; emulator only, no card run yet) |
+| 86C765, Trio64V+ | STB Powergraph 64, Hercules Terminator 64 | Partial | Card, 86Box | Same image. `make vbios-86c765` writes it as `86c765.vbi`. On the Hercules Terminator 64 (CR2F = 54h, 2 MB 1-cycle EDO) ROM 0.7.4 runs with a picture (2026-11-28, run 765_002): VALIDATE passes every test (158 PASS, the counts of the 764X) with the 764X's refresh rates, and VBESHOW, VGASHOW, EGASHOW and CGASHOW give the results of run 765_001. 0.7.4 is the first ROM that writes 3C3h = 01h on a V+ in LPB mode and pauses 2 ms at power-up (issue #189, group E). It also names the chip in the sign-on ("Trio64V+ 86C765") and shows "1-cycle EDO". ROM 0.1.30 ran there with a black picture (run 765_001, #182); the dirty side saw the black picture at some cold boots only, so #182 stays open until more cold boots on 0.7.4 give a picture. The STB Powergraph 64 is not run. In 86Box the BIOS choice "reinVGA Trio64V+" of the S3 Trio64V+ PCI card runs the same image and shows the picture |
 | 86C775, Trio64V2/DX | Gainward GW503A, ST775C | Partial | none | Needs `DEVICE=0x8901` at build; not run |
 | 86C732 Trio32, 86C767 Trio64UV+ | none | No | none | Found by the tools only |
 
