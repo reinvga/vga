@@ -66,7 +66,7 @@ questions 15 and 16 of [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-p
 | Q-2026-11-27-2 | MODE-102 (all modes), M10F-1 | not changed: the owner keeps 10Fh as a project decision (28 November 2026); sent back as Q-2026-11-28-3 |
 | Q-2026-11-27-3 | VBE-32, VBE-50 | meets them |
 | Q-2026-11-28-1 | TAB-22, BDA-18, B1A01-1 | to change (findings) |
-| Q-2026-11-28-2 | VBE-84 | to change: BL = 00h returns 014Fh |
+| Q-2026-11-28-2 | VBE-84 | meets it from issue #189 group H: BL = 00h returns 004Fh, BX = 0000h (it returned 014Fh) |
 
 Besides the questions, the export brings rules no question asked that the ROM does not meet yet:
 the findings rows CONV-9, CONV-14, B01-5, B01-9, B01-10, POST-1, POST-17, POST-27/POST-34, BDA-14,
@@ -333,7 +333,7 @@ standards/vesa/, not yet added to the repository. VGADOC's
 [VESA.TXT](../standards/thoegersen/VESA.TXT) also covers 4F10h. The wiring of the DDC lines on each board (#136) can be measured at the general output port
 pins.
 
-### Q-2026-11-28-2: 4F15h (VBE/DDC) on the 764 boards (open, 28 November 2026)
+### Q-2026-11-28-2: 4F15h (VBE/DDC) on the 764 boards (answered, 28 November 2026)
 
 **Background:** issue #136 wants a real EDID read. The function itself is defined by VBE/DDC 1.1,
 which the question cites although the copy is not committed to this repository (owner, 28 November
@@ -341,8 +341,10 @@ which the question cites although the copy is not committed to this repository (
 carry the DDC lines there. The answer may be that the boards have no DDC path; then the 764 keeps
 the AX = 014Fh stub and #136 covers the V+ and V2 (the MMFF20h serial port) only.
 
-**Plan while open:** keep the stub. The board wiring can still be measured at the general output
-port pins (spec A open question 9), and that would answer part (3) of the question on the clean side.
+**Answer:** VBE-84 (export 7851ace, owner decision DDC-NONE): without reachable DDC lines BL =
+00h returns AX = 004Fh, BX = 0000h, and every other subfunction 014Fh. The ROM does so from issue
+#189 group H. The board wiring can still be measured at the general output port pins (spec A open
+question 9).
 
 **Deferred, not asked yet (owner, 28 November 2026):** AH=0Eh in the direct colour modes (#77;
 the owner wants it, the question waits) and 4F10h (VBE/PM, #81, FDAPM VGAOFF). Output in 104h

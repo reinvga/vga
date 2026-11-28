@@ -7,19 +7,20 @@
 ; ---------------------------------------------------------------------------
 ; mem_size: the DRAM power-up and the memory size (POST-41, POST-14 to POST-17; T32/64 section 7).
 ;
-; Power-up: the DRAM data sheet asks for 200 us after power-on, then eight RAS cycles before the
-; memory is relied on (V53C16256H "Power-On", primary extract v53c16256h-power-up-and-refresh.md).
-; The pause is measured on the PIT: 600 counts last at least 250 us whether channel 0 counts by
-; 1 or by 2. The eight cycles are eight reads 8 KB apart, so each falls in a different DRAM row
-; and needs a new RAS cycle (a read inside an open row would not; decision A-1).
+; Power-up: the DRAM data sheets ask for a pause after power-on, then eight initialisation cycles
+; before the memory is relied on (POST-41; V53C16256H "Power-On", primary extract
+; v53c16256h-power-up-and-refresh.md). The pause, at least 2 ms, is init's (s3trio64.asm), before
+; the first access to the chip. The eight cycles are eight reads 8 KB apart, so each falls in a
+; different DRAM row and needs a new RAS cycle (a read inside an open row would not; decision A-1).
 ;
 ; Size: 4 MB is tried, then 2 MB, then 1 MB (mem_try; POST-15). If none holds, the 1 MB code
-; stays (decision A-5b). 4 MB is fast page memory only (T64-MEM-3): with EDO (CR36 bit 2 = 0) it
-; is not tried. For it pin 50 must be RAS1, the upper 2 MB, so SRA bit 6 = 1 while it is tried,
-; and 0 again if it does not hold; on a 2 MB board pin 50 is an output enable (POST-17; T32/64
-; 7.1, SRA). With EDO, bit 6 is cleared too: a warm boot may find it set, and after POST it is 1
-; only when 4 MB was found (POST-17). The 4 MB candidate was left out until 23 November 2026
-; (issue #44).
+; stays (decision A-5b). On a Trio64 4 MB is fast page memory only (T64-MEM-3): with EDO (CR36
+; bit 2 = 0) it is not tried. A Trio64V+ takes 4 MB of EDO memory as well (POST-48, VP-MEM-4),
+; so on it 4 MB is tried with either type. For it pin 50 must be RAS1, the upper 2 MB, so SRA bit
+; 6 = 1 while it is tried, and 0 again if it does not hold; on a 2 MB board pin 50 is an output
+; enable (POST-17; T32/64 7.1, SRA). When 4 MB is not tried, bit 6 is cleared too: a warm boot
+; may find it set, and after POST it is 1 only when 4 MB was found (POST-17). The 4 MB candidate
+; was left out until 23 November 2026 (issue #44).
 ;
 ; How the memory is reached: memory on (MISC bit 1), chain 4 with all planes written, a 64 KB
 ; window at A0000h, and the S3 "enhanced" mapping (CR31 bit 3) with the 64 KB page in CR6A
@@ -28,8 +29,6 @@
 ; Clobbers: EAX, BX, CX, DX, SI, DI, ES.
 ; ---------------------------------------------------------------------------
 mem_size:
-        mov cx, 600             ; the DRAM power-up pause
-        call pit_delay
         mov dx, MISC_READ       ; MISC bit 1 = 1: the CPU reaches video memory
         in al, dx
         or al, 0x02
@@ -50,12 +49,14 @@ mem_size:
         mov al, 0x36            ; fast page (CR36 bit 2 = 1, POST-14)?
         call cr_get
         test ah, 0x04
-        jz .edo
-        MOD_SR 0x0A, 0x00, 0x40 ; SRA bit 6 = 1: pin 50 is RAS1 (POST-17)
+        jnz .try4
+        call is_vplus           ; EDO: 4 MB on a Trio64V+ only (POST-48)
+        jnz .edo
+.try4:  MOD_SR 0x0A, 0x00, 0x40 ; SRA bit 6 = 1: pin 50 is RAS1 (POST-17)
         mov ax, 0x3F00          ; 4 MB: CR36 code 000b, last page 63
         call mem_try
         jnc .found
-.edo:   MOD_SR 0x0A, 0x40, 0x00 ; not 4 MB, or EDO: SRA bit 6 = 0 (POST-17)
+.edo:   MOD_SR 0x0A, 0x40, 0x00 ; not 4 MB, or not tried: SRA bit 6 = 0 (POST-17)
         mov ax, 0x1F80          ; 2 MB: CR36 code 100b, last page 31
         call mem_try
         jnc .found

@@ -41,6 +41,12 @@ Tests
                3C3h = 01h after the 46E8h sequence and reaches the sign-on, and
                AH=12h BL=32h AL=01h, 00h and BL=35h AL=02h, 03h turn the chip
                off and on again (issue #143)
+  power_up     POST waits 2 to 5 ms of machine time before its first access to the chip (the 46E8h
+               wake-up), with PIT channel 0 in mode 3 and in mode 2 (POST-41)
+  vplus        the Trio64V+ rows (CR2F 40h, 41h, 54h, LPB mode): 3C3h = 01h after the unlock
+               (POST-46), CR65 bits 4-3 and CR66 bit 3 cleared, bit 3 before bit 7 (POST-50 d, e),
+               the sign-on names the chip and 1-cycle EDO (POST-44, POST-47); in the compatible
+               mode (CR6F bit 0 = 1) the Trio64 rows; a Trio64 gets no 3C3h write, keeps CR65 bit 2
   quiet        POST makes no sound: no 61h write with the speaker data bit set
   hold         POST holds the sign-on about 2 s (36 x 65536 PIT clocks on
                channel 2) before it returns
@@ -200,6 +206,7 @@ class Recorder(Machine):
         self.p3c3: list[int] = []                # 3C3h writes (vga_enable, AH=12h BL=32h; issue #58)
         self.wake: list[tuple[int, int]] = []    # 46E8h, 102h, 3C3h writes before the chip is used
         self.used = False                        # a sequencer or CRTC data write was seen
+        self.t_wake: int | None = None           # the machine time of the first 46E8h write
         self.i10: list[int] = []                 # AH of every INT 10h call
         self.tty = bytearray()                   # AL of every AH=0Eh call
         super().__init__(rom)
@@ -213,10 +220,12 @@ class Recorder(Machine):
             self.p61.append(val)
         elif port == 0x46E8:
             self.p46e8.append(val)
+            if self.t_wake is None:
+                self.t_wake = self.t
         elif port == 0x3C3:
             self.p3c3.append(val)
-        if port in (0x3C5, 0x3D5, 0x3B5):
-            self.used = True
+        if port in (0x3C5, 0x3D5, 0x3B5) or (port in (0x3C4, 0x3D4, 0x3B4) and size == 2):
+            self.used = True                     # a data write, also as the high byte of an index word
         elif port in (0x46E8, 0x102, 0x3C3) and not self.used:
             self.wake.append((port, val))
         if port in (0x42, 0x43):
@@ -366,7 +375,8 @@ def t_signon(c: Ctx) -> None:
     # PCI, sized 1, 2 or 4 MB (--vram), with the MCLK POST loaded into SR10/SR11: a build input of
     # 50 to 70 MHz (build.py --mclk, POST-22, POST-23; the default 50.11 MHz), shown to 0.1 MHz (PLL-1)
     name = signon_name(chip_ids())
-    want = re.compile(r'S3 %s rev ([0-9A-F]{2}), [124]MB( EDO| FPM)? (\d+\.\d)MHz$' % re.escape(name))
+    want = re.compile(r'S3 %s rev ([0-9A-F]{2}), [124]MB( EDO| FPM| 1-cycle EDO)? (\d+\.\d)MHz$'
+                      % re.escape(name))
     mm = want.match(chip)
     check(mm is not None, 'chip line %r, expected S3 %s rev nn, <size> <type> <MHz>' % (chip, name))
     assert mm is not None                    # check raised otherwise
@@ -387,10 +397,13 @@ def t_signon(c: Ctx) -> None:
 def signon_name(ids: tuple[int, int, int, int]) -> str:
     """The chip the sign-on names from CR2D, CR2E, CR2F and CR30 (signon_chip, post/signon.inc):
     CR30 bits 7-4 = Eh and CR2E 10h the Trio32, 11h the Trio64 (T64-ID-1), with the part from
-    CR2F as the card runs read it (20h 86C764X, 02h 86C764-P; issue #109); else "chip ID" and CR2D:CR2E."""
+    CR2F as the card runs read it (20h 86C764X, 02h 86C764-P; issue #109), and the Trio64V+ for any
+    CR2F with bit 6 set (POST-44); else "chip ID" and CR2D:CR2E."""
     cr2d, cr2e, cr2f, cr30 = ids
     if cr30 & 0xF0 == 0xE0 and cr2e == 0x10:
         return 'Trio32 86C732'
+    if cr30 & 0xF0 == 0xE0 and cr2e == 0x11 and cr2f & 0x40:
+        return 'Trio64V+ 86C765'
     if cr30 & 0xF0 == 0xE0 and cr2e == 0x11:
         return 'Trio64 86C764' + {0x20: 'X', 0x02: '-P'}.get(cr2f, '')
     return 'chip ID %02X%02X' % (cr2d, cr2e)
@@ -398,16 +411,17 @@ def signon_name(ids: tuple[int, int, int, int]) -> str:
 
 def t_signon_chips(c: Ctx) -> None:
     """The chip line names the 86C764X (CR2F 20h) and 86C764-P (02h) of the card runs, "86C764" for
-    any other Trio64 CR2F, the Trio32, and "chip ID" with CR2D:CR2E for an unknown chip (issue
-    #109)."""
+    any other Trio64 CR2F, the Trio64V+ for CR2F 40h, 41h and 54h (bit 6 set, POST-44), the Trio32,
+    and "chip ID" with CR2D:CR2E for an unknown chip (issue #109)."""
     # the chip line for each ID the sign-on tells apart (signon_chip; issue #109): the 86C764X
-    # (CR2F 20h) and 86C764-P (02h) of the card runs, a Trio64 with another CR2F (00h, and the
-    # Trio64V+'s 40h, which is no 86C764X or -P), the Trio32, an unknown CR2E and a CR30 without an ID
+    # (CR2F 20h) and 86C764-P (02h) of the card runs, a Trio64 with another CR2F (00h), the
+    # Trio64V+ by CR2F bit 6 (40h the data book's, 41h and 54h our two boards', POST-44), the
+    # Trio32, an unknown CR2E and a CR30 without an ID
     chip = CHIPS[Machine.chip]
     ids, old_cr2f = chip['ids'], Machine.cr2f
     cases = ((0x88, 0x11, 0x20, 0xE1), (0x88, 0x11, 0x02, 0xE1), (0x88, 0x11, 0x00, 0xE1),
-             (0x88, 0x11, 0x40, 0xE1), (0x88, 0x10, 0x00, 0xE1), (0x88, 0x12, 0x00, 0xE1),
-             (0x88, 0x11, 0x20, 0x00))
+             (0x88, 0x11, 0x40, 0xE1), (0x88, 0x11, 0x41, 0xE1), (0x88, 0x11, 0x54, 0xE1),
+             (0x88, 0x10, 0x00, 0xE1), (0x88, 0x12, 0x00, 0xE1), (0x88, 0x11, 0x20, 0x00))
     try:
         for case in cases:
             chip['ids'], Machine.cr2f = case, case[2]
@@ -426,12 +440,15 @@ def t_signon_chips(c: Ctx) -> None:
 def t_memsize(c: Ctx) -> None:
     """1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the size (110b,
     100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA bit 6 is set only on
-    fast page while 4 MB is tried, and stays 1 only with 4 MB, also when a warm boot left SRA = C0h."""
+    fast page while 4 MB is tried, and stays 1 only with 4 MB, also when a warm boot left SRA = C0h.
+    On the Trio64V+ (--chip 765, always 1-cycle EDO in the model) 4 MB is tried with EDO too
+    (POST-48), and the sign-on names the type "1-cycle EDO" (POST-47)."""
     # (MB, fast page, CR36 bits 7-5): the 4 MB candidate is tried on fast page memory only, with SRA
     # bit 6 = 1, which stays 1 exactly when 4 MB holds (POST-15, POST-17); a 2 MB fast page board
     # tries it, fails and goes on to 2 MB with SRA bit 6 = 0 again; EDO never sets it, and clears it
     # when a warm boot left it set (SRA = C0h before POST: the dirty side's finding of 28 November
-    # 2026, issue #189)
+    # 2026, issue #189). The Trio64V+ tries 4 MB with EDO as well (POST-48, VP-MEM-4)
+    vplus = Machine.chip == 'vplus'
     for mb, fpm, code in ((1, False, 0x6), (2, False, 0x4), (2, True, 0x4), (4, True, 0x0)):
         saved = Machine.vram, Machine.fast_page
         Machine.vram, Machine.fast_page = mb, fpm  # the card's memory, on a machine of its own
@@ -450,7 +467,9 @@ def t_memsize(c: Ctx) -> None:
         bit6 = m.r['seq'].get(0x0A, 0) & 0x40
         check(bool(bit6) == (mb == 4), '%s: SRA bit 6 = %d after POST' % (card, bool(bit6)))
         set6 = any(w[0] == 'SR' and w[1] == 0x0A and w[2] & 0x40 for w in sra)
-        check(set6 == fpm, '%s: SRA bit 6 %s during POST' % (card, 'set' if set6 else 'never set'))
+        check(set6 == (fpm or vplus), '%s: SRA bit 6 %s during POST' % (card, 'set' if set6 else 'never set'))
+        if vplus:
+            check(b'MB 1-cycle EDO ' in m.tty, '%s: sign-on %r, expected 1-cycle EDO (POST-47)' % (card, bytes(m.tty)))
 
 
 def t_post_pci(c: Ctx) -> None:
@@ -508,6 +527,63 @@ def t_wake3c3(c: Ctx) -> None:
     check(switch(2) == 0x12 and m.r['asleep'], 'BL=35h AL=02h: the chip is still on')
     check(switch(3) == 0x12 and not m.r['asleep'], 'BL=35h AL=03h: the chip did not wake')
     c.note('3C3h board: POST, BL=32h and BL=35h wake the chip')
+
+
+def t_power_up(c: Ctx) -> None:
+    """POST waits at least 2 ms of machine time before its first access to the chip (the 46E8h
+    wake-up), with PIT channel 0 in mode 3 (counting by 2) and in mode 2, and not more than 5 ms
+    (POST-41: the DRAM sheets ask for at most 500 us; the 2 ms are the owner's choice)."""
+    # the virtual clock counts PIT clocks (1193182 a second): 2 ms = 2387, 5 ms = 5966; the ROM
+    # asks for 4800 counts of channel 0, 2400 clocks in mode 3 and 4800 in mode 2 (pit_delay)
+    for mode in (3, 2):
+        m = Recorder(c.rom)
+        m.pit[0x40]['mode'] = mode
+        t0 = m.t
+        m.post()
+        assert m.t_wake is not None, 'no 46E8h write in POST'
+        ms = (m.t_wake - t0) * 1000 / 1193182
+        check(2.0 <= ms <= 5.0, 'PIT channel 0 in mode %d: the first 46E8h write after %.2f ms, '
+              'expected 2 to 5 ms (the power-up pause)' % (mode, ms))
+        c.note('mode %d: %.2f ms' % (mode, ms))
+
+
+def t_vplus(c: Ctx) -> None:
+    """The Trio64V+ rows of POST (CR2F 40h, 41h, 54h with CR6F bit 0 = 0, LPB mode): 3C3h = 01h is
+    written after the unlock even though the chip answered the 46E8h wake-up (POST-46); CR65 bits
+    4-3 cleared from 18h (POST-50d); CR66 bit 3 cleared from 88h while bit 7 is still 1, bit 7 after
+    (POST-50e, REG-2); the sign-on names the chip and 1-cycle EDO (POST-44, POST-47). In the
+    Trio64-compatible mode (CR6F bit 0 = 1) the chip is still named a Trio64V+, but takes the
+    Trio64 rows: no 3C3h write, no memory type for 00b. A Trio64 (86C764-P) gets no 3C3h write
+    and keeps CR65 bit 2 (its setup port select, from 1Ch to 04h)."""
+    saved = Machine.chip, Machine.cr2f
+    try:
+        for chip, cr2f, cr6f in (('vplus', 0x40, 0), ('vplus', 0x41, 0), ('vplus', 0x54, 0),
+                                 ('vplus', 0x54, 1), ('trio64', 0x02, 0)):
+            Machine.chip, Machine.cr2f = chip, cr2f
+            lpb = chip == 'vplus' and not cr6f
+            what = '%s CR2F %02Xh CR6F %02Xh' % (CHIPS[chip]['name'], cr2f, cr6f)
+            m = Recorder(c.rom)
+            m.r['crtc'].update({0x65: 0x1C if chip == 'trio64' else 0x18, 0x66: 0x88, 0x6F: cr6f})
+            log: list[Any] = []
+            m.wlog = log
+            m.post()
+            check(m.p3c3 == ([0x01] if lpb else []), '%s: 3C3h writes %s in POST, expected %s'
+                  % (what, m.p3c3, '01h' if lpb else 'none'))
+            cr65, cr66 = m.r['crtc'].get(0x65, 0), m.r['crtc'].get(0x66, 0)
+            want65 = 0x04 if chip == 'trio64' else 0x00
+            check(cr65 == want65 and cr66 & 0xC8 == 0, '%s: CR65/CR66 = %02Xh/%02Xh after POST, expected '
+                  '%02Xh/bits 7-6 and 3 = 0' % (what, cr65, cr66, want65))
+            w66 = [(new, old) for reg, i, new, old, *_ in log if reg == 'CR' and i == 0x66]
+            clear3 = next((k for k, (new, old) in enumerate(w66) if old & 0x08 and not new & 0x08), None)
+            check(clear3 is not None and w66[clear3][0] & 0x80, '%s: CR66 writes %s (new, old): bit 3 not '
+                  'cleared while bit 7 = 1 (REG-2)' % (what, w66))
+            name = 'Trio64V+ 86C765' if chip == 'vplus' else 'Trio64 86C764-P'
+            kind = ' 1-cycle EDO' if lpb else (' EDO' if chip == 'trio64' else '')
+            want = 'S3 %s rev %02X, 2MB%s ' % (name, cr2f, kind)
+            check(want.encode() in m.tty, '%s: sign-on %r, expected %r' % (what, bytes(m.tty), want))
+    finally:
+        Machine.chip, Machine.cr2f = saved
+    c.note('3 Trio64V+ IDs, the compatible mode and a Trio64')
 
 
 def t_quiet(c: Ctx) -> None:
@@ -1733,7 +1809,7 @@ def t_vbe_fifo_m(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
