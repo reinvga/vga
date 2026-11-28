@@ -20,7 +20,8 @@ Tests
                no second image after the 32 KB
   post         the init runs code and returns to the caller's far call; before
                its first register write it wakes the chip with the 46E8h
-               sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h write
+               sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h write;
+               it returns with 3C4h/3CEh/3D4h = 04h/06h/0Fh (CONV-14)
   signon       mode 03h set first (AH=00h, POST-34), then the sign-on message
                on the INT 10h teletype (AH=0Eh): a title, then the chip, its
                memory size and type and the MCLK read from the chip
@@ -69,7 +70,8 @@ Tests
                the row end without moving it, AH=0Ah keeps the attributes,
                AH=08h reads a cell, control codes are written as
                characters, and page 1 is written and read while page 0 shows;
-               AH=06h, 07h, 09h, 0Ah and 0Eh set SR02 = 0Fh back to 03h
+               AH=06h, 07h, 09h, 0Ah, 0Eh and 13h set SR02 = 0Fh back to 03h and
+               keep the sequencer index the caller set (CONV-9)
   int10_font   AH=00h loads the same font into plane 2 when a program left
                GR01 (set/reset), GR03 (XOR) and GR08 (bit mask) changed
   int10_modes  AH=00h sets modes 00h-03h and 07h at 400 and 350 lines (0040:0089h
@@ -315,7 +317,7 @@ def t_header(c: Ctx) -> None:
 def t_post(c: Ctx) -> None:
     """The init runs code and returns to the caller's far call; before its first register write it
     wakes the chip with the 46E8h sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h
-    write."""
+    write; it returns with the index registers on SR04, GR06 and CR0F (CONV-14)."""
     m, vec = c.posted()                          # raises when the far call is not returned to
     check(m.t > 0, 'the virtual clock did not move: no code ran')
     # the wake-up before any register write (POST-2): the data book's 46E8h sequence; this
@@ -323,6 +325,11 @@ def t_post(c: Ctx) -> None:
     want = [(0x46E8, 0x10), (0x102, 0x01), (0x46E8, 0x08)]
     check(m.wake == want, 'wake-up writes %s, expected %s'
           % (' '.join('%Xh=%02Xh' % w for w in m.wake), ' '.join('%Xh=%02Xh' % w for w in want)))
+    # the index registers on standard registers, not on the lock keys (CONV-14; the dirty side's
+    # finding of 28 November 2026, issue #189)
+    got = (m.r['si'], m.r['gi'], m.r['ci'])
+    check(got == (0x04, 0x06, 0x0F), 'after POST 3C4h/3CEh/3D4h = %02Xh/%02Xh/%02Xh, expected 04h/06h/0Fh'
+          % got)
     c.note('returned after %.1f s of machine time, INT 10h vector %04X:%04X'
            % (m.t / 1193182, *vec))
 
@@ -736,8 +743,8 @@ def t_int10_window(c: Ctx) -> None:
 def t_int10_chars(c: Ctx) -> None:
     """In mode 03h: AH=09h writes CX cells from the cursor across the row end without moving it,
     AH=0Ah keeps the attributes, AH=08h reads a cell, control codes are written as characters,
-    and page 1 is written and read while page 0 shows; AH=06h, 07h, 09h, 0Ah and 0Eh set SR02 =
-    0Fh back to 03h."""
+    and page 1 is written and read while page 0 shows; AH=06h, 07h, 09h, 0Ah, 0Eh and 13h set SR02 =
+    0Fh back to 03h and leave the sequencer index as the caller set it (CONV-9)."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
     if m.mem(0x449, 1)[0] != 3:
@@ -770,14 +777,19 @@ def t_int10_chars(c: Ctx) -> None:
     check(cell(0x1000) == b'P\x1F' and ax == 0x1F50, 'page 1: cell %r, AH=08h %04X' % (cell(0x1000), ax))
     check(m.mem(0x462, 1)[0] == 0, 'writing page 1 changed the active page')
     # a caller (the Award POST) left SR02 = 0Fh: each text write sets 03h again, or plane 2, the
-    # font, would be written too
+    # font, would be written too; and a program that set the sequencer index for its own writes
+    # finds it as it left it (CONV-9; the dirty side's finding of 28 November 2026, issue #189)
+    m.mu.mem_write(0x6000, b'S')
     writes = {'AH=09h': i10x(0x09, al=ord('S'), cx=1), 'AH=0Ah': i10x(0x0A, al=ord('S'), cx=1),
               'AH=0Eh': i10x(0x0E, al=ord('S')), 'AH=06h': i10x(0x06, al=1, dx=0x184F),
-              'AH=07h': i10x(0x07, al=1, dx=0x184F)}
+              'AH=07h': i10x(0x07, al=1, dx=0x184F),
+              'AH=13h': b'\x31\xC0\x8E\xC0\xBD\x00\x60\xB3\x07' + i10x(0x13, cx=1)}  # ES:BP = 0000:6000h
     for what, code in writes.items():
-        # mov dx,3C4h ; mov ax,0F02h ; out dx,ax: SR02 = 0Fh
-        m.far_call(b'\xBA\xC4\x03\xB8\x02\x0F\xEF' + code + b'\xF4')
+        # mov dx,3C4h ; mov ax,0F02h ; out dx,ax ; mov al,1Dh ; out dx,al: SR02 = 0Fh, index 1Dh
+        m.far_call(b'\xBA\xC4\x03\xB8\x02\x0F\xEF\xB0\x1D\xEE' + code + b'\xF4')
         check(m.r['seq'].get(2) == 0x03, '%s left SR02 %02Xh, expected 03h' % (what, m.r['seq'].get(2, 0)))
+        check(m.r['si'] == 0x1D, '%s left the sequencer index %02Xh, expected 1Dh as set (CONV-9)'
+              % (what, m.r['si']))
 
 
 def t_int10_font(c: Ctx) -> None:

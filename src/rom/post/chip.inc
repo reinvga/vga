@@ -14,6 +14,8 @@
 ;   post_s3_state  the S3 registers after POST                      (POST-36)
 ;   post_bda       BIOS data area, vectors and tables               (POST-37)
 ;                  the last four: post/s3state.inc
+; After the mode set and the sign-on (post/signon.inc), post_lock (post/s3state.inc) locks the
+; S3 registers and leaves the index registers on standard registers (POST-8, CONV-14).
 ;
 ; A newcomer's map: what a video BIOS must do at POST is not one standard but the sum of
 ; several. PCI 2.3 section 6.3 says how the system BIOS finds and calls the ROM; the chip's data
