@@ -2983,6 +2983,15 @@ def _mono_dcc(m: Machine, chk: Callable[[str, object, str], None]) -> list[tuple
     r1 = m.int10(0x1A01, bx=0x0102)
     chk('dcc_unknown', r1['ax'] == 0x1A1A and m.mem(0x48A, 1)[0] == idx and m.int10(0x1A00)['bx'] == 0x0008,
         'AX=1A01h BX=0102h: AX %04X, index %d (was %d)' % (r1['ax'], m.mem(0x48A, 1)[0], idx))
+    # the pair is matched in its order only: BX = 0108h (VGA colour, MDA alternate) is entry 0Ch, the
+    # same displays the other way round, BX = 0801h, are in no entry and leave 0108h (B1A01-1's example)
+    m.int10(0x1A01, bx=0x0108)
+    r1 = m.int10(0x1A01, bx=0x0801)
+    r2 = m.int10(0x1A00)
+    chk('dcc_order', r1['ax'] == 0x1A1A and m.mem(0x48A, 1)[0] == 0x0C and r2['bx'] == 0x0108,
+        'AX=1A01h BX=0801h after 0108h: AX %04X, index %d (expected 12), AX=1A00h BX %04X (expected 0108h)'
+        % (r1['ax'], m.mem(0x48A, 1)[0], r2['bx']))
+    m.int10(0x1A01, bx=0x0008)
     return pairs
 
 
@@ -4097,8 +4106,8 @@ def t_int10_state(c: Ctx) -> None:
     b = m.mem(0x8000, 64)
     got = {'mode': b[4], 'columns': struct.unpack_from('<H', b, 5)[0], 'rows': b[0x22],
            'char height': struct.unpack_from('<H', b, 0x23)[0], 'DCC': b[0x25],
-           'colours': struct.unpack_from('<H', b, 0x27)[0], 'pages': b[0x29], 'scan lines code': b[0x2A]}
-    want = {'mode': 3, 'columns': 80, 'rows': 25, 'char height': 16, 'DCC': 8, 'colours': 16,
+           'alternate DCC': b[0x26], 'colours': struct.unpack_from('<H', b, 0x27)[0], 'pages': b[0x29], 'scan lines code': b[0x2A]}
+    want = {'mode': 3, 'columns': 80, 'rows': 25, 'char height': 16, 'DCC': 8, 'alternate DCC': 0, 'colours': 16,
             'pages': 8, 'scan lines code': 2}
     bad = ['%s %d (expected %d)' % (k, got[k], v) for k, v in want.items() if got[k] != v]
     check(not bad, 'state block: ' + ', '.join(bad))
