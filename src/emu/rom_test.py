@@ -1510,6 +1510,13 @@ def palette_dac(m: Recorder) -> None:
     check(atc.get(0x10, 0) & 0x80 == 0 and atc.get(0x14, 0) & 0x0C == 0x08,
           'AX=1013h BX=0000h, 0201h: AR10 %02Xh AR14 %02Xh' % (atc.get(0x10, 0), atc.get(0x14, 0)))
     same(0x101A, call(0x101A, 0xFFFF), (0x101A, 0x0200, 0, 0))
+    # four pages clear AR14 bits 1-0 (B1013-2, decision AR14-4P): sixteen pages, page 15 (AR14 = 0Fh),
+    # then four pages, page 2: AR14 = 08h, and AX=1007h BL=14h reads BH = 08h (findings.md)
+    call(0x1013, 0x0100)
+    call(0x1013, 0x0F01)
+    call(0x1013, 0x0000)
+    call(0x1013, 0x0201)
+    same(0x1007, call(0x1007, 0x0014), (0x1007, 0x0814, 0, 0))
     # AX=1018h/1019h (B1018-1, B1019-1)
     call(0x1018, 0x000F)
     check(regs.get('pel') == 0x0F, 'AX=1018h BL=0Fh: PEL mask %02Xh' % regs.get('pel', 0xFF))

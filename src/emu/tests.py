@@ -3075,14 +3075,18 @@ def t_mono(c: Ctx) -> str:
     chk('0fh_chars', r['ax'] & 0xFF == 0x41, "mode 0Fh AH=06h: 'A' not one row up (read %02X)" % (r['ax'] & 0xFF))
     # 5. display combination code
     pairs = _mono_dcc(m, chk)
-    # 6. mono and colour modes in turn: every switch leaves the BIOS data and MISC consistent
+    # 6. mono and colour modes in turn: every switch leaves the BIOS data and MISC consistent;
+    #    0040:0087h bit 1 is 1 after 07h and 0Fh and 0 after any other mode (BDA-14, decision MONO-BIT)
     for mode in (0x07, 0x12, 0x0F, 0x03, 0x07, 0x07, 0x01, 0x0F, 0x13, 0x07):
         m.int10(mode)
         mono = mode in (0x07, 0x0F)
         chk('sequence.%02xh' % mode, m.mem(0x449, 1)[0] == mode and word(m, 0x463) == (0x3B4 if mono else 0x3D4) and
-            (m.r['misc'] & 1) == (0 if mono else 1) and word(m, 0x410) & 0x30 == (0x30 if mono else 0x20),
-            'mode %02X in the sequence: BDA %02X, CRTC %04X, MISC %02X, equipment %02X'
-            % (mode, m.mem(0x449, 1)[0], word(m, 0x463), m.r['misc'], word(m, 0x410) & 0x30))
+            (m.r['misc'] & 1) == (0 if mono else 1) and word(m, 0x410) & 0x30 == (0x30 if mono else 0x20) and
+            m.mem(0x487, 1)[0] & 0x02 == (0x02 if mono else 0),
+            'mode %02X in the sequence: BDA %02X, CRTC %04X, MISC %02X, equipment %02X, 0087h %02X'
+            % (mode, m.mem(0x449, 1)[0], word(m, 0x463), m.r['misc'], word(m, 0x410) & 0x30, m.mem(0x487, 1)[0]))
+    m.int10(0x4F02, bx=0x101)                   # a VESA mode after 07h: bit 1 = 0 too (4F02h sets through set_mode)
+    chk('sequence.101h', m.mem(0x487, 1)[0] & 0x02 == 0, '4F02h 101h after mode 07h: 0087h %02X' % m.mem(0x487, 1)[0])
     m.int10(0x03)
     report()
     return 'mode 07h/0Fh, equipment word, %d DCC pairs' % len(pairs)
