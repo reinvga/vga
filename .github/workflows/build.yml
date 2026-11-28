@@ -2,9 +2,10 @@
 # Four jobs. typecheck runs make typecheck: mypy on our Python code (every signature typed,
 # pyproject.toml [tool.mypy]) and src/funclen.py (no function over 120 lines), python.md; an error
 # fails the build. tools builds the DOS tools (make build/TOOLS.ZIP) and publishes them as
-# tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios-86c764:
-# build/video/rein/86c764p.vbi), runs it in the emulator (make vbios-86c764-test) and publishes
-# rom-<version>-<shortsha>.zip: the ROM (86c764p.vbi, the image in both halves of the file) with
+# tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios-86c764 vbios-86c765:
+# build/video/rein/86c764p.vbi and its copy under the Trio64V+ name, 86c765.vbi), runs it in the
+# emulator (make vbios-86c764-test) and publishes
+# rom-<version>-<shortsha>.zip: the ROM (86c764p.vbi and 86c765.vbi, the image in both halves) with
 # Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
 # glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
 # as they are (not zipped again). emu-suite then runs the emulator suite, src/emu/tests.py, on
@@ -136,7 +137,7 @@ jobs:
           fi
 
       - name: Build the VBIOS
-        run: make vbios-86c764 FONTZIP="$FONT_ZIP"
+        run: make vbios-86c764 vbios-86c765 FONTZIP="$FONT_ZIP"
 
       - name: Run the emulator tests
         run: make vbios-86c764-test
@@ -149,7 +150,7 @@ jobs:
           version=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' src/rom/build.py)
           test -n "$version"
           zip="rom-$version-$(git log -1 --format=%H -- src/rom | cut -c1-8).zip"
-          zip -j -q "$zip" build/video/rein/86c764p.vbi build/COPYLEFT.TXT build/FONTS.TXT
+          zip -j -q "$zip" build/video/rein/86c764p.vbi build/video/rein/86c765.vbi build/COPYLEFT.TXT build/FONTS.TXT
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
 
       # archive: false uploads the file as it is, named after the file, instead of zipping it
