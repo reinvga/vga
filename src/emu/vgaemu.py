@@ -71,7 +71,9 @@ statement about the model, not about a card)
     write by 2; a read of 3DAh/3BAh adds 22 and a read of the BIOS tick 40, so that polling loops
     end quickly. No timing claim rests on these counts.
   - The PCI configuration header is the one read on the project's Trio64V2 card (PCI_CONFIG), a
-    card observation, for every chip model.
+    card observation, for every chip model. The card is bus 0, device 9, function 0 (PCI_ADDR =
+    0048h, as INT 1Ah B102h reports): configuration mechanism 1 reads of any other address read
+    FFFFFFFFh, an empty slot (PCI 2.3 6.1), and post() passes AX = 0048h to the ROM.
 What is not emulated (results that depend on it are meaningless here)
   - The linear frame buffer at the CR59/CR5A base (INT 15h AH=87h reports "not supported"), so memory
     tests through the LFB fail. Video memory itself is modelled (below).
@@ -120,6 +122,7 @@ REGNAMES = ['MISC', 'FEAT', 'SR0', 'SR1', 'SR2', 'SR3', 'SR4'] + ['CR%02X' % i f
 # Trio64 uses as the BAR.
 PCI_CONFIG = {0x00: 0x89015333, 0x04: 0x02000003, 0x08: 0x03000006,
               0x2C: 0x89015333, 0x3C: 0x0000010A}
+PCI_ADDR = 0x0048                   # the card: bus 0 (AH), device 9 function 0 (AL), as the init gets it in AX
 
 # The chips of the Trio64 family the model can be: PCI device ID, the ID registers CR2D/CR2E/CR2F
 # (CR2F = PCI revision) and CR30, and the DCLK PLL post divider: 2 bits (SR12 bits 6-5) on the
@@ -489,7 +492,9 @@ class Machine:
             return self.engine.read(self, port, size)
         if port == 0xCF8 and size == 4:
             return r['pci']
-        if 0xCFC <= port <= 0xCFF:                      # PCI config data, any device answers as the card
+        if 0xCFC <= port <= 0xCFF:                      # PCI config data: the card at PCI_ADDR alone
+            if r['pci'] & 0x80FFFF00 != 0x80000000 | PCI_ADDR << 8:
+                return {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF}[size]     # an empty slot (PCI 2.3 6.1)
             reg = r['pci'] & 0xFC
             if reg == 0x10:                             # BAR0 is CR59/CR5A on the Trio64
                 cfg = (r['crtc'].get(0x59, 0) << 24) | (r['crtc'].get(0x5A, 0) << 16)
@@ -1389,15 +1394,17 @@ class Machine:
     # ------------------------------------------------------------------ BIOS
     post_limit = 50_000_000                             # instructions the ROM initialisation may take
 
-    def post(self, limit: int | None = None) -> tuple[int, int]:
-        """Run the ROM initialisation; returns the INT 10h vector (segment, offset). Raises RuntimeError
-        when the ROM does not return to the caller's far call: a run that stops anywhere else (a loop
-        that used up the budget, a HLT) is not a POST that passed."""
+    def post(self, limit: int | None = None, ax: int = PCI_ADDR) -> tuple[int, int]:
+        """Run the ROM initialisation with AX = the card's PCI address (ax, PCI 2.3 6.3.3.1); returns
+        the INT 10h vector (segment, offset). Raises RuntimeError when the ROM does not return to the
+        caller's far call: a run that stops anywhere else (a loop that used up the budget, a HLT) is
+        not a POST that passed."""
         limit = limit or Machine.post_limit
-        self.mu.mem_write(STUB, b'\x9A\x03\x00\x00\xC0\xF4')          # call far C000:0003 ; hlt
-        self._start(0, STUB, STUB + 5, limit)
+        # mov ax,<ax> ; call far C000:0003 ; hlt
+        self.mu.mem_write(STUB, b'\xB8' + struct.pack('<H', ax) + b'\x9A\x03\x00\x00\xC0\xF4')
+        self._start(0, STUB, STUB + 8, limit)
         cs, ip = self._reg(UC_X86_REG_CS), self._reg(UC_X86_REG_IP)
-        if cs != 0 or ip != STUB + 5:
+        if cs != 0 or ip != STUB + 8:
             where = '%04X:%04X' % (cs, ip)
             if self.mu.mem_read((cs * 16 + ip - 1) & 0xFFFFF, 1) == b'\xF4':
                 raise RuntimeError('POST did not return to its caller: it halted (HLT) at %s' % where)
