@@ -5,6 +5,18 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.7.5 (2026-11-28)
+
+Three POST waits and a shorter sign-on hold, all owner's choices; emulator only (#202, for #182).
+
+- Before its mode 03h set, POST selects that mode's pixel clock and waits at least 2 ms, so the
+  first palette and DAC writes come on a settled clock. It is a test for the black picture on the
+  Hercules Terminator 64 (#182). Later mode sets have no pause.
+- POST pauses at least 250 us after it loads the memory clock again, as before 0.7.4.
+- Before the memory clock load, POST waits (bounded) for a graphics engine command that a warm
+  boot may find running, and resets an engine that never goes idle.
+- The sign-on is held 1.92 s (35 timer periods) instead of 1.98 s.
+
 ## ROM 0.7.0 to 0.7.4 (2026-11-28)
 
 The owner set the version to 0.7 (tools 1.0.3) (#180). The dirty side's export of 28 November
