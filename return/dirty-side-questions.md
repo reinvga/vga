@@ -905,3 +905,40 @@ B1A00-1 to B1A00-3, B1A01-1.
 **Wanted:** a rule: the DCC table a Trio64 BIOS offers (its header bytes and the pairs in order),
 and the value of 0040:008Ah after POST with a colour display; or, if it varies, at least the entry
 number of the pair 08h 00h.
+
+## Q-2026-11-28-2
+
+**Milestone:** later
+
+**Rules:** VBE-2, VBE-3, VBE-4, POST-36
+
+**Question:** What does a program see from INT 10h AX=4F15h (VBE/DDC) on the Trio64 (86C764X and
+86C764-P) boards we test: the ExpertColor DSP-3364P, the ECS VI-940 and the ECS VI-941B? In
+particular: (1) with BL = 00h, the AX, BL (DDC1, DDC2, screen blanked) and BH (seconds for one
+block) that come back, with a DDC2 monitor attached and with none; (2) with BL = 01h, CX = 0 and
+DX = 0, whether the 128-byte EDID block comes back at ES:DI, and the AX with no monitor or a
+monitor without DDC; (3) on each board, which bits that a program can read or write carry the DDC
+clock and data lines to the monitor (VGA connector pins 15 and 12, and VSYNC for DDC1), or the
+statement that a board has no DDC path; (4) whether the screen, the BIOS time of day and serial
+input carry on while a block is read.
+
+**Observed:** Clean ROM 0.1.30 answers every 4F15h subfunction with AX = 014Fh and reads no EDID.
+VALIDATE gives `4F15 DDC EDID  DDC2 not offered  INFO` on all three cards (runs 764x_010, 764p_011
+and 764p_012, 28 November 2026). Windows 98 SE calls 4F15h BL=00h at start-up (Q-2026-11-25-7).
+The test monitors, the EIZO FlexScan S2134 and the Dell 2001FP, are DDC2 monitors; the Dell gives
+its EDID over DDC2 under Windows 98. The Trio64 has no serial port pins; the bits a board can wire
+to the DDC lines are the General Output Port CR5C (output only, latched externally) and the General
+Input Port at 3C8h with CR55 bit 2 = 1, and POST-36w leaves CR5C's wiring open (spec A open
+question 9). The wiring of the three boards has not been measured.
+
+**Tried:** VESA VBE/DDC Standard 1.1 (18 November 1999, VBEDDC11.PDF from VESA's public standards
+collection): 3.1 (status in AX), 3.2.1 (BL = 00h: BL bits 0-2 DDC1, DDC2, screen blanked; BH the
+time for one block), 3.2.2 (BL = 01h: CX the port, DX the block number, 128 bytes at ES:DI); VBE
+3.0 (function 15h optional, defined in VBE/DDC); E-DDC 1.2 (DDC2B at I2C address A0h/A1h); E-EDID
+A2 (the block format); RBIL INT 10h AX=4F15h; the Trio32/Trio64 data book 10.3 and 10.4 (General
+Input and Output Ports) and the CR5C and CR55 descriptions; spec A POST-36w and open question 9;
+spec C VBE-2, VBE-3 and VBE-4.
+
+**Wanted:** a rule for 4F15h on these boards: the answers to BL = 00h and BL = 01h, and for each
+board the readable and writable bits that carry the DDC lines (or "no DDC path, 4F15h fails with
+AX = 014Fh"); and whether interrupts may be enabled during the read (VBE-4).
