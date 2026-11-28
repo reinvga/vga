@@ -151,10 +151,12 @@ Tests
                    still finds the mode 03 baseline; that line may be WARN 01
                    when it lists S3 extension registers only (CR30 and up, SR9 and up) and the list
                    is not cut ('+more'), a standard register leftover stays an error
-  validate_nochip  chipfind on PCI device 8811h (T64-ID-1, VP-ID-1), through VALIDATE's chip ID and MCLK
-                   lines: CR2E 10h/11h with CR2F 00h give the Trio32/Trio64 and a judged MCLK, CR2F
-                   40h, 41h, 54h and 55h (bit 6 set, POST-44) the Trio64V+; CR2F 80h
-                   and CR2E 12h are not classified: chip n/a, the POST MCLK line INFO with the limit
+  validate_nochip  chipfind on PCI devices 8811h, 8813h and 8905h-890Fh (T64-ID-1, VP-ID-1, POST-44,
+                   The PCI ID Repository), through VALIDATE's chip ID and MCLK lines: on 8811h and
+                   8813h CR2E 10h/11h with CR2F 00h give the Trio32/Trio64 and a judged MCLK, on
+                   8811h CR2F 40h, 41h, 54h and 55h (bit 6 set) the Trio64V+, 8905h and 890Fh the
+                   Trio64V+ (8900h: nextname); CR2F 80h, CR2F 40h on 8813h, CR2E 12h and device 8910h
+                   are not classified: chip n/a, the POST MCLK line INFO with the limit
                    n/a, the phase-2 MCLK test a SKIP and no result (no chip limit is judged); classified:
                    one phase-2 MCLK result and no SKIP. SKIP on a model that
                    is no 8811h chip (the Trio64V2, the Trio64UV+)
@@ -200,6 +202,8 @@ Tests
   vgaregs          VGAREGS.COM and VGAREGSW.EXE (the Win32 one on a 32-bit CPU with the same register
                    model, vgaemu.run_pe32) write the same snapshot, keep indexes and locks, and
                    VGAREGSW /W logs register changes with their time (cursor registers ignored)
+  vgaregs_pci      VGAREGS and VGAREGSW find PCI devices 8813h, 8905h-890Fh and 8900h (The PCI ID
+                   Repository) on the model whose registers they borrow, and not 8910h
   nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
                    modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
                    ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
@@ -1453,30 +1457,37 @@ def build_validate_post(tmp: str) -> bytes:
 
 
 def t_validate_nochip(c: Ctx) -> str:
-    """chipfind's classification of PCI device 8811h by CR2E and CR2F (T64-ID-1, VP-ID-1), seen through
-    VALIDATE's chip ID and MCLK lines: CR2E 10h Trio32 and 11h Trio64 with CR2F bits 7-6 clear; every
-    CR2F with bit 6 set the Trio64V+ (spec A POST-44; 40h the data book's, 41h and 54h our two boards',
-    55h one the old nibble test missed); CR2F 80h (bit 7 alone), and CR2E 12h with CR2F 00h, have no
-    public source and are not classified, so no chip limit is
-    judged: the chip ID shows n/a, the POST MCLK line is INFO with the limit n/a, and the phase-2 MCLK
-    test is a SKIP. Only on a model with device 8811h."""
+    """chipfind's classification of PCI devices 8811h and 8813h by CR2E and CR2F (T64-ID-1, VP-ID-1)
+    and of 8905h-890Fh by the device alone ("Trio 64V+ family" in The PCI ID Repository), seen through
+    VALIDATE's chip ID and MCLK lines: CR2E 10h Trio32 and 11h Trio64 with CR2F bits 7-6 clear on
+    8811h and 8813h; on 8811h every CR2F with bit 6 set the Trio64V+ (spec A POST-44; 40h the data
+    book's, 41h and 54h our two boards', 55h one the old nibble test missed); 8905h and 890Fh, the
+    ends of the range, the Trio64V+. 8900h is a Trio64V2, whose limits this register model fails:
+    t_nextname checks it on the Trio64V2 model. CR2F 80h (bit 7 alone), CR2F 40h on 8813h (no Trio64V+ test
+    there), CR2E 12h with CR2F 00h and device 8910h (past the range) have no public source and are
+    not classified, so no chip limit is judged: the chip ID shows n/a, the POST MCLK line is INFO with
+    the limit n/a, and the phase-2 MCLK test is a SKIP. Only on a model with device 8811h, whose
+    register model the other devices borrow."""
     chip = CHIPS[Machine.chip]
     if chip['dev'] != 0x8811:
         raise Skip('the %s model is no PCI device 8811h' % chip['name'])
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_post(tmp)
     ids, old_cr2f = chip['ids'], Machine.cr2f      # Machine.cr2f (a fixture override) wins over ids: set both
-    cases = (((0x10, 0x00), 'Trio32'), ((0x11, 0x00), 'Trio64'), ((0x11, 0x40), 'Trio64V+'),
-             ((0x11, 0x41), 'Trio64V+'), ((0x11, 0x54), 'Trio64V+'), ((0x11, 0x55), 'Trio64V+'),
-             ((0x11, 0x80), None), ((0x12, 0x00), None))
+    cases = (((0x8811, 0x10, 0x00), 'Trio32'), ((0x8811, 0x11, 0x00), 'Trio64'),
+             ((0x8811, 0x11, 0x40), 'Trio64V+'), ((0x8811, 0x11, 0x41), 'Trio64V+'),
+             ((0x8811, 0x11, 0x54), 'Trio64V+'), ((0x8811, 0x11, 0x55), 'Trio64V+'),
+             ((0x8811, 0x11, 0x80), None), ((0x8811, 0x12, 0x00), None),
+             ((0x8813, 0x10, 0x00), 'Trio32'), ((0x8813, 0x11, 0x02), 'Trio64'), ((0x8813, 0x11, 0x40), None),
+             ((0x8905, 0x11, 0x00), 'Trio64V+'), ((0x890F, 0x11, 0x00), 'Trio64V+'), ((0x8910, 0x11, 0x40), None))
     try:
-        for (cr2e, cr2f), name in cases:
+        for (dev, cr2e, cr2f), name in cases:
             m = c.machine()
-            chip['ids'], Machine.cr2f = (ids[0], cr2e, cr2f, ids[3]), cr2f
+            chip['dev'], chip['ids'], Machine.cr2f = dev, (ids[0], cr2e, cr2f, ids[3]), cr2f
             r = m.run_com(com, '/S')
-            chip['ids'], Machine.cr2f = ids, old_cr2f
-            what = 'CR2E %02X CR2F %02X' % (cr2e, cr2f)
-            c.save('VALCHIP%02X%02X' % (cr2e, cr2f), r)
+            chip['dev'], chip['ids'], Machine.cr2f = 0x8811, ids, old_cr2f
+            what = 'device %04X CR2E %02X CR2F %02X' % (dev, cr2e, cr2f)
+            c.save('VC%04X%02X%02X' % (dev & 0xFFF, cr2e, cr2f), r)
             check(r.exit == ('exit', 0), '%s: VALIDATE did not end cleanly: %s' % (what, r.exit))
             out = r.stdout.decode('latin1')
             skips = skips_counted(out, 'VALIDATE')
@@ -1501,7 +1512,7 @@ def t_validate_nochip(c: Ctx) -> str:
                       '%s: no SKIP line for the phase-2 MCLK test: %s' % (what, skips))
                 check(not pllr, '%s: the phase-2 MCLK test is judged next to its SKIP: %s' % (what, pllr))
     finally:
-        chip['ids'], Machine.cr2f = ids, old_cr2f
+        chip['dev'], chip['ids'], Machine.cr2f = 0x8811, ids, old_cr2f
     return '%d cases' % len(cases)
 
 
@@ -1623,7 +1634,7 @@ def t_validate_mclk_board(c: Ctx) -> str:
                 check(l.endswith('  ' + verdict), '%s: expected %s: %r' % (what, verdict, l))
                 check(('board max 70000' in l) == (verdict == 'INFO'), '%s: board note: %r' % (what, l))
     finally:
-        chip['ids'], Machine.cr2f = ids, old_cr2f
+        chip['dev'], chip['ids'], Machine.cr2f = 0x8811, ids, old_cr2f
     return '%d cases' % len(cases)
 
 
@@ -2282,7 +2293,9 @@ def t_nextname(c: Ctx) -> str:
     """NEXTNAME.COM writes ZIPNAME.BAT, "set ZIPNAME=RESULTS\\<code>_<nnn>.ZIP": the code of the modelled chip
     (764X/764P by CR2F 20h/02h on a Trio64, else 764; 765, 775, 732, 767), nnn one more than the highest
     <code>_<three digits>.ZIP in RESULTS (001 when there is none); other names do not count. With 999 there it
-    ends with exit 1 and leaves no ZIPNAME.BAT, not even a stale one. The file is committed before the exit."""
+    ends with exit 1 and leaves no ZIPNAME.BAT, not even a stale one. The file is committed before the exit.
+    On the Trio64V2 model with PCI device 8900h (the 86C755) chipfind names the Trio64V2/DX and the code
+    is 755."""
     com = c.tool('NEXTNAME.COM')
     cr2f = chip_ids()[2]
     code = {'v2': '775', 'vplus': '765', 'trio32': '732', 'uvplus': '767'}.get(
@@ -2311,7 +2324,49 @@ def t_nextname(c: Ctx) -> str:
           % (r.exit, bat))
     h = c.machine().run_com(com, '/H', name='NEXTNAME.COM')
     check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'NEXTNAME '), '/H ended with %s' % (h.exit,))
+    if Machine.chip == 'v2':
+        CHIPS['v2']['dev'] = 0x8900
+        try:
+            r, bat = run([])
+        finally:
+            CHIPS['v2']['dev'] = 0x8901
+        want = 'set ZIPNAME=RESULTS\\755_001.ZIP\r\n'
+        check(r.exit == ('exit', 0) and bat == want, 'device 8900h: ZIPNAME.BAT %r, expected %r' % (bat, want))
+        out = bytes(r.stdout).decode('latin1')
+        check('chip: Trio64V2/DX' in out, 'device 8900h: stdout %r does not name the Trio64V2/DX' % out)
+        code += ', 755 on 8900h'
     return 'code %s: 001, 100 after 099, 999 refused' % code
+
+
+# The PCI devices the snapshot tools find besides the CHIPS ones, by the model whose registers they borrow:
+# 8813h (Trio32/64 vers 3), 8905h-890Fh (the Trio64V+ family, both ends) and 8900h (the 86C755 Trio64V2/DX),
+# all from The PCI ID Repository; 8910h is past the range and must not be found.
+VGAREGS_PCI = {'trio64': (0x8813,), 'trio32': (0x8813,), 'vplus': (0x8905, 0x890F, 0x8910), 'v2': (0x8900,)}
+
+
+def t_vgaregs_pci(c: Ctx) -> str:
+    """VGAREGS (chipfind) and VGAREGSW (its own scan of ports CF8h/CFCh) find the PCI devices of
+    VGAREGS_PCI that suit the modelled chip: the PCI00 line of both snapshots starts with the device and
+    vendor; 8910h gives n/a in both. SKIP on a model without such devices (the Trio64UV+)."""
+    devs = VGAREGS_PCI.get(Machine.chip)
+    if not devs:
+        raise Skip('no extra PCI device for the %s model' % CHIPS[Machine.chip]['name'])
+    com, exe = c.tool('VGAREGS.COM'), c.tool('VGAREGSW.EXE')
+    chip = CHIPS[Machine.chip]
+    old = chip['dev']
+    try:
+        for dev in devs:
+            chip['dev'] = dev
+            m = c.machine()
+            r, r32 = m.run_com(com, 'pci'), m.run_pe32(exe, 'VGAREGSW.EXE pci')
+            check(r.exit == ('exit', 0) and r32.exit == ('exit', 0), '%04Xh: exits %s %s' % (dev, r.exit, r32.exit))
+            want = 'PCI00: n/a' if dev == 0x8910 else 'PCI00: %04X5333 ' % dev
+            for tool, res in (('VGAREGS', r), ('VGAREGSW', r32)):
+                pci = [l for l in res.files['VGAREGS.TXT'].decode('latin1').split('\r\n') if l.startswith('PCI00:')]
+                check(len(pci) == 1 and pci[0].startswith(want), '%04Xh: %s %s, expected %r' % (dev, tool, pci, want))
+    finally:
+        chip['dev'] = old
+    return ', '.join('%04Xh' % d for d in devs)
 
 
 def t_dos_exe(c: Ctx) -> str:
@@ -5464,7 +5519,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -5481,8 +5536,8 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # LFB window size in CR58); a run with --vram 4 checks these again, and VALIDATE's groups among them
 # run at 1 MB as well in every run (VALIDATE_MB). The others (VGA modes and
 # functions, the tools) give the same output with 2 and 4 MB.
-# cleanroom / clean: every expected value comes from a public source (IBM, VESA, the data book, the
-# PCI ID database, Microsoft's documented interfaces, the PCI 2.3 extract) or is pure observation;
+# cleanroom / clean: every expected value comes from a public source (IBM, VESA, the data book,
+# The PCI ID Repository, Microsoft's documented interfaces, the PCI 2.3 extract) or is pure observation;
 # no expectation or tolerated line derives from a vendor BIOS image, so the test may cross to the
 # clean side. clean is the explicit positive tag of cleanroom (kept in sync by the assert
 # below): a clean-room distribution runs its tests with -t clean. vendor: the test carries
@@ -5520,7 +5575,7 @@ TAGS = {
     'validate_engine_fill': 's3 card cleanroom clean',
     'validate_mclk_board': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',
