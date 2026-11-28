@@ -93,6 +93,7 @@ PRTSC_IDLE       equ 0x00       ;   not active
 PRTSC_BUSY       equ 0x01       ;   printing
 PRTSC_ERROR      equ 0xFF       ;   the last print ended with a printer error
 VIDEO_CTL_KEEP_MEM equ 0x80     ; 0087h bit 7: the last mode set kept video memory (B00-4)
+VIDEO_CTL_MONO     equ 0x02     ; 0087h bit 1: the mode set was 07h or 0Fh (BDA-14, decision MONO-BIT)
 VIDEO_CTL_NO_EMUL  equ 0x01     ; 0087h bit 0: cursor emulation off (B01-3)
 VGA_FLAGS_200      equ 0x80     ; 0089h bit 7: 200 scan lines for the text modes (B12.30-1)
 VGA_FLAGS_400      equ 0x10     ; 0089h bit 4: 400 scan lines (bits 7, 4 = 00b: 350)
