@@ -40,6 +40,40 @@ findings.md also flags BDA-20, which no question asked: the ROM writes 0040:00F8
 each INT 10h call) and 0040:00FFh at POST, in the inter-applications area 0040:00F0h-00FFh that
 belongs to programs (issue #86).
 
+### Answers in the cleanroom export of 28 November 2026 (7851ace)
+
+The export (dirty-side commit 101e717) answered every question from Q-2026-11-24-3 on but
+Q-2026-11-25-1 (ROM-4, one image per EEPROM file), which stays open, and part of Q-2026-11-25-4
+(the black picture on the LPB-strapped Trio64V+ and the LPB registers after a warm boot, open
+questions 15 and 16 of [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md)). Its
+[findings.md](../cleanroom-facts/s3/cleanroom/findings.md) is the dirty side's check of the ROM of
+6f49759. The ROM column is the clean side's reading of src/rom at 6f49759, with emulator runs.
+
+| Question | Rule | ROM |
+| --- | --- | --- |
+| Q-2026-11-24-3 | spec C open question 1 (109h, 10Ah: 70.53 Hz, 449 lines) | the 132-column modes stay held back (issue #98) |
+| Q-2026-11-24-5 | spec C open question 18 (DCLK at most 40 MHz, CR31 bit 6 = CR3A bit 5 = 0) | as Q-2026-11-24-3 |
+| Q-2026-11-25-2 | T64-MEM-7 (CR2F-NONE) | nothing to change in the ROM |
+| Q-2026-11-25-3 | POST-6, POST-43, POST-44 | to change: the sign-on names a Trio64V+ as such (findings POST-44) |
+| Q-2026-11-25-4 | POST-45 to POST-50, the VP- chip rules | to change: 3C3h = 01h (POST-46), 1-cycle EDO in the sign-on (POST-47), 4 MB with EDO on the V+ (POST-48), CR65 bits 4-3 and CR66 bit 3 = 0 (POST-50 d, e) |
+| Q-2026-11-25-5 | MODE-153 | meets it |
+| Q-2026-11-25-6 | spec C open question 16 (D2 = 0 in the 256-colour modes) | meets it |
+| Q-2026-11-25-7 | S3M-7 | to change: 0201h and 0203h are refused |
+| Q-2026-11-26-1 | MODE-115 (CR16 at Vtotal - 2) | meets it; the comments in [vesaparm.py](../src/rom/vesaparm.py) still call it a choice against MODE-115 |
+| Q-2026-11-26-2 | MODE-136, MODE-137 (all modes), MODE-148 | meets them at the default MCLK; a build with another MCLK keeps the values of 50.11 MHz (lower M, safe) |
+| Q-2026-11-27-1 | MODE-152 | meets it (findings: bench run #391) |
+| Q-2026-11-27-2 | MODE-102 (all modes), M10F-1 | to change: 10Fh is still listed |
+| Q-2026-11-27-3 | VBE-32, VBE-50 | meets them |
+| Q-2026-11-28-1 | TAB-22, BDA-18, B1A01-1 | to change (findings) |
+| Q-2026-11-28-2 | VBE-84 | to change: BL = 00h returns 014Fh |
+
+Besides the questions, the export brings rules no question asked that the ROM does not meet yet:
+the findings rows CONV-9, CONV-14, B01-5, B01-9, B01-10, POST-1, POST-17, POST-27/POST-34, BDA-14,
+B1013-2, B09-1/B09-10, B09-13; POST-41 (500 us after power-on, then eight CAS-before-RAS refresh
+cycles before the memory test); and the 4F04h-4F07h rows VBE-61 (a CX below XResolution), VBE-62
+(the memory refusal), VBE-64 (BH not judged), VBE-65 (a start past the memory accepted), VBE-70 (CX
+bits 15-4) and VBE-74 (CR45-CR4F and 4AE8h in the Super VGA state).
+
 ### 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
 
 **Asked:** the version of VALIDATE's `vgaref.inc` that holds every register of the standard modes,
