@@ -231,7 +231,7 @@ pcir:   db "PCIR"               ; 00h: signature
 ; The steps: hook INT 10h, wait the power-up pause, run the POST steps (post/chip.inc, the order
 ; of POST-40), set mode 03h through our own INT 10h (the power-on mode on a colour display,
 ; POST-34), print the sign-on (POST-39), lock the S3 registers again (POST-8) and point the index
-; registers at standard registers (CONV-14), and hold the screen about 2 s, silently, so the
+; registers at standard registers (CONV-14), and hold the screen about 1.9 s, silently, so the
 ; sign-on can be read before the system BIOS goes on.
 ;
 ; The power-up pause: at least 2 ms, measured on the PIT, before the first access to the chip,
@@ -248,7 +248,7 @@ pcir:   db "PCIR"               ; 00h: signature
 ; and mode 03h are set again even when INT 10h already points at an int10 of ours (a BIOS may call
 ; the entry twice, the old PCI BIOS convention). Two steps are first-call only, by init_once: the
 ; INT 10h hook, because hooking again would save our own handler as the system BIOS's (INT 42h,
-; TAB-30) and AH values we pass on would loop; and the 2 s hold, because the sign-on of the first
+; TAB-30) and AH values we pass on would loop; and the 1.9 s hold, because the sign-on of the first
 ; call has been read by then (project choice). The entry does not test CF, because not every
 ; system BIOS sets it for the first call (project choice; PCI 2.3 6.3.3.1.2). A warm reset puts the
 ; system BIOS's INT 10h vector back, so the next call is a first call again. No flag in RAM: the
@@ -276,11 +276,13 @@ init:   pusha
         mov bx, [bp+INIT_AX]
         call post_pci           ; POST-1, POST-9; CF = 1: not our device
         call post_linear        ; POST-11, POST-13
-        call post_mclk          ; POST-21 to POST-27
+        call post_engine_wait   ; project choice: a warm boot's engine command ends first
+        call post_mclk          ; POST-21 to POST-27, POST-29
         call mem_size           ; POST-41, POST-14 to POST-17
         call post_engine        ; POST-30 to POST-33
         call post_s3_state      ; POST-36
         call post_bda           ; POST-37
+        call post_dclk          ; project choice: mode 03h's pixel clock settles first (#182)
         mov ax, 0x0003          ; mode 03h, cleared (POST-34)
         int 0x10
 %ifdef DIAG
@@ -295,7 +297,7 @@ init:   pusha
         call post_lock          ; POST-8, CONV-14
         cmp word [bp+INIT_AGAIN], 0
         jne .done               ; a repeated call: no second hold
-        mov cx, 36              ; 36 x 54.9 ms: about 2 s
+        mov cx, 35              ; 35 x 54.9 ms: 1.92 s (owner, 28 November 2026)
         call hold
 %ifdef DIAG
         mov al, 3               ; P3: when the init returns

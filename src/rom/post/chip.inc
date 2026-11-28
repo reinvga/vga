@@ -8,7 +8,9 @@
 ;                  POST-46)
 ;   post_pci       turn on the card's PCI I/O and memory decoding  (POST-1, POST-9)
 ;   post_linear    linear addressing off                            (POST-11, POST-13)
-;   post_mclk      program the memory clock                         (POST-21 to POST-27)
+;   post_engine_wait  wait for a running engine command (warm boot) (project choice)
+;                  post/s3state.inc
+;   post_mclk      program the memory clock, then a pause           (POST-21 to POST-27, POST-29)
 ;   mem_size       DRAM power-up, find the memory size              (POST-41, POST-14 to POST-17)
 ;                  post/memsize.inc
 ;   post_engine    reset and idle the graphics engine               (POST-30 to POST-33)
@@ -16,6 +18,7 @@
 ;   post_s3_state  the S3 registers after POST                      (POST-36)
 ;   post_bda       BIOS data area, vectors and tables               (POST-37)
 ;                  the last four: post/s3state.inc
+;   post_dclk      mode 03h's pixel clock, then a pause             (project choice, issue #182)
 ; After the mode set and the sign-on (post/signon.inc), post_lock (post/s3state.inc) locks the
 ; S3 registers and leaves the index registers on standard registers (POST-8, CONV-14).
 ;
@@ -130,9 +133,15 @@ post_linear:
 ;      the pixel clock stays above half the PCI clock while the MCLK changes (POST-26);
 ;   2. SR15 = 02h (POST-25);
 ;   3. SR10, SR11 = the PLL values (POST-23);
-;   4. SR15 bit 0 written 1, then 0, loads them (POST-24).
-; No settling wait is needed (spec A, open question 6, answered). Clobbers: AX, BL, DX.
+;   4. SR15 bit 0 written 1, then 0, loads them (POST-24);
+;   5. a pause of MCLK_PAUSE, 600 counts of PIT channel 0: at least 250 us, 500 us when channel 0
+;      counts by 1 (pit_delay, hw/timer.inc), before the memory test uses the new clock (POST-29).
+; The pause is a project choice (owner, 28 November 2026, issue #182): no book gives a settling
+; time, and on the 764-P VI-940 none was needed (spec A, open question 6), but nobody has measured
+; one on a Trio64V+. ROMs before 0.7.4 had the same 600 counts at the start of mem_size.
+; Clobbers: AX, BX, CX, DX, DI.
 ; ---------------------------------------------------------------------------
+MCLK_PAUSE equ 600              ; PIT counts: at least 250 us in mode 3, 500 us in mode 2
 %ifndef MCLK_SR10
 %define MCLK_SR10 0x41          ; 50.11 MHz (POST-23)
 %define MCLK_SR11 0x28
@@ -148,4 +157,36 @@ post_mclk:
         SET_SR 0x11, MCLK_SR11  ; M bits 6-0
         MOD_SR 0x15, 0x00, 0x01 ; load the new values ...
         MOD_SR 0x15, 0x01, 0x00 ; ... and back to 0
-        ret
+        mov cx, MCLK_PAUSE
+        jmp pit_delay
+
+; ---------------------------------------------------------------------------
+; post_dclk: select the pixel clock (DCLK) of POST's mode 03h before init sets the mode, and wait
+; for it to settle, so the mode set's first attribute palette and DAC writes come on a settled
+; clock. Project choice (owner, 28 November 2026, issue #182): on the Hercules Terminator 64
+; (Trio64V+) the attribute palette and the DAC take no write at most cold boots, from POST on
+; until the next power-off (spec A, open question 15). The mode set changes the clock in its MISC
+; write (MODE-141) a few dozen port writes before the first AR and DAC writes. A LUT write takes
+; 2 DCLKs on the V+ (V+ SR18 bit 6), and neither book gives a settling time for a new clock (V+
+; SR15, T32/64 9.2: "delayed for a short but variable period of time").
+;   1. the sequencer is held in reset while MISC changes the clock, as in the mode set (MODE-141);
+;   2. MISC bits 3-2 = 01b, the 28.322 MHz clock of the 400-line mode 03h (MISC 67h; post_bda
+;      leaves 400 lines, POST-34); the mode set writes the same clock again;
+;   3. a pause of DCLK_PAUSE, 4800 counts of PIT channel 0: at least 2 ms, 4 ms when channel 0
+;      counts by 1 (pit_delay), the same as the power-up pause (s3trio64.asm).
+; Only init waits: on good boots every later mode set changes the clock and loads the palette at
+; once, and VALIDATE's palette and DAC tests pass on every card after many of them.
+; Clobbers: AX, BX, CX, DX, DI.
+; ---------------------------------------------------------------------------
+DCLK_PAUSE equ 4800             ; PIT counts: at least 2 ms in mode 3, 4 ms in mode 2
+post_dclk:
+        SET_SR 0x00, 0x01       ; synchronous reset while the clock changes
+        mov dx, MISC_READ
+        in al, dx
+        and al, 0xF3
+        or al, 0x04             ; MISC bits 3-2 = 01b: 28.322 MHz
+        mov dx, MISC_WRITE
+        out dx, al
+        SET_SR 0x00, 0x03       ; the sequencer runs again
+        mov cx, DCLK_PAUSE
+        jmp pit_delay

@@ -3,8 +3,27 @@
 ; on standard registers (POST-30 to POST-33, POST-36, POST-37, POST-8, CONV-14).
 ; The order of all the steps is in post/chip.inc.
 ;
-; Routines: post_engine, engine_close (also the end of every VGA mode set, MODE-149),
-; post_s3_state, post_bda, post_lock.
+; Routines: post_engine_wait (before the memory clock, post/chip.inc), post_engine, engine_close
+; (also the end of every VGA mode set, MODE-149), post_s3_state, post_bda, post_lock.
+
+; ---------------------------------------------------------------------------
+; post_engine_wait: let a command the graphics engine may still be running end before the memory
+; clock changes. Project choice (owner, 28 November 2026): a warm boot (Ctrl-Alt-Del, a restart
+; from Windows) can find a command a display driver started, and the engine runs on the MCLK
+; (POST-30), so post_mclk should not change the clock under it, nor mem_size test the memory. The
+; data books ask for an idle engine only before CR40 bit 0 is cleared and before linear
+; addressing is turned on (T32/64 11.2.2; V+ 13.2.2, 15.1), not before an MCLK change. After a
+; cold boot the engine has run nothing, and the first read shows it idle. CR40 bit 0 = 1 opens
+; the engine registers (9AE8h); the wait is engine_idle's, bounded (110 to 220 ms, POST-33;
+; mode/clear.inc), and an engine still busy after it is reset (engine_abort, the reset of
+; POST-30). CR40 bit 0 stays 1: post_engine opens it anyway. Clobbers: AX, BX, ECX, DX.
+; ---------------------------------------------------------------------------
+post_engine_wait:
+        MOD_CR 0x40, 0x00, 0x01
+        call engine_idle
+        jnc .idle
+        call engine_abort
+.idle:  ret
 
 ; ---------------------------------------------------------------------------
 ; post_engine: the graphics engine (POST-30 to POST-33; T32/64 section 13 and the command

@@ -10,7 +10,7 @@
 ; padded with trailing spaces to a fixed width so its length never changes (build.py VERSION_FIELD). Line 2 names the chip maker and
 ; the chip so hardware information tools identify the card (ROM-10 allows the chip names).
 ; Why print it at all: the system BIOS clears the screen soon after the option ROM returns, so
-; init holds the screen for about 2 s (hold, hw/timer.inc) to make the sign-on readable.
+; init holds the screen for about 1.9 s (hold, hw/timer.inc) to make the sign-on readable.
 ;
 ; Routines: signon; puts, putc, putdec, puthex, puthex2 (all print with INT 10h AH=0Eh, which is
 ; this ROM's own handler by then).

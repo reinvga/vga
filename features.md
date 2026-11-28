@@ -51,8 +51,8 @@ What the reinVGA ROM supports, at ROM 0.1.22. [CHANGELOG.md](CHANGELOG.md) shows
 | --- | --- | --- | --- |
 | Wake, unlock and identify the chip | Yes | Card | Includes the 3C3h wake the DSP-3364P needs (#58) |
 | Memory size, 1, 2 or 4 MB | Yes | Card | Up to 4 MB on every chip, as far as its data book allows (owner's project decision, 2026-11-28): 4 MB is tried first, on a Trio64 with fast page memory only (the book requires it for 4 MB), on a Trio64V+ with fast page or EDO memory (from ROM 0.7.4). No 4 MB card has been run. No VESA mode needs more than 2 MB yet |
-| Memory clock | Yes | Card | 50 MHz default, `make MCLK=50..70` |
-| Sign-on with chip, memory, clock, version | Yes | Card | Names the 86C764X and 86C764-P by CR2F (#109); the 86C765 is #118 |
+| Memory clock | Yes | Card | 50 MHz default, `make MCLK=50..70`. POST first waits for a graphics engine command a warm boot may find running, and pauses at least 250 us after the load. Before its mode 03h set, POST selects that mode's pixel clock and waits at least 2 ms, so the first palette writes come on a settled clock (project choices; the last two for #182; ROM 0.7.5, emulator only) |
+| Sign-on with chip, memory, clock, version | Yes | Card | Names the 86C764X and 86C764-P by CR2F (#109); the 86C765 is #118. Held on screen 1.92 s (35 timer periods; 1.98 s before ROM 0.7.5) |
 | Mode 03h at boot, re-run on warm reset | Yes | Card | |
 | Inter-applications area 0040:00F0h-00FFh left alone | Yes | Card | #86 |
 

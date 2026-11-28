@@ -47,9 +47,16 @@ Tests
                (POST-46), CR65 bits 4-3 and CR66 bit 3 cleared, bit 3 before bit 7 (POST-50 d, e),
                the sign-on names the chip and 1-cycle EDO (POST-44, POST-47); in the compatible
                mode (CR6F bit 0 = 1) the Trio64 rows; a Trio64 gets no 3C3h write, keeps CR65 bit 2
+  mclk_pause   POST waits at least 250 us after the MCLK load (SR15 bit 0 back to 0) before its
+               next OUT that is not to the PIT, with PIT channel 0 in mode 3 and in mode 2
+               (POST-29; project choice, issue #182)
+  dclk_pause   POST's mode 03h set writes its first attribute register at least 2 ms after the
+               last pixel clock change (post_dclk, issue #182); a later mode set (13h) has no pause
+  engine_warm  a warm boot that finds the graphics engine busy: POST loads the MCLK only once it is
+               idle; an engine that never goes idle is reset first, and POST goes on (project choice)
   quiet        POST makes no sound: no 61h write with the speaker data bit set
-  hold         POST holds the sign-on about 2 s (36 x 65536 PIT clocks on
-               channel 2) before it returns
+  hold         POST holds the sign-on about 1.9 s (35 x 65536 PIT clocks on
+               channel 2, 1.92 s) before it returns
   image        the image sum is still 00h after POST (the ROM is not written,
                ROM-6)
   once         a second init call (INT 10h ours) runs the whole POST again: the
@@ -209,6 +216,7 @@ class Recorder(Machine):
         self.t_wake: int | None = None           # the machine time of the first 46E8h write
         self.i10: list[int] = []                 # AH of every INT 10h call
         self.tty = bytearray()                   # AL of every AH=0Eh call
+        self.tlog: list[tuple[int, int, int, int]] | None = None   # (time, port, size, value) of OUTs
         super().__init__(rom)
 
     def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
@@ -230,6 +238,8 @@ class Recorder(Machine):
             self.wake.append((port, val))
         if port in (0x42, 0x43):
             self.raw.append((port, val))
+        if self.tlog is not None:
+            self.tlog.append((self.t, port, size, val))
         return Machine._out(self, uc, port, size, val, ud)
 
     def _intr(self, uc: Any, n: int, ud: Any) -> None:
@@ -547,6 +557,116 @@ def t_power_up(c: Ctx) -> None:
         c.note('mode %d: %.2f ms' % (mode, ms))
 
 
+def seq_writes(tlog: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int]]:
+    """(time, index, value) of every sequencer data write in a Recorder.tlog: an index word to 3C4h
+    or a byte to 3C5h after an index byte."""
+    out: list[tuple[int, int, int]] = []
+    idx = 0
+    for t, port, size, val in tlog:
+        if port == 0x3C4:
+            idx = val & 0xFF
+            if size == 2:
+                out.append((t, idx, val >> 8))
+        elif port == 0x3C5:
+            out.append((t, idx, val & 0xFF))
+    return out
+
+
+def clock_changes(tlog: list[tuple[int, int, int, int]], misc: int) -> list[int]:
+    """The times in a Recorder.tlog the pixel clock may change at: a MISC write that changes bits
+    3-2 (the VGA clock select; misc = MISC before the log), an SR12 or SR13 write (the DCLK PLL), or
+    an SR15 write with bit 5 set (a load of both PLLs; bit 0 loads the MCLK only, POST-24)."""
+    times: list[int] = []
+    for t, port, _size, val in tlog:
+        if port == 0x3C2:
+            if (val ^ misc) & 0x0C:
+                times.append(t)
+            misc = val
+    times += [t for t, i, v in seq_writes(tlog) if i in (0x12, 0x13) or (i == 0x15 and v & 0x20)]
+    return sorted(times)
+
+
+def t_mclk_pause(c: Ctx) -> None:
+    """After the MCLK load (SR15 bit 0 written 1, then 0) POST waits at least 250 us of machine time
+    before its next OUT that is not to the PIT (POST-29; MCLK_PAUSE, 600 counts of channel 0: 300 PIT
+    clocks in mode 3, 600 in mode 2; project choice, issue #182), and not more than 1 ms."""
+    for mode in (3, 2):
+        m = Recorder(c.rom)
+        m.pit[0x40]['mode'] = mode
+        m.tlog = []
+        m.post()
+        sw = seq_writes(m.tlog)
+        k = next((k for k in range(1, len(sw)) if sw[k][1] == 0x15 and not sw[k][2] & 1
+                  and sw[k - 1][1] == 0x15 and sw[k - 1][2] & 1), None)
+        assert k is not None, 'PIT mode %d: no MCLK load (SR15 bit 0 = 1, then 0) in POST' % mode
+        t_load = sw[k][0]
+        t_next = next((t for t, port, _s, _v in m.tlog if t > t_load and not 0x40 <= port <= 0x43), None)
+        assert t_next is not None, 'PIT mode %d: no OUT after the MCLK load' % mode
+        us = (t_next - t_load) * 1e6 / 1193182
+        check(250 <= us <= 1000, 'PIT channel 0 in mode %d: the next OUT %.0f us after the MCLK load, '
+              'expected 250 to 1000 us (MCLK_PAUSE)' % (mode, us))
+        c.note('mode %d: %.0f us' % (mode, us))
+
+
+def t_dclk_pause(c: Ctx) -> None:
+    """POST's mode 03h set writes its first attribute register (3C0h) at least 2 ms of machine time
+    after the last pixel clock change (post_dclk selects mode 03h's clock and waits DCLK_PAUSE, 4800
+    counts of channel 0, 2400 PIT clocks in mode 3; the mode set then writes the same clock; project
+    choice, issue #182). A mode set after POST (13h, which changes the clock) has no such pause: its
+    first attribute write comes within 1 ms of its clock change."""
+    m = Recorder(c.rom)
+    m.r['misc'] = misc = 0x00                           # MISC after a reset: clock 0, 25.175 MHz
+    m.tlog = []
+    m.post()
+    t_ar = next((t for t, port, _s, _v in m.tlog if port == 0x3C0), None)
+    assert t_ar is not None, 'no attribute controller write in POST'
+    before = [t for t in clock_changes(m.tlog, misc) if t < t_ar]
+    assert before, 'no pixel clock change in POST before the first attribute write'
+    ms = (t_ar - before[-1]) * 1000 / 1193182
+    check(ms >= 2.0, 'POST: the first attribute write %.2f ms after the last clock change, expected '
+          'at least 2 ms (post_dclk)' % ms)
+    misc = m.r['misc']
+    m.tlog = []
+    m.int10(0x0013)
+    t_ar2 = next((t for t, port, _s, _v in m.tlog if port == 0x3C0), None)
+    assert t_ar2 is not None, 'no attribute controller write in the mode 13h set'
+    before2 = [t for t in clock_changes(m.tlog, misc) if t < t_ar2]
+    assert before2, 'the mode 13h set after POST changed no clock before its first attribute write'
+    ms2 = (t_ar2 - before2[-1]) * 1000 / 1193182
+    check(ms2 < 1.0, 'mode 13h after POST: the first attribute write %.2f ms after the clock change, '
+          'expected no pause (only init waits)' % ms2)
+    c.note('POST %.2f ms, mode 13h %.3f ms' % (ms, ms2))
+
+
+def t_engine_warm(c: Ctx) -> None:
+    """A warm boot that finds the graphics engine busy (a command a display driver started): POST
+    writes SR10/SR11 (the MCLK) only after the engine reports idle. An engine that never goes idle
+    is reset (42E8h bits 15-14 = 10b) before the MCLK is loaded, within 300 ms, and POST goes on to
+    the sign-on (post_engine_wait; project choice, owner 28 November 2026)."""
+    m = Recorder(c.rom)
+    m.tlog = []
+    busy_end = m.t + 12 * 1193182 // 1000               # busy for 12 ms: past the 2 ms power-up pause
+    m.engine.busy_until = busy_end
+    m.post()
+    t10 = next((t for t, i, _v in seq_writes(m.tlog) if i in (0x10, 0x11)), None)
+    assert t10 is not None, 'no SR10/SR11 write in POST'
+    check(t10 >= busy_end, 'engine busy until %d: SR10/SR11 written at %d, before it was idle'
+          % (busy_end, t10))
+    m = Recorder(c.rom)
+    m.tlog = []
+    t0 = m.t
+    m.engine.stuck = True
+    m.post()
+    t10 = next((t for t, i, _v in seq_writes(m.tlog) if i in (0x10, 0x11)), None)
+    assert t10 is not None, 'stuck engine: no SR10/SR11 write in POST'
+    resets = [t for t, port, _s, v in m.tlog if port == 0x42E8 and v & 0xC000 == 0x8000 and t < t10]
+    check(bool(resets), 'stuck engine: no engine reset (42E8h bits 15-14 = 10b) before the MCLK load')
+    ms = (t10 - t0) * 1000 / 1193182
+    check(ms <= 300, 'stuck engine: the MCLK loaded %.0f ms after the call, expected at most 300 ms' % ms)
+    check(b'S3 ' in m.tty, 'stuck engine: no sign-on after POST')
+    c.note('stuck engine: MCLK after %.0f ms' % ms)
+
+
 def t_vplus(c: Ctx) -> None:
     """The Trio64V+ rows of POST (CR2F 40h, 41h, 54h with CR6F bit 0 = 0, LPB mode): 3C3h = 01h is
     written after the unlock even though the chip answered the 46E8h wake-up (POST-46); CR65 bits
@@ -598,13 +718,17 @@ def t_quiet(c: Ctx) -> None:
 
 
 def t_hold(c: Ctx) -> None:
-    """POST holds the sign-on about 2 s (36 x 65536 PIT clocks on channel 2) before it returns."""
-    m, _ = c.posted()
-    # 36 periods of 65536 PIT clocks on channel 2: about 2.0 s of machine time (the virtual clock
-    # counts PIT clocks), so the sign-on can be read
-    s = m.t / 1193182
-    check(1.9 <= s <= 2.5, 'POST took %.2f s of machine time, expected about 2 s (the hold)' % s)
-    c.note('%.2f s' % s)
+    """POST holds the sign-on about 1.9 s (35 x 65536 PIT clocks on channel 2, 1.92 s; owner, 28
+    November 2026) before it returns: timed from the hold's count load on port 42h to the return."""
+    m = Recorder(c.rom)
+    m.tlog = []
+    m.post()
+    t42 = [t for t, port, _s, _v in m.tlog if port == 0x42]
+    assert t42, 'no PIT channel 2 count load in POST (the hold)'
+    # the virtual clock counts PIT clocks: 35 periods of 65536 are 1.922 s of machine time
+    s = (m.t - t42[-1]) / 1193182
+    check(1.90 <= s <= 1.95, 'the hold lasted %.3f s of machine time, expected 1.92 s (35 periods)' % s)
+    c.note('%.3f s' % s)
 
 
 def t_image(c: Ctx) -> None:
@@ -616,7 +740,7 @@ def t_image(c: Ctx) -> None:
 def t_once(c: Ctx) -> None:
     """A second init call while INT 10h is ours runs the whole POST again (POST-27, POST-34): the
     MCLK loaded, SRD = 00h, mode 03h, the sign-on; but INT 10h is not hooked a second time (INT 42h
-    stays the system BIOS's) and there is no second 2 s hold. After a warm reset (INT 10h the
+    stays the system BIOS's) and there is no second hold. After a warm reset (INT 10h the
     system BIOS's again) the init runs as a first call, with the hold."""
     m = Recorder(c.rom)                          # a machine of its own: the shared one stays as POST left it
     m.post()
@@ -1809,7 +1933,7 @@ def t_vbe_fifo_m(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pause', t_dclk_pause), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
