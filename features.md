@@ -87,7 +87,7 @@ What the reinVGA ROM supports, at ROM 0.7.4. [CHANGELOG.md](CHANGELOG.md) shows 
 | 04h | Light pen | Partial | Card | Returns "no light pen" |
 | 05h | Active page | Yes | Card | |
 | 06h, 07h | Scroll window | Yes | Card | Text and graphics modes |
-| 08h-0Ah | Read and write character | Yes | Card | Colour 0 drawn in modes 06h and 11h (#88). Open: AH=09h with BH not 0 in the one-page graphics modes, and the mode 13h background (#189 group F) |
+| 08h-0Ah | Read and write character | Yes | Card | Colour 0 drawn in modes 06h and 11h (#88). AH=09h uses page 0 in the one-page graphics modes and draws the mode 13h background in colour BH (#189 group F, emulator only) |
 | 0Bh | CGA palette | Yes | Card | |
 | 0Ch, 0Dh | Write and read pixel | Yes | Card | |
 | 0Eh, 13h | Teletype, write string | Yes | Card | |
@@ -161,7 +161,6 @@ the VI-941B and the DSP-3364P (2 MB).
 | --- | --- |
 | #98 | VESA 109h-10Ch (132-column text) lock up the DSP-3364P; the modes are held back |
 | #182 | The Hercules Terminator 64 (86C765) shows a black picture with ROM 0.1.30; 0.7.4 writes 3C3h = 01h on a V+, not yet run on it |
-| #189 | The dirty side's findings, group F (AH=09h in the graphics modes) |
 
 Fixed since ROM 0.1.15 and verified on the cards: #86, #88, #89, #90, #99, #143, #148, #149, #152,
-#153, #156, #165. Fixed in 0.7.x, emulator only so far: #176 and #189 groups A, B, C, D, E, G, H.
+#153, #156, #165. Fixed in 0.7.x, emulator only so far: #176 and every #189 group (A to H).

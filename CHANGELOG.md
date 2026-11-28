@@ -5,6 +5,16 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.7.7 (2026-11-28)
+
+AH=09h in the graphics modes (#189 group F); emulator only.
+
+- In the one-page graphics modes 04h-06h and 11h-13h, AH=09h and 0Ah write at the cursor of
+  page 0 whatever BH holds, and AH=08h reads there (B09-10).
+- In mode 13h, AH=09h and 0Ah draw the glyph's background in colour BH (B09-13); AH=0Eh and 13h
+  still draw it in colour 0.
+- Every #189 finding now has a fix, apart from M10F-1 (kept, a project decision).
+
 ## ROM 0.7.6 (2026-11-28)
 
 Cursor emulation (#189 group B); emulator only.

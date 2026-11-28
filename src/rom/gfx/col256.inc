@@ -11,15 +11,18 @@
 ; Routines: draw_256, pattern_256.
 
 ; draw_256: the glyph at FS:SI in colour BL at the cell at DI, the 256-colour mode (13h): each of
-; the cell's 8 bytes a scan line gets BL for font bit 1 or 0 for font bit 0 (B09-6, B09-8; no
-; XOR in this mode). No branch per pixel: ADD AH,AH moves the next font bit into CF, SBB AL,AL
-; makes it FFh or 00h and AND AL,BL the pixel, 1 clock each on a 486 (i486 PRM), where a branch
-; on the font bit would be taken half the time (3 clocks) and mispredicted on a Pentium (P5
-; opt). The 8 pixels of a scan line are unrolled. In: ES = A000h, DS = 0040h.
-; Kept: BX, DX, DI. Clobbers: AX, CX, SI.
+; the cell's 8 bytes a scan line gets BL for font bit 1 or BH for font bit 0 (B09-6, B09-8,
+; B09-13; no XOR in this mode). AH=09h and 0Ah pass the caller's BH, AH=0Eh and 13h BH = 0 (BH
+; is a page for them). No branch per pixel: with BL = colour xor background, ADD AH,AH moves the
+; next font bit into CF, SBB AL,AL makes it FFh or 00h, AND AL,BL and XOR AL,BH the pixel, 1 clock
+; each on a 486 (i486 PRM), where a branch on the font bit would be taken half the time (3
+; clocks) and mispredicted on a Pentium (P5 opt). The 8 pixels of a scan line are unrolled.
+; In: ES = A000h, DS = 0040h. Kept: BX, DX, DI. Clobbers: AX, CX, SI.
 draw_256:
+        push bx
         push dx
         push di
+        xor bl, bh              ; BL = the colour xor the background
         mov dx, [BDA_COLUMNS]
         shl dx, 3
         sub dx, 8               ; DX = from the end of the cell's scan line to the next one
@@ -29,7 +32,8 @@ draw_256:
 %rep 8
         add ah, ah              ; CF = the next font bit
         sbb al, al              ; AL = FFh or 00h
-        and al, bl              ; AL = the colour or 0
+        and al, bl
+        xor al, bh              ; AL = the colour or the background
         mov [es:di], al
         inc di
 %endrep
@@ -38,6 +42,7 @@ draw_256:
         jnz .line
         pop di
         pop dx
+        pop bx
         ret
 
 

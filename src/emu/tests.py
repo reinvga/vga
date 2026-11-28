@@ -4389,6 +4389,48 @@ def t_int10_mono_colour(c: Ctx) -> None:
             check(got == 0, 'mode %02Xh BL=%02Xh then 81h: AH=08h reads %02Xh, not 00h' % (mode, bl, got))
 
 
+def t_int10_gfx_page0(c: Ctx) -> None:
+    """AH=09h in the one-page graphics modes 04h, 05h, 06h, 11h, 12h and 13h writes at the cursor of
+    page 0 whatever BH holds, and nowhere else (B09-1, B09-10): with page 0's cursor at row 2 column 3,
+    page 1's at 5/7 and page 2's at 10/11, BH = 01h and 02h draw the cell at 2/3 only, and AH=08h with
+    the same BH reads it back there (project choice, gfx_cursor). Mode 13h: the background pixels take
+    colour BH (01h, 05h), the glyph's colour BL (B09-13); AH=0Eh still draws its background in colour 0.
+    Issue #189 group F."""
+    m = c.machine()
+    for mode in (0x04, 0x05, 0x06, 0x11, 0x12, 0x13):
+        for bh in (0x01, 0x02, 0x05):
+            m.int10(mode)
+            for page, pos in ((0, 0x0203), (1, 0x0507), (2, 0x0A0B)):
+                m.int10(0x0200, bx=page << 8, dx=pos)
+            before = m.mem(0xA0000, 0x10000) + m.mem(0xB8000, 0x4000)
+            m.int10(0x0941, bx=bh << 8 | 0x03, cx=1)
+            after = m.mem(0xA0000, 0x10000) + m.mem(0xB8000, 0x4000)
+            if mode == 0x13:
+                seg, off = struct.unpack('<HH', m.mem(0x10C, 4))[::-1]
+                glyph = m.mem(seg * 16 + off + 0x41 * 8, 8)
+                want = bytes(0x03 if g << b & 0x80 else bh for g in glyph for b in range(8))
+                cell = b''.join(m.mem(0xA0000 + (2 * 8 + k) * 320 + 3 * 8, 8) for k in range(8))
+                check(cell == want, 'mode 13h AH=09h BL=03h BH=%02Xh: the cell at 2/3 is %s, not %s (B09-13)'
+                      % (bh, cell.hex(), want.hex()))
+                changed = [k for k in range(0x10000) if before[k] != after[k]]
+                inside = all(2 * 8 <= k // 320 < 3 * 8 and 3 * 8 <= k % 320 < 4 * 8 for k in changed)
+                check(inside, 'mode 13h AH=09h BH=%02Xh wrote outside the cell at 2/3 (B09-10)' % bh)
+                continue
+            m.int10(0x0200, dx=0x0203)
+            read = m.int10(0x0800, bx=bh << 8)['ax'] & 0xFF
+            m.int10(mode)
+            m.int10(0x0200, dx=0x0203)
+            m.int10(0x0941, bx=0x0003, cx=1)
+            page0 = m.mem(0xA0000, 0x10000) + m.mem(0xB8000, 0x4000)
+            check(after == page0, 'mode %02Xh AH=09h BH=%02Xh: not the cell at the cursor of page 0 only (B09-10)'
+                  % (mode, bh))
+            check(read == 0x41, 'mode %02Xh AH=08h BH=%02Xh at 2/3: %02Xh, not 41h' % (mode, bh, read))
+    m.int10(0x13)
+    m.int10(0x0E41, bx=0x0003)
+    cell = b''.join(m.mem(0xA0000 + k * 320, 8) for k in range(8))
+    check(set(cell) == {0x00, 0x03}, 'mode 13h AH=0Eh BL=03h: the cell holds %s, not colours 00h and 03h'
+          % sorted(set(cell)))
+
 def t_int10_cursor_off(c: Ctx) -> None:
     """AH=01h with CH bits 6-5 = 01b hides the cursor with CR0Ah/CR0Bh = 1Eh/00h whatever the rest of CX,
     with cursor emulation on and off, in modes 03h and 07h; 10b and 11b go to CR0Ah/CR0Bh as given, not
@@ -5541,7 +5583,7 @@ def t_window_map(c: Ctx) -> str:
 CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13),
-               ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
+               ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.gfx_page0', t_int10_gfx_page0), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
                ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.direct_text', t_int10_direct_text), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else

@@ -130,6 +130,17 @@ gfx_draw:
         jnz draw_cga
         jmp draw_planar
 
+; gfx_cursor: BX = page BH, 0 in a mode with one page (04h-06h, 11h-13h), AX = the start of
+; that page and DX = its cursor. So in a one-page mode AH=09h and 0Ah write at the cursor of page
+; 0 whatever BH holds (B09-1, B09-10, decision B09-PAGE0), and AH=08h reads there too: project
+; choice, so a character reads back with the BX that wrote it. Kept: everything but AX, BX, DX.
+gfx_cursor:
+        call caller_page
+        call gfx_page_mask
+        and bx, ax              ; the page, 0 in a mode with one page
+        call gfx_page
+        jmp cursor_of_page
+
 ; ---------------------------------------------------------------------------
 ; AH=08h in the graphics modes (B08-2 to B08-5): AL = the code of the first glyph of the graphics
 ; font whose pattern equals the cell at the cursor of page BH, a pixel counting as set when its
@@ -145,9 +156,7 @@ gfx_read_char:
         jc int10_return
         sub sp, GFX_SAVED + 32
         call gfx_begin
-        call caller_page
-        call gfx_page           ; AX = the start of page BH
-        call cursor_of_page
+        call gfx_cursor         ; AX = the start of page BH, DX = its cursor
         call gfx_cell
         movzx dx, byte [BDA_CHAR_HEIGHT]        ; DX = the bytes of a glyph
         mov cx, dx
@@ -192,25 +201,24 @@ gfx_read_char:
         jmp gfx_return
 
 ; ---------------------------------------------------------------------------
-; AH=09h, 0Ah in the graphics modes (B09-5 to B09-12, B0A-2): the character AL in colour BL, CX
-; times from the cursor of page BH on, on page BH (B09-10), the cells following each other to
-; the right (B09-9); the cursor stays. 0Ah draws exactly as 09h.
+; AH=09h, 0Ah in the graphics modes (B09-5 to B09-13, B0A-2): the character AL in colour BL, CX
+; times from the cursor of page BH on, on page BH (B09-10; page 0 and its cursor in a mode with
+; one page, gfx_cursor), the cells following each other to the right (B09-9); the cursor stays.
+; In mode 13h BH is the background colour instead (B09-13, draw_256). 0Ah draws exactly as 09h.
 ; ---------------------------------------------------------------------------
 gfx_write_char:
         call gfx_mode
         jc int10_return
         sub sp, GFX_SAVED
         call gfx_begin
-        call caller_page
-        call gfx_page           ; AX = the start of page BH
-        call cursor_of_page
+        call gfx_cursor         ; AX = the start of page BH, DX = its cursor
         call gfx_cell
         call gfx_cw
         mov dx, ax              ; DX = the bytes a cell is wide
         mov cx, [bp+CALLER_CX]
         test cx, cx
         jz .done
-        mov bl, [bp+CALLER_BL]
+        mov bx, [bp+CALLER_BX]  ; BL = the colour, BH = the background in mode 13h (B09-13)
 .next:  push cx
         mov al, [bp+CALLER_AL]
         call gfx_draw
