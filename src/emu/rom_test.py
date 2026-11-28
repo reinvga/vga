@@ -260,7 +260,7 @@ class Ctx:
     def posted(self) -> tuple[Recorder, tuple[int, int]]:
         if self._m is None:
             self._m = Recorder(self.rom)
-            key = (Machine.chip, chip_ids(), Machine.vram, Machine.fast_page, Machine.monitor, self.rom)
+            key = (Machine.chip, chip_ids(), Machine.vram, Machine.fast_page, self.rom)
             snap = None if self.cache is None else self.cache.get(key)
             if snap is None:
                 self._vec = self._m.post()

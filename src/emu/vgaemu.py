@@ -13,10 +13,6 @@ What is emulated
     (3DAh), PIT channels 0 and 2, port 61h, PCI configuration mechanism 1 and the PCI BIOS
     (INT 1Ah B101h-B10Dh) with the card's configuration header (BAR0 = E0000000 as on the real card;
     the Trio64 keeps BAR0 in CR59/CR5A).
-  - The monitor's SENSE line when Machine.monitor is set ('colour', 'mono' or 'none', monitor.py):
-    a read of 3C2h returns bit 4 computed from DAC palette register 0 and the display's load
-    (docs/cleanroom/spec-d-sense.md SENSE-1..3) and bits 3-2 as the clock select of the written MISC;
-    with Machine.monitor = None (the default) 3C2h reads the constant 0x10.
   - One virtual clock in PIT counts (1.193182 MHz) for everything that measures time: it advances
     with every port access and every read of the BIOS tick. The PIT channels count from it, the tick
     at 0040:006C counts channel 0 periods, and the vertical retrace bit of 3DAh follows the frame period that
@@ -69,7 +65,8 @@ statement about the model, not about a card)
     the fixture's strapping, Machine.vram).
   - A port the model does not decode reads FFh (FFFFh for a word), and so do the mono or colour CRTC
     ports that the MISC I/O select bit leaves undecoded; writes to them are dropped.
-  - 3C2h reads 10h when no monitor is modelled (Machine.monitor = None).
+  - 3C2h reads the constant 10h: no display is modelled on the SENSE line (the clean ROM performs
+    no monitor sense, POST-42; the monitor model of milestone 5 went with M5-DROP, issue #187).
   - A port read advances the virtual clock by 3 PIT counts (about one ISA I/O cycle) and a port
     write by 2; a read of 3DAh/3BAh adds 22 and a read of the BIOS tick 40, so that polling loops
     end quickly. No timing claim rests on these counts.
@@ -84,10 +81,8 @@ What is not emulated (results that depend on it are meaningless here)
     command dropped and listed in engine.skipped. Commands written to 9AE8h are also counted
     (ge_cmds). A word written to 4AE8h (advanced function control) while CR40 bit 0 is 1 is kept in
     advfunc; a read is not modelled.
-  - Real timing: CPU speed and bus waits. Durations come from the virtual clock. The monitor is
-    modelled only on its SENSE line (Machine.monitor, monitor.py: 3C2h bit 4 computed from DAC
-    palette register 0 and the display's load; None, the default, reads the constant 0x10 as before);
-    its DDC lines are not modelled.
+  - Real timing: CPU speed and bus waits. Durations come from the virtual clock.
+  - The monitor: neither its SENSE line (3C2h bit 4) nor its DDC lines.
   - Equipment-dependent BIOS state (AH=1Bh +26h alternate display, +2Dh flags).
 
 Usage (see tests.py and rom_test.py for complete examples)
@@ -113,8 +108,7 @@ except ImportError:
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_INSN, UC_HOOK_MEM_READ, \
     UC_HOOK_MEM_WRITE, UC_HOOK_MEM_WRITE_PROT, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_PROT_READ, UC_PROT_EXEC
 from unicorn.x86_const import *
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # monitor.py when run standalone
-from monitor import Monitor  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # fastuc.py, engine.py when run standalone
 from fastuc import speed_up  # noqa: E402
 from engine import Engine, EngineError, PORTS as ENGINE_PORTS  # noqa: E402,F401
 
@@ -280,9 +274,6 @@ class Machine:
                                                 # clears it, a PCI read of 2Ch returns the ROM bytes
                                                 # C000:0040-0043 itself (V2-PCI-1)
         self.dac = [[0, 0, 0] for _ in range(256)]
-        # the display attached to the card: None (3C2h reads the constant 0x10) or a Monitor of
-        # Machine.monitor's kind (monitor.py); set Machine.monitor before creating the Machine
-        self.mon = Monitor(Machine.monitor) if Machine.monitor else None
         # Fault injection for the tests of VALIDATE's DAC retry (t_validate_dac_retry): None, or a dict
         # op 'r' (a 3C9h read returns value ^ xor) or 'w' (a 3C9h write is dropped, the entry keeps its
         # old component), entry, comp (0-2), value (the value read or written that triggers it) and
@@ -457,9 +448,7 @@ class Machine:
         if port == 0x3CC: return r['misc']
         if port == 0x3CA: return r['feat']
         if port == 0x3C2:
-            if self.mon is None:
-                return 0x10
-            return (r['misc'] & 0x0C) | (self.mon.sense_bit4(self.dac[0]) << 4)
+            return 0x10
         if port in (0x3DA, 0x3BA):
             self.t += 22                                # polling loops: keep the run time short
             r['aff'] = 0
@@ -1495,9 +1484,6 @@ class Machine:
                                                         # 3B0h-3DFh, reads FFh there, until 3C3h bit 0 = 1
     cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
     engine_strict = True                                            # an engine use engine.py does not model raises EngineError
-    monitor: str | None = None                                      # None: 3C2h reads the constant 0x10; else a monitor kind
-                                                        # of monitor.KINDS ('colour', 'mono', 'none'): 3C2h bit 4
-                                                        # follows DAC palette register 0 (monitor.py)
 
     def _noop_hook(self, entry: int) -> None:
         """A code hook at the INT 10h entry: record the call (Machine.calls), and return at once from

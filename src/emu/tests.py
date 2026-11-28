@@ -244,7 +244,7 @@ Tests
                    them, which keeps memory and runs no fill; with the engine stuck the CPU clears
                    instead and the engine is reset
   -t cga,vbe       run only the tests with one of these categories (TAGS: mda cga ega vga vbe s3 rom
-                   patch 765 764 call tools card emu vram cleanroom clean vendor sense; --list shows them;
+                   patch 765 764 call tools card emu vram cleanroom clean vendor; --list shows them;
                    vram = depends on the memory size; cleanroom/clean = every expected value from a public
                    source or pure observation, no expectation or tolerated line from a vendor BIOS image,
                    so the test may cross to the clean side (a clean-room distribution runs
@@ -293,7 +293,6 @@ from typing import Any, Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vgaemu import ComResult, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
-from monitor import KINDS  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_INSN, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_EBP, UC_X86_REG_IP, UC_X86_REG_SI, UC_X86_REG_DI, UC_X86_REG_BP,
@@ -378,7 +377,7 @@ def cga(i: int) -> tuple[int, int, int]:
 # Off when coverage, a profile, a call list or a noop mutation is recorded (POST_CACHE_OFF): those
 # must see POST run in the machine under test. With -j, main() primes the cache before the worker
 # processes are forked, so they inherit it.
-POST_CACHE: dict[tuple[str, Any, str | None, bytes], dict[str, Any]] = {}
+POST_CACHE: dict[tuple[str, Any, bytes], dict[str, Any]] = {}
 POST_CACHE_OFF = False
 ROM_POST_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}     # the same for rom_test's Recorder (_rom_test)
 # one result line: (name, status, detail)
@@ -438,7 +437,7 @@ class Ctx:
             m = Machine(self.rom, keys)
             m.post()
             return m
-        key = (Machine.chip, Machine.vram, Machine.monitor, self.rom)
+        key = (Machine.chip, Machine.vram, self.rom)
         snap = POST_CACHE.get(key)
         if snap is None:
             m = Machine(self.rom, keys)
@@ -2328,10 +2327,10 @@ def t_dos_exe(c: Ctx) -> str:
 
 def t_vgatest(c: Ctx) -> str:
     """VGATEST.EXE, the shipped EXE of standards/VGATEST2.ZIP (allowlisted public material, #200 F1), runs in
-    the emulator with its IBM reference tables (.COL/.MON) on the disk and a colour display attached: all
+    the emulator with its IBM reference tables (.COL/.MON) on the disk: all
     18 tests with -f, error file OUT.TXT. Its lines must stay inside the two known groups: test 12's
     mode 10h lines on a ROM without the 8x14 font (accepted), and test 13's lines that are the model's
-    (3C2h read bits 6-5, the ISR1 bits and the retrace/interrupt counts: the model delivers no INT 8 and
+    (the 3C2h read, which the model keeps at 10h where IBM reads 70h, the ISR1 bits and the retrace/interrupt counts: the model delivers no INT 8 and
     a tick read moves the virtual clock only 40 counts), one check per test (vgatest.01-18). The
     summary line counts the tests with error lines, and the exit code is not 0 when there are any.
     Negative controls: with one INT 10h function a no-op (Machine.noop), tests 1 (AH=00h),
@@ -2346,13 +2345,9 @@ def t_vgatest(c: Ctx) -> str:
     z = zipfile.ZipFile(zpath)
     exe = z.read('VGATEST.EXE')
     tables = {n: z.read(n) for n in z.namelist() if n.endswith(('.COL', '.MON'))}
-    old_mon, old_noop = Machine.monitor, Machine.noop
-    Machine.monitor = 'colour'          # the card drives a colour display (3C2h reads 70h in colour modes)
-    try:
-        m = c.machine(keys=[])          # the no-op runs below run POST themselves (Machine.noop)
-        r = m.run_exe(exe, 'OUT.TXT -f', max_insn=8_000_000_000, files=tables)
-    finally:
-        Machine.monitor, Machine.noop = old_mon, old_noop
+    old_noop = Machine.noop
+    m = c.machine(keys=[])              # the no-op runs below run POST themselves (Machine.noop)
+    r = m.run_exe(exe, 'OUT.TXT -f', max_insn=8_000_000_000, files=tables)
     c.save('VGATEST', r)
     kept = sorted(f for f in os.listdir(c.logs) if f.startswith('VGATEST-') and f.endswith(('.COL', '.MON')))
     check(not kept, 'the input tables kept in the logs: %s (RX-14 refuses them in the return export)' % kept)
@@ -3168,74 +3163,6 @@ def t_lines200(c: Ctx) -> str:
         back += ' 03h after AL=02h: height %d CR09 %02X' % (m.mem(0x485, 1)[0], m.r['crtc'].get(9, 0))
     c.sub('lines200.back', 'FAIL' if back else 'PASS', back.strip())
     return 'modes 00h-03h at 200 lines%s' % ('' if font else ' (no build/fonts/VGA-ROM.F08: font not checked)')
-
-
-def t_sense(c: Ctx) -> str:
-    """Milestone 5, the monitor sense at POST (docs/cleanroom/spec-d-sense.md). With each display kind
-    attached (Machine.monitor, src/emu/monitor.py) POST must run the sense procedure (SENSE-2: drive one
-    channel of DAC palette register 0 at a time to full scale, read 3C2h bit 4) and classify the
-    display (SENSE-3), leaving the result of SENSE-5/6/7 in the BIOS data area, with AH=12h BL=10h
-    and the AH=1Bh state block byte 2Dh agreeing (SENSE-8); after the sense the DAC, the attribute
-    controller and 3C2h bits 3-2 are as before it (SENSE-4). No ROM at the current level implements
-    this (EXPECTED_FAIL): ours and the stock ones run POST-42, always colour."""
-    old = Machine.monitor
-    fails = []
-    try:
-        def hygiene(m: Machine) -> tuple[Any, ...]:
-            """The state SENSE-4 says the sense must restore: DAC entry 0, the attribute controller
-            (registers, index, flip-flop) and 3C2h bits 3-2, taken right after POST."""
-            return (list(m.dac[0]), dict(m.r['atc']), m.r['ai'], m.r['aff'], m.r['misc'] & 0x0C)
-
-        base = Machine(c.rom)                       # no monitor: the reference POST state (SENSE-4)
-        base.post()
-        base_h = hygiene(base)
-        summary = []
-        for kind in KINDS:
-            Machine.monitor = kind
-            m = Machine(c.rom)
-            sense_reads: list[tuple[int, ...]] = []    # DAC palette entry 0 at each 3C2h read during POST
-
-            def h_in(uc: Any, port: int, size: int, ud: Any, m: Machine = m,
-                     sense_reads: list[tuple[int, ...]] = sense_reads) -> None:
-                if port == 0x3C2:
-                    sense_reads.append(tuple(m.dac[0]))
-
-            hi = m.mu.hook_add(UC_HOOK_INSN, h_in, None, 1, 0, UC_X86_INS_IN)
-            m.post()
-            m.mu.hook_del(hi)
-            h = hygiene(m)                          # before any INT 10h call of this test touches the ATC
-            mono = kind == 'mono'
-            exp_mode = 0x07 if mono else 0x03       # SENSE-5/6/7: 'none' behaves exactly as colour
-
-            def chk(cond: object, what: str) -> None:
-                if not cond:
-                    fails.append('%s: %s' % (kind, what))
-
-            chk(m.mem(0x449, 1)[0] == exp_mode,
-                'power-on mode %02Xh, expected %02Xh' % (m.mem(0x449, 1)[0], exp_mode))
-            chk(m.mem(0x489, 1)[0] & 0x04 == (0x04 if mono else 0),
-                '0040:0089h bit 2 (monochrome display) = %d' % ((m.mem(0x489, 1)[0] >> 2) & 1))
-            chk(m.mem(0x487, 1)[0] & 0x02 == (0x02 if mono else 0),
-                '0040:0087h bit 1 (mono monitor) = %d' % ((m.mem(0x487, 1)[0] >> 1) & 1))
-            chk(word(m, 0x410) & 0x30 == (0x30 if mono else 0x20),
-                'equipment word bits 5-4 = %02Xh' % (word(m, 0x410) & 0x30))
-            chk(word(m, 0x463) == (0x3B4 if mono else 0x3D4), 'CRTC port %04Xh' % word(m, 0x463))
-            r = m.int10(0x1210, bx=0x10)            # AH=12h BL=10h (SENSE-8)
-            chk(r['bx'] >> 8 == (1 if mono else 0), 'AH=12h BL=10h: BH=%02Xh' % (r['bx'] >> 8))
-            chk(m.state_block()[0x2D] & 0x04 == (0x04 if mono else 0),
-                'state block 2Dh bit 2 = %d' % ((m.state_block()[0x2D] >> 2) & 1))
-            # SENSE-4: the sense restored the DAC, the attribute controller and 3C2h bits 3-2
-            chk(h == base_h, 'after POST: DAC entry 0 / ATC / MISC bits 3-2 = %s, reference %s' % (h, base_h))
-            # SENSE-2/3: three reads of 3C2h, one per single-channel full-scale drive of entry 0
-            drives = {e for e in sense_reads if e in ((63, 0, 0), (0, 63, 0), (0, 0, 63))}
-            chk(len(sense_reads) >= 3 and len(drives) == 3,
-                '%d reads of 3C2h at POST, full-scale single-channel drives seen: %s'
-                % (len(sense_reads), sorted(drives)))
-            summary.append('%s->mode %02Xh, %d sense reads' % (kind, m.mem(0x449, 1)[0], len(sense_reads)))
-    finally:
-        Machine.monitor = old
-    check(not fails, '%d of the checks failed: ' + ' / '.join(fails))
-    return '; '.join(summary)
 
 
 def t_display_switch(c: Ctx) -> str:
@@ -5510,7 +5437,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('sense', t_sense), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -5526,8 +5453,7 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # memory size (the VESA mode list, 4F06 maximum, the mode set clear of the whole memory, the
 # LFB window size in CR58); a run with --vram 4 checks these again, and VALIDATE's groups among them
 # run at 1 MB as well in every run (VALIDATE_MB). The others (VGA modes and
-# functions, the tools) give the same output with 2 and 4 MB. sense: the monitor-sense test of
-# milestone 5 (docs/cleanroom/spec-d-sense.md, t_sense with each display kind).
+# functions, the tools) give the same output with 2 and 4 MB.
 # cleanroom / clean: every expected value comes from a public source (IBM, VESA, the data book, the
 # PCI ID database, Microsoft's documented interfaces, the PCI 2.3 extract) or is pure observation;
 # no expectation or tolerated line derives from a vendor BIOS image, so the test may cross to the
@@ -5542,9 +5468,6 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # out the milestone 1 text set (modes 00h-03h and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=10h, AH=11h,
 # AH=1Bh, and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
 EXPECTED_FAIL = {
-    # sense: no ROM at the current level implements the milestone-5 monitor sense at POST
-    # (docs/cleanroom/spec-d-sense.md)
-    'sense': 'milestone 5 (spec-d SENSE-1..8): no current ROM senses the monitor at POST',
     # VBESHOW in the 132-column text modes: held back in the ROM (vesaparm.py HELD), 4F01h refuses them
     'vbeshow_text.10[9abc]h': 'VESA 109h-10Ch, held back until issue #98 (132-column text) is fixed',
     # the tests that need VBE as a whole
@@ -5574,7 +5497,6 @@ TAGS = {
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',
-    'sense': 'vga emu cleanroom sense clean',
     'display_switch': 'vga emu cleanroom clean',
     'video_state': 'vga emu cleanroom clean',
     'vbe_state': 'vbe s3 emu cleanroom clean',
@@ -5594,7 +5516,7 @@ TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VA
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
             'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_engine_fill': 10, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
-            'sense': 15, 'vgatest': 40}
+            'vgatest': 40}
 
 
 def base_only(c: Ctx, name: str, msg: str) -> int:
@@ -5771,7 +5693,7 @@ def make_parser() -> argparse.ArgumentParser:
                     '(default: $NASM, else nasm/nasm-3.02/nasm when unpacked, else nasm on the PATH)')
     ap.add_argument('-k', default='', help='run only tests whose name contains this text')
     ap.add_argument('-t', default='', help='run only tests with one of these categories (comma list: mda, cga, '
-                    'ega, vga, vbe, s3, rom, patch, call, tools, card, emu, vram, cleanroom, clean, vendor, sense)')
+                    'ega, vga, vbe, s3, rom, patch, call, tools, card, emu, vram, cleanroom, clean, vendor)')
     ap.add_argument('--list', action='store_true', help='list the tests with their categories')
     ap.add_argument('-v', action='store_true', help='print tracebacks')
     ap.add_argument('--logs', default=os.path.join(HERE, 'logs'),
@@ -5802,9 +5724,6 @@ def make_parser() -> argparse.ArgumentParser:
                     help='the chip the model is, by its S3 part number (vgaemu.CHIP_CODES): 775 = Trio64V2/DX, '
                          '765 = Trio64V+, 767 = Trio64UV+, 764 (764x, 764p) = Trio64 (764p the default), 732 = Trio32; ID registers, '
                          'PCI device and the PLL post divider follow it')
-    ap.add_argument('--monitor', choices=KINDS, default=None, help='attach a display of this kind to the card '
-                    '(Machine.monitor, src/emu/monitor.py): 3C2h bit 4 follows DAC palette register 0 and the '
-                    "display's load; default: no monitor, 3C2h reads the constant 0x10")
     ap.add_argument('--vram', type=int, choices=(1, 2, 4), default=2,
                     help='video memory size in MB (CR36 bits 7-5 after POST, and the size of Machine.vram): '
                          '2 (the card, default), 4 (the maximum of every Trio64-family chip but the Trio32; on '
@@ -5886,7 +5805,6 @@ def main() -> None:
     Machine.vram = a.vram
     Machine.chip = CHIP_CODES[a.chip]
     Machine.cr2f = CHIP_CR2F.get(a.chip)
-    Machine.monitor = a.monitor
     assert set(TAGS) == {n for n, _ in TESTS}, 'TAGS and TESTS differ'
     if a.list:
         for n, _ in TESTS:
