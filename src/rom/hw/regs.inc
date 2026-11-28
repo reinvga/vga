@@ -347,6 +347,7 @@ s3_vga_writable:
 ; that wakes through 46E8h never sees a 3C3h write (project choice: 3C3h may reach a second VGA
 ; card, spec A open question 3). The data book gives CR65 = 00h at power-on; the DSP-3364P
 ; (86C764X PnP) comes up with 04h and woke on 3C3h = 01h alone (card run, issue #58).
+; POST writes 3C3h = 01h on a Trio64V+ after the unlock as well (post_wake, POST-46).
 ; The sequencer index is kept. Clobbers: AL, DX.
 vga_enable:
         mov dx, S3_SUBSYS_ENABLE
