@@ -4,12 +4,12 @@
 ; chipfind   finds the card through the PCI BIOS (INT 1Ah AX=B102h, vendor 5333h; the device IDs are
 ;            hardware facts of the public PCI ID database, github.com/pciutils/pciids): 8901h
 ;            Trio64V2/DX/GX, 8A13h Trio3D/2X, 8904h Trio3D, 8814h Trio64UV+, 8811h: Trio64V+ when CR2F
-;            has the upper nibble 4 (the Trio64V+ data book, VP-ID-1) or is 54h (the one recorded
-;            Trio64V+ card with a 5xh code, VP-ID-1: a card observation, not a class), Trio32 or Trio64
-;            by CR2E 10h/11h when CR2F has bits 7-6 clear (T64-ID-1). An 8811h whose CR2F has bit 7 or
-;            6 set otherwise, or bits 7-6 clear with a CR2E other than 10h and 11h, is not classified:
-;            no public source names it, so chipfind reports no chip and no chip limit is judged on it.
-;            reinvga/docs cleanroom-facts/s3/chip-rules.md T64-ID-1, VP-ID-1.
+;            has bit 6 set, whatever its other bits (spec A POST-44: the data book's own test masks
+;            bit 6 alone; our two boards read 41h and 54h, VP-ID-1), Trio32 or Trio64 by CR2E 10h/11h
+;            when CR2F has bits 7-6 clear (T64-ID-1). An 8811h whose CR2F has bit 7 set and bit 6
+;            clear, or bits 7-6 clear with a CR2E other than 10h and 11h, is not classified: no
+;            public source names it, so chipfind reports no chip and no chip limit is judged on it.
+;            reinvga/docs cleanroom-facts/s3/chip-rules.md T64-ID-1, VP-ID-1; spec-a-post.md POST-44.
 ;            On a find it also runs chipidregs.
 ;            Out: CF=1 when none of them is found ([chip] = CHIP_NONE); else CF=0 and [chip] = CHIP_*,
 ;            [chipbx] = the PCI bus/device/function (BX of the PCI BIOS), [chipdev], [chiprev],
@@ -96,14 +96,10 @@ chipfind:
         mov al,CHIP_T64UVP
         cmp word [chipdev],0x8814
         je .set
-        mov al,CHIP_T64VP               ; 8811: CR2F upper nibble 4 is the Trio64V+ (VP-ID-1)
-        mov ah,[chipcr2f]
-        and ah,0xF0
-        cmp ah,0x40
-        je .set
-        cmp byte [chipcr2f],0x54        ; the recorded Trio64V+ card at 54h (VP-ID-1, one card)
-        je .set
-        test byte [chipcr2f],0xC0       ; another code with bit 7 or 6 set: no public source
+        mov al,CHIP_T64VP               ; 8811: CR2F bit 6 set is the Trio64V+ (POST-44)
+        test byte [chipcr2f],0x40
+        jnz .set
+        test byte [chipcr2f],0x80       ; bit 7 set, bit 6 clear: no public source
         jnz .no
         mov al,CHIP_T32                 ; else CR2E: 10h Trio32, 11h Trio64 (T64-ID-1)
         cmp byte [chipcr2e],0x10

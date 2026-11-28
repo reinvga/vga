@@ -152,7 +152,8 @@ Tests
                    when it lists S3 extension registers only (CR30 and up, SR9 and up) and the list
                    is not cut ('+more'), a standard register leftover stays an error
   validate_nochip  chipfind on PCI device 8811h (T64-ID-1, VP-ID-1), through VALIDATE's chip ID and MCLK
-                   lines: CR2E 10h/11h with CR2F 00h give the Trio32/Trio64 and a judged MCLK; CR2F 55h
+                   lines: CR2E 10h/11h with CR2F 00h give the Trio32/Trio64 and a judged MCLK, CR2F
+                   40h, 41h, 54h and 55h (bit 6 set, POST-44) the Trio64V+; CR2F 80h
                    and CR2E 12h are not classified: chip n/a, the POST MCLK line INFO with the limit
                    n/a, the phase-2 MCLK test a SKIP and no result (no chip limit is judged); classified:
                    one phase-2 MCLK result and no SKIP. SKIP on a model that
@@ -1453,8 +1454,10 @@ def build_validate_post(tmp: str) -> bytes:
 
 def t_validate_nochip(c: Ctx) -> str:
     """chipfind's classification of PCI device 8811h by CR2E and CR2F (T64-ID-1, VP-ID-1), seen through
-    VALIDATE's chip ID and MCLK lines: CR2E 10h Trio32 and 11h Trio64 with CR2F bits 7-6 clear; CR2F
-    55h, and CR2E 12h with CR2F 00h, have no public source and are not classified, so no chip limit is
+    VALIDATE's chip ID and MCLK lines: CR2E 10h Trio32 and 11h Trio64 with CR2F bits 7-6 clear; every
+    CR2F with bit 6 set the Trio64V+ (spec A POST-44; 40h the data book's, 41h and 54h our two boards',
+    55h one the old nibble test missed); CR2F 80h (bit 7 alone), and CR2E 12h with CR2F 00h, have no
+    public source and are not classified, so no chip limit is
     judged: the chip ID shows n/a, the POST MCLK line is INFO with the limit n/a, and the phase-2 MCLK
     test is a SKIP. Only on a model with device 8811h."""
     chip = CHIPS[Machine.chip]
@@ -1463,7 +1466,9 @@ def t_validate_nochip(c: Ctx) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_post(tmp)
     ids, old_cr2f = chip['ids'], Machine.cr2f      # Machine.cr2f (a fixture override) wins over ids: set both
-    cases = (((0x10, 0x00), 'Trio32'), ((0x11, 0x00), 'Trio64'), ((0x11, 0x55), None), ((0x12, 0x00), None))
+    cases = (((0x10, 0x00), 'Trio32'), ((0x11, 0x00), 'Trio64'), ((0x11, 0x40), 'Trio64V+'),
+             ((0x11, 0x41), 'Trio64V+'), ((0x11, 0x54), 'Trio64V+'), ((0x11, 0x55), 'Trio64V+'),
+             ((0x11, 0x80), None), ((0x12, 0x00), None))
     try:
         for (cr2e, cr2f), name in cases:
             m = c.machine()
