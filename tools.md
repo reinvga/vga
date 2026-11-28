@@ -57,7 +57,7 @@ VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 | --- | --- |
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
-| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode, the geometry and colours of each AH=0Eh text test and its first wrong pixel |
+| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode, the geometry and colours of each AH=0Eh text test and its first wrong pixel, the PIT counts of each engine fill run |
 | `/G tag[,tag...]` | run only these test groups (below) |
 | `/H`, `/?` | the help |
 
@@ -71,6 +71,16 @@ cursor, and the caller's bank (4F05h). A BIOS that draws nothing gets WARN 1 whe
 D2 = 0 (VBE 1.2 allows it) and FAIL 40h when D2 = 1. The fail bits are in the comment of `dtext` in
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM every line
 passes, in the emulator (`validate_vbe`, negative controls in `validate_direct_text`); card run pending.
+
+Graphics engine fill speed (issue #157): two INFO lines in the `core` group, `Engine fill: column,
+4 KB apart` and `Engine fill: row, one run`, each with the MCLKs a pixel, the time of the best of
+three runs and the MCLK. In mode 101h with the screen off, the engine fills 8192 pixels of 2 bytes as
+32 one-pixel columns of 256 lines 4 KB apart, so every pixel opens a new DRAM page (an entry cycle,
+6 to 9 MCLKs, T32/64 7.4), and as 32 runs of 256 pixels (page mode cycles). This is the measurement
+#157 plans for the POST to choose the display FIFO M from; the card runs set its speed classes, so
+nothing is judged. An engine that does not finish within about 27 ms gives `engine did not finish`.
+Routine block of `t_efill` in [src/tools/validate/validate.asm](src/tools/validate/validate.asm).
+In the emulator (`validate_engine_fill`) both lines read the same: the model has no memory timing.
 
 ### VBESHOW
 
