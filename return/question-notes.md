@@ -62,7 +62,7 @@ questions 15 and 16 of [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-p
 | Q-2026-11-26-1 | MODE-115 (CR16 at Vtotal - 2) | meets it; the comments in [vesaparm.py](../src/rom/vesaparm.py) still call it a choice against MODE-115 |
 | Q-2026-11-26-2 | MODE-136, MODE-137 (all modes), MODE-148 | meets them at the default MCLK; a build with another MCLK keeps the values of 50.11 MHz (lower M, safe) |
 | Q-2026-11-27-1 | MODE-152 | meets it (findings: bench run #391) |
-| Q-2026-11-27-2 | MODE-102 (all modes), M10F-1 | to change: 10Fh is still listed |
+| Q-2026-11-27-2 | MODE-102 (all modes), M10F-1 | not changed: the owner keeps 10Fh as a project decision (28 November 2026); sent back as Q-2026-11-28-3 |
 | Q-2026-11-27-3 | VBE-32, VBE-50 | meets them |
 | Q-2026-11-28-1 | TAB-22, BDA-18, B1A01-1 | to change (findings) |
 | Q-2026-11-28-2 | VBE-84 | to change: BL = 00h returns 014Fh |

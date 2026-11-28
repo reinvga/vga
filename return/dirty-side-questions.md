@@ -974,3 +974,35 @@ spec C VBE-2, VBE-3 and VBE-4.
 **Wanted:** a rule for 4F15h on these boards: the answers to BL = 00h and BL = 01h, and for each
 board the readable and writable bits that carry the DDC lines (or "no DDC path, 4F15h fails with
 AX = 014Fh"); and whether interrupts may be enabled during the read (VBE-4).
+
+## Q-2026-11-28-3
+
+**Milestone:** later
+
+**Rules:** M10F-1, MODE-102 (all modes), VBE-10, MODE-134
+
+**Question:** The owner keeps VESA mode 10Fh (320x200, colour mode 13) as a project decision (28
+November 2026), in place of decision M10F-1. Can MODE-102 (all modes), VBE-10 and the 10Fh row of
+the part B mode table allow 10Fh on the Trio64 again, on the halved 25.175 MHz DCLK (SR15 bit 4)
+and with the FIFO fetch start below? Can MODE-134 say what CR3B must be when CR00 - 5 falls on or
+before the blank start CR02? Can the next findings stop flagging 10Fh in the 4F00h list and
+4F01h/4F02h for 10Fh returning 004Fh?
+
+**Observed:** The two reasons M10F-1 gives no longer hold on our cards. (1) "It needed a fetch start
+outside MODE-134": in 10Fh, CR00 - 5 = 28h equals CR02, the blank start. Clean ROM 0.1.30 and later
+set CR3B = 2Ch (CR00 - 5, but at least CR02 + 4), with CR34 bit 4 = 1. (2) "It failed on a 1 MB
+card": with CR3B = 2Ch, `VBESHOW 10F` shows the whole picture on the ExpertColor DSP-3364P (86C764X,
+2 MB, 27 November 2026) and on the ECS VI-940 (86C764-P, 1 MB, 32-bit memory bus, 28 November 2026).
+Measured on both cards: 69.7 Hz, 31.2 kHz, 449 lines. The registers after 4F02h with 10Fh are those
+of Q-2026-11-27-2 apart from CR3B. VALIDATE runs 764x_010 and 764p_011 (both 28 November 2026) show
+no FAIL or WARN. CR3B = 20h (before the display end) garbled the picture; CR3B = 2Ah, 2Ch, 2Fh and
+CR34 = 00h each showed it whole.
+
+**Tried:** Q-2026-11-27-2 and its answer (M10F-1 in MODE-102 (all modes) and VBE-10, spec C open
+question for 10Dh-10Fh); the Trio32/Trio64 data book 7.4 (the display FIFO), 8.1.5 (colour mode 13)
+and 9.3 (SR15 bit 4); spec B MODE-134.
+
+**Wanted:** M10F-1 withdrawn: 10Fh may be offered on the Trio64 with SR15 bit 4 and CR3B at least
+CR02 + 4, and MODE-134 extended with that bound. If the dirty side still finds 10Fh outside what a
+program may rely on, a statement of what a program would see go wrong, so that the owner can weigh
+it.
