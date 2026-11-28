@@ -297,3 +297,18 @@ VESAPublicStandards, files `VBE/VBEDDC11.PDF`, VBE/DDC 1.1 of 18 November 1999, 
 standards/vesa/, not yet added to the repository. VGADOC's
 [VESA.TXT](../standards/thoegersen/VESA.TXT) also covers 4F10h. The wiring of the DDC lines on each board (#136) can be measured at the general output port
 pins.
+
+### Q-2026-11-28-2: 4F15h (VBE/DDC) on the 764 boards (open, 28 November 2026)
+
+**Background:** issue #136 wants a real EDID read. The function itself is defined by VBE/DDC 1.1,
+which the question cites although the copy is not committed to this repository (owner, 28 November
+2026). What only the dirty side can say is how 4F15h behaves on our three 764 boards and which bits
+carry the DDC lines there. The answer may be that the boards have no DDC path; then the 764 keeps
+the AX = 014Fh stub and #136 covers the V+ and V2 (the MMFF20h serial port) only.
+
+**Plan while open:** keep the stub. The board wiring can still be measured at the general output
+port pins (spec A open question 9), and that would answer part (3) of the question on the clean side.
+
+**Deferred, not asked yet (owner, 28 November 2026):** AH=0Eh in the direct colour modes (#77;
+the owner wants it, the question waits) and 4F10h (VBE/PM, #81, FDAPM VGAOFF). Output in 104h
+(#75) is asked only if the survey #73 finds programs that use it.
