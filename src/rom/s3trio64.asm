@@ -88,7 +88,8 @@
 ;   post/               the power-on self test
 ;     chip.inc          the order of the steps; wake-up, PCI, linear addressing, memory clock
 ;     memsize.inc       the DRAM power-up and the memory size
-;     s3state.inc       the graphics engine, the S3 registers after POST, the BIOS data
+;     s3state.inc       the graphics engine, the S3 registers after POST, the BIOS data,
+;                       the locks and indexes POST leaves
 ;     signon.inc        the sign-on and the teletype print routines
 ;   int10.inc           the INT 10h entry and the dispatch table by AH
 ;   mode/               the modes and AH=00h, 0Fh, the mode set
@@ -229,8 +230,9 @@ pcir:   db "PCIR"               ; 00h: signature
 ;
 ; The steps: hook INT 10h, run the POST steps (post/chip.inc, the order of POST-40), set mode 03h
 ; through our own INT 10h (the power-on mode on a colour display, POST-34), print the sign-on
-; (POST-39), lock the S3 registers again (POST-8), and hold the screen about 2 s, silently, so
-; the sign-on can be read before the system BIOS goes on.
+; (POST-39), lock the S3 registers again (POST-8) and point the index registers at standard
+; registers (CONV-14), and hold the screen about 2 s, silently, so the sign-on can be read
+; before the system BIOS goes on.
 ;
 ; Once per machine, not once per call: a BIOS may call the entry twice (the old PCI BIOS
 ; convention) or find a second copy of the image while scanning for 55h AAh, so a later call
@@ -272,7 +274,7 @@ init:   pusha
         mov al, 2               ; P2: after the sign-on
         call diag_point
 %endif
-        call s3_lock            ; POST-8
+        call post_lock          ; POST-8, CONV-14
         mov cx, 36              ; 36 x 54.9 ms: about 2 s
         call hold
 %ifdef DIAG
