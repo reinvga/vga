@@ -65,8 +65,9 @@ TEXT_EXT = ('.txt', '.log', '.dbg', '.md')
 RUN_KEYS = ('Date', 'Card', 'Monitor', 'ROM SHA-256', 'Command')
 Q_FIELDS = ('Milestone', 'Rules', 'Question', 'Observed', 'Tried', 'Wanted')
 # a rule ID in the Rules field: a prefix, any further hyphenated parts and dotted numbers, then -n
-# (MODE-135, B12.35-4, T64-ID-1, V2-PCI-1; issue #108)
-RULE_ID = r'[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*(?:\.[A-Z0-9]+)*-\d+'
+# (MODE-135, B12.35-4, T64-ID-1, V2-PCI-1; issue #108), and the qualifier in brackets some rows of
+# part B carry, a row of its own ("MODE-102 (all modes)", spec-b-modeset.md; issue #206)
+RULE_ID = r'[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*(?:\.[A-Z0-9]+)*-\d+(?: \([a-z]+(?: [a-z]+)*\))?'
 MIN_LINE = 20                     # RX-16: lines this long or longer are compared
 # RX-18: an instruction with a register or memory first operand ("mov al, 3", "out dx, al")
 ASM = re.compile(r'\b(?:mov|movzx|movsx|out|in|push|pop|xor|and|or|add|adc|sub|sbb|cmp|test|shl|shr'

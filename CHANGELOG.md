@@ -14,6 +14,9 @@ Cursor emulation (#189 group B); emulator only.
   (0E0Fh at 16 lines), and turns a start above a non-zero end into the end line down to the last
   line (0201h gives 01h/0Fh at 16 lines) (B01-5, B01-9, B01-10). 0607h still gives 0D0Eh at 16
   lines and 0B0Ch at 14.
+- Questions on 4F15h (VBE/DDC) on the Trio64V+ boards to the dirty side (Q-2026-11-28-4, #205,
+  for #136). The return export's questions check takes a rule ID with its qualifier, such as
+  MODE-102 (all modes) (#205, fixes #206).
 
 ## ROM 0.7.5 (2026-11-28)
 
