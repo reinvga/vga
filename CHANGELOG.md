@@ -5,6 +5,66 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.7.0 to 0.7.4 (2026-11-28)
+
+The owner set the version to 0.7 (tools 1.0.3) (#180). The dirty side's export of 28 November
+(7851ace, #185) brought 19 findings (issue #189, groups A-H) and the Trio64V+ rules (POST-43 to
+POST-50). Every change below is checked in the emulator only; no card has run a 0.7 ROM yet.
+
+- One image for every chip and board: the 32 KB image is written twice into the 64 KB file, so a
+  board may map either half; `86c764p-hi.vbi` is gone (ROM-4, #195). The file is `86c764.vbi`,
+  for the 86C764-P and the 86C764X alike (it was `86c764p.vbi`), and `make vbios-86c765` copies it
+  to `86c765.vbi` for the Trio64V+; CI runs the ROM tests and the whole emulator suite on the
+  Trio64V+ model too (#198, #199). Our
+  86Box fork loads the two names (reinvga/86Box#5, #6).
+- Trio64V+ (#197, group E, #118): the sign-on names "Trio64V+ 86C765" and "1-cycle EDO"; POST
+  writes 3C3h = 01h on it, tries 4 MB with EDO memory too, and clears CR65 bits 4-3 and CR66 bit 3
+  (before bit 7). A V+ strapped for the Trio64-compatible mode takes the Trio64 rows.
+- POST waits at least 2 ms on the PIT before its first access to the chip, for the DRAM and the
+  chip to be ready after power-on (owner's choice; the DRAM sheets ask for 500 us) (#197).
+- Up to 4 MB of video memory on every chip, as far as its data book allows (owner's decision):
+  4 MB on a Trio64 with fast page memory only, on a Trio64V+ with either type (#197).
+- POST runs in full on every init call, a repeated one too, apart from the INT 10h hook and the
+  2 s hold; SRA bit 6 is cleared with EDO memory; CR59/CR5A are left alone when AX does not
+  address our card (#194, group D).
+- The index registers are left on SR04, GR06 and CR0F after POST, and text output keeps the
+  caller's sequencer index (#191, group A).
+- 0040:0087h bit 1 follows the mode (mono or colour); a four-page palette setting (AX=1013h)
+  clears AR14 bits 1-0 (#193, group G).
+- The display combination table is IBM's 16 entries, with 0040:008Ah = 0Bh after POST: Fallout!
+  reaches its menu in 86Box (#190, issue #176).
+- 4F15h BL=00h reports no DDC level (AX=004Fh, BX=0000h), as a board without DDC lines (#196,
+  group H). 10Fh stays offered, a project decision against the dirty side's M10F-1
+  (Q-2026-11-28-3, #192).
+- Emulator: the milestone-5 monitor model is removed (#188). Tests for each group above.
+- Still open from #189: group B (cursor emulation) and group F (AH=09h in the graphics modes).
+
+## ROM 0.1.24 to 0.1.30 (2026-11-25 to 2026-11-27)
+
+The Windows 98 bugs, the display FIFO and 10Fh. All three 764 cards ran 0.1.30 code on
+28 November: 158 PASS / 0 FAIL / 0 WARN on the VI-941B and the DSP-3364P, 148 / 0 / 0 on the
+VI-940 (1 MB); the Hercules Terminator 64 (86C765) ran it with a black picture (#182, #181).
+
+- AH=12h BL=35h switches the display through 46E8h and 3C3h; VALIDATE tests BL=35h and AX=1A01h,
+  both pass on the 764 cards (0.1.24, #144, #145, issue #143).
+- AH=0Eh draws in the VESA direct colour modes 10Dh-117h, so DOS output is seen there; VALIDATE
+  and VBESHOW test it (0.1.25, #146, #150, issue #77).
+- Windows 98 SE: the video comes back on after a status read, and every mode set turns the
+  hardware cursor (CR45) off (0.1.26, #151, issues #148, #149); the VESA modes end the vertical
+  blank at VT - 2 (0.1.27, #154, issue #152); every mode set turns memory-mapped I/O off (0.1.28,
+  #155, issue #153).
+- The display FIFO M of the VESA modes comes from the 9-MCLK entry cycle and the memory size:
+  the mouse streaks under Windows 98 are gone (0.1.29, #159, issue #156).
+- 10Fh starts the FIFO fetch past the blank start (CR3B = 2Ch): no more repeated slice on the
+  764 cards (0.1.30, #169, issue #165).
+- Tools: the standard mode viewers draw the planar and CGA modes right (#168); VALIDATE times the
+  graphics engine fill (INFO, #178); VGALOG reads our ROM version (#171); RUNTESTS.BAT takes an
+  optional card label (#160); dead code removed (#139).
+- Emulator tests: fewer repeated runs and every test says what it tests (#162, #163). Docs: what
+  DOS games ask of the ROM (#175); the floating straps of the DSP-3364P (#141, #142).
+- Questions to the dirty side: Q-2026-11-25-7 (#147), Q-2026-11-26-2 (#158), Q-2026-11-27-1 to 3
+  (#161, #166, #172), Q-2026-11-28-1 and 2 (#177, #179, #184), the V+ black picture (#183).
+
 ## ROM 0.1.22 to 0.1.23 (2026-11-25)
 
 VBE 1.2 complete; the graphics engine clears video memory at a VESA mode set.

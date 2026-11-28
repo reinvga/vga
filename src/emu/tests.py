@@ -2,7 +2,7 @@
 """tests.py - emulator tests for the Trio64V2 VBIOS and the DOS tools (needs python3 and unicorn).
 
     python3 src/emu/tests.py --rom 764PM50.BIN [--build build] [-k name] [-v]   (--chip 764p, the default)
-    make check                     (-t clean on the ROM built here, build/video/rein/86c764p.vbi)
+    make check                     (-t clean on the ROM built here, build/video/rein/86c764.vbi)
     make check ROM=764PM50.BIN CHIP=764x
 
 The ROM image is not in the repository; pass the 64 KB image of the card. The tools run with /V;
