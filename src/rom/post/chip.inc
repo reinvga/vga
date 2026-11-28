@@ -3,7 +3,9 @@
 ;
 ; Steps, in the order init calls them (the order is spec A's, POST-40, because each step needs
 ; the one before; T32/64 section 11, "Software Setup", gives the chip's own start-up order):
-;   post_wake      wake the chip up and open its registers         (POST-2, POST-3, POST-35)
+;   (init first waits the power-up pause, at least 2 ms, s3trio64.asm; POST-41)
+;   post_wake      wake the chip up and open its registers         (POST-2, POST-3, POST-35,
+;                  POST-46)
 ;   post_pci       turn on the card's PCI I/O and memory decoding  (POST-1, POST-9)
 ;   post_linear    linear addressing off                            (POST-11, POST-13)
 ;   post_mclk      program the memory clock                         (POST-21 to POST-27)
@@ -29,6 +31,10 @@
 ; The wake-up sequence is the data book's (POST-2; T32/64 11.1 "Chip Wakeup", 14.6): setup mode,
 ; "respond" in the setup option register, then operational mode with the decoders on
 ; (vga_enable, which also wakes a board whose setup register is 3C3h, issue #58).
+; A Trio64V+ wakes by 3C3h = 01h (video subsystem enabled; V+ 13.1, its book has no setup mode),
+; and POST-46 asks for 3C3h bit 0 = 1 after POST on it whatever the sequencer answered before, so
+; once the unlock lets is_vplus tell, a Trio64V+ gets the write. A Trio64 gets it only from
+; vga_enable when it does not answer: 3C3h may reach a second VGA card (spec A open question 3).
 ; Clobbers: AX, BL, DX.
 ; ---------------------------------------------------------------------------
 post_wake:
@@ -40,8 +46,39 @@ post_wake:
         out dx, al
         call vga_enable         ; operational mode, address decoders on
         call s3_unlock          ; POST-3
-        call s3_vga_writable    ; POST-35
+        call is_vplus
+        jnz .vga
+        mov dx, VGA_ENABLE
+        mov al, 0x01            ; video subsystem enabled (POST-46)
+        out dx, al
+.vga:   call s3_vga_writable    ; POST-35
         ret
+
+; ---------------------------------------------------------------------------
+; is_vplus: ZF = 1 on a Trio64V+ in LPB mode, the chip the Trio64V+ rows of spec A are for
+; (POST-44): CR30 = E1h and CR2E = 11h, as on a Trio64, and CR2F bit 6 = 1 (a Trio64 reads 0;
+; every CR2F with bit 6 set is a Trio64V+, the two boards read 41h and 54h), then CR6F bit 0 = 0
+; (strapped: 0 LPB mode; 1 the Trio64-compatible mode, which takes the Trio64 rows, VP-SYS-1).
+; In: the S3 registers unlocked (CR39 = A5h also opens CR6F, POST-45). Clobbers: AX.
+; ---------------------------------------------------------------------------
+is_vplus:
+        mov al, 0x30
+        call cr_get
+        cmp ah, 0xE1
+        jne .done
+        mov al, 0x2E
+        call cr_get
+        cmp ah, 0x11
+        jne .done
+        mov al, 0x2F
+        call cr_get
+        not ah                  ; bit 6 = 0 on a Trio64V+
+        test ah, 0x40
+        jnz .done               ; a Trio64: ZF = 0
+        mov al, 0x6F
+        call cr_get
+        test ah, 0x01           ; ZF = 1: LPB mode
+.done:  ret
 
 ; ---------------------------------------------------------------------------
 ; post_pci: if the device at the PCI address the system BIOS passed in AX is ours (vendor 5333h,

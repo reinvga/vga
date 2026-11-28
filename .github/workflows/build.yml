@@ -4,7 +4,7 @@
 # fails the build. tools builds the DOS tools (make build/TOOLS.ZIP) and publishes them as
 # tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios-86c764 vbios-86c765:
 # build/video/rein/86c764p.vbi and its copy under the Trio64V+ name, 86c765.vbi), runs it in the
-# emulator (make vbios-86c764-test) and publishes
+# emulator (make vbios-86c764-test, and make vbios-86c765-test with the Trio64V+ model) and publishes
 # rom-<version>-<shortsha>.zip: the ROM (86c764p.vbi and 86c765.vbi, the image in both halves) with
 # Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
 # glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
@@ -141,6 +141,10 @@ jobs:
 
       - name: Run the emulator tests
         run: make vbios-86c764-test
+
+      # the same tests on the Trio64V+ model (--chip 765): the V+ rows of POST (POST-44 to POST-50)
+      - name: Run the emulator tests on the Trio64V+
+        run: make vbios-86c765-test
 
       # the ROM and its notices in one flat zip; the version a.b.c and the 8-digit short SHA are the
       # ones the sign-on shows (reinVGA-<version>-<sha>, src/rom/build.py)
