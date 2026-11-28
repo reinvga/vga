@@ -38,7 +38,11 @@ VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
 TOOLS = BIOS  # the tools are in this repository (src/tools); make tools builds them in build/
 ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM in it
-CARD_ROM = "video/rein/86c764p.vbi"  # our fork's reinVGA Trio64 entry loads roms/<this>
+# the clean ROM's file names under a ROM path: make builds the image as 86c764p.vbi and copies it
+# to 86c765.vbi (make vbios-86c765); our fork's reinVGA Trio64 entry loads roms/<the first>, its
+# reinVGA Trio64V+ entry roms/<the second>. Both are the same bytes
+CARD_ROMS = {"764": "video/rein/86c764p.vbi", "765": "video/rein/86c765.vbi"}
+CARD_ROM = CARD_ROMS[os.environ.get("REIN_CARD", "764")]
 ROM = ROMS / CARD_ROM
 DIAG = ROMS / "diag"  # the diagnostic build's ROM set (make vbios-86c764-diag), never a ROM path
 OUT = BIOS / "build/86box-vm"  # the scratch VM, not an 86Box build
@@ -48,7 +52,7 @@ DISK = SCRATCH / "hdd.vhd"
 SOCK = OUT / "automation.sock"
 # The video card allowed, with its BIOS choice: our fork's vid_s3.c entry that loads CARD_ROM;
 # 86Box's default, Phoenix, and the others load vendor ROM files. REIN_CARD=765 picks the
-# Trio64V+ ("reinVGA Trio64V+", the same clean ROM file) instead of the Trio64.
+# Trio64V+ ("reinVGA Trio64V+", the same clean ROM as 86c765.vbi) instead of the Trio64.
 # (86Box writes the card's section as "S3 Trio64 PCI #1", and reads it without the "#1" too)
 CARDS = {
     "764": ("s3_trio64_pci", ("S3 Trio64 PCI #1", "bios", "rein_trio64_pci", "reinVGA Trio64")),
@@ -211,10 +215,11 @@ def check() -> None:
             continue
         files = sorted((Path(r) / f).relative_to(ROMS).as_posix()
                        for r, _, fs in os.walk(d, followlinks=True) for f in fs)
-        if files != [CARD_ROM]:
+        if CARD_ROM not in files or not set(files) <= set(CARD_ROMS.values()) \
+                or not all(ours(ROMS / f) for f in files):
             bad.append(f"{d}: {files}")
     if not ROM.is_file():
-        bad.append(f"{ROM} missing: make vbios-86c764")
+        bad.append(f"{ROM} missing: make vbios-86c764 vbios-86c765")
     if bad:
         die("86BOX-HOST not met:\n  " + "\n  ".join(bad))
     check_cfg(VM / "86box.cfg")

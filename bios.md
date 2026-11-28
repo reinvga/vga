@@ -23,7 +23,7 @@ clean-room distribution: its contents, related repositories, and the emulator se
 - `build/video/rein/86c765.vbi`: the same file under the Trio64V+ (86C765) name, for flashing a V+ card
   (`make vbios-86c765`; `make vbios-86c765-test` runs the rom_test tests on it with the Trio64V+ model).
   One image serves both chips: they share the PCI IDs 5333:8811 and the ROM tells them apart by CR2F
-  (POST-43, POST-44). Our 86Box fork's "reinVGA Trio64V+" entry still loads `86c764p.vbi`.
+  (POST-43, POST-44). Our 86Box fork's "reinVGA Trio64V+" entry loads it under this name.
 - `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
 - `build/FONTS.TXT`: which ROM fonts are Gil's (unmodified) and which are ours (the narrowed 8x16 glyphs, the 9x14
   alternates), from `src/rom/FONTS.TXT`; it ships with the ROM too.
