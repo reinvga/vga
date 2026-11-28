@@ -4417,6 +4417,39 @@ def t_int10_cursor_off(c: Ctx) -> None:
     m.int10(0x1200, bx=0x34)
 
 
+
+def t_int10_cursor_emulate(c: Ctx) -> None:
+    """AH=01h with cursor emulation on (AX=1200h BL=34h) in mode 03h at 200, 350 and 400 lines, in
+    80x50 (AX=1112h, 8 lines) and in mode 07h at 400 lines: CR0Ah/CR0Bh get the adjustments of B01-5 in
+    an 8-line cell too, a shape ending on the last line of an 8- or 16-line cell is kept (B01-9), a
+    start above a non-zero end becomes CL / the last line (B01-10), and 0607h stays 0D0Eh at 16 lines
+    and 0B0Ch at 14 (B00-18). 0040:0060h keeps CX as given (B01-2). Issue #189 group B."""
+    m = c.machine()
+    keep = [0x0E0F, 0x0F0F] + [ch << 8 | 0x0F for ch in (*range(0x03, 0x08), *range(0x09, 0x0D))]
+    eight = [(0x0104, 0x0107), (0x0005, 0x0007), (0x0306, 0x0407), (0x0D0E, 0x0607), (0x0E0F, 0x0607),
+             (0x0004, 0x0007), (0x0506, 0x0607), (0x0607, 0x0607), (0x0307, 0x0307), (0x0201, 0x0107)]
+    sixteen = [(cx, cx) for cx in keep] + [(0x0201, 0x010F), (0x0706, 0x060F), (0x0F08, 0x080F),
+                                            (0x1F10, 0x100F), (0x0607, 0x0D0E), (0x0500, 0x0500)]
+    setups = [('mode 03h, 200 lines', 0x00, 0x03, False, eight),
+              ('mode 03h, 80x50', 0x02, 0x03, True, eight),
+              ('mode 03h, 350 lines', 0x01, 0x03, False, [(0x0201, 0x010D), (0x0607, 0x0B0C), (0x0103, 0x0103)]),
+              ('mode 03h, 400 lines', 0x02, 0x03, False, sixteen),
+              ('mode 07h, 400 lines', 0x02, 0x07, False, [(cx, cx) for cx in keep] + [(0x0201, 0x010F)])]
+    m.int10(0x1200, bx=0x34)
+    for name, lines, mode, font8, cases in setups:
+        m.int10(0x1200 | lines, bx=0x30)
+        m.int10(mode)
+        if font8:
+            m.int10(0x1112, bx=0x0000)
+        cr = m.r['crtc']
+        for cx, want in cases:
+            m.int10(0x0100, cx=cx)
+            got = cr.get(0x0A, 0) << 8 | cr.get(0x0B, 0)
+            check(got == want and bda(m, 0x60, 2) == cx, '%s (cell %d), CX=%04X: CR0A/0B %04X, 0040:0060h %04X; '
+                  'expected %04X and %04X' % (name, bda(m, 0x85), cx, got, bda(m, 0x60, 2), want, cx))
+    m.int10(0x1202, bx=0x30)
+    m.int10(0x03)
+
 def t_int10_cga_palette(c: Ctx) -> None:
     """AH=0Bh (B0B-1 to B0B-7): 0040:0066h takes BL bits 4-0 (BH=00h) or bit 0 as bit 5 (BH=01h);
     mode 03h: the border AR11 only, in RGBI coding (B0B-2, B0B-3); mode 04h: after the mode set
@@ -5508,7 +5541,7 @@ def t_window_map(c: Ctx) -> str:
 CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn in rom_test.TESTS] +
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13),
-               ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cga_palette', t_int10_cga_palette),
+               ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
                ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.direct_text', t_int10_direct_text), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
