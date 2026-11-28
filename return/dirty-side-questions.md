@@ -878,8 +878,9 @@ recordings of 406 shareware games. After POST 0040:008Ah = 00h and the DCC table
 08h 00h (VGA with colour display, no second display); AX=1A00h returns AL = 1Ah, BX = 0008h. The
 game Fallout! (1991 and 1992 versions) calls AX=1A00h, ignores what it returns, reads 0040:008Ah
 itself and stops with "A Color VGA or MCGA video card is required to run FallOut" unless the byte
-is 07h or more (its code, unpacked from its LZEXE file: `mov ax,1A00h`, `int 10h`, then the byte at
-0040:008Ah compared with 7, `jnl` past the message). No other game of the 406 reads it this way.
+is 07h or more (seen in its LZEXE-unpacked program: it calls INT 10h function 1Ah subfunction 00h,
+then compares the byte at 0040:008Ah with 7 and skips the message only when it is not less). No
+other game of the 406 reads it this way.
 Issue #176.
 
 **Tried:** RBIL MEM 0040:008Ah, MEM 0040:00A8h, tables #M0037 to #M0040 (the layouts and the display
