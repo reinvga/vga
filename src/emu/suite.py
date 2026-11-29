@@ -7,11 +7,12 @@ side by side, then one result from all of them.
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
 each VALIDATE group (tests.py validate.<tag>, VALIDATE /G <tag>) as "tests.py --tests validate.<tag>";
 each part of REST_PARTS (the slow tests outside the groups, the longest alone) as "tests.py --tests <its
-tests>"; each group of CHIP_GROUPS, the tests whose result depends on the chip model, as "tests.py
+tests>"; each group of CHIP_GROUPS (764, 765), the tests whose result depends on the chip model, as "tests.py
 --tests <its tests> --chip <its chip>"; and "rest", every other test, as "tests.py --skip <all of
 those>", so a test that is new or renamed still runs there. The ROM is one image for the Trio64 and
 the Trio64V+ (86c764_or_765.vbi, POST-43), so every other test runs once, on the model --chip names
-(764p, the default), and only the 765 group runs on the Trio64V+ model. At most --at-once processes run at a time (default: the number of cores +
+(764p, the default), the Trio64-only tests in the 764 group, and only the 765 group runs on the
+Trio64V+ model. At most --at-once processes run at a time (default: the number of cores +
 1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
 at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
 the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
@@ -47,20 +48,21 @@ REST_PARTS = {
 }
 # The tests whose result depends on the chip model, in a group (a process) of their own that runs
 # them with --chip <chip> (CI's 764p and 765 runs of the whole suite differed in these alone, run
-# 46251253971): 'only' runs on that model alone (engine_init's first engine commands are a
-# Trio64V+ family rule, it SKIPs on a Trio64), so the other processes leave it out; 'also' runs
-# on the --chip model as well: the code each tool reports (NEXTNAME), the SR8 lock, the extra PCI
-# devices (VGAREGS), the Trio64V+ CR66 rules of VALIDATE's VESA modes, and the sign-on and the
-# memory sizing (1-cycle EDO, POST-44, POST-47). The Trio64-only tests (sr8_readback,
-# validate_mclk_board) stay in the other processes, on the 764p model.
+# 46251253971): 'only' runs on that model alone, so the other processes leave it out; 'also' runs
+# on the --chip model as well. 764: the Trio64-only tests, the SR8 readback of bits 7-4 (T64-REG-1)
+# and the MCLK board policy, which SKIP on another chip. 765: engine_init (its first engine
+# commands are a Trio64V+ family rule, it SKIPs on a Trio64) alone; also the code each tool reports
+# (NEXTNAME), the SR8 lock, the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of VALIDATE's
+# VESA modes, and the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47).
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
+    '764': ('764p', ('sr8_readback', 'validate_mclk_board'), ()),
     '765': ('765', ('engine_init',),
             ('nextname', 'sr8_lock', 'vgaregs_pci', 'validate.vesamodes', 'rom.signon', 'rom.memsize')),
 }
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
 # runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest
 # (not measured yet). Refresh from the "ended" lines of a CI run when they shift.
-SECONDS = {'vgatest': 120, '765': 20, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
+SECONDS = {'vgatest': 120, '765': 20, '764': 35, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
            'vgalog_post': 32, 'validate_vga': 29, 'vbe_rom': 27, 'vbeshow': 26,
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,

@@ -14,7 +14,7 @@ Build and CI only; the ROM code is that of 0.8.1.
   both chip models. Our 86Box fork's reinVGA entries load the new name.
 - CI runs the emulator suite once, as "emu-suite (video bios)": every test on the Trio64 model,
   and the tests that depend on the chip model again on the Trio64V+ model, in the `765` group
-  of [src/emu/suite.py](src/emu/suite.py), which ends with a table of each group's counts.
+  of [src/emu/suite.py](src/emu/suite.py) (the Trio64-only tests in a `764` group), which ends with a table of each group's counts.
 
 ## ROM 0.8.1 (2026-11-29)
 

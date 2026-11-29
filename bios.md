@@ -161,7 +161,8 @@ files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` re
 The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
 artifacts, unpacked, once, on the Trio64 model (`--chip 764p`), through
 [src/emu/suite.py](src/emu/suite.py): the tests whose result depends on the chip model run once more
-on the Trio64V+ model, in the `765` group (`CHIP_GROUPS`, one image serves both chips); each VALIDATE test group
+on the Trio64V+ model, in the `765` group, and the Trio64-only tests are in a `764` group
+(`CHIP_GROUPS`, one image serves both chips); each VALIDATE test group
 (`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, so do the longest
 other tests (alone or in small parts, `REST_PARTS`), and the other tests in one more process; the
 number of cores plus one of them run at a time (`--at-once`, 3 on the two-core runner), the slowest

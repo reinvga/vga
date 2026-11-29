@@ -59,7 +59,8 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 - [src/emu/suite.py](src/emu/suite.py) runs [src/emu/tests.py](src/emu/tests.py) on the ROM and the
   tools the other two jobs built, once: every test on the 86C764P model (`--chip 764p`), and the
   tests whose result depends on the chip model (`CHIP_GROUPS` in suite.py) once more on the
-  Trio64V+ model, in the `765` group. A test of another chip SKIPs.
+  Trio64V+ model, in the `765` group; the Trio64-only tests are in the `764` group. A test of
+  another chip SKIPs.
 - It splits the tests over several emulator processes (each VALIDATE test group and each of the
   longest other tests in one of its own),
   runs cores + 1 of them at a time, the slowest first, and prints a table of the groups (the counts
