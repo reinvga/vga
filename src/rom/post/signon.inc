@@ -3,8 +3,8 @@
 ;
 ; The sign-on is two lines, every value read from the chip while the S3 registers are unlocked:
 ;   reinVGA-0.1.0-a76af67e
-;   S3 Trio64 86C764-P rev 02, 2MB EDO 50.1MHz
-;   S3 Trio64V+ 86C765 rev 54, 2MB 1-cycle EDO 50.1MHz    (a Trio64V+)
+;   S3 Trio64 86C764-P rev 02, 2MB EDO 55.0MHz
+;   S3 Trio64V+ 86C765 rev 54, 2MB 1-cycle EDO 55.0MHz    (a Trio64V+)
 ; Line 1 is the ROM's own name and version a.b.c with the commit of its source (build.py: the short
 ; SHA of the last commit that changed src/rom, "+" when src/rom had changes not committed; ROM-8),
 ; padded with trailing spaces to a fixed width so its length never changes (build.py VERSION_FIELD). Line 2 names the chip maker and

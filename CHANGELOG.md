@@ -5,6 +5,12 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.8.3 (2026-11-29)
+
+- The default memory clock is 55 MHz (55.04 MHz, SR10/SR11 = 46h/79h) instead of 50 MHz
+  (50.11 MHz), the owner's choice; `make MCLK=50` still builds the 50 MHz image. The display FIFO
+  values stay those of 50.11 MHz, the slowest MCLK a build may load.
+
 ## ROM 0.8.2 (2026-11-29)
 
 Build and CI only; the ROM code is that of 0.8.1.

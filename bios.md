@@ -57,9 +57,10 @@ governs the use of the fonts and is kept whole with them.
 5333:8811 (`86c764/765 [Trio32/64/64V+]` in the PCI ID database). Options: `VENDOR=0x.... DEVICE=0x....`
 write another card's PCI IDs into the image, and `PAD=32|64|128` sets the file size in KB, with the image in
 every 32 KB block (one, two or four copies; `make clean` after changing `PAD`). `MCLK=` sets the memory
-clock POST loads, in MHz, 50 to 70 (default 50): [src/rom/build.py](src/rom/build.py) takes the PLL setting
+clock POST loads, in MHz, 50 to 70 (default 55): [src/rom/build.py](src/rom/build.py) takes the PLL setting
 nearest to it (spec A POST-23), so `MCLK=60` gives 59.96 MHz (SR10/SR11 = 42h/41h) and the default
-50.11 MHz (41h/28h); the build prints the clock and the sign-on shows it. The data book limit is 60 MHz:
+55 MHz gives 55.04 MHz (46h/79h; the owner's choice of 29 November 2026, POST-23 has 50 MHz, still
+available as `MCLK=50`, 50.11 MHz, 41h/28h); the build prints the clock and the sign-on shows it. The data book limit is 60 MHz:
 above it is an overclock of the board (POST-22), and VALIDATE reports it as WARN 02 on its MCLK line.
 A change of `MCLK` builds the ROM again (`build/mclk.txt`); `make return-export` needs the same `MCLK`.
 
