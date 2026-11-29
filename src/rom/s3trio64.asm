@@ -273,6 +273,7 @@ init:   pusha
         mov cx, POWER_UP_PAUSE
         call pit_delay          ; POST-41: the power-up pause
         call post_wake          ; POST-2, POST-3, POST-35
+        call post_dclk_pll      ; project choice: restart the pixel clock PLL (#182)
         mov bx, [bp+INIT_AX]
         call post_pci           ; POST-1, POST-9; CF = 1: not our device
         call post_linear        ; POST-11, POST-13
@@ -282,7 +283,6 @@ init:   pusha
         call post_engine        ; POST-30 to POST-33
         call post_s3_state      ; POST-36
         call post_bda           ; POST-37
-        call post_dclk          ; project choice: mode 03h's pixel clock settles first (#182)
         mov ax, 0x0003          ; mode 03h, cleared (POST-34)
         int 0x10
 %ifdef DIAG

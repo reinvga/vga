@@ -365,3 +365,16 @@ is at its MMIO address only unless bit 2 is cleared; in real mode the old MMIO w
 = 10b, A8000h-AFFFFh, V+ 15.3.1) reaches offset FF20h at AFF20h. Part (3) can also be answered on
 the clean side: drive MMFF20 bits 1-0 on a card and read the lines, or trace pins 205 and 206 to
 the connector.
+
+### Q-2026-11-29-1: a minimal VBE 2.0 with a linear frame buffer (open, 29 November 2026)
+
+**Background:** the owner asked (29 November 2026) what a minimal VBE 2.0 would cost and chose to
+ask for its rules; this lifts the scope of 24 November 2026 (VBE 1.2 only, the linear frame buffer
+off) once the rules come back. The ROM had about 4.3 KB free at 0.8.0 (main 02f86c6, 2FD0h-40BAh);
+the estimate for 4F00h, 4F01h, 4F02h/4F03h with bit 14, 4F05h and 4F07h in a linear mode, 4F09h and
+4F0Ah is 700 to 1,000 bytes, 4F0Ah (32-bit code for 4F05h, 4F07h and 4F09h) the largest part. All
+four chips have linear addressing (Trio32/64 13.1, V+ CR58, V2 3.5).
+
+**Plan while open:** nothing changes in the ROM. The tools need a way to reach the linear window
+above 1 MB (INT 15h AH=87h) to check it on the cards, and the emulator a linear frame buffer to
+judge it there; both can be prepared without the rules.

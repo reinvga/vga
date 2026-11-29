@@ -6,6 +6,7 @@
 ;   (init first waits the power-up pause, at least 2 ms, s3trio64.asm; POST-41)
 ;   post_wake      wake the chip up and open its registers         (POST-2, POST-3, POST-35,
 ;                  POST-46)
+;   post_dclk_pll  restart the pixel clock PLL                      (project choice, issue #182)
 ;   post_pci       turn on the card's PCI I/O and memory decoding  (POST-1, POST-9)
 ;   post_linear    linear addressing off                            (POST-11, POST-13)
 ;   post_engine_wait  wait for a running engine command (warm boot) (project choice)
@@ -18,7 +19,6 @@
 ;   post_s3_state  the S3 registers after POST                      (POST-36)
 ;   post_bda       BIOS data area, vectors and tables               (POST-37)
 ;                  the last four: post/s3state.inc
-;   post_dclk      mode 03h's pixel clock, then a pause             (project choice, issue #182)
 ; After the mode set and the sign-on (post/signon.inc), post_lock (post/s3state.inc) locks the
 ; S3 registers and leaves the index registers on standard registers (POST-8, CONV-14).
 ;
@@ -161,32 +161,46 @@ post_mclk:
         jmp pit_delay
 
 ; ---------------------------------------------------------------------------
-; post_dclk: select the pixel clock (DCLK) of POST's mode 03h before init sets the mode, and wait
-; for it to settle, so the mode set's first attribute palette and DAC writes come on a settled
-; clock. Project choice (owner, 28 November 2026, issue #182): on the Hercules Terminator 64
-; (Trio64V+) the attribute palette and the DAC take no write at most cold boots, from POST on
-; until the next power-off (spec A, open question 15). The mode set changes the clock in its MISC
-; write (MODE-141) a few dozen port writes before the first AR and DAC writes. A LUT write takes
-; 2 DCLKs on the V+ (V+ SR18 bit 6), and neither book gives a settling time for a new clock (V+
-; SR15, T32/64 9.2: "delayed for a short but variable period of time").
-;   1. the sequencer is held in reset while MISC changes the clock, as in the mode set (MODE-141);
-;   2. MISC bits 3-2 = 01b, the 28.322 MHz clock of the 400-line mode 03h (MISC 67h; post_bda
-;      leaves 400 lines, POST-34); the mode set writes the same clock again;
-;   3. a pause of DCLK_PAUSE, 4800 counts of PIT channel 0: at least 2 ms, 4 ms when channel 0
-;      counts by 1 (pit_delay), the same as the power-up pause (s3trio64.asm).
-; Only init waits: on good boots every later mode set changes the clock and loads the palette at
-; once, and VALIDATE's palette and DAC tests pass on every card after many of them.
-; Clobbers: AX, BX, CX, DX, DI.
+; post_dclk_pll: restart the pixel clock (DCLK) PLL: power it down (SR14 bit 0 = 1) for at least
+; 10 ms, power it up again and wait at least 10 ms for it to run (T32/64 SR14, V+ SR14: DPLL PD,
+; "used for S3 test purposes only"). Project choice (owner, 29 November 2026, issue #182), on
+; every chip: no data book asks for it or gives a PLL start-up rule.
+; The fault: on the Hercules Terminator 64 (Trio64V+) the DCLK PLL does not run after some
+; power-ons. Then the CRTC, the attribute palette and the RAMDAC's look-up table, which run on
+; DCLK, stand still (a black picture with sync), while the registers, video memory and the
+; graphics engine, on MCLK, work. Loading a new frequency (SR12, SR13, SR15) does not start it; a
+; power-down and power-up does.
+; How we found it, from the data books and bench tests on the card with our own ROM only:
+;   1. Our ROM's own logs (VALIDATE, VGAREGS) on good and black boots: every register a program
+;      reads holds the same value on both, apart from those that change between good boots too
+;      (SR16, SR17, CR46-CR4F, CR6D, CR6E), so no register value was missing.
+;   2. Data books (V+, Aurora64V+, Trio64UV+, T32/64): only RESET resets the state machines (V+ 5);
+;      the clock reprogramming rules (V+ 9.2) POST already keeps; the test and power-down bits of
+;      the clock synthesizer and the RAMDAC (V+ SR14, SR18) are the only other controls.
+;   3. Test ROMs of ours that ruled causes out: a 2 ms wait on a settled pixel clock before the
+;      first palette writes (0.7.5), and the DAC mask written before them (the chip wakeup order,
+;      V+ 13.1): still black.
+;   4. The first VALIDATE log of a black boot (card run 765_007): 3DAh never changes (0.0 Hz in
+;      every mode), AR00-AR0F read 00h, the DAC reads 3Fh and takes no write. Everything that
+;      stood still runs on DCLK, which pointed at the DCLK PLL and its power-down bit.
+;   5. That bit typed in DEBUG on a black boot (DCLK.BAT on the bench share): SR14 = 01h, then 00h;
+;      3DAh started to change, and MODE CO80 gave the picture.
+;   6. A test ROM with this routine: the picture on 10 of 10 cold boots on the Hercules board (card
+;      run 765_008), and the usual results on the ECS VI-940 (86C764-P, 1 MB, 764p_013).
+; The pauses have a margin over what worked by hand (two DEBUG runs apart); the books give no PLL
+; lock time. Init calls it right after post_wake opens the registers, before the MCLK load and
+; every other step. The other SR14 bits stay as found (00h at power-on, POST-36g).
+; Clobbers: AX, BX, CX, DX, SI, DI.
 ; ---------------------------------------------------------------------------
-DCLK_PAUSE equ 4800             ; PIT counts: at least 2 ms in mode 3, 4 ms in mode 2
-post_dclk:
-        SET_SR 0x00, 0x01       ; synchronous reset while the clock changes
-        mov dx, MISC_READ
-        in al, dx
-        and al, 0xF3
-        or al, 0x04             ; MISC bits 3-2 = 01b: 28.322 MHz
-        mov dx, MISC_WRITE
-        out dx, al
-        SET_SR 0x00, 0x03       ; the sequencer runs again
-        mov cx, DCLK_PAUSE
-        jmp pit_delay
+PLL_PAUSE equ 4800              ; PIT counts: at least 2 ms in mode 3, 4 ms in mode 2 (pit_delay)
+PLL_PAUSES equ 5                ; 5 pauses: at least 10 ms
+post_dclk_pll:
+        MOD_SR 0x14, 0x00, 0x01 ; DCLK PLL powered down
+        call .wait
+        MOD_SR 0x14, 0x01, 0x00 ; DCLK PLL powered
+.wait:  mov si, PLL_PAUSES
+.next:  mov cx, PLL_PAUSE
+        call pit_delay
+        dec si
+        jnz .next
+        ret

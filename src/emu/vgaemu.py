@@ -260,7 +260,8 @@ class Machine:
         mu.mem_write(0x413, struct.pack('<H', 640))
         self.r: dict[str, Any] = {'seq': {}, 'crtc': {}, 'gc': {}, 'atc': {}, 'misc': 0x67, 'feat': 0, 'si': 0, 'ci': 0,
                   'gi': 0, 'ai': 0, 'aff': 0, 'dac_w': 0, 'dac_c': 0, 'dac_r': 0, 'dac_rc': 0, 'pci': 0,
-                  'st': 0, 'p61': 0, 'asleep': Machine.setup_3c3, 'setup_3c3': Machine.setup_3c3}
+                  'st': 0, 'p61': 0, 'asleep': Machine.setup_3c3, 'setup_3c3': Machine.setup_3c3,
+                  'dclk_dead': Machine.dclk_dead, 'dpll': []}
         if Machine.setup_3c3:
             self.r['crtc'][0x65] = 0x04                 # CR65 bit 2 = 1: the setup register is 3C3h
         # PIT channels: reload value, mode, time it was loaded, latched value, byte flip-flop
@@ -455,9 +456,13 @@ class Machine:
         if port in (0x3DA, 0x3BA):
             self.t += 22                                # polling loops: keep the run time short
             r['aff'] = 0
+            if self._dclk_stopped():
+                return 0x01                             # no DCLK: the CRTC stands in blanking (765_007)
             r['st'] ^= 0x01                             # display enable toggles
             return (r['st'] & 0x01) | (0x08 if self._retrace() else 0)
         if port == 0x3C9:
+            if self._dclk_stopped():
+                return 0x3F                             # no DCLK: every LUT read gives 3Fh (765_007)
             v = self.dac[r['dac_r']][r['dac_rc']]
             if self._dac_hit('r', r['dac_r'], r['dac_rc'], v):
                 v ^= self.dac_fault['xor']
@@ -503,6 +508,33 @@ class Machine:
             v = cfg >> (8 * (port - 0xCFC))
             return v & {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF}[size]
         return 0xFF if size == 1 else 0xFFFF
+
+    def _dclk_stopped(self) -> bool:
+        """No pixel clock: the DCLK PLL is powered down (SR14 bit 0 = 1), or Machine.dclk_dead and it
+        has not been powered down and up since."""
+        return bool(self.r['dclk_dead'] or self.r['seq'].get(0x14, 0) & 1)
+
+    def _dac_write(self, v: int) -> None:
+        """A 3C9h write: the next of red, green, blue of the entry at the write index, which steps on after
+        the third. With no pixel clock (_dclk_stopped) the LUT takes no write and the index stays, as
+        the Hercules Terminator 64 on a black boot (765_007, issue #182)."""
+        r = self.r
+        if self._dclk_stopped():
+            return
+        if not self._dac_hit('w', r['dac_w'], r['dac_c'], v & 0x3F):
+            self.dac[r['dac_w']][r['dac_c']] = v & 0x3F
+        r['dac_c'] += 1
+        if r['dac_c'] == 3:
+            r['dac_c'] = 0
+            r['dac_w'] = (r['dac_w'] + 1) & 255
+
+    def _sr14(self, v: int) -> None:
+        """An SR14 write: record a change of bit 0 (the DCLK PLL powered down, 1, or up, 0, in r['dpll']
+        with the time); a power-up starts a PLL that did not run (Machine.dclk_dead, DCLK.BAT, #182)."""
+        if (self.r['seq'].get(0x14, 0) ^ v) & 1:
+            self.r['dpll'].append((self.t, v & 1))
+            if not v & 1:
+                self.r['dclk_dead'] = False
 
     def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
         """An OUT from the CPU: the port model takes the value."""
@@ -552,6 +584,8 @@ class Machine:
                                 # SR9-SR6F): while SR8 does not hold the unlock code xxxx0110b,
                                 # writes to the extended sequencer registers are ignored.
                 else:
+                    if r['si'] == 0x14:
+                        self._sr14(v)
                     r['seq'][r['si']] = v
                     self._wcfg_cache = None
                     if r['si'] == 4:
@@ -570,7 +604,8 @@ class Machine:
                     self._remap()
             elif p == 0x3C0:
                 if r['aff'] == 0: r['ai'] = v
-                else: r['atc'][r['ai'] & 0x1F] = v
+                elif not (r['ai'] & 0x1F < 0x10 and self._dclk_stopped()):
+                    r['atc'][r['ai'] & 0x1F] = v        # no DCLK: AR00-AR0F take no write (765_007)
                 r['aff'] ^= 1
             elif p == 0x3C2: r['misc'] = v
             elif p == 0x3C6: r['pel'] = v
@@ -584,12 +619,7 @@ class Machine:
                 r['dac_st'] = 3
                 r['dac_rc'] = 0
             elif p == 0x3C9:
-                if not self._dac_hit('w', r['dac_w'], r['dac_c'], v & 0x3F):
-                    self.dac[r['dac_w']][r['dac_c']] = v & 0x3F
-                r['dac_c'] += 1
-                if r['dac_c'] == 3:
-                    r['dac_c'] = 0
-                    r['dac_w'] = (r['dac_w'] + 1) & 255
+                self._dac_write(v)
         self.t += 2
         if port == 0xCF8:
             r['pci'] = val
@@ -1489,6 +1519,10 @@ class Machine:
     setup_3c3 = False                                   # the board's setup register is 3C3h (CR65 = 04h at
                                                         # reset; the DSP-3364P, issue #58): the chip ignores
                                                         # 3B0h-3DFh, reads FFh there, until 3C3h bit 0 = 1
+    dclk_dead = False                                   # the DCLK PLL does not run after power-on until SR14
+                                                        # bit 0 goes 1, then 0 (the Hercules Terminator 64 at
+                                                        # some power-ons, issue #182): 3DAh stands at 01h,
+                                                        # AR00-AR0F and the DAC take no write, the DAC reads 3Fh
     cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
     engine_strict = True                                            # an engine use engine.py does not model raises EngineError
 
