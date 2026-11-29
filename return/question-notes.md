@@ -378,3 +378,14 @@ four chips have linear addressing (Trio32/64 13.1, V+ CR58, V2 3.5).
 **Plan while open:** nothing changes in the ROM. The tools need a way to reach the linear window
 above 1 MB (INT 15h AH=87h) to check it on the cards, and the emulator a linear frame buffer to
 judge it there; both can be prepared without the rules.
+
+### Q-2026-11-29-2: support for the Trio64V2/DX (86C775) (open, 29 November 2026)
+
+**Background:** the owner asked (29 November 2026) for a question on how to support the 775; the
+775 cards are out of the current card runs. Two facts from the V2 book make it more than a new ID
+check: the PCI device ID 8901h does not match our image's 8811h (a PCI 2.1 system BIOS skips the
+image), and the subsystem ID is read from ROM bytes C0040h-C0043h until the video BIOS copies them
+to CR81-CR84 and clears CR37 bit 2 (V2 3.8), where our image has code.
+
+**Plan while open:** nothing changes in the ROM or the card runs. The emulator's Trio64V2 model
+(`--chip 775`) stays as it is.
