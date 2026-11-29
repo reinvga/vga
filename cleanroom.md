@@ -38,7 +38,8 @@ Needs NASM 3.02 and Python 3.12 or later.
     make poc-rom-test NASM=/path/to/nasm-3.02
 
 `make check` runs the tests tagged `clean` (`src/emu/tests.py -t clean`) on a 64 KB VBIOS image,
-with the emulator modelling the Trio64 86C764-P (`CHIP=764p`, the default; `CHIP=764x` for the 86C764X);
-the tool output and debug logs go to `src/emu/logs/`. `make poc-rom` builds
+split by `src/emu/suite.py` as CI runs them: with the emulator modelling the Trio64 86C764-P
+(`CHIP=764p`, the default; `CHIP=764x` for the 86C764X), and the tests that depend on the chip again
+on the Trio64V+ model (the 765 group); the tool output and debug logs go to `src/emu/logs/<process>/`. `make poc-rom` builds
 `build/HELLO64K.ROM` (`VENDOR=0x... DEVICE=0x...` for a card's PCI IDs). For `src/emu/codemap.py`
 install `.[coverage]` (capstone).

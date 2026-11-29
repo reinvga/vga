@@ -189,8 +189,9 @@ output and logs to the `emu-suite` artifact. The tests of the DOS tools use the 
 zip (`--build build/tools`); the tests that assemble a cut-down VALIDATE use NASM 3.02, and the vgatest
 test takes `standards/VGATEST2.ZIP`.
 
-Locally: `make check` builds the tools and the ROM and runs the tests tagged `clean` on it, with
-the bundled NASM 3.02 (`ROM=<image>` for another image); `tests.py` refuses another NASM version.
+Locally: `make check` builds the tools and the ROM and runs the tests tagged `clean` on it through
+`suite.py`, as CI does (the 765 group on the Trio64V+ model included), with the bundled NASM 3.02
+(`ROM=<image>` for another image); `tests.py` refuses another NASM version.
 Without `-t clean` it runs every test:
 `python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi -j $(nproc)`.
 `--list` lists the tests, `-k`, `-t` and `--tests` select them, `--logs` keeps the tools' output.
