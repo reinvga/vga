@@ -5684,7 +5684,7 @@ TAGS = {
     'vbe_state': 'vbe s3 emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
     'engine_model': 's3 emu vram cleanroom clean', 'engine_clear': 'vbe s3 emu vram cleanroom clean',
-    'csel2': 'vga emu', 'driver_putback': 's3 emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
+    'csel2': 'vga emu', 'driver_putback': 's3 emu cleanroom clean', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
     'window_map': 'vga emu cleanroom clean',
 }
 TAGS.update(CALL_TAGS)
