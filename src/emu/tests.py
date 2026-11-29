@@ -254,6 +254,9 @@ Tests
                    source or pure observation, no expectation or tolerated line from a vendor BIOS image,
                    so the test may cross to the clean side (a clean-room distribution runs
                    -t clean); vendor = the test carries vendor-derived material and stays on the dirty side)
+  driver_putback   (emulator only) a display driver that puts its own MISC (2Fh) and CR58 (12h) back
+                   at the mode set's first 4AE8h/9AE8h access (Windows 98 on the Trio64V+, issue #220):
+                   AX=0083h from 4F02h 114h still gives MISC 67h, CR58 bit 4 = 0 and 70 Hz
   csel2            (emulator only) clock select 2 (MISC bits 3-2 = 10b) has no defined clock source:
                    frame() returns all None (VALIDATE's predict answers AX=0 "unknown" there) and the
                    retrace bit of 3DAh never asserts; with mode 03h's clock select it does
@@ -3865,6 +3868,28 @@ def t_engine_clear(c: Ctx) -> str:
     return '%d mode sets, each one fill; stuck engine: the CPU clear' % sets
 
 
+def t_driver_putback(c: Ctx) -> str:
+    """A display driver that writes its own MISC and CR58 back when the mode set touches the graphics
+    engine (Machine._putback; Windows 98 on the Trio64V+, the full-screen DOS box switch, issue #220):
+    from 800x600 in 64K colours (the driver's desktop, 4F02h 114h; MISC 2Fh with its clock in
+    SR12/SR13, CR58 12h with linear addressing), AX=0083h with the put-back armed must still give mode
+    03h: MISC 67h, CR58 bit 4 = 0 and 70 Hz. The mode set's engine step comes first, before MISC
+    (load_engine, mode/s3regs.inc), so the registers after it are the ROM's."""
+    m = c.machine()
+    m.int10(0x4F02, bx=0x8114)
+    m.r['misc'] = 0x2F
+    m.r['crtc'][0x58] = 0x12
+    m.r['putback'] = {'misc': 0x2F, 'crtc': {0x58: 0x12}}
+    m.int10(0x0083)
+    check('putback' not in m.r, 'AX=0083h touched neither 4AE8h nor 9AE8h')
+    hz = m.frame()[0]
+    check(m.r['misc'] == 0x67, 'MISC %02Xh after AX=0083h, expected 67h' % m.r['misc'])
+    check(not m.r['crtc'].get(0x58, 0) & 0x10, 'CR58 %02Xh after AX=0083h: linear addressing on'
+          % m.r['crtc'].get(0x58, 0))
+    check(hz is not None and abs(hz - 70.1) < 0.5, 'mode 03h at %s Hz, expected 70.1' % hz)
+    return 'MISC 67h, CR58 %02Xh, %.1f Hz' % (m.r['crtc'].get(0x58, 0), hz)
+
+
 def t_csel2(c: Ctx) -> str:
     """Clock select 2 (MISC bits 3-2 = 10b) has no defined clock source: frame() returns all None for it
     (VALIDATE's predict answers AX=0 "unknown" there, src/tools/validate/validate.asm) and the retrace
@@ -5596,7 +5621,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
-         ('csel2', t_csel2), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
+         ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
 TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one validate test was
@@ -5659,7 +5684,7 @@ TAGS = {
     'vbe_state': 'vbe s3 emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
     'engine_model': 's3 emu vram cleanroom clean', 'engine_clear': 'vbe s3 emu vram cleanroom clean',
-    'csel2': 'vga emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
+    'csel2': 'vga emu', 'driver_putback': 's3 emu', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
     'window_map': 'vga emu cleanroom clean',
 }
 TAGS.update(CALL_TAGS)
