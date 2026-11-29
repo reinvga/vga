@@ -7,8 +7,11 @@ side by side, then one result from all of them.
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
 each VALIDATE group (tests.py validate.<tag>, VALIDATE /G <tag>) as "tests.py --tests validate.<tag>";
 each part of REST_PARTS (the slow tests outside the groups, the longest alone) as "tests.py --tests <its
-tests>"; and "rest", every other test, as "tests.py --skip <all of those>", so a test that is new or
-renamed still runs there. At most --at-once processes run at a time (default: the number of cores +
+tests>"; each group of CHIP_GROUPS, the tests whose result depends on the chip model, as "tests.py
+--tests <its tests> --chip <its chip>"; and "rest", every other test, as "tests.py --skip <all of
+those>", so a test that is new or renamed still runs there. The ROM is one image for the Trio64 and
+the Trio64V+ (86c764_or_765.vbi, POST-43), so every other test runs once, on the model --chip names
+(764p, the default), and only the 765 group runs on the Trio64V+ model. At most --at-once processes run at a time (default: the number of cores +
 1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
 at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
 the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
@@ -16,7 +19,8 @@ logs to <out>/<name>/ (tests.py --logs).
 
 When all have ended, the outputs are printed one after the other, then the combined summary line,
 in tests.py's form (the counts added up), so the result lines and the last line read as one
-tests.py run. The exit code is 1 when a process found a FAIL or an XPASS, ended without its
+tests.py run. Above that line a table has the counts of each process (each group), so a run whose
+failures are all in one group (765, say) shows it at a glance. The exit code is 1 when a process found a FAIL or an XPASS, ended without its
 summary line (a crash) or with an exit code other than 0 or 1, else 0.
 """
 import argparse, os, re, subprocess, sys, time
@@ -41,10 +45,22 @@ REST_PARTS = {
     'vbe_rom': ('vbe_modes', 'rom.signon_chips', 'rom.memsize', 'vgashow'),
     'stdshow': ('cgashow', 'egashow', 'stdshow_gfx'),              # CGASHOW and EGASHOW /R, the bars
 }
+# The tests whose result depends on the chip model, in a group (a process) of their own that runs
+# them with --chip <chip> (CI's 764p and 765 runs of the whole suite differed in these alone, run
+# 46251253971): 'only' runs on that model alone (engine_init's first engine commands are a
+# Trio64V+ family rule, it SKIPs on a Trio64), so the other processes leave it out; 'also' runs
+# on the --chip model as well: the code each tool reports (NEXTNAME), the SR8 lock, the extra PCI
+# devices (VGAREGS), the Trio64V+ CR66 rules of VALIDATE's VESA modes, and the sign-on and the
+# memory sizing (1-cycle EDO, POST-44, POST-47). The Trio64-only tests (sr8_readback,
+# validate_mclk_board) stay in the other processes, on the 764p model.
+CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
+    '765': ('765', ('engine_init',),
+            ('nextname', 'sr8_lock', 'vgaregs_pci', 'validate.vesamodes', 'rom.signon', 'rom.memsize')),
+}
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
 # runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest
 # (not measured yet). Refresh from the "ended" lines of a CI run when they shift.
-SECONDS = {'vgatest': 120, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
+SECONDS = {'vgatest': 120, '765': 20, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
            'vgalog_post': 32, 'validate_vga': 29, 'vbe_rom': 27, 'vbeshow': 26,
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
@@ -76,6 +92,20 @@ def run(name: str, extra: list[str], targs: list[str], out: str) -> tuple[str, i
     return name, code, time.time() - t0
 
 
+def print_groups(rows: list[tuple[str, list[int]]], names: list[str]) -> None:
+    """The table of the processes (the groups): pass, fail, xfail, xpass and skip counts of each, and
+    FAIL for a group with a FAIL or an XPASS, or no summary line (a process missing from rows)."""
+    print('\n%-22s %6s %6s %6s %6s %6s  result' % ('group', 'pass', 'fail', 'xfail', 'xpass', 'skip'))
+    counts = dict(rows)
+    for name in names:
+        c = counts.get(name)
+        if c is None:
+            print('%-22s %6s %6s %6s %6s %6s  FAIL (no summary line)' % (name, '-', '-', '-', '-', '-'))
+        else:
+            print('%-22s %s  %s' % (name, ' '.join('%6d' % n for n in c), 'FAIL' if c[1] or c[3] else 'ok'))
+    print()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description='the emulator suite split over several processes')
     ap.add_argument('--out', default=os.path.join(HERE, 'logs'), help='folder for the outputs and logs of each process')
@@ -92,6 +122,11 @@ def main() -> None:
         if have:
             jobs.append((part, ['--tests', ','.join(have)]))
     named = [t for _, e in jobs for t in e[1].split(',')]
+    for group, (chip, only, also) in CHIP_GROUPS.items():
+        have = [t for t in only + also if t in names]
+        if have:
+            jobs.append((group, ['--tests', ','.join(have), '--chip', chip]))
+        named += [t for t in only if t in names]
     jobs.append(('rest', ['--skip', ','.join(named)]))
     jobs.sort(key=lambda j: -SECONDS.get(j[0], 1e9))
     print('suite: %d processes, %d at a time, slowest first: %s; outputs in %s'
@@ -99,7 +134,7 @@ def main() -> None:
     with ThreadPoolExecutor(max(1, a.at_once)) as pool:
         futs = [pool.submit(run, n, e + ['-j', '1'], targs, a.out) for n, e in jobs]
         ended = {f.result()[0]: f.result()[1] for f in futs}
-    totals, bad = [0] * len(KEYS), []
+    totals, bad, rows = [0] * len(KEYS), [], []
     for name, _ in jobs:
         text = open(os.path.join(a.out, name + '.txt'), encoding='latin1').read()
         print('\n=== %s (%s) ===' % (name, os.path.join(a.out, name + '.txt')))
@@ -111,9 +146,10 @@ def main() -> None:
             bad.append('%s: no summary line (exit code %d)' % (name, ended[name]))
             continue
         totals = [t + int(v) for t, v in zip(totals, m.groups())]
+        rows.append((name, [int(v) for v in m.groups()]))
         if ended[name] not in (0, 1):
             bad.append('%s: exit code %d' % (name, ended[name]))
-    print()
+    print_groups(rows, [n for n, _ in jobs])
     for b in bad:
         print('suite: %s' % b)
     print('%d passed, %d failed, %d expected failures, %d unexpected passes, %d skipped; '

@@ -2,7 +2,7 @@
 """tests.py - emulator tests for the Trio64V2 VBIOS and the DOS tools (needs python3 and unicorn).
 
     python3 src/emu/tests.py --rom 764PM50.BIN [--build build] [-k name] [-v]   (--chip 764p, the default)
-    make check                     (-t clean on the ROM built here, build/video/rein/86c764.vbi)
+    make check                     (-t clean on the ROM built here, build/video/rein/86c764_or_765.vbi)
     make check ROM=764PM50.BIN CHIP=764x
 
 The ROM image is not in the repository; pass the 64 KB image of the card. The tools run with /V;
@@ -24,7 +24,7 @@ Tests
   mclk_build       build.py --mclk (make MCLK=): the POST-23 examples 50, 55, 60, 69.8 and 70 MHz each
                    build an image whose POST loads the SR10/SR11 of that table and signs on with the
                    clock; 49.9 and 70.1 MHz are refused (POST-22). SKIP without NASM or build/fonts
-  rom.*            every test of rom_test.py (make vbios-86c764-test), on a machine of its own
+  rom.*            every test of rom_test.py (make vbios-test), on a machine of its own
   mode.00h-13h     INT 10h AH=00h for each standard mode: AH=0Fh, the BIOS data area (0040:0049h, 4Ah,
                    84h, 85h), text or graphics and the buffer address (GR06, AR10), the resolution the
                    CRTC, sequencer and attribute registers give, and the refresh rate of the IBM VGA
@@ -3987,7 +3987,7 @@ import rom_test  # noqa: E402
 
 
 def _rom_test(fn: Callable[[rom_test.Ctx], object]) -> TestFn:
-    """A test of rom_test.py (make vbios-86c764-test), on a machine of its own."""
+    """A test of rom_test.py (make vbios-test), on a machine of its own."""
     def run(c: Ctx) -> str:
         rc = rom_test.Ctx(c.rom, None if POST_CACHE_OFF else ROM_POST_CACHE)
         try:

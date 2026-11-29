@@ -2,14 +2,15 @@
 # Four jobs. typecheck runs make typecheck: mypy on our Python code (every signature typed,
 # pyproject.toml [tool.mypy]) and src/funclen.py (no function over 120 lines), python.md; an error
 # fails the build. tools builds the DOS tools (make build/TOOLS.ZIP) and publishes them as
-# tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios-86c764 vbios-86c765:
-# build/video/rein/86c764.vbi and its copy under the Trio64V+ name, 86c765.vbi), runs it in the
-# emulator (make vbios-86c764-test, and make vbios-86c765-test with the Trio64V+ model) and publishes
-# rom-<version>-<shortsha>.zip: the ROM (86c764.vbi and 86c765.vbi, the image in both halves) with
+# tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios: build/video/rein/86c764_or_765.vbi,
+# one image for the Trio64 and the Trio64V+), runs it in the emulator (make vbios-test: rom_test.py
+# with the Trio64 model, then with the Trio64V+ model) and publishes
+# rom-<version>-<shortsha>.zip: the ROM (86c764_or_765.vbi, the image in both halves) with
 # Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
 # glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
 # as they are (not zipped again). emu-suite then runs the emulator suite, src/emu/tests.py, on
-# those two artifacts, through src/emu/suite.py (each VALIDATE test group in a process of its own);
+# those two artifacts, through src/emu/suite.py (each VALIDATE test group in a process of its own,
+# and the tests that depend on the chip model in the 765 group, on the Trio64V+ model);
 # only a new failure fails it.
 # The inputs come from the ci_files release (none of them is in git), each checked against the
 # SHA-256 in its <file>_SHA256.txt in the same release: the NASM 3.02 tarball and Gil's FNTCOL16.ZIP
@@ -137,14 +138,12 @@ jobs:
           fi
 
       - name: Build the VBIOS
-        run: make vbios-86c764 vbios-86c765 FONTZIP="$FONT_ZIP"
+        run: make vbios FONTZIP="$FONT_ZIP"
 
+      # rom_test.py on the Trio64 model, then on the Trio64V+ model (--chip 765): the V+ rows of POST
+      # (POST-44 to POST-50)
       - name: Run the emulator tests
-        run: make vbios-86c764-test
-
-      # the same tests on the Trio64V+ model (--chip 765): the V+ rows of POST (POST-44 to POST-50)
-      - name: Run the emulator tests on the Trio64V+
-        run: make vbios-86c765-test
+        run: make vbios-test
 
       # the ROM and its notices in one flat zip; the version a.b.c and the 8-digit short SHA are the
       # ones the sign-on shows (reinVGA-<version>-<sha>, src/rom/build.py)
@@ -154,7 +153,7 @@ jobs:
           version=$(sed -n 's/^VERSION = "\(.*\)".*/\1/p' src/rom/build.py)
           test -n "$version"
           zip="rom-$version-$(git log -1 --format=%H -- src/rom | cut -c1-8).zip"
-          zip -j -q "$zip" build/video/rein/86c764.vbi build/video/rein/86c765.vbi build/COPYLEFT.TXT build/FONTS.TXT
+          zip -j -q "$zip" build/video/rein/86c764_or_765.vbi build/COPYLEFT.TXT build/FONTS.TXT
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
 
       # archive: false uploads the file as it is, named after the file, instead of zipping it
@@ -175,20 +174,15 @@ jobs:
   # default; 3 on a 2-core runner), the slowest first, each with its
   # own output and logs (emu-logs/<name>.txt, emu-logs/<name>/); it then prints the outputs and one
   # summary line that adds them up, and fails when any process found a FAIL or an XPASS or ended
-  # without its summary. The results go to the job summary and the emu-suite-<chip> artifact. The ROM has the IDs in its source, S3's Trio64 (5333:8811),
-  # which the Trio64V+ shares. The suite runs twice, one job per chip model: --chip 764p (the 86C764P)
-  # on 86c764.vbi, and --chip 765 (the Trio64V+) on 86c765.vbi, the same image; a test of another chip SKIPs.
+  # without its summary. The results go to the job summary and the emu-suite artifact. The ROM has the
+  # IDs in its source, S3's Trio64 (5333:8811), which the Trio64V+ shares, so one image serves both and
+  # the suite runs once: every test on the Trio64 model (--chip 764p), and the tests whose result
+  # depends on the chip once more on the Trio64V+ model, in the 765 group (suite.py CHIP_GROUPS); the
+  # table of the groups at the end of the output shows which group a failure is in.
   emu-suite:
+    name: emu-suite (video bios)
     needs: [tools, rom]
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - chip: 764p
-            rom: 86c764.vbi
-          - chip: "765"
-            rom: 86c765.vbi
     steps:
       - uses: actions/checkout@v7
 
@@ -224,8 +218,8 @@ jobs:
       - name: Run the emulator suite
         run: |
           set -o pipefail
-          python3 src/emu/suite.py --out emu-logs -- --nasm nasm/nasm-3.02/nasm --rom build/rom/${{ matrix.rom }} \
-            --chip ${{ matrix.chip }} --build build/tools 2>&1 | tee emu-suite.txt
+          python3 src/emu/suite.py --out emu-logs -- --nasm nasm/nasm-3.02/nasm --rom build/rom/86c764_or_765.vbi \
+            --chip 764p --build build/tools 2>&1 | tee emu-suite.txt
 
       # the result lines of every process (suite.py prints their outputs one after the other): a
       # test's at the start of the line, its checks indented by two spaces; the last line is the
@@ -234,10 +228,10 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Emulator suite (src/emu/tests.py), --chip ${{ matrix.chip }}"
+            echo "## Emulator suite (src/emu/tests.py), the video bios"
             echo
             echo '```'
-            tail -n 1 emu-suite.txt
+            sed -n '/^group  /,$p' emu-suite.txt
             echo '```'
             echo
             echo "### Failures, unexpected passes and skips"
@@ -256,7 +250,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: emu-suite-${{ matrix.chip }}
+          name: emu-suite
           path: |
             emu-suite.txt
             emu-logs/

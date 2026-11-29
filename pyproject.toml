@@ -2,7 +2,7 @@
 # Recorded toolchain: Python 3.15.2 (CI; 3.12 or later works), unicorn 2.1.4, capstone 5.0.9.
 #
 #   python3 -m venv .venv
-#   .venv/bin/pip install .               (unicorn, for make vbios-86c764-test)
+#   .venv/bin/pip install .               (unicorn, for make vbios-test)
 #   .venv/bin/pip install .[coverage]     (also capstone, for src/emu/codemap.py)
 #   .venv/bin/pip install .[typecheck]    (also mypy and capstone, for make typecheck, python.md)
 #
