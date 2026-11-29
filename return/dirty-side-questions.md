@@ -1050,3 +1050,56 @@ wires pins 205 and 206 to the monitor and any General Output Port value that nee
 program may use for the Serial Port register and the registers a 4F15h call must leave as found;
 and whether interrupts may be enabled during the read (VBE-4). If a board has no DDC path, the
 statement that VBE-84's answers hold on it.
+
+## Q-2026-11-29-1
+
+**Milestone:** later
+
+**Rules:** VBE-3, VBE-21, VBE-22, VBE-30, VBE-31, VBE-40, VBE-63, VBE-66, VBE-68, VBE-82, MODE-131,
+MODE-132, MODE-146, POST-11, POST-12, POST-13, POST-33, CONV-1, CONV-2, T64-REG-2
+
+**Question:** The owner wants the ROM to become a minimal VBE 2.0 BIOS with a linear frame buffer
+on the Trio64 family (86C764X, 86C764-P, 86C765, 86C775). What must a VBE 2.0 program see, and may
+rely on, from such a BIOS on these chips? In particular: (1) 4F00h with 'VBE2' in the signature
+field: the 512-byte VbeInfoBlock, VbeVersion 0200h, OemSoftwareRev, the OemVendorNamePtr,
+OemProductNamePtr and OemProductRevPtr strings (where they may point, and whether they must also be
+in the OemData area), the fields with no signature or 'VESA', and how VBE-21 and VBE-22 change;
+(2) 4F01h: ModeAttributes D7 (linear frame buffer available), PhysBasePtr, OffScreenMemOffset and
+OffScreenMemSize in each listed mode, and what they read when BAR0 is 00000000h (POST-12) or the
+installed memory is 1 MB; (3) 4F02h with BX bit 14 = 1: which modes accept it (the packed and
+direct modes, the planar 102h and 104h, the text modes), the state of linear addressing a program
+may then rely on (CR58 bit 4 and window size bits 1-0 or 4AE8h bit 4, CR59/CR5A, the A0000h
+window, the engine and enhanced mode of T64-REG-2), how MODE-131, MODE-146, CONV-1 and CONV-2 read
+for a linear mode set and for the next banked or VGA mode set, and what 4F03h returns in BX bit 14
+afterwards; (4) 4F05h, 4F06h, 4F07h and 4F08h in a linear mode: which answers change (VBE 2.0's
+AH = 03h, 4F06h BL = 02h and 03h of VBE-63, 4F07h BL = 80h of VBE-66 and open question 12, VBE-82);
+(5) 4F09h (set and get palette data, BL = 00h, 01h, 02h, 03h, 80h): the entry format, the 6-bit
+and 8-bit DAC widths of 4F08h, and the answers in the planar and direct modes; (6) 4F0Ah: the
+table a program may rely on (the offsets of the 4F05h, 4F07h and 4F09h code and of the port and
+memory list), what that code may and may not touch, and whether a BIOS may return AX = 014Fh or
+VBE-3's refusal instead and still report 0200h; (7) any difference between the four chips (the
+Trio32's 2 MB limit, the Trio64V+ powering up with CR58 bit 4 = 1 and CR53 bits 4-3 = 01b, POST-50;
+the Trio64V2's 1-cycle linear addressing, CR87 bit 1).
+
+**Observed:** Clean ROM 0.8.0 (main 02f86c6) is a VBE 1.2 BIOS: 4F00h writes 256 bytes with
+VESAVersion 0102h whatever the signature field holds; 4F01h reports ModeAttributes D7 = 0 and 00h
+from 28h on; 4F02h with BX bit 14 = 1 returns AX = 014Fh (a reserved bit, VBE-40); 4F09h and 4F0Ah
+return AX = 0100h (VBE-3). After POST CR58 bit 4 = 0 and CR59/CR5A hold BAR0 bits 31-23 (POST-11,
+POST-13). Linear addressing has not been turned on, on any card or in the emulator; the emulator
+has no linear frame buffer.
+
+**Tried:** VESA VBE Core Functions 2.0 (vbe20.pdf): 4.2 to 4.11 (the 512-byte VbeInfoBlock, the
+2.0 ModeInfoBlock fields, mode number bit 14, functions 09h and 0Ah, and the "required function"
+wording for both), 5.3; VBE 3.0 (vbe3.pdf) for the later wording of the same fields; Haakenson,
+DDJ July 1995; the Trio32/64 data book 13.1 (linear addressing, CR58 bit 4 or 4AE8h bit 4, the
+window size in CR58 bits 1-0, the base in CR59/CR5A, up to 2 MB on the Trio32 and 4 MB on the
+Trio64), CR58, CR59-CR5A, 4AE8h and 19 (Base Address 0); the Trio64V+ data book CR53, CR58; the
+Trio64V2/DX/GX data book 3.5 (1-cycle linear addressing, CR87); chip rules T64-REG-2, ENG-2,
+ENG-3; spec A POST-11 to POST-13, POST-33, POST-50, CONV-1, CONV-2; spec B MODE-131, MODE-132,
+MODE-146; spec C VBE-3, VBE-21, VBE-22 and its source legend ("never a source of a 2.0-only
+feature").
+
+**Wanted:** rows of a VBE 2.0 part for these chips: 4F00h, 4F01h and 4F02h/4F03h as above, the
+changes to the 1.2 rows they replace (VBE-21, VBE-22, VBE-40, MODE-131, CONV-1, CONV-2 and the
+others listed), 4F09h and 4F0Ah, and the rows that differ by chip; and the smallest set of these
+that a program may rely on for a BIOS to report VbeVersion 0200h.
