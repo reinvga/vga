@@ -1103,3 +1103,56 @@ feature").
 changes to the 1.2 rows they replace (VBE-21, VBE-22, VBE-40, MODE-131, CONV-1, CONV-2 and the
 others listed), 4F09h and 4F0Ah, and the rows that differ by chip; and the smallest set of these
 that a program may rely on for a BIOS to report VbeVersion 0200h.
+
+## Q-2026-11-29-2
+
+**Milestone:** later
+
+**Rules:** POST-43, POST-44, POST-46, POST-47, POST-50, POST-22, POST-23, POST-25, POST-36, ROM-2,
+ROM-4, CLK-1, PLL-1, VP-SYS-1, VBE-84, MODE-136, MODE-153, V2-ID-1, V2-CLK-1, V2-PLL-1, V2-REG-6
+
+**Question:** The owner wants the ROM to support the Trio64V2/DX (86C775), the third chip of
+milestone 7, after the Trio64 and the Trio64V+. Spec A says "The 86C775 rows are still to be
+written". What must a program, and the system BIOS before the ROM runs, see on a Trio64V2/DX card
+for the ROM to support it? In particular: (1) the image: the PCI data structure carries device ID
+8811h (ROM-2), and the 775 answers 8901h, so a PCI 2.1 system BIOS skips the image on it. May one
+64 KB EEPROM image serve the 764, the 765 and the 775 (two PCI data structures, one per 32 KB half
+of ROM-4, or a PCI 3.0 device list), or must the 775 get an image of its own? (2) the PCI subsystem
+ID (V2 3.8): with CR37 bit 2 = 1 at power-on, the chip answers the system BIOS's reads of
+configuration 2Ch-2Fh from ROM bytes C0040h-C0043h, until the video BIOS copies them to CR81-CR84
+and clears CR37 bit 2. What must those four bytes hold in an image of ours, which values a program
+may then read at 2Ch-2Fh and in CR81-CR84, and whether a warm boot changes them; (3) the
+identification (CR2D = 89h, CR2E = 01h, CR2F by stepping; the DX and the GX, 86C785) and the
+Trio64V+ rows (POST-44 to POST-50) that hold on a Trio64V2 as written, and those that change; (4)
+memory: the CR36 memory types (EDO, the GX's SGRAM, V2 3.1), the sizes up to 4 MB, the memory test,
+and the DRAM timing a program may rely on (V2 3.1.2); (5) the clocks: the MCLK limit and default
+(POST-22, POST-23), the DCLK limit per colour mode (V2-CLK-1, V2 3.6: the PLL up to 340 MHz) and
+the third R bit (SR12 bit 7, V2-PLL-1), and whether SR15 and the load sequence of POST-25 hold; (6)
+the mode set: the display FIFO M and fetch registers (MODE-136, MODE-153, V2 3.2.5), SR01 bit 5
+(V2-REG-6: up to 3 HSYNCs before the screen goes off), and the VESA modes and refresh rates the
+chip and 2 MB of EDO allow; (7) DDC: decision M7-DDC judges DDC on the 775 (the GW503A); the
+answers of 4F15h (VBE-84 for a Trio64V2) and the serial port register a program uses for it.
+
+**Observed:** Clean ROM 0.8.1 (main 9b489d4) has no Trio64V2 code: its PCI data structure has
+5333h:8811h, POST identifies a Trio64 (CR2E 10h/11h) or a Trio64V+ (CR2F bit 6), and bytes
+40h-43h of the image are code (19h C0h 50h 75h), not subsystem IDs. Neither 775 card, the Gainward
+GW503A (2 MB EDO, PCI 5333:8901) and the ST775C (rev C, 1 MB EDO), has run it. The emulator has a
+Trio64V2 model (`--chip 775`: CR2D-CR30 = 89h 01h 06h E1h, PCI 8901h); with the device ID patched
+(build.py --device 0x8901) the ROM runs POST and INT 10h there and signs on with "S3 chip ID 8901
+rev 06", no chip name, which says nothing about the card.
+
+**Tried:** the Trio64V2/DX & GX preliminary data book (trio64v2-dx-gx.pdf): 3.1 (memory, SGRAM on
+the GX, DRAM speed), 3.2.5 (FIFO fetching), 3.5 (1-cycle linear addressing, CR87 bit 1), 3.6 (DCLK
+PLL 340 MHz, SR12 bit 7), 3.8 (PCI subsystem ID, CR37 bit 2, C0040h-C0043h, CR81-CR84), 4.1 (the
+registers changed from the Trio64V+: SR1, SRA, SRD, SR12, SR1C, CR2D-CR2F); the Trio64V+ data book
+DB018-A and the Trio64UV+ book for the inherited rows (chip-rules.md, "Inheritance"); PCI 2.3
+6.3.1.2 (one vendor and device ID per PCI data structure) and the PCI 3.0 device list; The PCI ID
+Repository (8901h: Trio64V2/DX or /GX); spec A POST-43 to POST-50, ROM-2, ROM-4; spec C VBE-84;
+milestone 7 scope and decision M7-DDC (clean-room.md); V2-ID-1, V2-CLK-1, V2-PLL-1 and V2-REG-6
+are cited in the export, but their rows have not crossed. PR #213 (one ROM file for the 764 and the
+765) changes nothing for the 775.
+
+**Wanted:** the 86C775 rows of spec A (POST, identification, memory, clocks, the subsystem ID),
+spec B (the mode set rows that differ on a Trio64V2) and spec C (4F15h and the mode list), and the
+image rows of ROM-2 and ROM-4 for a ROM that also serves the 775, or the statement that it needs an
+image of its own; with each row the program-visible behaviour a ROM must give.
