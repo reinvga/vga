@@ -50,8 +50,11 @@ Tests
   mclk_pause   POST waits at least 250 us after the MCLK load (SR15 bit 0 back to 0) before its
                next OUT that is not to the PIT, with PIT channel 0 in mode 3 and in mode 2
                (POST-29; project choice, issue #182)
-  dclk_pause   POST's mode 03h set writes its first attribute register at least 2 ms after the
-               last pixel clock change (post_dclk, issue #182); a later mode set (13h) has no pause
+  dclk_pll     a board whose pixel clock PLL does not run after power-on (Machine.dclk_dead, the
+               Hercules Terminator 64, issue #182): POST powers the DCLK PLL down for at least 10 ms
+               and up again, at least 10 ms before its next access, before the MCLK load, and leaves
+               mode 03h with its attribute palette and DAC loaded and a running display
+               (post_dclk_pll, project choice)
   engine_warm  a warm boot that finds the graphics engine busy: POST loads the MCLK only once it is
                idle; an engine that never goes idle is reset first, and POST goes on (project choice)
   quiet        POST makes no sound: no 61h write with the speaker data bit set
@@ -572,20 +575,6 @@ def seq_writes(tlog: list[tuple[int, int, int, int]]) -> list[tuple[int, int, in
     return out
 
 
-def clock_changes(tlog: list[tuple[int, int, int, int]], misc: int) -> list[int]:
-    """The times in a Recorder.tlog the pixel clock may change at: a MISC write that changes bits
-    3-2 (the VGA clock select; misc = MISC before the log), an SR12 or SR13 write (the DCLK PLL), or
-    an SR15 write with bit 5 set (a load of both PLLs; bit 0 loads the MCLK only, POST-24)."""
-    times: list[int] = []
-    for t, port, _size, val in tlog:
-        if port == 0x3C2:
-            if (val ^ misc) & 0x0C:
-                times.append(t)
-            misc = val
-    times += [t for t, i, v in seq_writes(tlog) if i in (0x12, 0x13) or (i == 0x15 and v & 0x20)]
-    return sorted(times)
-
-
 def t_mclk_pause(c: Ctx) -> None:
     """After the MCLK load (SR15 bit 0 written 1, then 0) POST waits at least 250 us of machine time
     before its next OUT that is not to the PIT (POST-29; MCLK_PAUSE, 600 counts of channel 0: 300 PIT
@@ -608,34 +597,40 @@ def t_mclk_pause(c: Ctx) -> None:
         c.note('mode %d: %.0f us' % (mode, us))
 
 
-def t_dclk_pause(c: Ctx) -> None:
-    """POST's mode 03h set writes its first attribute register (3C0h) at least 2 ms of machine time
-    after the last pixel clock change (post_dclk selects mode 03h's clock and waits DCLK_PAUSE, 4800
-    counts of channel 0, 2400 PIT clocks in mode 3; the mode set then writes the same clock; project
-    choice, issue #182). A mode set after POST (13h, which changes the clock) has no such pause: its
-    first attribute write comes within 1 ms of its clock change."""
-    m = Recorder(c.rom)
-    m.r['misc'] = misc = 0x00                           # MISC after a reset: clock 0, 25.175 MHz
-    m.tlog = []
-    m.post()
-    t_ar = next((t for t, port, _s, _v in m.tlog if port == 0x3C0), None)
-    assert t_ar is not None, 'no attribute controller write in POST'
-    before = [t for t in clock_changes(m.tlog, misc) if t < t_ar]
-    assert before, 'no pixel clock change in POST before the first attribute write'
-    ms = (t_ar - before[-1]) * 1000 / 1193182
-    check(ms >= 2.0, 'POST: the first attribute write %.2f ms after the last clock change, expected '
-          'at least 2 ms (post_dclk)' % ms)
-    misc = m.r['misc']
-    m.tlog = []
-    m.int10(0x0013)
-    t_ar2 = next((t for t, port, _s, _v in m.tlog if port == 0x3C0), None)
-    assert t_ar2 is not None, 'no attribute controller write in the mode 13h set'
-    before2 = [t for t in clock_changes(m.tlog, misc) if t < t_ar2]
-    assert before2, 'the mode 13h set after POST changed no clock before its first attribute write'
-    ms2 = (t_ar2 - before2[-1]) * 1000 / 1193182
-    check(ms2 < 1.0, 'mode 13h after POST: the first attribute write %.2f ms after the clock change, '
-          'expected no pause (only init waits)' % ms2)
-    c.note('POST %.2f ms, mode 13h %.3f ms' % (ms, ms2))
+def t_dclk_pll(c: Ctx) -> None:
+    """On a board whose DCLK PLL does not run after power-on (Machine.dclk_dead: 3DAh stands, AR00-AR0F
+    and the DAC take no write, the Hercules Terminator 64 at some power-ons, issue #182), POST powers
+    the PLL down (SR14 bit 0 = 1) for at least 10 ms of machine time and up again, waits at least 10 ms
+    before its next OUT that is not to the PIT, and does it before the MCLK load (SR15 bit 0), the
+    first of the clock steps. After POST the display runs and mode 03h's attribute palette (AR00-AR0F,
+    IBM VGA) and DAC (entry 07h 2Ah 2Ah 2Ah, 3Fh 3Fh 3Fh 3Fh) are loaded (post_dclk_pll, project
+    choice)."""
+    saved = Machine.dclk_dead
+    Machine.dclk_dead = True
+    try:
+        m = Recorder(c.rom)
+        m.tlog = []
+        m.post()
+    finally:
+        Machine.dclk_dead = saved
+    dp = m.r['dpll']
+    assert [v for _t, v in dp] == [1, 0], 'SR14 bit 0 in POST: %s, expected 1 then 0' % [v for _t, v in dp]
+    down = (dp[1][0] - dp[0][0]) * 1000 / 1193182
+    check(down >= 10, 'the DCLK PLL powered down %.2f ms, expected at least 10 ms' % down)
+    t_next = next((t for t, port, _s, _v in m.tlog if t > dp[1][0] and not 0x40 <= port <= 0x43), None)
+    assert t_next is not None, 'no OUT after the DCLK PLL power-up'
+    up = (t_next - dp[1][0]) * 1000 / 1193182
+    check(up >= 10, 'the next OUT %.2f ms after the DCLK PLL power-up, expected at least 10 ms' % up)
+    t_mclk = next((t for t, i, v in seq_writes(m.tlog) if i == 0x15 and v & 1), None)
+    check(t_mclk is not None and t_mclk > dp[1][0], 'the MCLK load does not come after the DCLK PLL restart')
+    check(not m._dclk_stopped(), 'the pixel clock is still stopped after POST')
+    ar = [m.r['atc'].get(i, 0) for i in range(16)]
+    want = [0, 1, 2, 3, 4, 5, 0x14, 7, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F]
+    check(ar == want, 'AR00-AR0F after POST: %s, expected %s' % (' '.join('%02X' % v for v in ar),
+                                                                 ' '.join('%02X' % v for v in want)))
+    check(list(m.dac[7]) == [0x2A] * 3 and list(m.dac[0x3F]) == [0x3F] * 3,
+          'DAC entries 07h, 3Fh after POST: %s %s' % (list(m.dac[7]), list(m.dac[0x3F])))
+    c.note('PLL down %.1f ms, next OUT %.1f ms after it' % (down, up))
 
 
 def t_engine_warm(c: Ctx) -> None:
@@ -1933,7 +1928,7 @@ def t_vbe_fifo_m(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pause', t_dclk_pause), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),

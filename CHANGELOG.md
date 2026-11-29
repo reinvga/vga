@@ -5,6 +5,22 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.8.1 (2026-11-29)
+
+The black picture on the Hercules Terminator 64 (86C765) is fixed (#182); checked on the card
+with a test ROM.
+
+- POST powers the pixel clock PLL down for at least 10 ms and up again, then waits at least 10 ms,
+  right after it wakes the chip, on every chip (an owner's choice; no data book asks for it). After
+  some power-ons the Hercules board's pixel clock did not run: the screen stayed black, the
+  palette and the DAC took no write. A test ROM with this restart gave the picture on 10 of 10 cold
+  boots there; the ECS VI-940 (86C764-P, 1 MB) gives its usual results with it.
+- The 2 ms wait on mode 03h's pixel clock before POST's mode set (0.7.5) is gone: it did not help.
+- How it was found: from the data books (the clock synthesizer and RAMDAC registers, SR14 and
+  SR18, and the V+ reset and clock sections) and bench tests on the card with our own ROM: its
+  VALIDATE and VGAREGS logs on good and black boots, test ROMs that ruled causes out, and the PLL
+  bit typed in DEBUG on a black boot, which brought the picture back.
+
 ## ROM 0.8.0 (2026-11-29)
 
 The owner set the version to 0.8 (tools 1.0.4), with every #189 finding fixed. The code is that

@@ -104,6 +104,20 @@ What the cards showed that the data book and the emulators do not; each comes wi
   of the M + 1 cycles (T32/64 7.4, "6-9 MCLKs") within the time the installed memory's FIFO lasts,
   so two values a mode (VM_FIFO1 for 1 MB, rom_test `vbe_fifo_m`). Test builds on the cards: at the
   bound clean, above it streaks. Issue #156; a measured M is planned in #157; Q-2026-11-26-2.
+- POST restarts the pixel clock PLL. On the Hercules Terminator 64 (86C765) the DCLK PLL does not
+  run after some power-ons, on every ROM up to 0.8.0: the picture stays black with sync, 3DAh does
+  not change (VALIDATE measures 0.0 Hz in every mode), AR00-AR0F read 00h and the DAC reads 3Fh
+  and takes no write, while every register a program reads equals a good boot's and video memory
+  and the graphics engine (MCLK) work (run 765_007). Loading a new frequency does not start it;
+  waits before the first palette writes (0.7.5) and the DAC mask before them did not help. A
+  power-down and power-up of the PLL (SR14 bit 0, "for S3 test purposes only"), typed in DEBUG on
+  a black boot, brought the picture back, and a test ROM with it gave the picture on 10 of 10 cold
+  boots there (765_008), with the VI-940 as a control (764p_013). We found it from the data books
+  (V+ SR14 and SR18, the only clock and RAMDAC controls besides RESET, V+ 5 and 9.2) and bench tests
+  on the card with our own ROM only: its VALIDATE and VGAREGS logs on good and black boots, test
+  ROMs that ruled causes out, then the SR14 bit typed in DEBUG. `post_dclk_pll`
+  ([post/chip.inc](post/chip.inc)) does it on every chip (owner); the emulator models such a board
+  with `Machine.dclk_dead` (rom_test `dclk_pll`). Issue #182.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`
