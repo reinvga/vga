@@ -13,7 +13,7 @@ knows a repeated call by the INT 10h vector (s3trio64.asm init).
 64 KB (--pad 64, the default) or 128 KB (--pad 128, four copies) parts are the usual sockets;
 --pad 32 is a 32 KB part, one copy.
 
---mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 50): the
+--mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 55): the
 PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
 NASM as MCLK_SR10/MCLK_SR11 (post.inc post_mclk).
 
@@ -27,7 +27,7 @@ tables it builds)
 are read from the --fonts folder, build/fonts by default.
 
 Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
-                [--pad 64] [--fonts build/fonts] [--mclk 50]
+                [--pad 64] [--fonts build/fonts] [--mclk 55]
        build.py --bump      (the ROM version a.b.c becomes a.b.c+1, see VERSION)
 Out: a --pad KB file: the image in each 32 KB block, each copy with a valid checksum.
 """
@@ -47,15 +47,17 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
 VERSION_FIELD = 24
 PAD_KB = 64
-# the MCLK a build may ask for, in MHz: 50 is the default (POST-23), 70 the project's limit for an
-# optional build without an overclock flag (POST-22; the data book limit is 60 MHz, MEM-1)
-MCLK_DEFAULT = 50.0
+# the MCLK a build may ask for, in MHz: 50 to 70, 70 the project's limit for an optional build
+# without an overclock flag (POST-22; the data book limit is 60 MHz, MEM-1). The default is 55 MHz,
+# 55.04 MHz by POST-23 (SR10/SR11 = 46h/79h): the owner's choice of 29 November 2026, in place of
+# the 50 MHz of POST-23; 50 MHz stays a build option (make MCLK=50)
+MCLK_DEFAULT = 55.0
 MCLK_MIN, MCLK_MAX = 50.0, 70.0
 FREF = 14.31818                                 # MHz, the PLL reference (PLL-1)
 

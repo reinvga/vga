@@ -1,4 +1,4 @@
-; diag.inc - the diagnostic build only (make vbios-86c764-diag, NASM -DDIAG): a register check
+; diag.inc - the diagnostic build only (make vbios-diag, NASM -DDIAG): a register check
 ; for a real card, shown on the screen at every INT 10h call in mode 03h. Not part of the clean
 ; ROM image: s3trio64.asm includes this file only with DIAG defined.
 ;

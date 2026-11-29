@@ -5,17 +5,19 @@
 #                 32 KB image twice in the 64 KB file, so a board may map either half, ROM-4; one
 #                 image for the Trio64 and the Trio64V+, which share those IDs, POST-43)
 #   make vbios VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
-#   make vbios MCLK=60   (the memory clock in MHz, 50 to 70, default 50; nearest PLL setting)
+#   make vbios MCLK=60   (the memory clock in MHz, 50 to 70, default 55; nearest PLL setting)
 #   make vbios-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py on it, with
 #                      the Trio64 model and then with the Trio64V+ model)
 #   make typecheck   (mypy on our Python code, then src/funclen.py: no function over 120 lines;
 #                     python.md; needs pip install .[typecheck])
-#   make check   (build the tools and the ROM, then run the emulator suite, src/emu/tests.py -t clean,
-#                 on it; ROM=<image> runs it on another image, CHIP=764x another chip model)
-#   make vbios-86c764-diag   (build/diag/video/rein/vbios-86c764-diag.vbi: the ROM with the
-#                             register check of s3trio64.asm diag, for a real card; in a ROM set
-#                             of its own, build/diag/, as 86Box with -R build may find only the
-#                             clean ROM under build/video/)
+#   make check   (build the tools and the ROM, then run the emulator suite on it as CI does,
+#                 src/emu/suite.py with tests.py -t clean: every test on the Trio64 model, the tests
+#                 that depend on the chip again on the Trio64V+ model (the 765 group); ROM=<image>
+#                 runs it on another image, CHIP=764x another Trio64 model for the other tests)
+#   make vbios-diag   (build/diag/video/rein/86c764_or_765-diag.vbi: the ROM with the register
+#                      check of s3trio64.asm diag, for a real card, Trio64 or Trio64V+; in a ROM
+#                      set of its own, build/diag/, as 86Box with -R build may find only the
+#                      clean ROM under build/video/)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
 #   make return-export DIR=../out ROM=build/video/rein/86c764_or_765.vbi [CARDLOGS=folder] [QUESTIONS=file]
 #                (the return export to the dirty side, return/return_export.py; the questions file
@@ -38,7 +40,7 @@ INCS = $(wildcard $(COMMON)/*.inc)
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764_or_765.vbi
-DIAGBIOS = build/diag/video/rein/vbios-86c764-diag.vbi
+DIAGBIOS = build/diag/video/rein/86c764_or_765-diag.vbi
 # the ROM source: s3trio64.asm and the .inc files it includes, in src/rom and its topic folders
 ROM_INCS = $(wildcard src/rom/*.inc src/rom/*/*.inc)
 # PAD (the file size in KB, the image in every 32 KB block) is not a prerequisite of $(VBIOS):
@@ -46,8 +48,9 @@ ROM_INCS = $(wildcard src/rom/*.inc src/rom/*/*.inc)
 PAD ?= 64
 # the memory clock POST loads, in MHz, 50 to 70 (build.py --mclk; the nearest PLL setting is taken,
 # POST-23: MCLK=60 gives 59.96 MHz); build/mclk.txt builds the ROM again when it changes
-MCLK ?= 50
-# make check: the tests at a time, and the chip the emulator models (tests.py --chip)
+MCLK ?= 55
+# make check: the emulator processes at a time (suite.py --at-once), and the chip the emulator
+# models outside the chip groups (tests.py --chip)
 JOBS ?= $(shell nproc 2>/dev/null || echo 1)
 CHIP ?= 764p
 FONTS = build/fonts/VGA-ROM.F08 build/fonts/VGA-ROM.F14 build/fonts/VGA-ROM.F16 \
@@ -144,8 +147,6 @@ build/toolsha.txt: FORCE | build
 build/video/rein:
 	mkdir -p $@
 
-# the VBIOS, PCI option ROM: the 32 KB image in every 32 KB block of PAD KB (ROM-4); VENDOR/DEVICE = another card's IDs
-# (the image has the Trio64's, 5333:8811)
 # the ROM fonts: Gil's FNTCOL16 from its public origin, checked against the allowlist hashes,
 # and the 9-dot alternate tables built from them
 # (one rule for all three files, grouped target)
@@ -162,6 +163,9 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
+# the VBIOS, PCI option ROM: the 32 KB image in every 32 KB block of PAD KB (ROM-4), one image for
+# the Trio64 and the Trio64V+ (POST-43); VENDOR/DEVICE = another card's IDs (the image has the
+# Trio64's, 5333:8811).
 # the rm: the file names of older builds, a stale copy of which would fail the 86Box ROM check:
 # 86c764p-hi.vbi (the image in the upper half alone; both halves now hold the image, ROM-4),
 # 86c764p.vbi, then 86c764.vbi and its copy 86c765.vbi (now one file, 86c764_or_765.vbi, as the
@@ -175,10 +179,13 @@ vbios: $(VBIOS) $(NOTICE)
 build/diag/video/rein:
 	mkdir -p $@
 
+# the diagnostic build: the same image with NASM -DDIAG (diag.inc); the rm: its name before the one
+# image, vbios-86c764-diag.vbi
 $(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt build/mclk.txt | build/diag/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
+	rm -f build/diag/video/rein/vbios-86c764-diag.vbi
 
-vbios-86c764-diag: $(DIAGBIOS) $(NOTICE)
+vbios-diag: $(DIAGBIOS) $(NOTICE)
 
 # the ROM version a.b.c (src/rom/build.py VERSION): c up by one, once in each pull request that
 # changes src/rom; a and b are set by hand
@@ -199,7 +206,7 @@ return-export: $(FONTS) | nasm-check
 	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) \
 	  $(if $(CARDLOGS),--cardlogs "$(CARDLOGS)") $(if $(ALLOW_MODIFIED),--allow-modified) \
 	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
-	  $(if $(filter-out 50,$(MCLK)),--mclk $(MCLK))
+	  $(if $(filter-out 55,$(MCLK)),--mclk $(MCLK))
 
 return-export-test:
 	python3 -m unittest return/test_return_export.py
@@ -210,15 +217,18 @@ typecheck:
 	python3 -m mypy
 	python3 src/funclen.py
 
-# the emulator suite: every test of src/emu/tests.py tagged clean, on the ROM built here or ROM=<image>;
-# a test or check listed in its EXPECTED_FAIL reports XFAIL, so only a new failure fails (exit code 1);
-# first, the generated tables must be what their generators write from the public sources
+# the emulator suite: every test of src/emu/tests.py tagged clean, on the ROM built here or ROM=<image>,
+# split by src/emu/suite.py as CI runs it (the VALIDATE groups and the slow tests in processes of their
+# own; the 765 group on the Trio64V+ model, the 764 group on the Trio64, suite.py CHIP_GROUPS), each
+# process's output and logs in src/emu/logs/; a test or check listed in tests.py EXPECTED_FAIL reports
+# XFAIL, so only a new failure fails (exit code 1); first, the generated tables must be what their
+# generators write from the public sources
 check: tools $(if $(ROM),,$(VBIOS)) | nasm-check
 	python3 src/tools/validate/vgaref.py --check
 	python3 src/rom/vgaparm.py --check
 	python3 src/rom/vesaparm.py --check
-	python3 src/emu/tests.py --nasm "$(NASMBIN)" --rom "$(or $(ROM),$(VBIOS))" --build build -t clean \
-	  -j $(JOBS) --logs src/emu/logs --chip $(CHIP)
+	python3 src/emu/suite.py --out src/emu/logs --at-once $(JOBS) -- --nasm "$(NASMBIN)" \
+	  --rom "$(or $(ROM),$(VBIOS))" --build build -t clean --chip $(CHIP)
 
 # empty build/ (the tools, the ROM and everything else in it);
 # without this, a stale build/video/rein/86c764_or_765.vbi makes "make all" say "Nothing to be done" forever
@@ -227,4 +237,4 @@ clean:
 
 FORCE:
 
-.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test typecheck rom-bump vbios vbios-test vbios-86c764-diag check
+.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test typecheck rom-bump vbios vbios-test vbios-diag check

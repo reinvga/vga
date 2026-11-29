@@ -386,7 +386,7 @@ def t_signon(c: Ctx) -> None:
     # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
     # (CR2E = 11h; CR2F 02h for --chip 764p, 20h for 764x, 00h for 764: signon_name) strapped for
     # PCI, sized 1, 2 or 4 MB (--vram), with the MCLK POST loaded into SR10/SR11: a build input of
-    # 50 to 70 MHz (build.py --mclk, POST-22, POST-23; the default 50.11 MHz), shown to 0.1 MHz (PLL-1)
+    # 50 to 70 MHz (build.py --mclk, POST-22, POST-23; the default 55.04 MHz), shown to 0.1 MHz (PLL-1)
     name = signon_name(chip_ids())
     want = re.compile(r'S3 %s rev ([0-9A-F]{2}), [124]MB( EDO| FPM| 1-cycle EDO)? (\d+\.\d)MHz$'
                       % re.escape(name))
