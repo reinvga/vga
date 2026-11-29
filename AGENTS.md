@@ -13,7 +13,7 @@ You are restricted in what information you can use in your code.
 ## Project context
 
 - Hardware: the project covers four members of the S3 Trio64 family, each with its ROM and its test
-  cards ([features.md](features.md), "Chips and cards"). The Trio32 (86C732) and the Trio64UV+ (86C767) are
+  cards ([features.md](features.md), "Chips"). The Trio32 (86C732) and the Trio64UV+ (86C767) are
   found by the tools but get no ROM of ours because we don't have any physical devices to test on. 
 
   | Chip | Test cards |
