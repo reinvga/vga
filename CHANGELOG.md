@@ -5,6 +5,11 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.8.0 (2026-11-29)
+
+The owner set the version to 0.8 (tools 1.0.4), with every #189 finding fixed. The code is that
+of 0.7.7.
+
 ## ROM 0.7.7 (2026-11-28)
 
 AH=09h in the graphics modes (#189 group F); emulator only.
