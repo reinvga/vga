@@ -155,7 +155,7 @@
 ; whose IDs do not match the card (PCI 2.3 6.3.2), so build.py --vendor/--device write another
 ; card's IDs. The image itself is never written at run time, so its sum stays 0 (ROM-6).
 ;
-; Build: make vbios-86c764 (src/rom/build.py, NASM 3.02, -f bin). Real-mode code for a 486 or
+; Build: make vbios (src/rom/build.py, NASM 3.02, -f bin). Real-mode code for a 486 or
 ; later (ROM-7; src/assembly.md "Assembly conventions"): 32-bit registers where they help, no
 ; instruction newer than the 486, no self-modifying code (the shadowed image may be read-only).
 ;

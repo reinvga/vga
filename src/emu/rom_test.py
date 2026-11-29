@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Emulator tests for the VBIOS, PCI option ROM (needs python3 and unicorn).
 
-    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764.vbi] [--chip 764p] [-k name] [-v]
-    make vbios-86c764-test
+    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764_or_765.vbi] [--chip 764p] [-k name] [-v]
+    make vbios-test   (this, with the Trio64 model and then with --chip 765)
 
 The Machine loads the image at C0000 and post() far-calls C000:0003 like a
 system BIOS, with AX = 0048h, the card's PCI address, and with CF clear (the
@@ -1943,7 +1943,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
 
 def main() -> int:
     ap = argparse.ArgumentParser(description='emulator tests for the VBIOS, PCI option ROM')
-    ap.add_argument('rom', nargs='?', default='build/video/rein/86c764.vbi', help='ROM file')
+    ap.add_argument('rom', nargs='?', default='build/video/rein/86c764_or_765.vbi', help='ROM file')
     ap.add_argument('--chip', choices=sorted(CHIP_CODES), default='764p',
                     help='the chip model (default 764p: the 86C764P, a Trio64, which this ROM is for)')
     ap.add_argument('-k', action='append', help='run only these tests (repeatable)')

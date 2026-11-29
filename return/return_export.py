@@ -25,7 +25,7 @@ The command
 Exit code 0 when the export is written and every check passed, 1 when a check failed (the folder
 and the archive are then removed), 2 for a usage error (RX-4).
 
-The build and the emulator tests default to this repository's (make vbios-86c764 and
+The build and the emulator tests default to this repository's (make vbios and
 src/emu/rom_test.py, src/emu/tests.py -t clean); --build-cmd and --emu-cmd replace them, which the
 tests of the exporter (return/test_return_export.py) use on small fixture repositories.
 """
@@ -51,7 +51,7 @@ import zipfile
 # {sha8} is the last commit that changed src/rom (the sign-on's commit, build.py), not the export's
 DEFAULT_BUILD = ('python3 src/rom/build.py --nasm {nasm} --fonts {fonts} -o {out} --sha {sha8}'
                  ' --pad {pad}{ids}')
-DEFAULT_ROM_NAME = '86c764.vbi'
+DEFAULT_ROM_NAME = '86c764_or_765.vbi'
 # the emulator tests: NAME=command, placeholders {nasm} {rom} {logs} {jobs}; output to logs/emu/NAME.txt,
 # the files the command writes to {logs} to logs/emu/NAME/
 DEFAULT_EMU = [

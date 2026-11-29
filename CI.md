@@ -35,16 +35,16 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 | --- | --- | --- | --- |
 | typecheck | | `make typecheck`: mypy and the function length check ([python.md](python.md)) | |
 | tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
-| rom | | ROM version check, `make vbios-86c764 vbios-86c765`, `make vbios-86c764-test`, `make vbios-86c765-test` | `rom-<version>-<shortsha>.zip` |
-| emu-suite (764p, 765) | tools, rom | the emulator suite on the two zips above, once per chip model | `emu-suite-764p`, `emu-suite-765` (output and logs) |
+| rom | | ROM version check, `make vbios`, `make vbios-test` | `rom-<version>-<shortsha>.zip` |
+| emu-suite (video bios) | tools, rom | the emulator suite on the two zips above | `emu-suite` (output and logs) |
 
 - typecheck, tools and rom run side by side; emu-suite waits for tools and rom. A mypy error or a
   function over 120 lines fails typecheck, and so the build.
 - The tools version comes from [src/tools/common/version.inc](src/tools/common/version.inc), the ROM
   version from `VERSION` in [src/rom/build.py](src/rom/build.py). The short SHA in the ROM zip name is
   that of the last commit that changed src/rom, as in the sign-on.
-- The ROM zip holds the ROM (`86c764.vbi`, the image in both halves of the 64 KB file, and the
-  same file as `86c765.vbi` for the Trio64V+),
+- The ROM zip holds the ROM (`86c764_or_765.vbi`, the image in both halves of the 64 KB file, one
+  image for the Trio64 and the Trio64V+),
   `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks.
 - Both zips are uploaded as they are (`archive: false`), not zipped again.
 
@@ -57,14 +57,17 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 ## Emulator suite
 
 - [src/emu/suite.py](src/emu/suite.py) runs [src/emu/tests.py](src/emu/tests.py) on the ROM and the
-  tools the other two jobs built, in two jobs: `--chip 764p` (the 86C764P model) on `86c764.vbi`
-  and `--chip 765` (the Trio64V+ model) on `86c765.vbi`, the same image; a test of another chip
-  SKIPs.
+  tools the other two jobs built, once: every test on the 86C764P model (`--chip 764p`), and the
+  tests whose result depends on the chip model (`CHIP_GROUPS` in suite.py) once more on the
+  Trio64V+ model, in the `765` group; the Trio64-only tests are in the `764` group. A test of
+  another chip SKIPs.
 - It splits the tests over several emulator processes (each VALIDATE test group and each of the
   longest other tests in one of its own),
-  runs cores + 1 of them at a time, the slowest first, and prints one summary line that adds them up.
+  runs cores + 1 of them at a time, the slowest first, and prints a table of the groups (the counts
+  of each process, `ok` or `FAIL`, so a failure confined to the `765` group is seen at once) and one
+  summary line that adds them up.
 - Tests that need more than the ROM has yet are in `EXPECTED_FAIL` in tests.py and report XFAIL.
   Only a new failure fails the job: a FAIL, an XPASS, or a process that ended without its summary.
-- The results go to the job summary (the summary line, then failures, unexpected passes and skips,
-  then every result) and to the `emu-suite-<chip>` artifact (`emu-suite.txt`, `emu-logs/`), also when the
+- The results go to the job summary (the table of the groups and the summary line, then failures,
+  unexpected passes and skips, then every result) and to the `emu-suite` artifact (`emu-suite.txt`, `emu-logs/`), also when the
   suite fails.

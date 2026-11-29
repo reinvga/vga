@@ -5,6 +5,17 @@ of main. Pull request numbers are in brackets. The ROM version is the one in
 [src/rom/build.py](src/rom/build.py); its sign-on shows it. [features.md](features.md) lists what
 the ROM supports today.
 
+## ROM 0.8.2 (2026-11-29)
+
+Build and CI only; the ROM code is that of 0.8.1.
+
+- One file, `86c764_or_765.vbi`, for the Trio64 and the Trio64V+, instead of `86c764.vbi` and
+  its copy `86c765.vbi`; `make vbios` builds it, `make vbios-test` runs rom_test.py on it with
+  both chip models. Our 86Box fork's reinVGA entries load the new name.
+- CI runs the emulator suite once, as "emu-suite (video bios)": every test on the Trio64 model,
+  and the tests that depend on the chip model again on the Trio64V+ model, in the `765` group
+  of [src/emu/suite.py](src/emu/suite.py) (the Trio64-only tests in a `764` group), which ends with a table of each group's counts.
+
 ## ROM 0.8.1 (2026-11-29)
 
 The black picture on the Hercules Terminator 64 (86C765) is fixed (#182); checked on the card
