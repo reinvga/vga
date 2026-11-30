@@ -52,12 +52,12 @@ REST_PARTS = {
 # on the --chip model as well. 764: the Trio64-only tests, the SR8 readback of bits 7-4 (T64-REG-1)
 # and the MCLK board policy, which SKIP on another chip. 765: engine_init (its first engine
 # commands are a Trio64V+ family rule, it SKIPs on a Trio64) alone; also the code each tool reports
-# (NEXTNAME), the SR8 lock, the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of VALIDATE's
+# (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool_locks), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of VALIDATE's
 # VESA modes, and the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47).
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
     '764': ('764p', ('sr8_readback', 'validate_mclk_board'), ()),
     '765': ('765', ('engine_init',),
-            ('nextname', 'sr8_lock', 'vgaregs_pci', 'validate.vesamodes', 'rom.signon', 'rom.memsize')),
+            ('nextname', 'sr8_lock', 'tool_locks', 'vgaregs_pci', 'validate.vesamodes', 'rom.signon', 'rom.memsize')),
 }
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
 # runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest

@@ -2055,6 +2055,22 @@ measure:
         popf
 .z3:    ; vertical total from the CRTC (incl. S3 CR5E bit 0) -> line frequency
         mov dx,0x3D4
+        mov al,0x38                     ; CR38, CR39 as found, back after CR5E (issue #225)
+        out dx,al
+        inc dx
+        in al,dx
+        mov ah,al
+        mov al,0x38
+        push ax
+        dec dx
+        mov al,0x39
+        out dx,al
+        inc dx
+        in al,dx
+        mov ah,al
+        mov al,0x39
+        push ax
+        dec dx
         mov ax,0x4838
         out dx,ax
         mov ax,0xA539
@@ -2080,7 +2096,13 @@ measure:
         out dx,al
         inc dx
         in al,dx
-        test al,1
+        dec dx
+        mov cl,al
+        pop ax                          ; CR39, then CR38 back as found
+        out dx,ax
+        pop ax
+        out dx,ax
+        test cl,1
         jz .v3
         add bx,0x400
 .v3:    add bx,2
