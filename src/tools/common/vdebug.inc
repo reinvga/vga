@@ -739,6 +739,10 @@ vromid: movzx cx,byte [2]
         ret
 
 ; ---------------------------------------------------------------- register dump
+; vregs: the D:REG records. The S3 registers are unlocked for the reads (SR08 = 06h, CR38 = 48h,
+; CR39 = A5h), so the SR08 and CR38/CR39 values in the dump are the unlocked ones; the locks and the
+; index registers are put back as found at the end (issue #225: the locks used to stay open after a
+; viewer's /V run).
 vregs:  cmp byte [cs:vflag],1
         jne .r
         pushad
@@ -761,6 +765,24 @@ vregs:  cmp byte [cs:vflag],1
         mov dx,bx
         in al,dx
         mov [cs:vcx],al
+        mov dx,0x3C4                    ; keep the S3 locks: SR08, CR38, CR39 as found (issue #225)
+        mov al,0x08
+        out dx,al
+        inc dx
+        in al,dx
+        mov [cs:vl08],al
+        mov dx,bx
+        mov al,0x38
+        out dx,al
+        inc dx
+        in al,dx
+        mov [cs:vl38],al
+        dec dx
+        mov al,0x39
+        out dx,al
+        inc dx
+        in al,dx
+        mov [cs:vl39],al
         mov dx,0x3C4                    ; unlock S3 registers (the tools do the same)
         mov ax,0x0608
         out dx,ax
@@ -868,6 +890,17 @@ vregs:  cmp byte [cs:vflag],1
         call vhex2
         loop .b2
         call vnl
+        mov dx,[cs:vcrt]                ; the S3 locks back as found: CR39, CR38, then SR08
+        mov al,0x39                     ; (T64-REG-1; the order of VALIDATE's restore_locks)
+        mov ah,[cs:vl39]
+        out dx,ax
+        mov al,0x38
+        mov ah,[cs:vl38]
+        out dx,ax
+        mov dx,0x3C4
+        mov al,0x08
+        mov ah,[cs:vl08]
+        out dx,ax
         mov dx,0x3C4                    ; restore the index registers
         mov al,[cs:vsx]
         out dx,al
@@ -1128,4 +1161,7 @@ vmisc   db 0
 vsx     db 0
 vgx     db 0
 vcx     db 0
+vl08    db 0                            ; SR08, CR38, CR39 as vregs found them
+vl38    db 0
+vl39    db 0
 

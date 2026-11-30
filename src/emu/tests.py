@@ -264,6 +264,9 @@ Tests
                    2Ch before the BIOS clears it returns the ROM bytes C000:0040-0043, not CR81-CR84;
                    after POST (the BIOS copied C0040-C0043 to CR81-CR84 and cleared the bit) 2Ch is
                    CR81-CR84
+  tool_locks       VBESHOW, VGASHOW, EGASHOW and CGASHOW with /V, each on a locked card and with the
+                   S3 keys open: SR08 bits 3-0, CR38 and CR39 after the run as before it (issue #225:
+                   the /V register dump left them unlocked)
   sr8_readback     (emulator only, Trio64 model) T64-REG-1/#237: SR8 bits 7-4 are reserved and do not
                    read back as written on the 86C764X (06h written reads 46h); bits 3-0, the lock
                    key, read back as written
@@ -3952,6 +3955,27 @@ def t_v2_subsys(c: Ctx) -> str:
     return 'pre-POST 2Ch = ROM 40h-43h %s, post-POST = CR81-CR84 %s' % (rom[0x40:0x44].hex(), cr.hex())
 
 
+def t_tool_locks(c: Ctx) -> str:
+    """Issue #225: a viewer run with /V leaves the S3 locks as it found them. The /V register dump
+    (common/vdebug.inc vregs) unlocks SR08, CR38 and CR39 for its reads; it puts them back with the
+    index registers. Each viewer runs once on the card as POST leaves it (locked) and once with the
+    keys open (SR08 = 06h, CR38 = 48h, CR39 = A5h); after it SR08 bits 3-0 (the key; bits 7-4 are
+    not stored on the card, T40 bench run on the 764-P) and CR38, CR39 are as before the run."""
+    runs = (('VBESHOW', '101 /S /V'), ('VGASHOW', '03 /S /V'), ('EGASHOW', '10 /S /V'), ('CGASHOW', '04 /S /V'))
+    for tool, args in runs:
+        for keys in ((None, None, None), (0x06, 0x48, 0xA5)):
+            m = c.machine()
+            if keys[0] is not None:
+                m.r['seq'][8], m.r['crtc'][0x38], m.r['crtc'][0x39] = keys
+            before = (m.r['seq'].get(8, 0) & 0x0F, m.r['crtc'].get(0x38, 0), m.r['crtc'].get(0x39, 0))
+            r = m.run_com(c.tool(tool + '.COM'), args)
+            check(r.exit == ('exit', 0), '%s %s ended with %s' % (tool, args, r.exit))
+            after = (m.r['seq'].get(8, 0) & 0x0F, m.r['crtc'].get(0x38, 0), m.r['crtc'].get(0x39, 0))
+            check(after == before, '%s %s: SR08 key, CR38, CR39 %02X %02X %02X after the run, %02X %02X %02X '
+                  'before (issue #225)' % ((tool, args) + after + before))
+    return '%d viewers, locked and open: the S3 locks as found' % len(runs)
+
+
 def t_sr8_readback(c: Ctx) -> str:
     """T64-REG-1 / #237: on the 86C764X, SR8 bits 7-4 are reserved and do not read back as written
     (06h written reads 46h); the lock key, bits 3-0, reads back as written. The Trio64 model returns
@@ -5621,7 +5645,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
-         ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
+         ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
 TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one validate test was
@@ -5684,7 +5708,7 @@ TAGS = {
     'vbe_state': 'vbe s3 emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
     'engine_model': 's3 emu vram cleanroom clean', 'engine_clear': 'vbe s3 emu vram cleanroom clean',
-    'csel2': 'vga emu', 'driver_putback': 's3 emu cleanroom clean', 'v2_subsys': 's3 emu', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
+    'csel2': 'vga emu', 'driver_putback': 's3 emu cleanroom clean', 'v2_subsys': 's3 emu', 'tool_locks': 'tools s3 emu cleanroom clean', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
     'window_map': 'vga emu cleanroom clean',
 }
 TAGS.update(CALL_TAGS)
