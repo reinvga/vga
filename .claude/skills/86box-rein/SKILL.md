@@ -1,6 +1,6 @@
 ---
 name: 86box-rein
-description: Use when running the clean ROM (build/video/rein/86c764_or_765.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the S3 Trio64 PCI card's "reinVGA Trio64" BIOS in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying the tools (src/tools) to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
+description: Use when running the clean ROM (build/video/rein/86c764_or_765.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the BIOS of the S3 Trio64V+ PCI card ("reinVGA Trio64V+", the default) or the S3 Trio64 PCI card ("reinVGA Trio64") in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying the tools (src/tools) to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
 ---
 
 # Running the clean ROM in 86Box
@@ -44,8 +44,10 @@ the fork's `master` ([reinvga/86Box#1](https://github.com/reinvga/86Box/pull/1))
 `master` has it. A second entry, the BIOS choice "reinVGA Trio64V+" of the S3 Trio64V+ PCI card
 (`bios = rein_trio64vplus_pci` under `[S3 Trio64V+ PCI #1]`), loads the same image on 86Box's
 Trio64V+ (86C765) model, the same file `roms/video/rein/86c764_or_765.vbi` (commit `181c4d2c3`, 29
-November 2026; from reinvga/86Box#5 to then the copy `86c765.vbi`, before it the Trio64's file); `REIN_CARD=765` makes `rein86.py` set up, check and run that card
-instead (commit `3ed43aa0a` in `master`, 28 November 2026).
+November 2026; from reinvga/86Box#5 to then the copy `86c765.vbi`, before it the Trio64's file; commit `3ed43aa0a` in `master`, 28 November 2026). `rein86.py` sets
+up, checks and runs the Trio64V+ by default (owner, 30 November 2026); `prepare 764` (or
+`prepare trio64`) picks the Trio64 instead, and every later command (`check`, `start`, `int10`...)
+takes the card of the scratch VM, so the choice is made once, at `prepare`.
 
 We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
 `/home/perhenden/devel/rein/86Box` (`../86Box` from the bios repo). Build it there with the
@@ -121,15 +123,16 @@ If any of them shows it, stop and tell the user; never open the pull request.
 |---|---|---|
 | 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
-| The card: `764` the S3 Trio64 PCI, `765` the S3 Trio64V+ PCI, each with our BIOS choice | `764` | `REIN_CARD` |
-| The clean ROM, built by `make` | `build/video/rein/86c764_or_765.vbi` (for `REIN_CARD=765` too), found through `-R build` | |
+| The card: `765` the S3 Trio64V+ PCI, `764` the S3 Trio64 PCI, each with our BIOS choice | `765` | `prepare [board] 764\|765` (names `trio64v+`, `trio64` too), or `REIN_CARD` when `prepare` is given none; later commands take the scratch VM's card |
+| The clean ROM, built by `make` | `build/video/rein/86c764_or_765.vbi` (for both cards), found through `-R build` | |
 | The tools, built by `make tools` | `build/*.COM`, `*.EXE`, `*.BAT` of the same checkout | |
 
 Everything it writes goes to `build/86box-vm/` (a scratch VM, not an 86Box build: 86Box is
 never built or copied into the bios repo; it is built in `../86Box`): the scratch VM `vm/` (the
 VM's config, CMOS and disk, copied), the automation socket and the log. The VM itself is never
-run or changed. In the scratch config: `gfxcard = s3_trio64_pci` with `bios = rein_trio64_pci`
-("reinVGA Trio64"), `time_sync = disabled` (for repeatable runs), the disk copy, and no floppy or
+run or changed. In the scratch config: `gfxcard = s3_trio64vplus_pci` with
+`bios = rein_trio64vplus_pci` ("reinVGA Trio64V+"), or for the Trio64 `gfxcard = s3_trio64_pci`
+with `bios = rein_trio64_pci` ("reinVGA Trio64"), `time_sync = disabled` (for repeatable runs), the disk copy, and no floppy or
 CD image. The clean ROM is not copied: 86Box gets the bios repo's `build/` as a ROM path (`-R`),
 and finds `video/rein/86c764_or_765.vbi` there; it maps the file's first 32 KB, the ROM image, at
 C0000h.
@@ -137,7 +140,10 @@ C0000h.
 ## Steps
 
 1. Build the ROM: `make vbios`; build 86Box if it is not built (above).
-2. `python3 $S prepare`: a fresh scratch VM, then the check. `python3 $S prepare k6bv3p_a`
+2. `python3 $S prepare`: a fresh scratch VM with the Trio64V+, then the check;
+   `python3 $S prepare 764` for the Trio64. The scratch VM it replaces is not checked first, so
+   one left with the other card does not stop it. `python3 $S prepare k6bv3p_a` (with a card
+   too, in either order: `prepare k6bv3p_a 764`)
    runs the scratch VM on the DFI K6BV3+ (VIA MVP3, Award 4.51PG, K6-2/400, 64 MB, fresh CMOS:
    POST stops at "Press F1 to continue"), close to the owner's EPoX MVP3GM-2 test machine. Run it again for a clean
    VM or a new ROM (then `tools` again).
@@ -154,8 +160,10 @@ C0000h.
      (the names up to 29 November 2026) left by an older build fails the check; `make vbios` removes
      them.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
-     (`ninja`, or `k6bv3p_a`, the DFI K6BV3+ with an Award BIOS: `prepare k6bv3p_a`); `gfxcard` must be `none` or `s3_trio64_pci` (the scratch VM: `s3_trio64_pci`),
-     with the BIOS choice "reinVGA Trio64" (`bios = rein_trio64_pci` under `[S3 Trio64 PCI #1]`;
+     (`ninja`, or `k6bv3p_a`, the DFI K6BV3+ with an Award BIOS: `prepare k6bv3p_a`); `gfxcard` must be `none` or the card (the scratch VM: the card), `s3_trio64vplus_pci`
+     with the BIOS choice "reinVGA Trio64V+" (`bios = rein_trio64vplus_pci` under
+     `[S3 Trio64V+ PCI #1]`) or `s3_trio64_pci` with "reinVGA Trio64" (`bios = rein_trio64_pci`
+     under `[S3 Trio64 PCI #1]`;
      unset means 86Box's default, Phoenix, and fails, as do the others); no second card (`gfxcard_2`...); and every ROM file
      a device loads (`bios_fn`..., e.g. an ISA ROM card) must be the clean ROM.
 
@@ -205,7 +213,7 @@ loaded by 86Box: that is observing the vendor's ROM (dirty-side work, `clean-roo
 86BOX-HOST in reinvga/docs).
 
 `python3 $S int10` reads it the allowed way: it runs `check` again, makes sure the running
-machine's card is `s3_trio64_pci`, runs `verify` (C0000h is the clean ROM), and only then reads
+machine's card is the scratch VM's (`s3_trio64vplus_pci` or `s3_trio64_pci`), runs `verify` (C0000h is the clean ROM), and only then reads
 the vectors and the BIOS data area; if any of them fails, nothing is read. Read INT 10h
 information by hand (`cmd memr`, `cmd regs`) only after the same three have passed in this run.
 Tested 22 November 2026: at the DOS prompt, INT 10h and INT 6Dh are the clean ROM's (C000:0DE9),
