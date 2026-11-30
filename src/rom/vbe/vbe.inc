@@ -164,19 +164,32 @@ vbe_mode_info:
 
 ; ---------------------------------------------------------------------------
 ; 4F02h (VBE 1.2 6.4): set mode BX bits 8-0; bit 15 = 1 keeps video memory; bits 14-9 reserved.
-; A listed mode that fits sets the mode (VBE-41); anything else, a listed mode too large for the
-; memory (VBE-12) and a standard mode number (open question 5) among it: AX = 014Fh, nothing
-; changed (VBE-2). The mode set is the AH=00h one of the mode's own number (mode/modeset.inc), which
-; also keeps or clears the memory and sets 0040:0087h bit 7 as the bit 15 says (VBE-43).
+; A listed mode that fits sets the mode (VBE-41). A standard VGA mode, BH = 00h (bit 15 apart) and
+; BL = 00h-13h, is set as AH=00h sets it: VBE12 4 lets "regular VGA modes" be set "by placing the
+; mode number in BL and clearing the upper byte (BH)", and VBE12 7 step 6 puts back the mode found,
+; a standard one too, through this function (issue #223). Anything else, a listed mode too large
+; for the memory (VBE-12), BL bit 7 with BH = 00h (open question 5), a number AH=00h does not set
+; (08h-0Ch) and the ROM's own AH=00h numbers of the VESA modes (40h-55h, 6Ah; VBE-45) among it:
+; AX = 014Fh, nothing changed (VBE-2). The mode set is the AH=00h one of the mode's own number
+; (mode/modeset.inc), which also keeps or clears the memory and sets 0040:0087h bit 7 as the bit
+; 15 says (VBE-43).
 ; ---------------------------------------------------------------------------
 vbe_set_mode:
         mov bx, [bp+CALLER_BX]
-        call vesa_row
+        test bh, 0x7F
+        jnz .vesa
+        cmp bl, TM_LAST
+        ja vbe_fail             ; BL bit 7, 14h-FFh (mode/modes.inc: 13h)
+        mov al, bl
+        call mode_row           ; 08h-0Ch: CF = 1 (mode/modes.inc)
+        jc vbe_fail
+        jmp .keep
+.vesa:  call vesa_row
         jc vbe_fail
         call vesa_fits
         jc vbe_fail
         mov al, [cs:di+TM_MODE]
-        test bh, 0x80
+.keep:  test bh, 0x80
         jz .set
         or al, VIDEO_CTL_KEEP_MEM       ; AL bit 7: keep memory, as AH=00h takes it (B00-4)
 .set:   call set_mode

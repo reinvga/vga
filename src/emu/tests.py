@@ -55,7 +55,8 @@ Tests
                    the list of VBE12_MODES, a buffer that wraps at FFFFh, no 512-byte VBE2 block), 4F01h
                    101h, 100h and the refused numbers (VBE-30 to VBE-37), the functions outside
                    00h-03h, 05h-07h (VBE-3), 4F03h in standard and VESA modes (VBE12 6.5), 4F05h-4F07h refused
-                   in mode 03h (VBE-6), refused 4F02h numbers (VBE-2, VBE-41), the clear of all memory
+                   in mode 03h (VBE-6), refused 4F02h numbers (VBE-2, VBE-41), 4F02h of a standard mode
+                   (BX = 0003h etc.) equal to AH=00h (VBE12 4, issue #223), the clear of all memory
                    and the bit 15 keep (VBE-43), the registers, timing and DAC after 4F02h 101h (VBE-44,
                    MODE-104 to MODE-136; the blank end at HT - 2, issue #50), the BIOS data, AH=0Fh = 40h and AH=00h AL=40h/C0h (VBE-45),
                    the same state after any mode (VBE-47), 4F05h and the far window function on every
@@ -4690,7 +4691,10 @@ def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
         check(m.mem(0x9000, 0x80) == b'\xEE' * 0x80, 'VBE-84: 4F15h BX=%04X wrote the EDID buffer' % bx)
     check(vga_state(m) == before, 'VBE-84: 4F15h changed the video state')
     # VBE-41, VBE-2: refused numbers change nothing
-    for bx in (0x0106, 0x8106, 0x0118, 0x011A, 0x017F, 0x01FF, 0x0200, 0x4101, 0x4100, 0x0013, 0x0003, 0x0000):
+    # (0083h, 00E9h: BL bit 7, open question 5; 0008h, 000Ch: no AH=00h mode; 0014h, 0040h, 006Ah: not
+    # standard VGA modes, 40h and 6Ah the ROM's own AH=00h numbers of 101h and 108h, VBE-45)
+    for bx in (0x0106, 0x8106, 0x0118, 0x011A, 0x017F, 0x01FF, 0x0200, 0x4101, 0x4100, 0x0083, 0x00E9, 0x8083,
+               0x0008, 0x000C, 0x0014, 0x0040, 0x006A, 0x00FF):
         r = m.int10(0x4F02, bx=bx, cx=0x1234, dx=0x5678)
         check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x014F, bx, 0x1234, 0x5678), 'VBE-41: 4F02h BX=%04X: AX %04X' % (bx, r['ax']))
         check(vga_state(m) == before, 'VBE-2: refused 4F02h BX=%04X changed the video state' % bx)
@@ -4794,12 +4798,41 @@ def _vbe_banks(m: Machine, winfunc: tuple[int, int], blocks: int) -> None:
     m.sync()
 
 
+def _vbe_std(m: Machine) -> None:
+    """4F02h with a standard VGA mode for t_vbe (VBE12 4: "regular VGA modes may be initialized through
+    VESA BIOS function 02h ... simply by placing the mode number in BL and clearing the upper byte
+    (BH)"; VBE12 7 step 6, issue #223): from 10Eh, BX = 00h-07h and 0Dh-13h returns AX = 004Fh with
+    BX, CX, DX kept, and leaves the registers (the S3 ones too), video memory, the DAC and the BIOS
+    data as AH=00h with the same mode does; BX = 8003h keeps video memory and sets 0040:0087h bit 7
+    (VBE-43)."""
+    def state(m: Machine) -> tuple[Any, ...]:
+        m.sync()
+        return (vga_state(m), {k: v for k, v in m.r['crtc'].items() if k >= 0x30 and k not in (0x38, 0x39)},
+                dict(m.r['seq']), bytes(m.vram))
+    for mode in list(range(0x08)) + list(range(0x0D, 0x14)):
+        m.int10(0x4F02, bx=0x010E)
+        m.int10(mode)
+        want = state(m)
+        m.int10(0x4F02, bx=0x010E)
+        r = m.int10(0x4F02, bx=mode, cx=0x1234, dx=0x5678)
+        check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x004F, mode, 0x1234, 0x5678),
+              'VBE12 4: 4F02h BX=%04X after 10Eh: AX %04X BX %04X' % (mode, r['ax'], r['bx']))
+        check(state(m) == want, 'VBE12 4: 4F02h BX=%04X after 10Eh is not AH=00h AL=%02Xh' % (mode, mode))
+    m.int10(0x0003)
+    m.mu.mem_write(0xB8000, b'\x5A\x1E' * 8)
+    r = m.int10(0x4F02, bx=0x8003)
+    check(r['ax'] == 0x004F and m.mem(0xB8000, 16) == b'\x5A\x1E' * 8, 'VBE-43: 4F02h 8003h did not keep memory')
+    check(bda(m, 0x87) & 0x80 and m.int10(0x0F00)['ax'] & 0xFF == 0x83, 'VBE-43: 0087h bit 7 / AH=0Fh AL=83h after 8003h')
+    m.int10(0x0003)
+
+
 def _vbe_current(m: Machine) -> None:
     """4F03h (VBE12 6.5) for t_vbe: BX = the standard number in a standard mode, the VESA number in a
     VESA mode however it was set (4F02h, 4F02h with bit 15, AH=00h with its own number), never the
     memory clear bit; AX = 014Fh and BX kept when 0040:0049h holds a mode this ROM does not set;
     every other register kept and the video state unchanged."""
-    for set_ax, set_bx, want in ((0x0003, 0, 0x0003), (0x0013, 0, 0x0013), (0x0083, 0, 0x0003), (0x4F02, 0x0101, 0x0101),
+    for set_ax, set_bx, want in ((0x0003, 0, 0x0003), (0x0013, 0, 0x0013), (0x0083, 0, 0x0003), (0x4F02, 0x0012, 0x0012),
+                                 (0x4F02, 0x8003, 0x0003), (0x4F02, 0x0101, 0x0101),
                                  (0x4F02, 0x8101, 0x0101), (0x00C0, 0, 0x0101), (0x4F02, 0x0108, 0x0108), (0x4F02, 0x0117, 0x0117)):
         m.int10(set_ax, bx=set_bx)
         before = vga_state(m)
@@ -4883,7 +4916,8 @@ def t_vbe(c: Ctx) -> str:
     4F4Fh: AL not 4Fh, nothing changed); VBE-10 the list (VBE12_MODES); VBE-20 to VBE-27 the 4F00h
     block; VBE-30 to VBE-37 the 4F01h blocks of 101h and 100h (settable since the owner's decision of
     24 November 2026), the refused numbers (106h, 118h-11Bh and malformed ones);
-    VBE-41 refused 4F02h numbers change nothing; VBE-43 the clear of all memory and the bit 15 keep;
+    VBE-41 refused 4F02h numbers change nothing; 4F02h of a standard VGA mode is AH=00h (VBE12 4,
+    _vbe_std, issue #223); VBE-43 the clear of all memory and the bit 15 keep;
     VBE-44 and MODE-124 to MODE-136 the registers after 4F02h 101h; VBE-45 the BIOS data, AH=0Fh =
     40h and AH=00h AL=40h; VBE-47 the same result after another mode; VBE-50 to VBE-57 4F05h and
     the window function; 4F03h in standard and VESA modes (VBE12 6.5); 4F06h and 4F07h (_vbe_line_start,
@@ -4924,6 +4958,7 @@ def t_vbe(c: Ctx) -> str:
         states.append((m.snapshot(), {k: v for k, v in m.r['crtc'].items() if k >= 0x30 and k not in (0x38, 0x39)},
                        dict(m.r['seq']), m.mem(0x449, 0x40)))
     check(states[0] == states[1] == states[2], 'VBE-47: 4F02h 101h depends on the mode before')
+    _vbe_std(m)
     _vbe_current(m)
     _vbe_line_start(m)
     _vbe_dac(m)
