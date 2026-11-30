@@ -1,4 +1,4 @@
-# The clean-room process for milestones 1 to 4
+# The clean-room process
 
 Written on the dirty side on 21 November 2026 from the dirty side's records (the leak review
 records, the owner's decisions, the allowlist and the export's own files) and checked against them,
