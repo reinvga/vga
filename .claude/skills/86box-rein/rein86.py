@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Run the clean ROM in 86Box on a scratch copy of the rein_1 VM (docs/86box-runs.md).
 
-    rein86.py prepare [board]    scratch VM in build/86box-vm/, then check; board: one of
-                                 BOARDS (k6bv3p_a) instead of the VM's own (ninja)
+    rein86.py prepare [board] [card]
+                                 scratch VM in build/86box-vm/, then check; board: one of
+                                 BOARDS (k6bv3p_a) instead of the VM's own (ninja); card: 765
+                                 the Trio64V+ (default) or 764 the Trio64, by name too
+                                 (trio64v+, trio64); every later command runs the scratch
+                                 VM's card
     rein86.py check              no video ROM but the clean ROM in any path 86Box searches,
                                  nor in the VM's or the scratch VM's config
     rein86.py config [vm|scratch] the VM's (default) or scratch VM's config, summed up, checked
@@ -16,7 +20,8 @@
     rein86.py disk get <file>... copy files from C: of the scratch VM to the current dir
     rein86.py tools              build the tools (src/tools), copy them to C:\\TOOLS (86Box stopped)
 
-Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy).
+Environment: BOX86 (the 86Box binary), REIN_VM (the VM to copy), REIN_CARD (prepare's card
+when none is given: 764 or 765).
 """
 from __future__ import annotations
 
@@ -41,24 +46,28 @@ ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM i
 # the clean ROM's file name under a ROM path, by card: make builds one image, 86c764_or_765.vbi, for
 # the Trio64 and the Trio64V+; our fork's reinVGA Trio64 and reinVGA Trio64V+ entries both load it
 CARD_ROMS = {"764": "video/rein/86c764_or_765.vbi", "765": "video/rein/86c764_or_765.vbi"}
-CARD_ROM = CARD_ROMS[os.environ.get("REIN_CARD", "764")]
-ROM = ROMS / CARD_ROM
+DEFAULT_CARD = "765"  # the Trio64V+ (owner, 30 November 2026)
+CARD_NAMES = {"764": "764", "trio64": "764", "765": "765", "trio64v+": "765",
+              "trio64vplus": "765"}
 DIAG = ROMS / "diag"  # the diagnostic build's ROM set (make vbios-diag), never a ROM path
 OUT = BIOS / "build/86box-vm"  # the scratch VM, not an 86Box build
 SCRATCH = OUT / "vm"
 CFG = SCRATCH / "86box.cfg"
 DISK = SCRATCH / "hdd.vhd"
 SOCK = OUT / "automation.sock"
-# The video card allowed, with its BIOS choice: our fork's vid_s3.c entry that loads CARD_ROM;
-# 86Box's default, Phoenix, and the others load vendor ROM files. REIN_CARD=765 picks the
-# Trio64V+ ("reinVGA Trio64V+", the same clean ROM) instead of the Trio64.
+# The video cards allowed, with their BIOS choices: our fork's vid_s3.c entries that load the
+# clean ROM; 86Box's default, Phoenix, and the others load vendor ROM files. prepare picks one, the
+# Trio64V+ ("reinVGA Trio64V+") by default or the Trio64 ("reinVGA Trio64", the same clean ROM);
+# the other commands take the card of the scratch VM (use_card in main).
 # (86Box writes the card's section as "S3 Trio64 PCI #1", and reads it without the "#1" too)
 CARDS = {
     "764": ("s3_trio64_pci", ("S3 Trio64 PCI #1", "bios", "rein_trio64_pci", "reinVGA Trio64")),
     "765": ("s3_trio64vplus_pci",
             ("S3 Trio64V+ PCI #1", "bios", "rein_trio64vplus_pci", "reinVGA Trio64V+")),
 }
-CARD, CARD_BIOS = CARDS[os.environ.get("REIN_CARD", "764")]
+CARD, CARD_BIOS = CARDS[DEFAULT_CARD]
+CARD_ROM = CARD_ROMS[DEFAULT_CARD]
+ROM = ROMS / CARD_ROM
 HOSTS = {"ninja", "k6bv3p_a"}  # host boards checked to have no onboard video (docs/86box-runs.md)
 # Boards prepare can put in the scratch VM instead of the VM's own, with the [Machine] settings
 # they need. k6bv3p_a, the DFI K6BV3+ (rev. A+): VIA Apollo MVP3, Award BIOS, the nearest to the
@@ -88,6 +97,29 @@ TYPE_GAP_MS = 33
 def die(msg: str) -> NoReturn:
     """Stop with the message on stderr (exit code 1)."""
     sys.exit(f"rein86: {msg}")
+
+
+def card_code(name: str) -> str:
+    """The card code (764, 765) of a card name prepare or REIN_CARD takes."""
+    if name.lower() not in CARD_NAMES:
+        die(f"card {name}: not one of {', '.join(CARD_NAMES)}")
+    return CARD_NAMES[name.lower()]
+
+
+def use_card(code: str) -> None:
+    """Check, set up and run this card (764 or 765) from now on."""
+    global CARD, CARD_BIOS, CARD_ROM, ROM
+    CARD, CARD_BIOS = CARDS[code]
+    CARD_ROM = CARD_ROMS[code]
+    ROM = ROMS / CARD_ROM
+
+
+def scratch_card() -> str | None:
+    """The card code of the scratch VM's gfxcard, if it is one of CARDS."""
+    if not CFG.exists():
+        return None
+    gfx = read_cfg(CFG).get("Video", {}).get("gfxcard")
+    return next((code for code, (card, _) in CARDS.items() if card == gfx), None)
 
 
 def rom_paths() -> list[Path]:
@@ -229,8 +261,8 @@ def check() -> None:
 
 
 def patch_cfg(text: str) -> str:
-    """The scratch VM's config: our disk, the Trio64 with reinVGA Trio64, no install media, no
-    host clock."""
+    """The scratch VM's config: our disk, the card of use_card with its reinVGA BIOS choice, no
+    install media, no host clock."""
     drop = ("hdd_01_fn", "gfxcard", "time_sync", "fdd_01_fn", "fdd_01_image_history",
             "cdrom_01_image_path", "cdrom_01_image_history")
     sec, key, want = CARD_BIOS[:3]
@@ -294,10 +326,9 @@ def running() -> bool:
 
 
 def prepare(board: str | None = None) -> None:
-    """A fresh scratch VM from the VM's config, disk and CMOS, then the check. With a board of
-    BOARDS, the scratch VM runs that board instead (its own CMOS: the VM's is for its board)."""
-    if board is not None and board not in BOARDS:
-        die(f"board {board}: not one of {', '.join(sorted(BOARDS))}")
+    """A fresh scratch VM from the VM's config, disk and CMOS, with the card of use_card, then the
+    check. With a board of BOARDS, the scratch VM runs that board instead (its own CMOS: the VM's
+    is for its board)."""
     if not ROM.is_file():
         die(f"{ROM} missing: make vbios")
     if running():
@@ -311,7 +342,8 @@ def prepare(board: str | None = None) -> None:
     if board is not None:
         text = set_board(text, board)
     CFG.write_text(patch_cfg(text))
-    print(f"prepare: scratch VM {SCRATCH} (from {VM}), the clean ROM {ROM} through -R {ROMS}")
+    print(f"prepare: scratch VM {SCRATCH} (from {VM}), {CARD} with \"{CARD_BIOS[3]}\","
+          f" the clean ROM {ROM} through -R {ROMS}")
     check()
 
 
@@ -503,12 +535,21 @@ def main(argv: list[str]) -> None:
     if not BOX86.is_file():
         die(f"{BOX86} missing: build our 86Box fork (SKILL.md \"86Box: our fork\")")
     cmd, rest = argv[0], argv[1:]
+    if cmd == "prepare":  # the card asked for; the old scratch VM is replaced, so not checked
+        boards = [a for a in rest if a in BOARDS]
+        cards = [card_code(a) for a in rest if a not in BOARDS]
+        if len(boards) > 1 or len(cards) > 1:
+            die(f"prepare [board] [card]: board one of {', '.join(sorted(BOARDS))},"
+                f" card one of {', '.join(CARD_NAMES)}")
+        use_card(cards[0] if cards else card_code(os.environ.get("REIN_CARD", DEFAULT_CARD)))
+    else:  # the scratch VM's card
+        use_card(scratch_card() or card_code(os.environ.get("REIN_CARD", DEFAULT_CARD)))
     check_rom_set()  # always, before anything else
     check_cfg(VM / "86box.cfg")
-    if CFG.exists():
+    if CFG.exists() and cmd != "prepare":
         check_cfg(CFG, scratch=True)
     if cmd == "prepare":
-        prepare(rest[0] if rest else None)
+        prepare(boards[0] if boards else None)
     elif cmd == "check":
         check()
     elif cmd == "config":
