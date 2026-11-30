@@ -118,6 +118,16 @@ What the cards showed that the data book and the emulators do not; each comes wi
   ROMs that ruled causes out, then the SR14 bit typed in DEBUG. `post_dclk_pll`
   ([post/chip.inc](post/chip.inc)) does it on every chip (owner); the emulator models such a board
   with `Machine.dclk_dead` (rom_test `dclk_pll`). Issue #182.
+- The mode set touches the graphics engine first (4AE8h, the 9AE8h idle wait, CR40), before MISC
+  and the other registers. Under Windows 98 the full-screen DOS box switch calls AX=0083h, and on
+  the Trio64V+ (the STB and the Hercules) MISC read Windows' 2Fh (its 40 MHz clock in SR12/SR13)
+  and CR58 its 12h again from our 4AE8h/9AE8h step on: with the step last, mode 03h ran on
+  Windows' clock and the monitor said "signal out of range" (VGALOG `/T` loaded before Windows).
+  The data book has no such effect, so it is the Windows driver's doing; the 764 cards, with their
+  own driver, never showed it. With the step first the full-screen box shows the text on the STB.
+  A V+ only route (CR66 bit 0, the book's duplicate of 4AE8h bit 0, and no 9AE8h wait) left the
+  picture black from Windows startup on. The emulator models the driver with `r['putback']`
+  (tests.py `driver_putback`). Issue #220.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`

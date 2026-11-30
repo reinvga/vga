@@ -412,6 +412,8 @@ class Machine:
         """An IN from the CPU: the value the port model reads."""
         r = self.r
         self.t += 3                                     # about one ISA I/O cycle
+        if port == 0x9AE8 and r.get('putback'):
+            self._putback()
         if r.get('asleep') and 0x3B0 <= port <= 0x3DF:
             return 0xFF if size == 1 else 0xFFFF        # nothing answers (the card, issue #58)
         if port == 0x3C5:
@@ -509,6 +511,19 @@ class Machine:
             return v & {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF}[size]
         return 0xFF if size == 1 else 0xFFFF
 
+    def _putback(self) -> None:
+        """A display driver that writes its own registers back when a DOS box touches the graphics
+        engine: r['putback'] (MISC as 'misc', CRTC registers as 'crtc': {index: value}) takes effect at
+        the first OUT to 4AE8h or IN from 9AE8h, once. Black-box observation, Windows 98 on the
+        Trio64V+ (both boards): in the full-screen DOS box switch (AX=0083h) MISC read Windows' 2Fh and
+        CR58 its 12h again from the mode set's 4AE8h/9AE8h step on (VGALOG port trace, issue #220)."""
+        pb = self.r.pop('putback')
+        if 'misc' in pb:
+            self.r['misc'] = pb['misc']
+        self.r['crtc'].update(pb.get('crtc', {}))
+        self._frame_cache = None
+        self._wcfg_cache = None
+
     def _dclk_stopped(self) -> bool:
         """No pixel clock: the DCLK PLL is powered down (SR14 bit 0 = 1), or Machine.dclk_dead and it
         has not been powered down and up since."""
@@ -539,6 +554,8 @@ class Machine:
     def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
         """An OUT from the CPU: the port model takes the value."""
         r = self.r
+        if port == 0x4AE8 and r.get('putback'):
+            self._putback()
         if r.get('setup_3c3') and port == 0x3C3 and size == 1:
             r['asleep'] = not val & 1                   # 3C3h bit 0: video subsystem enabled
             return

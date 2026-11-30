@@ -99,10 +99,11 @@ set_mode:
 program_mode:
         call s3_vga_writable    ; POST-35
         MOD_SR 0x01, 0x00, 0x20 ; screen off (SR01 bit 5) until the end (MODE-140)
+        call load_engine        ; 4AE8h first, before MISC (issue #220; mode/s3regs.inc)
         call mode_entry         ; ES:SI = the parameter table entry
         call load_seq_misc      ; MISC and the sequencer (MODE-141, B00-8)
         call load_crtc          ; CR00-CR18
-        call load_s3            ; the S3 registers, a VESA mode's clock, 4AE8h
+        call load_s3            ; the S3 registers, a VESA mode's clock
         call load_attr          ; AR00-AR14 (B00-7, B00-9, B00-10)
         call save_area_fill     ; their copy in the dynamic save area (B00-12; palette/modepal.inc)
         call load_palette       ; the DAC (B00-10, B00-11; palette/modepal.inc)

@@ -3,21 +3,45 @@
 ; (spec B MODE-104 to MODE-149; T32/64 sections 12 "VGA Compatibility" and 15-17 for the
 ; registers). The order of the mode set is in mode/modeset.inc.
 ;
-; Routines: load_s3; the tables mode_vga_cr, mode_vga_sr, mode_enh_cr, mode_enh_sr.
+; Routines: load_engine, load_s3; the tables mode_vga_cr, mode_vga_sr, mode_enh_cr, mode_enh_sr.
+
+; load_engine: the graphics engine's mode register 4AE8h, written only while CR40 bit 0 opens the
+; engine registers (T32/64 11.2.2, 4AE8h; MODE-132, MODE-146). The mode set calls it first, before
+; MISC and every other register (MODE-142 prescribes no order among them): under Windows 98 the
+; full-screen DOS box switch calls AX=0083h, and on the Trio64V+ (both boards) MISC and CR58 read
+; Windows' own values again (MISC 2Fh, its 40 MHz clock: "signal out of range") from this step's
+; 4AE8h write or 9AE8h read on; done first, the registers after it are ours (VGALOG port trace,
+; issue #220; project choice, the same on every chip).
+;   packed and direct colour VESA modes (TM_VESA with TM_256): 4AE8h = 0001h (enhanced, 8 or
+;              more bits a pixel, no linear addressing, no MMIO), and CR40 bit 0 stays 1, so a
+;              program may use the engine at once (MODE-132; MQ-7, answered: left 1)
+;   the other modes: 4AE8h = 0000h, then CR40 bit 0 = 0 again once the engine is idle (MODE-146,
+;              MODE-149; MQ-7: a text mode set closes it), as POST leaves it (engine_close). The
+;              planar VESA modes run on the VGA's 4-bit path: the graphics engine does not draw
+;              in them (T32/64 12.2)
+; In: DS = 0040h, the S3 registers unlocked. Clobbers: AX, BL, CX, DX, DI.
+load_engine:
+        call current_mode_row
+        mov cl, [cs:di+TM_FLAGS]
+        and cl, TM_VESA | TM_256
+        MOD_CR 0x40, 0x00, 0x01 ; the engine registers open
+        mov dx, S3_ADV_FUNC
+        xor ax, ax
+        cmp cl, TM_VESA | TM_256
+        jne .vga
+        inc ax                  ; 0001h: enhanced mode (MODE-132)
+        out dx, ax
+        ret
+.vga:   out dx, ax              ; 0000h: VGA (MODE-146)
+        jmp engine_close        ; MODE-149 (post/s3state.inc)
 
 ; load_s3: the S3 registers of the mode, after CR00-CR18 (the registers to set: the tables
-; below), and the graphics engine's mode register 4AE8h, which is written only while CR40 bit 0
-; opens the engine registers (T32/64 11.2.2, 4AE8h; MODE-132, MODE-146):
+; below):
 ;   packed and direct colour VESA modes (TM_VESA with TM_256): the enhanced list (mode_enh_cr,
 ;              mode_enh_sr), then the mode's own (its row's VM_CR, VM_SR; with 1 MB CR54 from
-;              VM_FIFO1, the display FIFO M for the 64-byte FIFO, issue #156); 4AE8h = 0001h
-;              (enhanced, 8 or more bits a pixel, no linear addressing, no MMIO), and CR40 bit 0
-;              stays 1, so a program may use the engine at once (MODE-132; MQ-7, answered: left 1)
+;              VM_FIFO1, the display FIFO M for the 64-byte FIFO, issue #156)
 ;   the other modes: the VGA list (mode_vga_cr, mode_vga_sr), then, in a planar or text VESA
-;              mode, the mode's own (its clock, mapping and overflow bits); 4AE8h = 0000h, then
-;              CR40 bit 0 = 0 again once the engine is idle (MODE-146, MODE-149; MQ-7: a text
-;              mode set closes it), as POST leaves it (engine_close). The planar VESA modes run on
-;              the VGA's 4-bit path: the graphics engine does not draw in them (T32/64 12.2)
+;              mode, the mode's own (its clock, mapping and overflow bits)
 ; In: DS = 0040h, the S3 registers unlocked. Kept: ES, SI. Clobbers: AX, BX, CX, DX, DI.
 load_s3:
         push si
@@ -47,22 +71,10 @@ load_s3:
         mov si, mode_enh_sr
 .sr2:   call reg_table
         test cl, TM_VESA
-        jz .engine
+        jz .done
         mov si, [cs:di+VM_SR]
         call reg_table
-.engine:
-        MOD_CR 0x40, 0x00, 0x01 ; the engine registers open
-        mov dx, S3_ADV_FUNC
-        xor ax, ax
-        cmp cl, TM_VESA | TM_256
-        jne .vga
-        inc ax                  ; 0001h: enhanced mode (MODE-132)
-        out dx, ax
-        pop si
-        ret
-.vga:   out dx, ax              ; 0000h: VGA (MODE-146)
-        call engine_close       ; MODE-149 (post/s3state.inc)
-        pop si
+.done:  pop si
         ret
 
 ; The S3 registers of a standard VGA mode (MODE-145 to MODE-148), rows of (index, bits to
