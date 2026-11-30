@@ -9647,6 +9647,9 @@ rdsrx:  push dx
         pop dx
         ret
 
+stdvm:  db 0x03, 0x12, 0x13              ; the standard modes of the 4F02 standard VGA modes test
+STDVMN  equ $ - stdvm
+
 badsub: ;   AX      BX      fail bit
         dw 0x4F05, 0x0200
         db 1
@@ -9669,6 +9672,11 @@ badsub: ;   AX      BX      fail bit
 ; VBE functions in 640x480x8 (101h). Fail bits per test:
 ;   invalid mode 17Fh   1 4F01 accepted, 2 4F02 accepted, 4 current mode changed
 ;   clear / D15         1 memory cleared despite D15, 2 not cleared without it
+;   standard VGA modes  from 101h, 4F02h with BX = 0003h, 0012h and 0013h (VBE 1.2 section 4: "regular
+;                       VGA modes may be initialized through VESA BIOS function 02h ... placing the
+;                       mode number in BL and clearing the upper byte (BH)"; issue #223): 1 not AX =
+;                       004Fh, 2 0040:0049h not the mode, 4 the 62 standard registers not those of
+;                       AH=00h with the same mode from 101h, 8 4F03h not BX = the mode (VBE 1.2 6.5)
 ;   4F05 + WinFuncPtr   1 get bank, 2 no WinFuncPtr, 4 far call does not switch, 8 get after far call
 ;                       (the gets start with DX = FFFFh and must return AX = 004Fh, so a no-op fails;
 ;                       the same for the 4F07 and 4F10 gets: CX/DX, BH = FFh first)
@@ -9737,6 +9745,60 @@ vesa_func:
         jz .d3
         FAILB 2
 .d3:    call tend
+;   4F02h with a standard VGA mode number: the same mode as AH=00h
+        TB C_VBE,'4F02 standard VGA modes 03h/12h/13h'
+        call tdots
+        mov si,stdvm
+.s0:    mov [tmpw3],si                  ; the mode in stdvm
+        mov bx,0x101
+        call setm
+        mov si,[tmpw3]
+        movzx ax,byte [si]
+        int 0x10                        ; AH=00h: the reference
+        call unlock
+        mov si,vgalist
+        mov cx,62
+        mov di,snapB
+        call snap
+        mov bx,0x101
+        call setm
+        mov si,[tmpw3]
+        movzx bx,byte [si]
+        call setm                       ; 4F02h BX = 00xxh
+        cmp ax,0x004F
+        je .s1
+        FAILB 1
+.s1:    mov si,[tmpw3]
+        mov al,[si]
+        push es
+        xor bx,bx
+        mov es,bx
+        cmp al,[es:0x449]
+        pop es
+        je .s2
+        FAILB 2
+.s2:    mov si,vgalist
+        mov cx,62
+        mov di,snapA
+        call snap
+        mov si,vgalist
+        mov cx,62
+        mov bx,snapA
+        mov di,snapB
+        mov dx,4
+        call cmpsnap
+        mov ax,0x4F03
+        int 0x10
+        mov si,[tmpw3]
+        movzx ax,byte [si]
+        cmp bx,ax
+        je .s3
+        FAILB 8
+.s3:    mov si,[tmpw3]
+        inc si
+        cmp si,stdvm + STDVMN
+        jb .s0
+        call tend
         ; banking
         TB C_VBE,'4F05 bank set/get + WinFuncPtr'
         call tdots
