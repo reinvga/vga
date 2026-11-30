@@ -1,7 +1,9 @@
 # The clean-room process
 
-Written on the dirty side on 21 November 2026 from the dirty side's records (the leak review
-records, the owner's decisions, the allowlist and the export's own files) and checked against them,
+This document describes the process by how the three parties - cleanroom, dirty side and leak reviewer 
+work together to produce a clean implementation of video bios code. 
+
+Written on the dirty side on 21 November 2026 from the dirty side's records and checked against them,
 then read by the leak reviewer, who did not write it, in the final delta review. It describes the
 process only: it holds no BIOS code, offsets, tables, strings or observed values. The statements on
 access and visibility are the owner's. This is not legal advice, and no lawyer assesses the process:
@@ -9,9 +11,9 @@ this is a hobby project with no monetary gain or loss for any party.
 
 ## Why a clean room
 
-The project's ROMs for the S3 Trio64 family are the vendors' video BIOSes (Phoenix's for the Trio64,
+The dirty side project's ROMs for the S3 Trio64 family are the vendors' video BIOSes (Phoenix's for the Trio64,
 S3's for the Trio64V+ and the Trio64V2) with patches, so they cannot be given away. The clean ROM is
-to replace the Trio64 one: a new video BIOS for the Trio64 (86C764X), written from scratch and
+to replace the vendor bios: a new video BIOS, written from scratch and
 released under the MIT licence, that behaves the same towards programs, drivers and the card. It has
 no base code: no code of any vendor BIOS, open-source BIOS or emulator goes into it.
 
@@ -51,13 +53,16 @@ longer than that: in the EU and the EEA, 70 years after the death of the author 
 
 ### Separation
 
-The owner reports that the dirty repository is private, uses different credentials from the clean repositories, and is inaccessible to the clean side. It was public under a different account until 20 November 2026. The owner dates the change to about an hour before the first, withdrawn push and about twelve hours before the replacement clean repositories were created. Their contents and the outstanding handover are described below.
+The dirty repository is private, uses different credentials from the clean repositories, and is inaccessible to the clean side. 
+The clean repositories were created after a special cleanroom-export, after being reviewed by a third party for leaks. 
+The dirty repository was public under a different account until 20 November 2026. The owner dates the change to private to about an hour before the first push to the 
+clean repositories. Their contents and the outstanding handover are described below.
 
 Some material the dirty side works with is public, and is kept from the clean side by rule rather
 than by access: vendor BIOS images on ROM archive sites, the third-party disassembly, the source code
 of open-source BIOSes and emulators (rules below), and S3's driver source code in a Windows
 development kit. Nothing from that driver source is quoted, copied or cited, the leak reviewer does
-not read it, and the owner deleted the project's copies on 17 November 2026.
+not read it, and the dirty side deleted the project's copies on 17 November 2026.
 
 ## How the specification was written
 
@@ -112,7 +117,7 @@ taken.
 - **Group B, hardware models** (the S3 models of DOSBox-X, DOSBox Staging and 86Box). Both sides may
   read them for chip behaviour.
 
-## Owner decisions
+## Project-owner decisions
 
 Where a review found a gap that no public source closes, the owner decided it, and the rules carry
 the decision as a labelled project design choice instead of a guess by the writer. Examples:
@@ -184,12 +189,15 @@ not the author, the IDs cleared and held, and every finding with its decision.
 | 18 November | Delta review, OpenAI Codex in three assignments, none an author of the files | 528 rule IDs cleared; two held open questions settled by the reviewer's exact rewrites, applied verbatim afterwards |
 | 19 November | First review of the PoC PCI option ROM, a Claude Code session that did not write it | All three files cleared |
 | 20 November | Release delta review of v1.0.6, OpenAI Codex, not an author of the files | 529 rule IDs and 348 prose blocks cleared; VGALOG, VGAREGS, VGAREGSW and RUNTESTS.BAT cleared on their first review; VALIDATE held for three exact comment rewrites |
-| 20 November | Tool delta review, OpenAI Codex, not an author of the files | The three rewrites verified and VALIDATE cleared at the common reviewed commit; the changes to VGASHOW and the emulator tests kept |
+| 20 November | Tool delta review, OpenAI Codex, not an author of the files | The three rewrites verified and VALIDATE cleared at the common reviewed commit; the changes to VGASHOW and the emulator tests kept 
+Note: the first valid cleanroom-export occurred after this review|
 | 21 November 2026 | Milestones 1-4 delta review by OpenAI Codex independent reviewers | First whole-file reviews of the previously audited tools, includes and emulator files, the process documents and primary extracts. ROM-10 cleared. The record identifies files held for exact rewrites or independent review of the author's changes. |
 | 21 November 2026 | The author's corrections to the six returned files | The VGA reference table regenerated from VGATEST alone, by a generator that crosses with it; the test tool, the chip include, the debug include and the emulator tests rid of the findings; the sign-on scan no longer crosses |
 | 21 November 2026 | Delta review of the author's corrections, OpenAI Codex in fresh sessions, not an author of the files | The reference table, the chip include (as exported), the debug include, the PoC test and this document cleared at the reviewed commit; the generator, the test tool and the emulator tests cleared at the commit that applied the reviewer's exact rewrites, verbatim. No file held. Correctness notes recorded, none a leak |
 | 21 November 2026 | The author's fixes for those correctness notes; the owner holds the emulator tests | The test tool, the chip include, the emulator tests, the emulator model's header and the PoC test changed; the emulator tests left out of the export until a review clears them |
 | 21 November 2026 | Delta review of those fixes, OpenAI Codex with fresh independent readers, not an author of the files | All six file deltas cleared at the reviewed commit, the emulator tests included; no rule ID changed, no file held, no exact rewrite. Correctness and coverage notes recorded, none a leak |
+
+Later reviews are not recorded here, but are available in git history for the cleanroom-export repository.
 
 ## The export
 
@@ -280,5 +288,3 @@ behaviour go back to the clean side, as answers through the wall.
   repositories into long-term archives, and the GitHub Copilot setting "Allow GitHub to use my data
   for AI model training" is disabled on the GitHub account that owns the dirty-side repository, and
   was disabled before that repository was created.
-- The similarity check and the card tests wait for a clean ROM; the first acceptance step is a cold
-  boot into mode 03h on the DSP-3364P.
