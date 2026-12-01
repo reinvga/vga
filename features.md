@@ -53,6 +53,7 @@ CPU access to video memory: every mode set turns on the 16-bit VGA memory path (
 mode) and, below a 57 MHz memory clock, 2-MCLK CPU writes (SRA bit 7, every mode). On the 1 MB
 86C764-P, 16- and 32-bit writes are as fast as the stock ROM's or faster in every standard mode; in
 the packed and direct colour VESA modes the 16-bit path doubles 32-bit writes on the 86C764X (#186).
+Measurements against the stock ROM: [performance.md](performance.md).
 
 ### INT 10h functions
 
