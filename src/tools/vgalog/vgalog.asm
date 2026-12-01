@@ -11,7 +11,8 @@
 ;   VGALOG /M        install in memory mode: every INT 10h call except the text and pixel functions is
 ;                    kept in a 32 KB ring buffer in memory (the last 1024 calls), nothing is written to
 ;                    disk. The text and pixel functions are counted instead and /D appends the counts
-;                    (a VGALOGC1 part) at the end of VGALOG.BIN. For Windows 9x: load it before Windows
+;                    (a VGALOGC1 part, then a VGALOGX1 part with those made in an extended mode) at the
+;                    end of VGALOG.BIN; the first XMAX (64) made in an extended mode are kept as records. For Windows 9x: load it before Windows
 ;                    (AUTOEXEC.BAT), use Windows, then VGALOG /D in a DOS box or after leaving Windows.
 ;   VGALOG /M /XL    as /M, but the ring buffer is 128 KB (the last 4096 calls) instead of 32 KB
 ;                    (the last 1024); about 130 KB of conventional memory (about 194 KB with /T).
@@ -51,7 +52,7 @@
 ;                    returns another address keeps it (a BIOS may return the same routine for every mode).
 ;                    Unload only after the program has ended (it keeps the hooked address).
 ;   VGALOG /D        memory mode: write the ring buffer to VGALOG.BIN (oldest call first), then the
-;                    trace part with /T, then the VGALOGC1 counter part; the buffer is kept, so /D can
+;                    trace part with /T, then the VGALOGC1 and VGALOGX1 counter parts; the buffer is kept, so /D can
 ;                    be repeated. With no call logged yet it writes no file and says
 ;                    "No events registered, not writing output file" (exit code 0). The file is committed
 ;                    and DOS's buffers flushed (AH=68h, AH=0Dh, which also empties a SMARTDRV
@@ -104,10 +105,17 @@
 ;   +8 DX as the program gave them, +10 and +12 the caller's return address (CS, IP), +14 to +22 0
 ;   (VGALOG does not see the return), +23 80h + the nesting depth (bit 7 set: a far call, not INT 10h),
 ;   +24 the tick, +26 to +31 0.
-;   Not logged in memory mode (they would fill the buffer): AH=02h, 03h, 08h, 09h, 0Ah, 0Ch, 0Dh, 0Eh,
-;   13h. They are counted (cntr, nine dd) and /D appends them after everything else as a part:
+;   Not logged in memory mode (they would fill the buffer), apart from those below: AH=02h, 03h, 08h,
+;   09h, 0Ah, 0Ch, 0Dh, 0Eh, 13h. They are counted (cntr, nine dd) and /D appends them after everything else as a part:
 ;   header 'VGALOGC1', then 9 dd, the calls per function in the order 02h, 03h, 08h, 09h, 0Ah, 0Ch,
-;   0Dh, 0Eh, 13h (44 bytes). Under Windows the calls of DOS boxes may see virtual register values
+;   0Dh, 0Eh, 13h (44 bytes). Then a second part, header 'VGALOGX1' and 9 dd in the same order: those
+;   of them made while an extended mode was set (44 bytes). An extended mode is one above 13h, as
+;   VGALOG saw it set: AH=00h with AL bits 6-0 above 13h, or AX=4F02h returning 004Fh with BX bits
+;   13-0 above 13h; any other AH=00h (and a 4F02h of mode 13h or below) ends it. VGALOG does not see
+;   a mode a program sets through the ports. The first XMAX (64) of these calls are not passed on
+;   unlogged but kept as records like any other call, so the ring shows where they were made and with
+;   which registers; the rest are only counted. A program printing in a VESA mode (issue #73) shows up
+;   there. Under Windows the calls of DOS boxes may see virtual register values
 ;   (the display driver traps their VGA ports); the calls the driver makes itself run with the real ones.
 ;
 ; Port trace (/T): after the calls, a second part
@@ -138,7 +146,7 @@
 ;   DOS memory control block chain (findmem), with the upper memory blocks linked in for the walk: in
 ;   a Windows 9x DOS box Windows hooks INT 10h after a VGALOG loaded before it, which still logs.
 ;   VGALOG.BIN size = 48 + 32 bytes per logged call (and with /T 16 + 4 per trace event) + 44 for the
-;   VGALOGC1 counter part at the end.
+;   VGALOGC1 counter part and 44 for the VGALOGX1 part at the end.
 bits 16
 org 0x100
 %include "version.inc"
@@ -192,6 +200,10 @@ WFMAX   equ 64
 cntrtab db 0,1,0xFF,0xFF,0xFF,0xFF,2,3,4,0xFF,5,6,7,0xFF,0xFF,0xFF,0xFF,8  ; AH 02h-13h -> index in cntr (0xFF = not counted)
 cntr    times 9 dd 0            ; text/pixel calls passed on unlogged in memory mode, per function:
                                 ; AH=02h, 03h, 08h, 09h, 0Ah, 0Ch, 0Dh, 0Eh, 13h (the VGALOGC1 part of /D)
+cntx    times 9 dd 0            ; of them, those made in an extended mode (the VGALOGX1 part of /D)
+xmode   db 0                    ; 1 while an extended mode (above 13h) is set, as VGALOG saw it (xtrack)
+xlog    dw 0                    ; text/pixel calls in an extended mode kept as records (at most XMAX)
+XMAX    equ 64
 info    times 32 db 0           ; the chip and ROM block (see the header), filled at install
 
 ; resident INT 10h handler
@@ -299,6 +311,18 @@ misr:   cmp ah,0x02
         add ax,cntr
         mov si,ax
         inc dword [si]
+        cmp byte [xmode],0              ; an extended mode: counted in cntx too, the first XMAX logged
+        je .skip
+        inc dword [si+cntx-cntr]
+        cmp word [xlog],XMAX
+        jae .skip
+        inc word [xlog]
+        pop ds
+        pop si
+        pop bx
+        pop ax
+        popf
+        jmp .go
 .skip:  pop ds
         pop si
         pop bx
@@ -355,6 +379,7 @@ misr:   cmp ah,0x02
         mov ax,[bp+2]
         mov [si+22],al
         call s3regs                     ; SR10 SR11 CR58 CR59 CR5A CR6D -> [si+26..31]
+        call xtrack                     ; a mode set: an extended mode or not
         call wfhook                     ; /W: a 4F01h's window function to ours
         call tstop                      ; the traced mode set ended: INT 1 back
         dec byte [cs:depth]
@@ -384,6 +409,27 @@ misr:   cmp ah,0x02
         pop bp                          ; BP as the BIOS returned it (AX=1130h returns ES:BP)
         add sp,10                       ; result flags, ring seg, slot, DS, BP
         iret
+
+; After a call (DS:SI = its slot, the registers in [SI+2..12] and out [SI+14..20]): a mode set
+; sets xmode to 1 for a mode above 13h, 0 otherwise (the header, VGALOGX1). AH=00h: AL bits 6-0
+; (bit 7 = keep the memory); AX=4F02h returning 004Fh: BX bits 13-0 (bit 14 = linear buffer, bit 15
+; = keep the memory). A 4F02h that failed leaves the mode as it was. Keeps all registers.
+xtrack: push ax
+        mov ax,[si+2]
+        or ah,ah
+        jnz .v
+        and al,0x7F
+        jmp .s
+.v:     cmp ax,0x4F02
+        jne .r
+        cmp word [si+14],0x004F
+        jne .r
+        mov ax,[si+4]
+        and ax,0x3FFF
+.s:     cmp ax,0x13
+        seta byte [cs:xmode]
+.r:     pop ax
+        ret
 
 ; The next ring slot: SI = its number, rnext and rtotal counted, then DS:SI = its address in the ring
 ; and +0 its call number (the low word of rtotal). Keeps AX and the other registers; DS on return is
@@ -1398,6 +1444,20 @@ dump:   call findmem
         int 0x21
         pop ds
         jc .err
+        mov ah,0x40                     ; the counters of the calls made in an extended mode
+        mov cx,8
+        mov dx,xhdr
+        int 0x21
+        jc .err
+        push ds
+        push es
+        pop ds
+        mov ah,0x40
+        mov cx,9*4
+        mov dx,cntx
+        int 0x21
+        pop ds
+        jc .err
 .cf:    mov ah,0x68                     ; commit: data and directory entry to disk (DOS 3.3 and later;
         int 0x21                        ; an older DOS sets CF, the close below writes them then)
         mov ah,0x3E
@@ -1631,8 +1691,8 @@ unload: call findres
 fname   db 'VGALOG.BIN',0
 msg     db 'VGALOG ',VERSION,' installed, logging INT 10h AH=00 and 4F01/4F02/4F06 to VGALOG.BIN',13,10,'$'
 msge    db 'VGALOG ',VERSION,': cannot create VGALOG.BIN',13,10,'$'
-msgm    db 'VGALOG ',VERSION,' installed in memory mode: the last 1024 INT 10h calls (text/pixel calls counted, not kept), VGALOG /D writes them',13,10,'$'
-msgxl   db 'VGALOG ',VERSION,' installed in memory mode: the last 4096 INT 10h calls in a 128 KB ring (text/pixel calls counted, not kept), VGALOG /D writes them',13,10,'$'
+msgm    db 'VGALOG ',VERSION,' installed in memory mode: the last 1024 INT 10h calls (text/pixel calls counted, kept only in an extended mode, the first 64), VGALOG /D writes them',13,10,'$'
+msgxl   db 'VGALOG ',VERSION,' installed in memory mode: the last 4096 INT 10h calls in a 128 KB ring (text/pixel calls counted, kept only in an extended mode, the first 64), VGALOG /D writes them',13,10,'$'
 msgt    db 'VGALOG ',VERSION,' installed in memory mode with the port trace of the mode sets (AH=00h, 4F02h), VGALOG /D writes them',13,10,'$'
 msgw    db 'VGALOG ',VERSION,' installed in memory mode with the window function hook (4F01h WinFuncPtr), VGALOG /D writes them',13,10,'$'
 msgp    db 'VGALOG ',VERSION,' installed in memory mode with the port trace of the mode sets and of the program after 4F02h, VGALOG /D writes them',13,10,'$'
@@ -1643,6 +1703,7 @@ s_none  db 'VGALOG ',VERSION,': No events registered, not writing output file',1
 s_notm  db 'VGALOG ',VERSION,': /D needs VGALOG resident in memory mode (VGALOG /M).',13,10,'$'
 dhdr    db 'VGALOGM2',0,0,0,0,0,0,0,0
 chdr    db 'VGALOGC1'
+xhdr    db 'VGALOGX1'
 fhdr    db 'VGALOGF1',0,0,0,0,0,0,0,0
 dcnt    dw 0
 dfirst  dw 0
