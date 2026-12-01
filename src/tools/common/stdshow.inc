@@ -331,16 +331,15 @@ gseg:   mov ax,0xA000
 ; colour; the map mask is 0Fh again afterwards, as the mode set left it. Up to tools 1.0.2 the bar
 ; number went to all four planes at once (8 pixels showing its bits in colours 0 and 15), and the
 ; map mask was "restored" by writing GR06 = 01h (issue #164). Packed 13h: one byte per pixel. CGA
-; modes: the interleaved 16 KB filled linearly with a 64-byte pattern. One line of the pattern is
-; built in [pat], then copied per row.
+; modes: 80 bytes a line, the even lines from B8000h and the odd ones from BA000h (MODE-2); up to
+; tools 1.0.4 the 16 KB were filled linearly with a 64-byte line, so each line started 16 bytes
+; further into the pattern and the bars came out as stepped stripes (issue #246). One line of
+; the pattern is built in [pat], then copied per row.
 gfxfill: push ds
         push es
         mov ax,cs
         mov ds,ax
-        cmp byte [kind],3               ; CGA: 64-byte pattern over all 16 KB
-        jne .pb
-        mov word [bpline],64
-.pb:    mov di,pat
+        mov di,pat
         mov cx,[bpline]
         xor bx,bx                       ; column
 .pl:    mov ax,bx
@@ -372,18 +371,15 @@ gfxfill: push ds
         xor di,di
         cmp byte [kind],2
         je .planar
+        mov cx,[yres]
         cmp byte [kind],3
-        jne .nr
-        mov cx,256                      ; 0x4000 / 64
-        jmp .fr
-.nr:    movzx eax,word [yres]
-        mov cx,ax
-.fr:    push cx
-        mov cx,[bpline]
-        mov si,pat
-        rep movsb
-        pop cx
-        loop .fr
+        jne .fr
+        shr cx,1                        ; CGA: the even lines at 0000h ...
+        call .rows
+        mov di,0x2000                   ; ... then the odd lines at 2000h
+        mov cx,[yres]
+        shr cx,1
+.fr:    call .rows
         jmp .done
 .planar:
         mov dx,0x3C4
@@ -419,6 +415,14 @@ gfxfill: push ds
         out dx,al                       ; all planes, as the mode set left them
 .done:  pop es
         pop ds
+        ret
+; .rows: CX lines of [pat] ([bpline] bytes each) from ES:DI on. Clobbers CX, SI; DI past the end.
+.rows:  push cx
+        mov cx,[bpline]
+        mov si,pat
+        rep movsb
+        pop cx
+        loop .rows
         ret
 
 ; ---------------------------------------------------------------- the info box on screen
@@ -701,14 +705,14 @@ putpix: push es
         and al,ah
 .w6:    mov [es:di],al
         jmp .done
-.c4:    shr ebx,1                       ; 04h/05h: two 2-bit pixels per byte
-        add eax,ebx
+.c4:    shr ebx,2                       ; 04h/05h: four 2-bit pixels per byte (up to tools 1.0.4 two,
+        add eax,ebx                     ;   so the info box landed off its place, issue #246)
         mov di,ax
         mov bx,cx
-        and bx,1
+        and bx,3
         shl bx,1
         mov cl,6
-        sub cl,bl                       ; CL = the pixel's shift: 6 (left) or 4 (right)
+        sub cl,bl                       ; CL = the pixel's shift: 6 (leftmost), 4, 2 or 0
         mov bl,[pcol]
         and bl,3
         shl bl,cl                       ; colour << shift
