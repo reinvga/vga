@@ -167,7 +167,8 @@ Tests
   int10_sra    a mode set at the default 55 MHz MCLK leaves SRA bit 7 (2-MCLK CPU writes) 1 in every
                standard mode and in twelve VESA modes, also when a driver cleared it (issue #186)
   int10_cr31   every standard mode set leaves CR31 bit 2 = 1 (the 16-bit VGA memory path) and bit 3
-               = 0, also right after 101h (CR31 = 09h); 102h and 104h CR31 = 05h (issue #186)
+               = 0, also right after 101h; 102h and 104h CR31 = 05h; the packed and direct colour
+               VESA modes CR31 = 0Dh, bit 2 with the enhanced mapping, after mode 03h (issue #186)
   vbe_fifo_m   4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), and a
                VGA mode set after it M = 31 again (MODE-148)
 """
@@ -1887,19 +1888,25 @@ def t_int10_sra(c: Ctx) -> None:
 
 def t_int10_cr31(c: Ctx) -> None:
     """Every standard mode set (00h-13h) leaves CR31 bit 2 = 1, the 16-bit VGA memory path (T32/64
-    CR31; MODE-146), with bit 3 = 0 (the IBM mapping), also right after 101h (CR31 = 09h); 102h and
-    104h leave CR31 = 05h. The bit doubled the 16- and 32-bit writes and the reads of the text
-    modes, 04h and 13h on the VI-940 (VIDSPEED, issue #186)."""
+    CR31; MODE-146), with bit 3 = 0 (the IBM mapping), also right after 101h; 102h and 104h leave
+    CR31 = 05h. The bit doubled the 16- and 32-bit writes and the reads of the text modes, 04h and
+    13h on the VI-940 (VIDSPEED, issue #186). The packed and direct colour VESA modes leave CR31 =
+    0Dh, the bit with the enhanced mapping (project choice against MODE-127's bit 2 = 0,
+    Q-2026-12-01-3): it doubled their 32-bit writes on the DSP-3364P; each is set after mode 03h,
+    so the test sees the mode set write it."""
     m, _ = c.hooked()
-    sets = [(0x04, 'mode %02Xh' % n, bytes([0xB8, n, 0x00, 0xCD, 0x10, 0xF4]))
+    def vbe(n: int) -> bytes:
+        return b'\xB8\x02\x4F\xBB' + struct.pack('<H', n) + b'\xCD\x10\xF4'
+    sets = [(0x04, 'mode %02Xh' % n, bytes([0xB8, n, 0x00, 0xCD, 0x10, 0xF4]), 0x101, '101h')
             for n in range(0x14) if n not in (8, 9, 10, 11, 12)]
-    sets += [(0x05, 'VBE %03Xh' % n, b'\xB8\x02\x4F\xBB' + struct.pack('<H', n) + b'\xCD\x10\xF4')
-             for n in (0x102, 0x104)]
-    for want, name, code in sets:
-        m.far_call(b'\xB8\x02\x4F\xBB\x01\x01\xCD\x10\xF4')
+    sets += [(0x05, 'VBE %03Xh' % n, vbe(n), 0x101, '101h') for n in (0x102, 0x104)]
+    sets += [(0x0D, 'VBE %03Xh' % n, vbe(n), 0x03, 'mode 03h')
+             for n in (0x100, 0x101, 0x103, 0x105, 0x107, 0x10E, 0x10F, 0x111, 0x112, 0x114)]
+    for want, name, code, before, bname in sets:
+        m.far_call(vbe(before) if before > 0xFF else bytes([0xB8, before, 0x00, 0xCD, 0x10, 0xF4]))
         m.far_call(code)
         cr31 = m.r['crtc'].get(0x31, 0)
-        check(cr31 == want, '%s after 101h: CR31 = %02Xh, expected %02Xh' % (name, cr31, want))
+        check(cr31 == want, '%s after %s: CR31 = %02Xh, expected %02Xh' % (name, bname, cr31, want))
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 

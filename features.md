@@ -49,10 +49,10 @@ A 1 MB card runs fewer VALIDATE tests (148): the modes that need 2 MB are skippe
 All of 00h-13h at the IBM timings: text at 200, 350 and 400 lines, 07h monochrome, CGA 04h-06h,
 EGA 0Dh-10h, 11h, 12h and 13h, and 43 and 50 line text through AH=11h.
 
-CPU access to video memory: every mode set turns on the 16-bit VGA memory path (CR31 bit 2, the
-standard modes, 102h and 104h) and, below a 57 MHz memory clock, 2-MCLK CPU writes (SRA bit 7, every
-mode). On the 1 MB 86C764-P, 16- and 32-bit writes are as fast as the stock ROM's or faster in every
-standard mode (#186).
+CPU access to video memory: every mode set turns on the 16-bit VGA memory path (CR31 bit 2, every
+mode) and, below a 57 MHz memory clock, 2-MCLK CPU writes (SRA bit 7, every mode). On the 1 MB
+86C764-P, 16- and 32-bit writes are as fast as the stock ROM's or faster in every standard mode; in
+the packed and direct colour VESA modes the 16-bit path doubles 32-bit writes on the 86C764X (#186).
 
 ### INT 10h functions
 
