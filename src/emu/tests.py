@@ -2819,7 +2819,7 @@ def t_vgalog_trace(c: Ctx) -> str:
         check(num is not None, 'trace events before the first marker')
         assert num is not None
         # a read may saturate (63 = 63 or more, vgalog.asm): the engine clear polls 9AE8h for longer
-        # (mode/clear.inc engine_idle), and reads are only counted here; an OUT may not, its events
+        # (hw/engine.inc engine_idle), and reads are only counted here; an OUT may not, its events
         # are compared one by one below
         check(k & 3 == 1 or k >> 2 < 63, 'a repeat count of an OUT saturated (%04X)' % port)
         reps += k >> 2
