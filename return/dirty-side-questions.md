@@ -1194,3 +1194,39 @@ addressing, set/reset, the latches); the Trio32/64 data book CR6A (64 KB pages o
 each output function in 104h (as the planar rows of bios-rules, with the bank and the BIOS data);
 and as a black-box observation, whether the stock BIOSes of the 86C764X, 86C764-P and 86C765 cards
 report D2 = 1 in 104h and whether AH=0Eh, 09h, 0Ch/0Dh and 06h draw there, also below line 512.
+
+## Q-2026-12-01-3
+
+**Milestone:** later
+
+**Rules:** MODE-127, MODE-146, MQ-8
+
+**Question:** After 4F02h sets a packed or direct colour VESA mode (100h, 101h, 103h, 105h, 107h,
+10Dh-117h) on the Trio64 family, may CR31 bit 2 (VGA 16B, "Enable VGA 16-bit Memory Bus Width") be
+1 together with bit 3 (the enhanced mapping) and bit 0, so CR31 = 0Dh, or must it be 0 as MODE-127
+gives it ("should")? In particular: (1) does a program see anything different through the 64 KB
+window at A0000h with bit 2 = 1 in these modes: the bytes it writes and reads back with 8-, 16- and
+32-bit accesses, across bank changes (4F05h), and the picture; (2) is the bit's effect the same on
+the 86C764-P, the 86C764X and the 86C765, and with 1, 2 and 4 MB of memory; (3) as a black-box
+observation, what value of CR31 a program reads after 4F02h 101h, 103h and 111h on the stock
+BIOSes of these cards.
+
+**Observed:** Clean ROM 0.8.10 with CR31 = 0Dh in every packed and direct colour mode (CR31 bit 2
+was already 1 in the standard modes and in 102h/104h, by MODE-146 and MQ-8), on the DSP-3364P
+(86C764X, 2 MB, 70 MHz MCLK): VALIDATE 160 PASS / 0 FAIL / 0 WARN, VBESHOW showed every mode's
+picture right (100h-117h), and VIDSPEED (bytes per millisecond, CR31 = 09h -> 0Dh): 32-bit writes
+19968 -> 40320 at 640x400x256 (mode 13h on the same card: 40655), 15868 -> 33346 at 1024x768x256,
+14869 -> 31587 at 800x600x16bit; 16-bit writes +33 % to +93 %; 16- and 32-bit reads about +80 %;
+8-bit reads and writes the same. With bit 2 = 0 every packed and direct colour mode stopped near the
+planar modes' 20000 bytes/ms, and 32-bit writes were no faster than 16-bit ones.
+
+**Tried:** the Trio32/64 data book CR31 (bit 2: "0 = 8-bit memory bus operation, 1 = Enable 16-bit
+bus VGA memory read/writes. This is useful in VGA text modes when VGA graphics controller functions
+are typically not used"; bit 3: doubleword addressing and the fixed 64 KB map at A0000h), table 11-3
+and table 11-4 (CR31 = 09); spec B MODE-127, MODE-146 and MQ-8 (answered for the planar and CGA
+modes only); VGADOC S3.TXT CR31.
+
+**Wanted:** a rule for CR31 bit 2 in the packed and direct colour modes: whether a BIOS of these
+chips may (or should) set it there, and any chip, memory size or mode where it must stay 0; and as
+a black-box observation, CR31 after 4F02h 101h, 103h and 111h on the stock BIOSes of the 86C764X,
+86C764-P and 86C765 cards.
