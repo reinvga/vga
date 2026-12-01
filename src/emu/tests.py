@@ -23,7 +23,9 @@ Tests
   post             the ROM initialises and hooks INT 10h into C000
   mclk_build       build.py --mclk (make MCLK=): the POST-23 examples 50, 55, 60, 69.8 and 70 MHz each
                    build an image whose POST loads the SR10/SR11 of that table and signs on with the
-                   clock; 49.9 and 70.1 MHz are refused (POST-22). SKIP without NASM or build/fonts
+                   clock, SRA bit 7 (2-MCLK CPU writes) after POST and after mode 12h 1 at 50 and 55
+                   MHz and 0 from 60 MHz on (issue #186); 49.9 and 70.1 MHz are refused (POST-22).
+                   SKIP without NASM or build/fonts
   rom.*            every test of rom_test.py (make vbios-test), on a machine of its own
   mode.00h-13h     INT 10h AH=00h for each standard mode: AH=0Fh, the BIOS data area (0040:0049h, 4Ah,
                    84h, 85h), text or graphics and the buffer address (GR06, AR10), the resolution the
@@ -569,18 +571,20 @@ def t_post(c: Ctx) -> None:
 
 def t_mclk_build(c: Ctx) -> str:
     """build.py --mclk: the PLL setting of each POST-23 example (spec A) is what POST loads into
-    SR10/SR11, and the sign-on shows its clock; requests outside 50-70 MHz are refused (POST-22)."""
+    SR10/SR11, and the sign-on shows its clock; requests outside 50-70 MHz are refused (POST-22).
+    SRA bit 7 (2-MCLK CPU writes) after POST (mode 03h) and after mode 12h is 1 below 57 MHz and 0
+    from there on (T32/64 SRA; POST-20; mode/s3regs.inc; issue #186)."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
     if not os.path.isdir(fonts):
         raise Skip('%s not found (make fonts)' % fonts)
     build = os.path.join(REPO, 'src', 'rom', 'build.py')
-    # POST-23: the asked MHz, SR10, SR11 and the sign-on's MHz
-    table = ((50, 0x41, 0x28, '50.1'), (55, 0x46, 0x79, '55.0'), (60, 0x42, 0x41, '60.0'),
-             (69.8, 0x22, 0x25, '69.8'), (70, 0x27, 0x56, '70.0'))
+    # POST-23: the asked MHz, SR10, SR11, the sign-on's MHz and SRA bit 7 (POST-20)
+    table = ((50, 0x41, 0x28, '50.1', 0x80), (55, 0x46, 0x79, '55.0', 0x80), (60, 0x42, 0x41, '60.0', 0),
+             (69.8, 0x22, 0x25, '69.8', 0), (70, 0x27, 0x56, '70.0', 0))
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, 'mclk.vbi')
-        for mhz, sr10, sr11, shown in table:
+        for mhz, sr10, sr11, shown, sra7 in table:
             subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out,
                             '--sha', '00000000', '--mclk', str(mhz)], check=True, capture_output=True)
             m = rom_test.Recorder(open(out, 'rb').read())     # records the sign-on's teletype text
@@ -588,6 +592,13 @@ def t_mclk_build(c: Ctx) -> str:
             got = (m.r['seq'][0x10], m.r['seq'][0x11])
             check(got == (sr10, sr11), '--mclk %s: SR10/SR11 = %02Xh/%02Xh after POST, expected'
                   ' %02Xh/%02Xh (POST-23)' % ((mhz,) + got + (sr10, sr11)))
+            sra = m.r['seq'].get(0x0A, 0)
+            check(sra & 0xBF == sra7, '--mclk %s: SRA = %02Xh after POST, expected bit 7 = %d, bits 5-0 = 0'
+                  ' (POST-20)' % (mhz, sra, sra7 >> 7))
+            m.far_call(b'\xB8\x12\x00\xCD\x10\xF4')
+            sra = m.r['seq'].get(0x0A, 0)
+            check(sra & 0x80 == sra7, '--mclk %s: SRA = %02Xh after mode 12h, expected bit 7 = %d (issue #186)'
+                  % (mhz, sra, sra7 >> 7))
             text = m.tty.decode('ascii', 'replace')
             check(' %sMHz\r\n' % shown in text, '--mclk %s: sign-on %r, expected %s MHz' % (mhz, text, shown))
         for mhz in (49.9, 70.1):
@@ -3492,7 +3503,7 @@ def _s3_regs(m: Machine) -> dict[str, Any]:
 
 def t_vbe_state(c: Ctx) -> str:
     """VBE 4F04h save/restore state (VBE12 6.6; state/svga.inc, the owner's decision of 24 November
-    2026): DL=00h sizes per CX 0-0Fh (the AH=1Ch blocks and 1Eh bytes for the S3 class), reserved CX bits
+    2026): DL=00h sizes per CX 0-0Fh (the AH=1Ch blocks and 1Fh bytes for the S3 class), reserved CX bits
     ignored; DL=03h refused with nothing changed (VBE-2); for 101h, 103h, 102h (planar) and 03h, with a
     bank, a DAC entry and the cursor of its own, a CX=0Fh save writes no more than BX x 64 bytes and
     changes nothing (registers, S3 registers and keys, indexes, 4AE8h), and after another mode set
@@ -3504,7 +3515,7 @@ def t_vbe_state(c: Ctx) -> str:
 
     sizes = {cx: m.int10(0x4F04, cx=cx, dx=0) for cx in range(16)}
     want = {cx: ((0x46 if cx & 1 else 0) + (0x32 if cx & 2 else 0) + (0x304 if cx & 4 else 0) +
-                 (0x1E if cx & 8 else 0) + 63) // 64 for cx in range(16)}
+                 (0x1F if cx & 8 else 0) + 63) // 64 for cx in range(16)}
     chk('size', all(r['ax'] == 0x004F for r in sizes.values()), 'DL=00h: AX %s' % [hex(r['ax']) for r in sizes.values()])
     chk('size', {cx: r['bx'] for cx, r in sizes.items()} == want,
         'BX per CX %s, expected %s' % ({cx: r['bx'] for cx, r in sizes.items()}, want))

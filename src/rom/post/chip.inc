@@ -147,6 +147,10 @@ MCLK_PAUSE equ 600              ; PIT counts: at least 250 us in mode 3, 500 us 
 %define MCLK_SR10 0x46          ; 55.04 MHz (POST-23, the build.py default)
 %define MCLK_SR11 0x79
 %endif
+%ifndef MCLK_SRA
+%define MCLK_SRA 0x80           ; SRA bit 7, 2-MCLK CPU writes below 57 MHz (build.py mclk_sra;
+                                ;   the mode set writes it, mode/s3regs.inc)
+%endif
 post_mclk:
         mov dx, MISC_READ
         in al, dx

@@ -80,8 +80,9 @@ The rules each value follows (spec B unless named):
   Every other mode has CR00 - 5 10 character clocks past the blank start and keeps it.
 - Planar modes 102h, 104h: the VGA's 4-bit path with mode 12h's sequencer, attribute and graphics
   registers (Ferraro Table 9.6), byte addressing (CR17 = E3h, CR13 = the bytes of a line / 2),
-  CR32 bit 6 = 0 (no wrap at 256 KB, MODE-129) and CR31 = 01h at every clock: bit 0 so the bank
-  in CR6A reaches past the first 64 KB of each plane, bit 3 = 0 (the IBM mapping) and bit 6 = 0.
+  CR32 bit 6 = 0 (no wrap at 256 KB, MODE-129) and CR31 = 05h at every clock: bit 0 so the bank
+  in CR6A reaches past the first 64 KB of each plane, bit 2 = 1 (the 16-bit VGA memory path, as in
+  the standard modes: MODE-146, MQ-8, issue #186), bit 3 = 0 (the IBM mapping) and bit 6 = 0.
   Issue #99, from the cards, not the data book: with bit 3 = 1 (the enhanced mapping, ROM 0.1.17)
   the planar window wrapped at 256 KB of memory whatever the bank register, while CR31 = 01h with
   CR6A = bank x 4 reached every bank (VALIDATE /V D:PPV, late and early 764-P, 25 November 2026).
@@ -373,7 +374,7 @@ class Mode:
                     (0x54, 0xFF, self.fifo_m << 3, 'CR54: FIFO M = %d with 2 or 4 MB (issue #156)' % self.fifo_m)]
         rows = []
         if self.kind == 'planar':
-            rows.append((0x31, 0xFF, 0x01, 'CR31: the bank in CR6A, IBM mapping, no font fetch bit (#99)'))
+            rows.append((0x31, 0xFF, 0x05, 'CR31: the bank in CR6A, IBM mapping, 16-bit path (#99, #186)'))
             rows.append((0x32, 0x40, 0x00, 'CR32 bit 6 = 0: no wrap at 256 KB (MODE-129)'))
         fast = self.dclk > 40.0
         if fast and self.kind != 'planar':     # planar: CR31 bit 6 stays 0 (issue #99, above)

@@ -7,7 +7,8 @@
 ; What is in the block (project choice: VBE 1.2 leaves the contents to the BIOS):
 ;   the registers of s3_state_regs, a byte each in the list's order: every S3 register the
 ;     mode sets and POST give a value that may differ between modes, the graphics engine's
-;     register lock CR40 and the DPMS syncs SR0D among them (T32/64 sections 15-17)
+;     register lock CR40, the DPMS syncs SR0D and SRA (its bit 7, the 2-MCLK writes, set by
+;     every mode set, mode/s3regs.inc) among them (T32/64 sections 15-17)
 ;   the value the last mode set wrote to the graphics engine's 4AE8h: 01h in a packed or direct
 ;     colour VESA mode, else 00h (MODE-132, MODE-146), from the mode in 0040:0049h. The data
 ;     book has 4AE8h read/write (T32/64 18), but no card run has read it back yet, and a wrong
@@ -116,6 +117,6 @@ section modedata
 s3_state_regs:
         db 0x31, 0x32, 0x34, 0x3A, 0x3B, 0x3C, 0x40, 0x42, 0x43, 0x50, 0x51, 0x53, 0x54, 0x55
         db 0x58, 0x5D, 0x5E, 0x60, 0x67, 0x69, 0x6A, 0x33, 0x35, 0xFF
-        db 0x0B, 0x0D, 0x12, 0x13, 0x15, 0x18, 0xFF
+        db 0x0A, 0x0B, 0x0D, 0x12, 0x13, 0x15, 0x18, 0xFF
 S3_STATE_REGS equ $ - s3_state_regs - 2
 section .text
