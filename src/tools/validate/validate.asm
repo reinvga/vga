@@ -8222,6 +8222,137 @@ setm:   mov ax,0x4F02
         pop ax
         ret
 
+; vesa_winb: the 'VBE window B, 4F05-4F07 in std modes' test of vesa_more (its bits are in the
+; vesa_more block). Ends in 101h, as the tests after it expect.
+vesa_winb:
+        TB C_VBE,'VBE window B, 4F05-4F07 in std modes'
+        call tdots
+        mov bx,0x101
+        call setm
+        mov ax,0x4F01
+        mov cx,0x101
+        mov di,palbuf2
+        int 0x10
+        test byte [palbuf2+3],1         ; 03h: WinBAttributes, bit 0 = window B supported
+        jz .wb0
+        PS 'window B offered '
+        jmp .wb5
+.wb0:   mov eax,[palbuf2+0x0C]          ; 0Ch: WinFuncPtr
+        mov [winfn],eax
+        mov ax,0x4F05                   ; window A at bank 1
+        xor bx,bx
+        mov dx,1
+        int 0x10
+        mov al,0x6A
+        call rdcr
+        mov [tmpw],ah                   ; CR6A with bank 1
+        mov ax,0x4F05
+        mov bx,0x0001                   ; set window B to bank 2
+        mov dx,2
+        int 0x10
+        cmp ax,0x004F
+        jne .wb1
+        WARNB 1
+.wb1:   call unlock
+        mov al,0x6A
+        call rdcr
+        cmp ah,[tmpw]
+        je .wb2
+        FAILB 2
+.wb2:   mov ax,0x4F05
+        mov bx,0x0101                   ; get window B
+        int 0x10
+        cmp ax,0x004F
+        jne .wb3
+        WARNB 4
+.wb3:   cmp dword [winfn],0
+        je .wb5                         ; no window function: '4F05 bank set/get + WinFuncPtr' fails
+        mov ax,0x4F05                   ; window A at bank 1 again, so bit 8 is the far call's alone
+        xor bx,bx
+        mov dx,1
+        int 0x10
+        call unlock
+        mov al,0x6A
+        call rdcr
+        mov [tmpw],ah
+        mov bx,0x0001
+        mov dx,3
+        call far [winfn]
+        call unlock
+        mov al,0x6A
+        call rdcr
+        cmp ah,[tmpw]
+        je .wb5
+        FAILB 8
+.wb5:   mov ax,0x0003
+        mov dl,0x10
+        call vbestd
+        mov ax,0x0013
+        mov dl,0x40
+        call vbestd
+        mov bx,0x101
+        call setm
+        call tend
+        ret
+
+; vbestd: the standard mode part of 'VBE window B, 4F05-4F07 in std modes'. Sets mode AX (AH=00h),
+; then makes each call of stdvbe: one that returns AX = 004Fh sets warn bit DL, a change of the
+; registers of stdcr (read before and after, S3 registers unlocked) fail bit DL x 2.
+; In: AX = the mode, DL = the warn bit. Out: [warns], [fails]. Kept: DL.
+vbestd: int 0x10
+        call unlock
+        mov di,crsnap
+        call rdstdcr
+        mov si,stdvbe
+.call:  mov ax,[si]
+        or ax,ax
+        jz .cmp
+        mov bx,[si+2]
+        mov cx,[si+4]
+        push si
+        push dx
+        mov dx,1
+        int 0x10
+        pop dx
+        pop si
+        add si,6
+        cmp ax,0x004F
+        jne .call
+        xor ah,ah
+        mov al,dl
+        or [warns],ax
+        jmp .call
+.cmp:   call unlock
+        mov di,crsnap+STDCRN
+        call rdstdcr
+        mov si,crsnap
+        mov di,crsnap+STDCRN
+        mov cx,STDCRN
+        push es
+        push ds
+        pop es
+        repe cmpsb
+        pop es
+        je .ok
+        xor ah,ah
+        mov al,dl
+        add ax,ax
+        or [fails],ax
+.ok:    ret
+
+; rdstdcr: the CRTC registers of stdcr into DI (STDCRN bytes). Kept: DX.
+rdstdcr:
+        mov si,stdcr
+        mov cx,STDCRN
+.r:     mov al,[si]
+        call rdcr
+        mov [di],ah
+        inc si
+        inc di
+        dec cx
+        jnz .r
+        ret
+
 ; More VBE functions, after vesa_func (expected values from the VBE 2.0, VBE/PM 1.0 and VBE/DDC 1.0
 ; specifications and the Trio64V+ datasheet section 12.2 for the DPMS sync control). Fail and warn bits:
 ;   4F00 capabilities vs 4F08   1 capability bit 0 (DAC switchable to 8 bits) disagrees with what 4F08
@@ -8235,6 +8366,19 @@ setm:   mov ax,0x4F02
 ;   VBE invalid subfunctions    each must not return 004Fh: 1 4F05 BH=2, 2 4F09 BL=2 and 4 BL=3
 ;                               (secondary palette, not offered), 8 4F0A BL=1, 10h 4F06 BL=4,
 ;                               20h 4F07 BL=2, 40h 4F08 BL=2, 80h 4F10 BL=3
+;   VBE window B, std modes     VBE 1.2 6.7 and the VBE-50 and VBE-6 rules of spec C: a BIOS with one
+;                               window (4F01h WinBAttributes bit 0 clear) refuses window B, and
+;                               4F05h-4F07h refuse in a standard mode, with nothing changed. A call
+;                               not refused is a WARN (VBE 1.2 does not say a BIOS must refuse it;
+;                               PC Player Benchmark sets window B after window A on every bank, 1 December
+;                               2026); a change is a FAIL. In 101h: WARN 1 4F05h BX = 0001h (set window
+;                               B) not refused, FAIL 2 it moved the bank (CR6A), WARN 4 4F05h BX = 0101h
+;                               (get window B) not refused, FAIL 8 the window function with BL = 1 moved
+;                               the bank. In modes 03h and 13h each of 4F05h BH = 0 and 1, 4F06h BL = 0
+;                               and 1, 4F07h BL = 0 and 1: WARN 10h (03h) and 40h (13h) one not refused,
+;                               FAIL 20h (03h) and 80h (13h) one changed CR0C, CR0D, CR13, CR31, CR35,
+;                               CR51 or CR6A. With window B offered the 101h part is not run: the
+;                               line says "window B offered"
 ;   VBE undefined functions     4F0Bh-4F13h and 4F16h-4F1Fh (not 4F14h, the OEM function): 1 one
 ;                               returned 004Fh, 2 the mode (4F03) changed
 ;   4F0A table layout           1 the three code offsets not inside the table (8 up to CX), 2 the port
@@ -8447,6 +8591,7 @@ vesa_more:
         mov bx,0x0001
         int 0x10
         call tend
+        call vesa_winb
         ; ---- undefined functions
         TB C_VBE,'VBE undefined functions 4F0B-4F1F'
         call tdots
@@ -9649,6 +9794,17 @@ rdsrx:  push dx
 
 stdvm:  db 0x03, 0x12, 0x13              ; the standard modes of the 4F02 standard VGA modes test
 STDVMN  equ $ - stdvm
+
+stdvbe: ;   AX      BX      CX: the calls vbestd makes in a standard mode (DX = 1)
+        dw 0x4F05, 0x0000, 0
+        dw 0x4F05, 0x0100, 0
+        dw 0x4F06, 0x0000, 640
+        dw 0x4F06, 0x0001, 0
+        dw 0x4F07, 0x0000, 0
+        dw 0x4F07, 0x0001, 0
+        dw 0
+stdcr:  db 0x0C, 0x0D, 0x13, 0x31, 0x35, 0x51, 0x6A      ; what a refused call must leave (vbestd)
+STDCRN  equ $ - stdcr
 
 badsub: ;   AX      BX      fail bit
         dw 0x4F05, 0x0200
@@ -11626,6 +11782,7 @@ dacexp  times 744 db 0           ; expected DAC entries 0-247 (dac_ega, AX=101B)
 cmpbuf  times 256 db 0
 palbuf  times 1024 db 0
 palbuf2 times 1024 db 0
+crsnap  times 2*STDCRN db 0               ; vbestd: stdcr before, then after
 vbeinfo times 768 db 0
 vbe2buf times 768 db 0
 mibuf   times 512 db 0

@@ -72,6 +72,18 @@ D2 = 0 (VBE 1.2 allows it) and FAIL 40h when D2 = 1. The fail bits are in the co
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM every line
 passes, in the emulator (`validate_vbe`, negative controls in `validate_direct_text`); card run pending.
 
+Window B and VBE calls in a standard mode: one line `VBE window B, 4F05-4F07 in std modes` in the
+`vesafn` group. In 101h, on a BIOS with one window (4F01h WinBAttributes bit 0 clear), 4F05h for
+window B (BX = 0001h set, 0101h get) and the window function with BL = 1 must be refused and leave
+the bank (CR6A) alone; in modes 03h and 13h, 4F05h, 4F06h and 4F07h must be refused and leave CR0C,
+CR0D, CR13, CR31, CR35, CR51 and CR6A alone (VBE 1.2 6.7; spec C VBE-50 and VBE-6). A call that is
+accepted is a WARN, since VBE 1.2 does not say a BIOS must refuse it; a changed register is a FAIL.
+PC Player Benchmark sets window B after window A on every bank (VGALOG run in 86Box, 1 December
+2026), so a program relies on it. A BIOS that offers window B gets the line with "window B offered"
+and only the standard mode part. On the current ROM the line passes in the emulator (`validate_vbe`;
+negative controls in `validate_winb`: WARN 55 and FAIL 00A2); card run pending. The bits are in the
+comment of `vesa_more` in [src/tools/validate/validate.asm](src/tools/validate/validate.asm).
+
 Graphics engine fill speed (issue #157): two INFO lines in the `core` group, `Engine fill: column,
 4 KB apart` and `Engine fill: row, one run`, each with the MCLKs a pixel, the time of the best of
 three runs and the MCLK. In mode 101h with the screen off, the engine fills 8192 pixels of 2 bytes as
