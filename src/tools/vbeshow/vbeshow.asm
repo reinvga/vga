@@ -51,10 +51,11 @@
 ;                            525 lines (VESA 640x480 timing); 109h-10Bh at 70.7 Hz, 31.7 kHz, 449
 ;                            lines and 10Ch at 60.5 Hz, 31.7 kHz, 525 lines (the ROM's 132-column
 ;                            line, issue #232). The emulator test vbeshow_text checks each
-;   AH=0Eh line              direct colour modes (memory model 6) only: "INT 10h AH=0Eh text" in white on
-;                            black, centred one text row below the info box, printed by the BIOS teletype
-;                            as DOS prints (issue #77). Expected on the current ROM: the line in every
-;                            direct colour mode (10Dh-117h, as far as memory allows). A BIOS that leaves
+;   AH=0Eh line              direct colour modes (memory model 6) and 8-bit packed modes (model 4) only:
+;                            "INT 10h AH=0Eh text" in white on black, centred one text row below the info
+;                            box, printed by the BIOS teletype as DOS prints (issues #77, #74). Expected on
+;                            the current ROM: the line in every such mode (100h, 101h, 103h, 105h, 107h,
+;                            10Dh-117h, as far as memory allows). A BIOS that leaves
 ;                            it out shows nothing there, which VBE 1.2 allows (ModeAttributes D2 = 0);
 ;                            VALIDATE's "AH=0Eh text in mode" lines check the pixels and the scroll
 ;   /L line pattern          sharp vertical lines everywhere when the LCD clock (total pixels per line)
@@ -736,9 +737,13 @@ showone:
         call fmt3
         mov byte [ln],2
         call oline
-        cmp byte [mi+0x1B],6            ; direct colour: a line by the BIOS teletype
+        cmp byte [mi+0x1B],6            ; direct colour or 8-bit packed: a line by the BIOS teletype
+        je .tl
+        cmp byte [mi+0x1B],4
         jne .bp
-        call ttyline
+        cmp byte [mi+0x19],8
+        jne .bp
+.tl:    call ttyline
 .bp:    call beep
         call vframes                    ; /V: raw timing, registers of the mode as shown
         call vregs
@@ -746,10 +751,10 @@ showone:
         clc
         ret
 
-; The AH=0Eh line of a direct colour mode (issue #77): s_tty printed by INT 10h AH=0Eh in colour 0Fh,
-; centred on the first text row below the info box (its lines end at YRes / 2 + 24, the row starts
-; at YRes / 2 + 32 or below), the cell height and columns from 0040:0085h and 004Ah as the mode set
-; left them. Clobbers AX, BX, CX, DX, SI.
+; The AH=0Eh line of a direct colour or 8-bit packed mode (issues #77, #74): s_tty printed by INT 10h
+; AH=0Eh in colour 0Fh, centred on the first text row below the info box (its lines end at
+; YRes / 2 + 24, the row starts at YRes / 2 + 32 or below), the cell height and columns from
+; 0040:0085h and 004Ah as the mode set left them. Clobbers AX, BX, CX, DX, SI.
 ttyline:
         push es
         xor ax,ax
