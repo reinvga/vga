@@ -1273,10 +1273,10 @@ def stdshow_check(c: Ctx, tool: str) -> None:
 
 
 # The graphics modes of the standard mode viewers drawn through stdshow.inc's gfxfill: tool, mode,
-# bar count (ncol), bytes a line, lines. 04h-06h: the CGA 16 KB at B8000h, filled linearly with a
-# 64-byte line; the others: planar at A0000h.
+# bar count (ncol), bytes a line, lines. 04h-06h: the CGA frame at B8000h, 80 bytes a line, the odd
+# lines from BA000h (stdshow_offset; issue #246); the others: planar at A0000h.
 STDSHOW_GFX: tuple[tuple[str, int, int, int, int], ...] = (
-    ('CGASHOW', 0x04, 4, 64, 256), ('CGASHOW', 0x05, 4, 64, 256), ('CGASHOW', 0x06, 2, 64, 256),
+    ('CGASHOW', 0x04, 4, 80, 200), ('CGASHOW', 0x05, 4, 80, 200), ('CGASHOW', 0x06, 2, 80, 200),
     ('EGASHOW', 0x0D, 16, 40, 200), ('EGASHOW', 0x0E, 16, 80, 200), ('EGASHOW', 0x0F, 2, 80, 350),
     ('EGASHOW', 0x10, 16, 80, 350), ('VGASHOW', 0x11, 2, 80, 480), ('VGASHOW', 0x12, 16, 80, 480))
 
@@ -1291,20 +1291,70 @@ def stdshow_bar_byte(mode: int, bar: int, plane: int) -> int:
     return 0xFF if bar >> plane & 1 else 0
 
 
+def stdshow_offset(cga: bool, bpl: int, y: int) -> int:
+    """The offset of line y in the frame: CGA the even lines from 0000h and the odd ones from 2000h
+    (MODE-2), 80 bytes each; the other modes line after line."""
+    return (y & 1) * 0x2000 + (y >> 1) * bpl if cga else y * bpl
+
+
+def stdshow_cga_pixels(frame: bytes, mode: int) -> list[list[int]]:
+    """The 200 lines of colour indexes of a CGA frame (16 KB at B8000h): 04h/05h four 2-bit pixels
+    a byte, the leftmost in bits 7-6; 06h eight 1-bit pixels, the leftmost in bit 7."""
+    bits = 1 if mode == 0x06 else 2
+    rows = []
+    for y in range(200):
+        line = frame[stdshow_offset(True, 80, y):stdshow_offset(True, 80, y) + 80]
+        rows.append([b >> (8 - bits - i) & (1 << bits) - 1 for b in line for i in range(0, 8, bits)])
+    return rows
+
+
+def stdshow_box_errors(frame: bytes, mode: int, ncol: int) -> list[str]:
+    """The CGA frame with the info box drawn (issue #246): the pixels off the bars lie in a box
+    centred on the screen (within 8 pixels), on each line the span from the first to the last of
+    them holds only black and white (colour 15 masked to the mode's colours; the three lines of the
+    box differ in width), and the box has white text pixels in it."""
+    rows = stdshow_cga_pixels(frame, mode)
+    width = len(rows[0])
+    white = ncol - 1
+    diff = [(x, y) for y, row in enumerate(rows) for x, p in enumerate(row) if p != x * ncol // width]
+    if not diff:
+        return ['no info box in the frame']
+    x0, x1 = min(x for x, _ in diff), max(x for x, _ in diff)
+    y0, y1 = min(y for _, y in diff), max(y for _, y in diff)
+    err = []
+    if abs(x0 + x1 - (width - 1)) > 16 or abs(y0 + y1 - 199) > 16:
+        err.append('box %d-%d x %d-%d not centred on %dx200' % (x0, x1, y0, y1, width))
+    box = []
+    for y in range(y0, y1 + 1):
+        xs = [x for x, yy in diff if yy == y]
+        box += rows[y][min(xs):max(xs) + 1] if xs else []
+    odd = sorted(set(box) - {0, white})
+    if odd:
+        err.append('box pixels in colours %s, not only 0 and %d' % (odd, white))
+    if box.count(white) < 100:
+        err.append('box has %d white text pixels' % box.count(white))
+    return err
+
+
 def stdshow_gfx_errors(c: Ctx, tool: str, mode: int, ncol: int, bpl: int, lines: int) -> list[str]:
-    """One graphics mode of CGASHOW, EGASHOW or VGASHOW (issues #164, #167): the bars in video memory
-    at the tool's first INT 10h call after the mode set (before the info box), and SR02, GR05, GR06
-    and GR08 in its /V register dump (after the info box) as the ROM's mode set leaves them."""
+    """One graphics mode of CGASHOW, EGASHOW or VGASHOW (issues #164, #167, #246): the bars in video
+    memory at the tool's first INT 10h call after the mode set (before the info box), in the CGA
+    modes at their interleaved lines; in the CGA modes the info box at the mode 03h set that ends the
+    run (stdshow_box_errors); and SR02, GR05, GR06 and GR08 in its /V register dump (after the info
+    box) as the ROM's mode set leaves them."""
     cga = mode < 0x07
     m0 = c.machine()
     m0.int10(mode)
     want = {'SR02': m0.r['seq'].get(2, 0)}
     want.update({'GR%02X' % i: m0.r['gc'].get(i, 0) for i in (5, 6, 8)})
     snap: list[bytes] = []
+    last: list[bytes] = []
     seen = [False]
     def hook(m: Machine, regs: dict[str, int]) -> None:
         if seen[0] and not snap:
-            snap.append(m.mem(0xB8000, bpl * lines) if cga else bytes(m.vram[:4 * bpl * lines]))
+            snap.append(m.mem(0xB8000, 0x4000) if cga else bytes(m.vram[:4 * bpl * lines]))
+        if seen[0] and cga and regs['ax'] == 0x0003 and not last:  # the closing mode 03h set
+            last.append(m.mem(0xB8000, 0x4000))
         if regs['ax'] == mode:                          # AH=00h with this mode
             seen[0] = True
     m = c.machine()
@@ -1319,11 +1369,14 @@ def stdshow_gfx_errors(c: Ctx, tool: str, mode: int, ncol: int, bpl: int, lines:
     for y in range(lines):
         for x in range(bpl):
             bar = x * ncol // bpl
-            cell = snap[0][n * (y * bpl + x):n * (y * bpl + x) + n]
+            o = stdshow_offset(cga, bpl, y) + x
+            cell = snap[0][n * o:n * o + n]
             exp = bytes(stdshow_bar_byte(mode, bar, p) for p in range(n))
             if cell != exp:
                 bad.append('%d,%d=%s (bar %d)' % (x, y, cell.hex(), bar))
     err += ['bars: %d bytes wrong, %s' % (len(bad), bad[:3])] if bad else []
+    if cga:
+        err += stdshow_box_errors(last[0], mode, ncol) if last else ['no mode 03h set at the end']
     dump = check_dbg(r.files.get(tool + '.DBG'), tool + '.DBG')
     sr = next((l.split()[2:] for l in dump if l.startswith('D:REG SR00:')), [])
     gr = next((l.split()[2:] for l in dump if l.startswith('D:REG GR00:')), [])
@@ -1336,10 +1389,11 @@ def stdshow_gfx_errors(c: Ctx, tool: str, mode: int, ncol: int, bpl: int, lines:
 
 def t_stdshow_gfx(c: Ctx) -> str:
     """CGASHOW, EGASHOW and VGASHOW in each graphics mode drawn by gfxfill, 04h-06h and 0Dh-12h
-    (issues #164, #167): the bars are in the mode's frame (B8000h in 04h-06h, all four planes at
-    A0000h in 0Dh-12h, one byte = the bar's colour for each of its pixels), and the tool leaves SR02,
-    GR05, GR06 and GR08 as the mode set did, after drawing the info box pixel by pixel
-    (stdshow_gfx_errors); one sub-check per mode."""
+    (issues #164, #167, #246): the bars are in the mode's frame (B8000h in 04h-06h, its odd lines
+    from BA000h, all four planes at A0000h in 0Dh-12h, one byte = the bar's colour for each of its
+    pixels), the CGA info box is centred in black and white, and the tool leaves SR02, GR05, GR06
+    and GR08 as the mode set did, after drawing the info box pixel by pixel (stdshow_gfx_errors);
+    one sub-check per mode."""
     for tool, mode, ncol, bpl, lines in STDSHOW_GFX:
         err = stdshow_gfx_errors(c, tool, mode, ncol, bpl, lines)
         c.sub('stdshow_gfx.%02xh' % mode, 'FAIL' if err else 'PASS', '; '.join(err))

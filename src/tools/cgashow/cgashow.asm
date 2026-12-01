@@ -28,8 +28,10 @@
 ;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
 ;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:
 ;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
-;   GR06 and GR08 left as the mode set made them; the CGA modes their interleaved 16 KB at B8000h
-;   (up to tools 1.0.2 at A0000h, a black screen, issue #167). On top
+;   GR06 and GR08 left as the mode set made them; the CGA modes their interleaved 16 KB at B8000h,
+;   80 bytes a line, the odd lines from BA000h: 4 bars in 04h/05h, 2 in 06h (up to tools 1.0.2 at
+;   A0000h, a black screen, issue #167; up to tools 1.0.4 stepped stripes and a garbled info box,
+;   issue #246). On top
 ;   of the pattern, centred, an info box with three lines: the mode with resolution and colour
 ;   depth, the measured refresh in Hz, line frequency in kHz and the CRTC total lines, and the key
 ;   that follows. Text modes: the lines are written into the text screen; graphics modes: a black
@@ -45,9 +47,10 @@
 ; without keys, each with its IBM resolution, 70 Hz (within 0.5 Hz) and 449 lines total;
 ; CGASHOW.DBG has AH=12h BL=30h AL=00h once before each mode set and a character height of
 ; 8 in the text modes; 0040:0088h-0089h are as before the run; "CGASHOW 13" is refused
-; with exit 1. t_stdshow_gfx (issue #167): in 04h-06h the 16 KB at B8000h hold the bars before
-; the info box, and SR02, GR05, GR06 and GR08 in the /V dump are as the mode set left them. All
-; PASS on the current ROMs.
+; with exit 1. t_stdshow_gfx (issues #167, #246): in 04h-06h every line of the 16 KB at B8000h
+; (even lines from B8000h, odd ones from BA000h) holds the bars before the info box; at the end the
+; info box is centred, in black and white only; SR02, GR05, GR06 and GR08 in the /V dump are as the
+; mode set left them. All PASS on the current ROMs.
 ;
 ; Cleanroom rule (AGENTS.md): CGASHOW stays cleanroom permissible, as stdshow.inc says.
 bits 16
