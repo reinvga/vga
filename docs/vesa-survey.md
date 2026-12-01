@@ -10,7 +10,8 @@ In short:
 
 - No program in the survey drew text or pixels through the BIOS in a VESA graphics mode. Every
   program draws into video memory itself.
-- No program set 104h.
+- No program set 104h. As a project decision, the ROM does not support the output functions
+  there (see "What was decided").
 - The one real use is DOS console text. DOS prints through AH=0Eh, so the messages a program prints
   through DOS after it sets a VESA mode, or as it exits with an error, only show if the BIOS draws in
   that mode.
@@ -94,12 +95,16 @@ output functions. The ROM already drew AH=0Eh there for DOS text
 | 102h (800x600, 16 colours) | all | 1 | before the survey |
 | 100h, 101h, 103h, 105h, 107h (256 colours) | all | 1 | ROM 0.8.9, pull request #238 (#74) |
 | 10Dh-117h (direct colour) | all | 1 | ROM 0.8.9, pull request #238 (#74, #77) |
-| 104h (1024x768, 16 colours) | none | 0 | open: Q-2026-12-01-1 (#75) |
+| 104h (1024x768, 16 colours) | none | 0 | project decision, 2 December 2026 (#75) |
 
 - **In the 256-colour and direct colour modes:** behaviour follows mode 13h. The project choices
   are in the header of [src/rom/gfx/vesa.inc](../src/rom/gfx/vesa.inc).
 - **Card checks:** the VALIDATE line `BIOS output in mode xxxx` passes on all five cards (runs
   764p_001 to 764p_003, 764x_001 and 765_001, 1 December 2026).
-- **104h:** no program sets it, so no program is known to need output there. The owner asked the
-  dirty side all the same (Q-2026-12-01-1). Until an answer comes, 104h keeps D2 = 0 and draws
-  nothing.
+- **104h, a project decision (owner, 2 December 2026):** the ROM does not support the output
+  functions in 104h, because the mode is not commonly used by games: no program in this survey
+  sets it. 104h reports D2 = 0, as VBE 1.2 allows (the output functions are optional, section
+  6.3), and the calls draw nothing there. Its output would also be the costliest to build: a plane
+  of 104h is 98,304 bytes, so every call would have to switch banks at line 512 in CPU code, since
+  the graphics engine does not draw in planar modes. [Issue #75](https://github.com/reinvga/vga/issues/75)
+  is closed as not planned, and Q-2026-12-01-1 to the dirty side is withdrawn.

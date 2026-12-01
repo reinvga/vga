@@ -350,7 +350,8 @@ question 9).
 the owner wants it, the question waits) and 4F10h (VBE/PM, #81, FDAPM VGAOFF). Output in 104h
 (#75) is asked only if the survey #73 finds programs that use it. The survey found none, and the
 owner asked it all the same on 1 December 2026, after Q-2026-11-25-6 led to D2 = 1 in the packed and
-direct colour modes (PR #238): Q-2026-12-01-1.
+direct colour modes (PR #238): Q-2026-12-01-1. Withdrawn by the owner on 2 December 2026: no output in 104h, a project decision (no game
+sets 104h, [docs/vesa-survey.md](../docs/vesa-survey.md)); #75 closed as not planned.
 
 ### Q-2026-11-28-4: 4F15h (VBE/DDC) on the Trio64V+ boards (open, 28 November 2026)
 
