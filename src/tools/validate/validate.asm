@@ -8244,8 +8244,7 @@ vesa_winb:
         xor bx,bx
         mov dx,1
         int 0x10
-        mov al,0x6A
-        call rdcr
+        call rdbank
         mov [tmpw],ah                   ; CR6A with bank 1
         mov ax,0x4F05
         mov bx,0x0001                   ; set window B to bank 2
@@ -8255,8 +8254,7 @@ vesa_winb:
         jne .wb1
         WARNB 1
 .wb1:   call unlock
-        mov al,0x6A
-        call rdcr
+        call rdbank
         cmp ah,[tmpw]
         je .wb2
         FAILB 2
@@ -8274,15 +8272,13 @@ vesa_winb:
         mov dx,1
         int 0x10
         call unlock
-        mov al,0x6A
-        call rdcr
+        call rdbank
         mov [tmpw],ah
         mov bx,0x0001
         mov dx,3
         call far [winfn]
         call unlock
-        mov al,0x6A
-        call rdcr
+        call rdbank
         cmp ah,[tmpw]
         je .wb5
         FAILB 8
@@ -8298,8 +8294,17 @@ vesa_winb:
         call tend
         ret
 
-; wbcr6a: the detail of FAIL 2 and FAIL 8 of vesa_winb: ' CR6A=' the value read after the window
-; B call, then in brackets the value read before it. In: AH = after, [tmpw] = before. Kept: AX.
+; rdbank: CR6A bits 5-0, the bank (CPU base address bits 19-14), into AH; bits 7-6 are reserved
+; (T32/64 table A-17) and do not read back the same on the card: 41h before and 81h after the
+; refused window B call on the DSP-3364P (764x_015), with the bank 01 in both. Kept: everything but AX.
+rdbank: mov al,0x6A
+        call rdcr
+        and ah,0x3F
+        ret
+
+; wbcr6a: the detail of FAIL 2 and FAIL 8 of vesa_winb: ' CR6A=' the bank (bits 5-0) read after
+; the window B call, then in brackets the one read before it. In: AH = after, [tmpw] = before.
+; Kept: AX.
 wbcr6a: push ax
         PS ' CR6A='
         mov al,ah
@@ -8356,13 +8361,16 @@ vbestd: int 0x10
         or [fails],ax
 .ok:    ret
 
-; rdstdcr: the CRTC registers of stdcr into DI (STDCRN bytes). Kept: DX.
+; rdstdcr: the CRTC registers of stdcr into DI (STDCRN bytes), CR6A as its bank bits 5-0. Kept: DX.
 rdstdcr:
         mov si,stdcr
         mov cx,STDCRN
 .r:     mov al,[si]
         call rdcr
-        mov [di],ah
+        cmp byte [si],0x6A
+        jne .k
+        and ah,0x3F                     ; CR6A: the bank only, bits 7-6 are reserved (rdbank)
+.k:     mov [di],ah
         inc si
         inc di
         dec cx
@@ -8388,13 +8396,13 @@ rdstdcr:
 ;                               not refused is a WARN (VBE 1.2 does not say a BIOS must refuse it;
 ;                               PC Player Benchmark sets window B after window A on every bank, 1 December
 ;                               2026); a change is a FAIL. In 101h: WARN 1 4F05h BX = 0001h (set window
-;                               B) not refused, FAIL 2 it moved the bank (CR6A), WARN 4 4F05h BX = 0101h
+;                               B) not refused, FAIL 2 it moved the bank (CR6A bits 5-0), WARN 4 4F05h BX = 0101h
 ;                               (get window B) not refused, FAIL 8 the window function with BL = 1 moved
 ;                               the bank; each of the two prints CR6A=after(before). In modes 03h and
 ;                               13h each of 4F05h BH = 0 and 1, 4F06h BL = 0 and 1, 4F07h BL = 0 and
 ;                               1: WARN 10h (03h) and 40h (13h) one not refused,
 ;                               FAIL 20h (03h) and 80h (13h) one changed CR0C, CR0D, CR13, CR31, CR35,
-;                               CR51 or CR6A. With window B offered the 101h part is not run: the
+;                               CR51 or CR6A bits 5-0. With window B offered the 101h part is not run: the
 ;                               line says "window B offered"
 ;   VBE undefined functions     4F0Bh-4F13h and 4F16h-4F1Fh (not 4F14h, the OEM function): 1 one
 ;                               returned 004Fh, 2 the mode (4F03) changed

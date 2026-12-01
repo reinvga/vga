@@ -1895,16 +1895,24 @@ def t_validate_winb(c: Ctx) -> str:
       once: WARN 55 (1, 4, 10h, 40h);
     - accepted with a change: 4F05h BL = 1 runs as BL = 0 (it moves window A), 4F06h/4F07h in modes
       03h and 13h return 004Fh with CR13 changed: FAIL 00A2 (2, 20h, 80h), the line showing the bank
-      moved from 1 to 2 as CR6A=02(01)."""
+      moved from 1 to 2 as CR6A=02(01).
+    A third run refuses 4F05h BL = 1 but flips CR6A bits 7-6, reserved (T32/64 table A-17), as the
+    DSP-3364P read them (41h before, 81h after, 764x_015): the line passes, the test compares the bank
+    bits 5-0 only."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_winb(tmp)
     res = []
-    for change, want in ((False, 'WARN 55'), (True, 'FAIL 00A2')):
+    for change, want in ((False, 'WARN 55'), (True, 'FAIL 00A2'), (None, 'PASS')):
         def fix(m: Machine, regs: dict[str, int]) -> dict[str, int] | None:
             if regs['ax'] == 0x4F05 and regs['bx'] & 0xFF == 1:
+                if change is None:
+                    m.r['crtc'][0x6A] = m.r['crtc'].get(0x6A, 0) ^ 0xC0
+                    return {'ax': 0x014F}
                 if not change:
                     return {'ax': 0x004F}
                 m.mu.reg_write(UC_X86_REG_BX, regs['bx'] & 0xFF00)
+                return None
+            if change is None:
                 return None
             if regs['ax'] in (0x4F06, 0x4F07) and bda(m, 0x49) in (0x03, 0x13):
                 if change:
@@ -1914,11 +1922,11 @@ def t_validate_winb(c: Ctx) -> str:
         m = c.machine()
         vbe_fixture(m, fix)
         r = m.run_com(com, '')
-        c.save('VALWINB-%s' % ('FAIL' if change else 'WARN'), r)
+        c.save('VALWINB-%s' % want.split()[0], r)
         check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
         lines = [l.strip() for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE') if l.startswith('VBE window B')]
         check(len(lines) == 1 and lines[0].endswith('  ' + want), 'expected one line ending %s: %s' % (want, lines))
-        check(('CR6A=02(01)' in lines[0]) == change, 'CR6A=02(01) expected on the FAIL line only: %s' % lines)
+        check(('CR6A=02(01)' in lines[0]) == bool(change), 'CR6A=02(01) expected on the FAIL line only: %s' % lines)
         res.append(want)
     return ', '.join(res)
 
