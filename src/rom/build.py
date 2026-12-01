@@ -29,7 +29,8 @@ are read from the --fonts folder, build/fonts by default.
 Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
                 [--pad 64] [--fonts build/fonts] [--mclk 55]
        build.py --bump      (the ROM version a.b.c becomes a.b.c+1, see VERSION)
-Out: a --pad KB file: the image in each 32 KB block, each copy with a valid checksum.
+Out: a --pad KB file: the image in each 32 KB block, each copy with a valid checksum. It prints
+the free space of the image: the bytes between the code and the mode data (NASM's section map).
 """
 from __future__ import annotations
 from typing import NoReturn
@@ -47,7 +48,7 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.8.7"
+VERSION = "0.8.8"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -120,6 +121,19 @@ def mclk_pll(mhz: float) -> tuple[int, int]:
     return r << 5 | n, m
 
 
+def free_bytes(mapfile: str) -> int:
+    """the free space of the image, from NASM's section map ([map sections], NASM manual 8.1.4):
+    the bytes between the end of .text and the start of modedata, the one block of 00h the
+    image keeps for growth (s3trio64.asm, the sections)."""
+    with open(mapfile) as f:
+        text = f.read()
+    stop = re.search(r"^\s*\S+\s+\S+\s+([0-9A-F]+)\s+[0-9A-F]+\s+\S+\s+\.text$", text, re.M)
+    start = re.search(r"^\s*\S+\s+([0-9A-F]+)\s+\S+\s+[0-9A-F]+\s+\S+\s+modedata$", text, re.M)
+    if not stop or not start:
+        die("no .text or modedata line in the NASM map %s" % mapfile)
+    return int(start.group(1), 16) - int(stop.group(1), 16)
+
+
 def bump() -> None:
     """VERSION a.b.c becomes a.b.(c+1), in this file; a and b stay as they are."""
     path = os.path.abspath(__file__)
@@ -180,12 +194,14 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory() as td:
         binfile = os.path.join(td, "hello.bin")
+        mapfile = os.path.join(td, "hello.map")
         # the fonts are the last bytes of the image: s3trio64.asm places them by their total size
         font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
         r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
                            + ['-DREIN_VERSION="%s"' % field(version(args.sha))]
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
-                           + (["-DDIAG"] if args.diag else []) + [
+                           + (["-DDIAG"] if args.diag else [])
+                           + ["--before", "[map sections %s]" % mapfile] + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # the topic folders
                             "-o", binfile, SRC])
@@ -193,6 +209,7 @@ def main() -> None:
             die("NASM failed with exit code %d" % r.returncode)
         with open(binfile, "rb") as f:
             rom = bytearray(f.read())
+        free = free_bytes(mapfile)
 
     if len(rom) > IMAGE_SIZE:
         die("assembled code is %d bytes, larger than the %d byte image"
@@ -227,6 +244,8 @@ def main() -> None:
           % (args.out, len(out) // 1024, len(out) // IMAGE_SIZE, IMAGE_SIZE // 1024, rom[6]))
     print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh"
           % (pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5), args.mclk, sr10, sr11))
+    print("build.py: free space %d bytes (%.2f KB) of the %d KB image, between the code and the"
+          " mode data" % (free, free / 1024, IMAGE_SIZE // 1024))
 
 
 def pcir(rom: bytearray) -> int:

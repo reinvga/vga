@@ -178,7 +178,8 @@ org 0
 ; the code from offset 0, the mode data (modedata: the mode table of mode/modes.inc and the
 ; tables of tables/tables.inc) ending where the fonts start, and the fonts (at the end of this
 ; file) in the last bytes, up to 7FFFh. So the free space of the image is one block of 00h between
-; the code and the mode data (project choice: room to grow in one place). If the code grows into the
+; the code and the mode data (project choice: room to grow in one place); build.py prints its size
+; after each build, from NASM's section map. If the code grows into the
 ; mode data, NASM stops with "sections overlap"; MODEDATA_BYTES and FONT_BYTES (from build.py) place
 ; the two.
 IMAGE_BYTES equ 0x8000
