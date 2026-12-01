@@ -232,12 +232,12 @@ gfx_write_char:
 ; AH=0Eh in the graphics modes (B0E-1, B0E-2, B0E-4 to B0E-10, B0E-12): AL at the cursor of the
 ; active page, drawn in colour BL as AH=09h with CX = 1 draws it; CR, LF, BS, BEL and the cursor
 ; as in a text mode (tty_control, tty_advance; below the last row the active page scrolls up,
-; scroll_page_up). A VESA mode without BIOS output: direct_teletype, which draws in the direct
-; colour modes only (gfx/direct.inc).
+; scroll_page_up). A VESA mode without BIOS output: vesa_teletype, which draws in the packed
+; and direct colour modes only (gfx/vesatty.inc).
 ; ---------------------------------------------------------------------------
 gfx_teletype:
         call gfx_mode
-        jc direct_teletype
+        jc vesa_teletype
         sub sp, GFX_SAVED
         call gfx_begin
         movzx bx, byte [BDA_ACTIVE_PAGE]

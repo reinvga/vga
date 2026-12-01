@@ -92,11 +92,11 @@ vesa_mode_list:
         dw 0x0100, 0x0101, 0x0102, 0x0103, 0x0104, 0x0105, 0x0107, 0x0108, 0x010D, 0x010E, 0x010F, 0x0110, 0x0111, 0x0112, 0x0113, 0x0114, 0x0115, 0x0116, 0x0117, VBE_LIST_END
 
 vesa_modes:
-        db 0x41, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL256 | ST_400 | ST_PAGES1
+        db 0x41, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL256 | ST_400 | ST_PAGES1
         dw 0x0100, vesa_info_0, vesa_parms_0, vesa_cr_0, vesa_sr_0
         dd 256000
         db 0x68                 ; CR54 with 1 MB: FIFO M = 13 (issue #156)
-        db 0x40, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL256 | ST_480 | ST_PAGES1
+        db 0x40, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL256 | ST_480 | ST_PAGES1
         dw 0x0101, vesa_info_1, vesa_parms_1, vesa_cr_0, vesa_sr_0
         dd 307200
         db 0x68                 ; CR54 with 1 MB: FIFO M = 13 (issue #156)
@@ -104,7 +104,7 @@ vesa_modes:
         dw 0x0102, vesa_info_2, vesa_parms_2, vesa_cr_1, vesa_sr_1
         dd 240000
         db 0xF8                 ; CR54 with 1 MB: FIFO M = 31 (issue #156)
-        db 0x42, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL256 | ST_480 | ST_PAGES1
+        db 0x42, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL256 | ST_480 | ST_PAGES1
         dw 0x0103, vesa_info_3, vesa_parms_3, vesa_cr_2, vesa_sr_2
         dd 480000
         db 0x38                 ; CR54 with 1 MB: FIFO M = 7 (issue #156)
@@ -112,11 +112,11 @@ vesa_modes:
         dw 0x0104, vesa_info_4, vesa_parms_4, vesa_cr_1, vesa_sr_3
         dd 393216
         db 0xF8                 ; CR54 with 1 MB: FIFO M = 31 (issue #156)
-        db 0x44, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL256 | ST_480 | ST_PAGES1
+        db 0x44, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL256 | ST_480 | ST_PAGES1
         dw 0x0105, vesa_info_5, vesa_parms_5, vesa_cr_3, vesa_sr_4
         dd 786432
         db 0x20                 ; CR54 with 1 MB: FIFO M = 4 (issue #156)
-        db 0x45, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA, ST_COL256 | ST_480 | ST_PAGES1
+        db 0x45, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL256 | ST_480 | ST_PAGES1
         dw 0x0107, vesa_info_6, vesa_parms_6, vesa_cr_4, vesa_sr_5
         dd 1310720
         db 0x28                 ; CR54 with 1 MB: FIFO M = 5 (issue #156)
@@ -124,47 +124,47 @@ vesa_modes:
         dw 0x0108, vesa_info_7, vesa_parms_7, vesa_cr_5, vesa_sr_6
         dd 0
         db 0xF8                 ; CR54 with 1 MB: FIFO M = 31 (issue #156)
-        db 0x4B, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_400 | ST_PAGES1
+        db 0x4B, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL32K | ST_400 | ST_PAGES1
         dw 0x010D, vesa_info_8, vesa_parms_8, vesa_cr_6, vesa_sr_7
         dd 128000
         db 0x68                 ; CR54 with 1 MB: FIFO M = 13 (issue #156)
-        db 0x4C, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_400 | ST_PAGES1
+        db 0x4C, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_MONO | ST_400 | ST_PAGES1
         dw 0x010E, vesa_info_9, vesa_parms_8, vesa_cr_7, vesa_sr_7
         dd 128000
         db 0x68                 ; CR54 with 1 MB: FIFO M = 13 (issue #156)
-        db 0x4D, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_400 | ST_PAGES1
+        db 0x4D, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_MONO | ST_400 | ST_PAGES1
         dw 0x010F, vesa_info_10, vesa_parms_9, vesa_cr_8, vesa_sr_7
         dd 256000
         db 0x30                 ; CR54 with 1 MB: FIFO M = 6 (issue #156)
-        db 0x4E, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_480 | ST_PAGES1
+        db 0x4E, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL32K | ST_480 | ST_PAGES1
         dw 0x0110, vesa_info_11, vesa_parms_10, vesa_cr_9, vesa_sr_0
         dd 614400
         db 0x30                 ; CR54 with 1 MB: FIFO M = 6 (issue #156)
-        db 0x4F, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
+        db 0x4F, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0111, vesa_info_12, vesa_parms_10, vesa_cr_10, vesa_sr_0
         dd 614400
         db 0x30                 ; CR54 with 1 MB: FIFO M = 6 (issue #156)
-        db 0x50, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
+        db 0x50, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0112, vesa_info_13, vesa_parms_11, vesa_cr_11, vesa_sr_0
         dd 1228800
         db 0x30                 ; CR54 with 1 MB: FIFO M = 6 (issue #156)
-        db 0x51, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_480 | ST_PAGES1
+        db 0x51, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL32K | ST_480 | ST_PAGES1
         dw 0x0113, vesa_info_14, vesa_parms_12, vesa_cr_12, vesa_sr_2
         dd 960000
         db 0x18                 ; CR54 with 1 MB: FIFO M = 3 (issue #156)
-        db 0x52, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
+        db 0x52, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0114, vesa_info_15, vesa_parms_12, vesa_cr_13, vesa_sr_2
         dd 960000
         db 0x18                 ; CR54 with 1 MB: FIFO M = 3 (issue #156)
-        db 0x53, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
+        db 0x53, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0115, vesa_info_16, vesa_parms_13, vesa_cr_14, vesa_sr_2
         dd 1920000
         db 0x18                 ; CR54 with 1 MB: FIFO M = 3 (issue #156)
-        db 0x54, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_COL32K | ST_480 | ST_PAGES1
+        db 0x54, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_COL32K | ST_480 | ST_PAGES1
         dw 0x0116, vesa_info_17, vesa_parms_14, vesa_cr_15, vesa_sr_4
         dd 1572864
         db 0x20                 ; CR54 with 1 MB: FIFO M = 4 (issue #156)
-        db 0x55, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_DIRECT, ST_MONO | ST_480 | ST_PAGES1
+        db 0x55, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_TTY, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0117, vesa_info_18, vesa_parms_14, vesa_cr_16, vesa_sr_4
         dd 1572864
         db 0x20                 ; CR54 with 1 MB: FIFO M = 4 (issue #156)

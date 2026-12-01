@@ -146,7 +146,8 @@ Tests
                    invalid subfunctions, window B and 4F05h-4F07h in modes 03h and 13h and undefined
                    functions refused, 4F0A table layout, 4F10 DPMS states and SR0D sync control, 4F14 S3 OEM functions with the refresh rates measured):
                    4F15 DDC, the DCLK VCO): each of the ten labels exactly once, and each result may be
-                   PASS or INFO on any ROM; one AH=0Eh text line for each direct colour mode, all PASS
+                   PASS or INFO on any ROM; one AH=0Eh text line for each packed and direct colour
+                   mode, all PASS
   validate_winb    negative controls of VALIDATE's 'VBE window B, 4F05-4F07 in std modes' line, fixtures on
                    the INT 10h entry: window B and 4F06h/4F07h in modes 03h and 13h accepted with nothing
                    changed WARN 55, accepted with the bank or CR13 changed FAIL 00A2
@@ -1150,28 +1151,28 @@ def t_vbeshow_text(c: Ctx) -> str:
 
 
 def t_vbeshow_tty(c: Ctx) -> str:
-    """VBESHOW's AH=0Eh line (issue #77): in direct colour mode 111h it prints 'INT 10h AH=0Eh text'
-    through INT 10h AH=0Eh with BX=000Fh, from the row (YRes / 2 + 32) / cell rounded up and the
-    column (columns - 19) / 2, and at its next INT 10h call every cell holds the glyph in colour 0Fh
-    (direct_cell); in 101h (8 bits a pixel) it makes no AH=0Eh call."""
+    """VBESHOW's AH=0Eh line (issues #74, #77): in direct colour mode 111h and packed mode 101h it prints
+    'INT 10h AH=0Eh text' through INT 10h AH=0Eh with BX=000Fh, from the row (YRes / 2 + 32) / cell
+    rounded up and the column (columns - 19) / 2, and at its next INT 10h call every cell holds the
+    glyph in colour 0Fh (tty_cell)."""
     com = c.tool('VBESHOW.COM')
     text = b'INT 10h AH=0Eh text'
     mp = c.machine()
     mp.int10(0x4F02, bx=0x111)
-    white = direct_pixel(mp, 0x0F, 16)
+    white = {0x111: tty_pixel(mp, 0x0F, 16), 0x101: tty_pixel(mp, 0x0F, 8)}
     err: list[str] = []
     for mode in (0x111, 0x101):
         calls: list[tuple[int, int]] = []
         at: list[int] = []
         cells: list[str] = []
-        def hook(m: Machine, regs: dict[str, int]) -> None:
+        def hook(m: Machine, regs: dict[str, int], mode: int = mode) -> None:
             if regs['ax'] >> 8 == 0x0E:
                 if not calls:
                     at.append(bda(m, 0x50, 2))
                 calls.append((regs['ax'] & 0xFF, regs['bx']))
             elif calls and not cells:
                 row, col = at[0] >> 8, at[0] & 0xFF
-                cells.append('; '.join(e for e in (direct_cell(m, 0x111, row, col + k, ch, white)
+                cells.append('; '.join(e for e in (tty_cell(m, mode, row, col + k, ch, white[mode])
                                                    for k, ch in enumerate(text)) if e) or 'ok')
         m = c.machine()
         vbe_fixture(m, hook)
@@ -1179,20 +1180,17 @@ def t_vbeshow_tty(c: Ctx) -> str:
         c.save('VBESHOW-TTY-%X' % mode, r)
         if r.exit != ('exit', 0):
             err.append('%03Xh: VBESHOW ended with %s' % (mode, r.exit))
-        elif mode == 0x101:
-            if calls:
-                err.append('101h: %d AH=0Eh calls' % len(calls))
-        else:
-            cell = 16
-            want = ((240 + 32 + cell - 1) // cell) << 8 | (80 - len(text)) // 2
-            if [ch for ch, _ in calls] != list(text) or any(bx != 0x0F for _, bx in calls):
-                err.append('111h: AH=0Eh calls %r' % calls[:4])
-            if at != [want]:
-                err.append('111h: the line from cursor %s, not %04X' % (['%04X' % k for k in at], want))
-            if cells != ['ok']:
-                err.append('111h: cells %s' % cells)
+            continue
+        cell = 16
+        want = ((240 + 32 + cell - 1) // cell) << 8 | (80 - len(text)) // 2
+        if [ch for ch, _ in calls] != list(text) or any(bx != 0x0F for _, bx in calls):
+            err.append('%03Xh: AH=0Eh calls %r' % (mode, calls[:4]))
+        if at != [want]:
+            err.append('%03Xh: the line from cursor %s, not %04X' % (mode, ['%04X' % k for k in at], want))
+        if cells != ['ok']:
+            err.append('%03Xh: cells %s' % (mode, cells))
     check(not err, '; '.join(err))
-    return 'the AH=0Eh line in 111h, none in 101h'
+    return 'the AH=0Eh line in 111h and 101h'
 
 
 # The standard mode viewers (src/tools/common/stdshow.inc): each tool's modes with the result line
@@ -1843,7 +1841,8 @@ def t_validate_vbe(c: Ctx) -> str:
     subfunctions, window B and 4F05h-4F07h in modes 03h and 13h, undefined functions, 4F0A table, 4F10
     power, 4F14 S3 OEM, 4F15 DDC, the DCLK VCO): each of the ten lines exactly once, each PASS or
     INFO (4F15 its own check, validate_vbe.4f15); and one
-    'AH=0Eh text in mode xxxx' line for each direct colour mode the ROM offers, every one PASS."""
+    'AH=0Eh text in mode xxxx' line for each packed and direct colour mode the ROM offers, every one
+    PASS."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_vbe(tmp)
     r = c.machine().run_com(com, '')
@@ -1868,9 +1867,9 @@ def t_validate_vbe(c: Ctx) -> str:
     bad = [l.strip() for l in tests if not l.startswith('4F15 DDC') and not l.rstrip().endswith(ok)]
     check(not bad, '%d tests not PASS or INFO:\n    ' % len(bad) + '\n    '.join(bad))
     vendor_checks(c, 'validate_vbe', tests=tests)
-    direct = direct_text_lines(lines, 'validate_vbe')
-    want = [mode for mode in vesa_supported(c.machine()) if mode in DIRECT_MODES]
-    check(sorted(direct) == want, 'AH=0Eh text lines for %s, not the direct colour modes %s'
+    direct = tty_text_lines(lines, 'validate_vbe')
+    want = [mode for mode in vesa_supported(c.machine()) if mode in TTY_MODES]
+    check(sorted(direct) == want, 'AH=0Eh text lines for %s, not the packed and direct colour modes %s'
           % (['%03Xh' % k for k in sorted(direct)], ['%03Xh' % k for k in want]))
     bad = [l for l in direct.values() if not l.endswith('PASS')]
     check(not bad, '%d AH=0Eh text lines not PASS:\n    ' % len(bad) + '\n    '.join(bad))
@@ -1910,7 +1909,7 @@ def t_validate_winb(c: Ctx) -> str:
         res.append(want)
     return ', '.join(res)
 
-def direct_text_lines(lines: list[str], what: str) -> dict[int, str]:
+def tty_text_lines(lines: list[str], what: str) -> dict[int, str]:
     """VALIDATE's 'AH=0Eh text in mode xxxx' result lines (dtext, issue #77) by mode, each mode once."""
     out: dict[int, str] = {}
     for l in lines:
@@ -1922,7 +1921,7 @@ def direct_text_lines(lines: list[str], what: str) -> dict[int, str]:
     return out
 
 
-def t_validate_direct_text(c: Ctx) -> str:
+def t_validate_vesa_text(c: Ctx) -> str:
     """Negative controls of VALIDATE's AH=0Eh text test (dtext, issue #77; the run with the ROM intact is
     validate_vbe): with AH=0Eh a no-op (Machine.noop, POST run fresh) every line is WARN 1, nothing
     drawn with ModeAttributes D2 = 0; with the engine stuck from the 'Q' that wraps below the last row
@@ -1941,7 +1940,7 @@ def t_validate_direct_text(c: Ctx) -> str:
     c.save('VALDTX-NOOP', r)
     check(r.exit and r.exit[0] == 'exit', 'AH=0Eh no-op: VALIDATE did not end: %s' % (r.exit,))
     text = r.stdout.decode('latin1')
-    warn = direct_text_lines([l for _, l in tagged(text, 'VALIDATE')], 'AH=0Eh no-op')
+    warn = tty_text_lines([l for _, l in tagged(text, 'VALIDATE')], 'AH=0Eh no-op')
     bad = [l for l in warn.values() if not l.endswith('nothing drawn (D2 = 0)  WARN 01')]
     check(bool(warn) and not bad, 'AH=0Eh no-op: lines not WARN 01 (%d lines):\n    ' % len(warn) + '\n    '.join(bad))
     m = c.machine()
@@ -1952,7 +1951,7 @@ def t_validate_direct_text(c: Ctx) -> str:
     r = m.run_com(com, '/S')
     c.save('VALDTX-STUCK', r)
     check(r.exit and r.exit[0] == 'exit', 'stuck engine: VALIDATE did not end: %s' % (r.exit,))
-    fail = direct_text_lines([l for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE')], 'stuck engine')
+    fail = tty_text_lines([l for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE')], 'stuck engine')
     bad = [l for l in fail.values() if not re.search(r'  FAIL ([0-9A-F]+)$', l) or not int(l.split()[-1], 16) & 8]
     check(bool(fail) and not bad, 'stuck engine: lines without fail bit 8 (%d lines):\n    ' % len(fail) + '\n    '.join(bad))
     return '%d modes: WARN without AH=0Eh, FAIL 8 without the scroll' % len(warn)
@@ -4836,10 +4835,11 @@ def _vbe_set_101(c: Ctx, m: Machine) -> None:
     check((seg, off) == (fi['es'], fi['bp']), 'VBE-45: INT 43h %04X:%04X is not the 8x16 font' % (seg, off))
     r = m.int10(0x0F00)
     check(r['ax'] == 0x5040 and r['bx'] >> 8 == 0, 'VBE-45: AH=0Fh AX %04X, expected 5040h' % r['ax'])
-    # VBE-31 D2 = 0: the BIOS output functions draw nothing in 101h (gfx_mode)
+    # VBE-31 D2 = 0: the BIOS output functions draw nothing in 101h (gfx_mode); AH=0Eh alone does
+    # (issue #74, int10.vesa_text)
     m.sync()
     vbefore = bytes(m.vram)
-    for ax, kw in ((0x0C0F, dict(cx=10, dx=10)), (0x0E41, dict(bx=0x000F)), (0x0941, dict(bx=0x000F, cx=5)),
+    for ax, kw in ((0x0C0F, dict(cx=10, dx=10)), (0x0941, dict(bx=0x000F, cx=5)),
                    (0x0601, dict(bx=0x0F00, cx=0, dx=0x1D4F)), (0x1300, dict(bx=0x000F, cx=2, es=0x0800, bp=0))):
         m.int10(ax, **kw)
     m.sync()
@@ -5286,7 +5286,8 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
         chk(not aliased, '4F05h banks %s do not reach their own memory (issue #99)' % ' '.join(map(str, aliased[:8])))
         m.int10(0x4F05, bx=0, dx=0)
     vbe_line_start_check(m, mode, mb, chk)
-    # the BIOS output: the text calls in the text modes and 102h (D2 = 1), nothing in the others
+    # the BIOS output: the text calls in the text modes and 102h (D2 = 1), AH=0Eh alone in the packed
+    # and direct colour modes (D2 = 0, gfx/vesatty.inc), nothing in 104h
     m.int10(0x0200, dx=0)
     m.int10(0x0E41, bx=0x000F)
     m.sync()
@@ -5300,8 +5301,8 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
         chk(any(m.vram), 'AH=0Eh drew nothing in 102h (D2 = 1)')
         m.int10(0x0C0F, cx=x - 1, dx=y - 1)
         chk(m.int10(0x0D00, cx=x - 1, dx=y - 1)['ax'] & 0xFF == 0x0F, 'AH=0Ch/0Dh at the last pixel of 102h')
-    elif model == 6:
-        chk(any(m.vram), 'AH=0Eh drew nothing in a direct colour mode (issue #77)')
+    elif mode in TTY_MODES:
+        chk(any(m.vram), 'AH=0Eh drew nothing in a packed or direct colour mode (issues #74, #77)')
     else:
         chk(not any(m.vram), 'AH=0Eh drew in a mode with D2 = 0')
     m.int10(0x0003)
@@ -5410,13 +5411,22 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
         chk(line_get() == want(x * bits // 8), '4F02h after 4F06h: the line not back to the default')
 
 
-DIRECT_MODES = [mode for mode in VBE12_LISTED if VBE12_MODES[mode][2] == 6]
+# the modes AH=0Eh draws in (gfx/vesatty.inc, issues #74 and #77): packed at 8 bits and direct colour
+TTY_MODES = [mode for mode in VBE12_LISTED if VBE12_MODES[mode][2] == 6 or VBE12_MODES[mode][2:4] == (4, 8)]
 
 
-def direct_pixel(m: Machine, index: int, bpp: int) -> int:
-    """The pixel of DAC entry index in a direct colour mode of bpp bits (issue #77): each 6-bit DAC
-    value (AH=10h AL=15h: DH red, CH green, CL blue) widened to 8 bits with its top bits repeated
-    below, its top MaskSize bits at FieldPosition (VBE12 6.3, VBE12_MASKS)."""
+def tty_bytes(bpp: int) -> int:
+    """The bytes of a pixel at bpp bits in a TTY_MODES mode."""
+    return {8: 1, 15: 2, 16: 2, 32: 4}[bpp]
+
+
+def tty_pixel(m: Machine, index: int, bpp: int) -> int:
+    """The pixel of DAC entry index in a TTY_MODES mode of bpp bits: at 8 bits the entry itself (issue
+    #74); in a direct colour mode (issue #77) each 6-bit DAC value (AH=10h AL=15h: DH red, CH green, CL
+    blue) widened to 8 bits with its top bits repeated below, its top MaskSize bits at FieldPosition
+    (VBE12 6.3, VBE12_MASKS)."""
+    if bpp == 8:
+        return index
     r = m.int10(0x1015, bx=index)
     rgb = (r['dx'] >> 8 & 0x3F, r['cx'] >> 8 & 0x3F, r['cx'] & 0x3F)
     masks = VBE12_MASKS[bpp]
@@ -5427,12 +5437,12 @@ def direct_pixel(m: Machine, index: int, bpp: int) -> int:
     return pixel
 
 
-def direct_cell(m: Machine, mode: int, row: int, col: int, code: int, pixel: int) -> str:
-    """'' when the cell at row, col of direct colour mode mode holds the INT 43h glyph of code, its 1
+def tty_cell(m: Machine, mode: int, row: int, col: int, code: int, pixel: int) -> str:
+    """'' when the cell at row, col of TTY_MODES mode mode holds the INT 43h glyph of code, its 1
     bits pixel and its 0 bits 0, else what differs (the lines from video memory offset 0, 4F06h's
     bytes a line as the mode set leaves them)."""
     x, _, _, bpp, _, cell = VBE12_MODES[mode]
-    pb = 4 if bpp == 32 else 2
+    pb = tty_bytes(bpp)
     off, seg = struct.unpack('<HH', m.mem(0x43 * 4, 4))
     glyph = m.mem(seg * 16 + off + code * cell, cell)
     m.sync()
@@ -5446,32 +5456,32 @@ def direct_cell(m: Machine, mode: int, row: int, col: int, code: int, pixel: int
     return ''
 
 
-def direct_regs(m: Machine) -> tuple[int, ...]:
-    """What AH=0Eh keeps in a direct colour mode (issue #77): the bank (CR6A, CR35, CR51), CR50,
+def tty_regs(m: Machine) -> tuple[int, ...]:
+    """What AH=0Eh keeps in a TTY_MODES mode (issues #74, #77): the bank (CR6A, CR35, CR51), CR50,
     CR40 and the S3 keys and indexes."""
     cr = m.r['crtc']
     return tuple(cr.get(i, 0) for i in (0x6A, 0x35, 0x51, 0x50, 0x40)) + s3_keys(m)
 
 
-def direct_text_mode(m: Machine, mode: int) -> list[str]:
-    """The checks of t_int10_direct_text in one direct colour mode, set on m."""
+def tty_text_mode(m: Machine, mode: int) -> list[str]:
+    """The checks of t_int10_vesa_text in one TTY_MODES mode, set on m."""
     err = []
     x, y, _, bpp, _, cell = VBE12_MODES[mode]
     cols, last = bda(m, 0x4A, 2), bda(m, 0x84)
-    white, grey = direct_pixel(m, 0x0F, bpp), direct_pixel(m, 0x07, bpp)
+    white, grey = tty_pixel(m, 0x0F, bpp), tty_pixel(m, 0x07, bpp)
     m.int10(0x4F05, bx=0, dx=1)                         # the caller's bank 1
-    regs = direct_regs(m)
+    regs = tty_regs(m)
     for ch in b'Hi':
         m.int10(0x0E00 | ch, bx=0x0F)
-    err += [e for e in (direct_cell(m, mode, 0, 0, 0x48, white), direct_cell(m, mode, 0, 1, 0x69, white)) if e]
+    err += [e for e in (tty_cell(m, mode, 0, 0, 0x48, white), tty_cell(m, mode, 0, 1, 0x69, white)) if e]
     if bda(m, 0x50, 2) != 0x0002:
         err.append('cursor %04X after "Hi", not 0002' % bda(m, 0x50, 2))
-    if direct_regs(m) != regs:
-        err.append('registers %s after AH=0Eh, not %s' % (direct_regs(m), regs))
-    row = 0x10000 // (cell * x * (4 if bpp == 32 else 2))  # the row that crosses into bank 1
+    if tty_regs(m) != regs:
+        err.append('registers %s after AH=0Eh, not %s' % (tty_regs(m), regs))
+    row = 0x10000 // (cell * x * tty_bytes(bpp))        # the row that crosses into bank 1
     m.int10(0x0200, dx=row << 8 | (cols - 1))
     m.int10(0x0E5A, bx=0x07)
-    err += [e for e in [direct_cell(m, mode, row, cols - 1, 0x5A, grey)] if e]
+    err += [e for e in [tty_cell(m, mode, row, cols - 1, 0x5A, grey)] if e]
     if bda(m, 0x50, 2) != (row + 1) << 8:
         err.append('cursor %04X after the last column of row %d' % (bda(m, 0x50, 2), row))
     m.int10(0x0200, dx=last << 8 | 5)
@@ -5485,11 +5495,11 @@ def direct_text_mode(m: Machine, mode: int) -> list[str]:
         err.append('the scroll ran %s, not one BitBLT and one fill' % done)
     for at in ((row - 1, cols - 1, 0x5A, grey), (last - 1, 5, 0x58, white), (last - 1, cols - 1, 0x51, white),
                (last, 0, 0x52, white), (last, 5, 0x20, white), (0, 0, 0x20, white)):
-        err += [e + ' after the scroll' for e in [direct_cell(m, mode, *at)] if e]
+        err += [e + ' after the scroll' for e in [tty_cell(m, mode, *at)] if e]
     if bda(m, 0x50, 2) != last << 8 | 1:
         err.append('cursor %04X after the scroll, not %04X' % (bda(m, 0x50, 2), last << 8 | 1))
-    if direct_regs(m) != regs:
-        err.append('registers %s after the scroll, not %s' % (direct_regs(m), regs))
+    if tty_regs(m) != regs:
+        err.append('registers %s after the scroll, not %s' % (tty_regs(m), regs))
     m.sync()
     before = bytes(m.vram)
     m.int10(0x0941, bx=0x0F, cx=3)                      # D2 = 0: the other output calls draw nothing
@@ -5500,10 +5510,11 @@ def direct_text_mode(m: Machine, mode: int) -> list[str]:
     return ['%03Xh: %s' % (mode, e) for e in err]
 
 
-def t_int10_direct_text(c: Ctx) -> str:
-    """Issue #77: AH=0Eh draws in the VESA direct colour modes 10Dh-117h, so DOS output is seen there
-    (gfx/direct.inc). In each mode that fits 2 MB: "Hi" at the top left in colour 0Fh, every pixel of
-    both cells the INT 43h glyph in the DAC entry's colour packed by the mode's masks (direct_pixel),
+def t_int10_vesa_text(c: Ctx) -> str:
+    """Issues #74 and #77: AH=0Eh draws in the VESA packed modes 100h, 101h, 103h, 105h, 107h and the
+    direct colour modes 10Dh-117h, so DOS output is seen there (gfx/vesatty.inc). In each mode that
+    fits 2 MB: "Hi" at the top left in colour 0Fh, every pixel of both cells the INT 43h glyph in the
+    pixel of the DAC entry (the entry at 8 bits, else its colour packed by the mode's masks, tty_pixel),
     0 elsewhere, and the cursor after it; a cell whose lines lie in two 64 KB banks, in colour 07h;
     at the end of the last row the next character wraps and the text rows scroll up one row by one
     engine BitBLT and one fill (every cell checked moved up a row, the last row blank, the cursor on
@@ -5512,10 +5523,10 @@ def t_int10_direct_text(c: Ctx) -> str:
     reset, and the cursor is on the last row."""
     m = c.machine()
     err: list[str] = []
-    for mode in DIRECT_MODES:
+    for mode in TTY_MODES:
         if m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
             continue
-        err += direct_text_mode(m, mode)
+        err += tty_text_mode(m, mode)
     m.int10(0x4F02, bx=0x110)
     last = bda(m, 0x84)
     m.int10(0x0200, dx=last << 8)
@@ -5525,7 +5536,7 @@ def t_int10_direct_text(c: Ctx) -> str:
         err.append('stuck engine: still stuck %s, cursor %04X' % (m.engine.stuck, bda(m, 0x50, 2)))
     m.int10(0x0003)
     check(not err, '; '.join(err[:6]))
-    return '%d modes' % len(DIRECT_MODES)
+    return '%d modes' % len(TTY_MODES)
 
 
 def vga_fresh(m: Machine) -> dict[str, int]:
@@ -5730,15 +5741,15 @@ CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn i
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13),
                ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.gfx_page0', t_int10_gfx_page0), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
-               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.direct_text', t_int10_direct_text), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
-                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'int10.m4_calls', 'int10.direct_text') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'int10.m4_calls', 'int10.vesa_text') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -5790,7 +5801,7 @@ TAGS = {
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
-    'validate_direct_text': 'vbe s3 card vram cleanroom clean',
+    'validate_vesa_text': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
     'validate_engine_fill': 's3 card cleanroom clean',

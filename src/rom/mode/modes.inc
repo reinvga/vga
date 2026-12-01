@@ -42,8 +42,9 @@ TM_PLANAR   equ 0x02            ; TM_FLAGS: a planar graphics mode: four planes 
 TM_256      equ 0x04            ; TM_FLAGS: mode 13h: a byte a pixel at A000h (chain 4), 256 colours
 TM_CGA      equ 0x08            ; TM_FLAGS: a CGA graphics mode (04h-06h): B800h (MODE-2)
 TM_CGA_DAC  equ 0x10            ; TM_FLAGS: the CGA palette in the DAC (04h-06h, 0Dh, 0Eh; B00-10)
-TM_DIRECT   equ 0x20            ; TM_FLAGS: a VESA direct colour mode (10Dh-117h, with TM_256 and
-                                ;   TM_VESA), where AH=0Eh alone draws (gfx/direct.inc, issue #77)
+TM_TTY      equ 0x20            ; TM_FLAGS: a VESA packed or direct colour mode (100h, 101h, 103h,
+                                ;   105h, 107h, 10Dh-117h, with TM_256 and TM_VESA), where AH=0Eh
+                                ;   alone draws (gfx/vesatty.inc, issues #74 and #77)
 TM_VESA     equ 0x40            ; TM_FLAGS: a VESA mode (vbe/vbe.inc, vbe/vesaparm.inc): its
                                 ;   registers come from its vesa_modes row, not from the video
                                 ;   parameter table. With
@@ -208,7 +209,7 @@ text_seg:
 ; gfx_mode:  CF = 0 if the current mode is a graphics mode (the text calls draw in every one:
 ;            gfx/gfx.inc), else CF = 1; also CF = 1 in a VESA graphics mode (TM_VESA) but 102h
 ;            (TM_OUTPUT), where they draw nothing (ModeAttributes D2 = 0, spec C VBE-31); AH=0Eh
-;            draws in the direct colour ones all the same (TM_DIRECT, gfx/direct.inc).
+;            draws in the packed and direct colour ones all the same (TM_TTY, gfx/vesatty.inc).
 ;            In: DS = 0040h. Kept: everything but AL, DI.
 ; gfx_model: AL = the TM_FLAGS of the current mode, the memory model; CF = 1 if this ROM does
 ;            not set the mode (AL = 0 then). In: DS = 0040h. Kept: everything but AL.

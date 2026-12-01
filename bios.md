@@ -129,9 +129,11 @@ Choices the specification settled in the cleanroom export of 24 November 2026
   would describe 3-byte pixels, which the Trio64 does not have).
 - The BIOS text and pixel calls draw in 102h (VESA's mode 6Ah) and in the text modes
   (ModeAttributes D2 = 1), not in the other graphics modes. One exception, so that DOS output is
-  seen: AH=0Eh (teletype) draws in the direct colour modes 10Dh-117h, which keep D2 = 0 (issue #77,
-  [src/rom/gfx/direct.inc](src/rom/gfx/direct.inc)). The colour BL is a DAC entry packed to the
-  mode's pixel (07h light grey, 0Fh white), the cell's other pixels are 0, and below the last row
+  seen: AH=0Eh (teletype) draws in the 256-colour modes 100h, 101h, 103h, 105h and 107h and the
+  direct colour modes 10Dh-117h, which keep D2 = 0 (issues #74 and #77,
+  [src/rom/gfx/vesatty.inc](src/rom/gfx/vesatty.inc)). The colour BL is a DAC entry, the pixel
+  itself at 8 bits a pixel and packed to the mode's pixel in a direct colour mode (07h light grey,
+  0Fh white), the cell's other pixels are 0, and below the last row
   the graphics engine scrolls the text rows up (one BitBLT and one fill, at 1 byte a pixel as the
   mode set clear runs it).
 
