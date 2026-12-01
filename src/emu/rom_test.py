@@ -164,6 +164,10 @@ Tests
   int10_cr53   a mode set turns memory-mapped I/O off (CR53 = 00h, as POST leaves it) whatever a
                driver left there, so the font load reaches plane 2 (Windows 98's S3 driver leaves
                CR53 = 10h; project choice, issue #153)
+  int10_sra    a mode set at the default 55 MHz MCLK leaves SRA bit 7 (2-MCLK CPU writes) 1 in every
+               standard mode and in twelve VESA modes, also when a driver cleared it (issue #186)
+  int10_cr31   every standard mode set leaves CR31 bit 2 = 1 (the 16-bit VGA memory path) and bit 3
+               = 0, also right after 101h (CR31 = 09h); 102h and 104h CR31 = 05h (issue #186)
   vbe_fifo_m   4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), and a
                VGA mode set after it M = 31 again (MODE-148)
 """
@@ -1861,6 +1865,44 @@ def t_int10_cr45(c: Ctx) -> None:
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 
+def t_int10_sra(c: Ctx) -> None:
+    """A mode set at the default 55 MHz MCLK leaves SRA bit 7 (2-MCLK CPU writes to video memory,
+    T32/64 SRA) 1 in every standard mode and in twelve VESA modes, each set after a driver's
+    SRA = 00h (written through the ports); the bit made 16- and 32-bit writes 31-45 % faster in
+    every mode on the VI-940 (VIDSPEED, issue #186)."""
+    m, _ = c.hooked()
+    std = [n for n in range(0x14) if n not in (8, 9, 10, 11, 12)]
+    sets = [('mode %02Xh' % n, bytes([0xB8, n, 0x00, 0xCD, 0x10, 0xF4])) for n in std]
+    sets += [('VBE %03Xh' % n, b'\xB8\x02\x4F\xBB' + struct.pack('<H', n) + b'\xCD\x10\xF4')
+             for n in (0x100, 0x101, 0x102, 0x103, 0x104, 0x105, 0x10D, 0x10E, 0x110, 0x111, 0x113, 0x114)]
+    # mov dx,3C4h ; mov ax,0608h ; out dx,ax ; mov ax,000Ah ; out dx,ax: SR08 = 06h, SRA = 00h
+    clear = b'\xBA\xC4\x03\xB8\x08\x06\xEF\xB8\x0A\x00\xEF\xF4'
+    for name, code in sets:
+        m.far_call(clear)
+        m.far_call(code)
+        sra = m.r['seq'].get(0x0A, 0)
+        check(sra & 0x80, '%s: SRA = %02Xh, expected bit 7 = 1' % (name, sra))
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+
+
+def t_int10_cr31(c: Ctx) -> None:
+    """Every standard mode set (00h-13h) leaves CR31 bit 2 = 1, the 16-bit VGA memory path (T32/64
+    CR31; MODE-146), with bit 3 = 0 (the IBM mapping), also right after 101h (CR31 = 09h); 102h and
+    104h leave CR31 = 05h. The bit doubled the 16- and 32-bit writes and the reads of the text
+    modes, 04h and 13h on the VI-940 (VIDSPEED, issue #186)."""
+    m, _ = c.hooked()
+    sets = [(0x04, 'mode %02Xh' % n, bytes([0xB8, n, 0x00, 0xCD, 0x10, 0xF4]))
+            for n in range(0x14) if n not in (8, 9, 10, 11, 12)]
+    sets += [(0x05, 'VBE %03Xh' % n, b'\xB8\x02\x4F\xBB' + struct.pack('<H', n) + b'\xCD\x10\xF4')
+             for n in (0x102, 0x104)]
+    for want, name, code in sets:
+        m.far_call(b'\xB8\x02\x4F\xBB\x01\x01\xCD\x10\xF4')
+        m.far_call(code)
+        cr31 = m.r['crtc'].get(0x31, 0)
+        check(cr31 == want, '%s after 101h: CR31 = %02Xh, expected %02Xh' % (name, cr31, want))
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+
+
 def t_int10_cr53(c: Ctx) -> None:
     """A mode set turns memory-mapped I/O off (CR53 = 00h, as POST leaves it) whatever a driver left
     there, so the font load reaches plane 2: with CR53 bit 4 on, A0000h-A7FFFh is the graphics
@@ -1937,7 +1979,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
-    ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_cr53', t_int10_cr53), ('vbe_fifo_m', t_vbe_fifo_m),
+    ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_sra', t_int10_sra), ('int10_cr31', t_int10_cr31), ('int10_cr53', t_int10_cr53), ('vbe_fifo_m', t_vbe_fifo_m),
 ]
 
 

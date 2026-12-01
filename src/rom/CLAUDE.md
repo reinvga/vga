@@ -80,8 +80,9 @@ What the cards showed that the data book and the emulators do not; each comes wi
   video memory or mode set); with it off the text was garbled (issue #98), so 109h-10Ch were held
   back (`HELD` in [vesaparm.py](vesaparm.py)). They now run at 39.375 MHz with both bits 0, as spec
   C open question 18 (Q-2026-11-24-5) answers; `vbe_modes` checks it (issue #232).
-- The planar VESA modes (102h, 104h) keep the IBM mapping: CR31 = 01h, bit 3 (the enhanced
-  mapping) and bit 6 (high speed text font fetch) off, with the bank in CR6A = bank x 4. With bit
+- The planar VESA modes (102h, 104h) keep the IBM mapping: CR31 = 05h (bit 2, the 16-bit VGA
+  memory path, as in the standard modes, issue #186), bit 3 (the enhanced mapping) and bit 6 (high
+  speed text font fetch) off, with the bank in CR6A = bank x 4. With bit
   3 on (ROM 0.1.17, after reading VGADOC S3.TXT CR31 bit 3 "Set to enable access to video memory
   above 256k") the window wrapped at 256 KB of memory whatever the bank register; CR31 = 01h
   reached every bank (VALIDATE /V D:PPV, late and early 764-P). Bit 6 does the same: with CR31 =

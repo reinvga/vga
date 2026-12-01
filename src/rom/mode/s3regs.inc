@@ -80,11 +80,30 @@ load_s3:
 ; The S3 registers of a standard VGA mode (MODE-145 to MODE-148), rows of (index, bits to
 ; clear, bits to set): no colour mode, no clock doubling, the VGA memory mapping with the 256 KB
 ; wrap, no extended timing, the display FIFO. Register meanings: T32/64 sections 15-17.
+;
+; Two speed bits for CPU access to video memory (issue #186), both measured with VIDSPEED on the
+; VI-940 (1 MB, 55 MHz MCLK), each alone and both together, against main 0.8.5 and the stock ROM:
+;   CR31 bit 2, the 16-bit VGA memory path: with it 0, "8-bit memory bus operation", and the data
+;     book gives it for the text modes (T32/64 CR31; MODE-146: bits 0 and 2 may be 1; MQ-8: safe
+;     in the planar modes). It doubled the 16- and 32-bit writes and the reads of the text modes,
+;     04h and 13h (odd/even and chain 4), and changed nothing in the planar modes; set in every
+;     standard mode, and in 102h and 104h (vbe/vesaparm.inc), so all of them share one value.
+;   SRA bit 7, 2-MCLK CPU writes instead of 3, which "improves performance for systems using an
+;     MCLK less than 57 MHz" (T32/64 SRA; V+ SRA; spec A POST-20 and its open question 5: the
+;     VRAM test passed with it on the VI-940 at 50.1, 60 and 69.8 MHz). It made 16- and 32-bit
+;     writes 31-45 % faster in every mode, also on top of CR31 bit 2 (32-bit writes in text and
+;     13h +39-44 %). Set by every mode set, in this table and mode_enh_sr, so a driver's value
+;     does not stay; MCLK_SRA is 80h below 57 MHz and 00h from there on (build.py mclk_sra).
+;     SR15 bit 7, its pair for linear addressing, stays 0 (POST-25): the ROM has no linear window.
+;   Both on: 16- and 32-bit writes at or above the stock ROM's in every standard mode (32-bit
+;   writes in text +17 %, 13h +8 %, 12h +7 %), still below it in the packed and direct colour
+;   VESA modes (-12 to -25 %); 8-bit writes the same, at the bus limit.
 section modedata
 mode_vga_cr:
         db 0x67, 0xFF, 0x00     ; CR67 = 00h: colour mode 0 (MODE-145)
         db 0x33, 0x08, 0x00     ; CR33 bit 3 = 0: VCLK as the VGA modes need (MODE-145)
-        db 0x31, 0xFF, 0x00     ; CR31 = 00h: IBM mapping (MODE-146)
+        db 0x31, 0xFF, 0x04     ; CR31 = 04h: IBM mapping, the 16-bit VGA memory path (MODE-146;
+                                ;   above)
         db 0x32, 0xFF, 0x40     ; CR32 = 40h: wrap at 256 KB (MODE-146)
         db 0x35, 0x0F, 0x00     ; CR35 bits 3-0 = 0 (MODE-146)
         db 0x51, 0xFF, 0x00     ; CR51 = 00h (MODE-146)
@@ -117,6 +136,7 @@ mode_vga_sr:
         db 0x15, 0x71, 0x02     ; SR15 bits 6, 5, 4, 0 = 0, bit 1 = 1 (MODE-145)
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-145)
         db 0x0B, 0xF8, 0x00     ; SRB bits 7-3 = 0 (MODE-145)
+        db 0x0A, 0x80, MCLK_SRA ; SRA bit 7: 2-MCLK CPU writes below 57 MHz MCLK (above)
         db 0xFF
 
 ; The S3 registers every packed and direct colour VESA mode shares (spec B MODE-104 to MODE-136;
@@ -147,5 +167,6 @@ mode_enh_cr:
 mode_enh_sr:
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-122; 107h sets it again)
         db 0x0B, 0xFF, 0x00     ; SRB = 00h (MODE-123)
+        db 0x0A, 0x80, MCLK_SRA ; SRA bit 7: 2-MCLK CPU writes, as in the VGA table above
         db 0xFF
 section .text

@@ -48,7 +48,7 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.8.8"
+VERSION = "0.8.9"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -98,6 +98,14 @@ def field(text: str) -> str:
 def pll_mhz(m: int, n: int, r: int) -> float:
     """The PLL output, 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1)."""
     return FREF * (m + 2) / ((n + 2) << r)
+
+
+def mclk_sra(mhz: float) -> int:
+    """SRA bit 7 every mode set writes, for an MCLK of mhz: 2-MCLK CPU writes below 57 MHz, where
+    the data book says the bit "improves performance" (T32/64 SRA; V+ SRA), 3-MCLK writes at 57 MHz
+    and above; spec A POST-20 and its open question 5 (the bit passed the VRAM test on the VI-940);
+    mode/s3regs.inc has the card measurements (issue #186)."""
+    return 0x80 if mhz < 57.0 else 0x00
 
 
 def mclk_pll(mhz: float) -> tuple[int, int]:
@@ -200,6 +208,7 @@ def main() -> None:
         r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
                            + ['-DREIN_VERSION="%s"' % field(version(args.sha))]
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
+                           + ["-DMCLK_SRA=0x%02X" % mclk_sra(pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5))]
                            + (["-DDIAG"] if args.diag else [])
                            + ["--before", "[map sections %s]" % mapfile] + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
@@ -242,8 +251,9 @@ def main() -> None:
               "6.3.2): build with --vendor and --device", file=sys.stderr)
     print("build.py: %s, %d KB: %d x the %d KB image, checksum %02Xh"
           % (args.out, len(out) // 1024, len(out) // IMAGE_SIZE, IMAGE_SIZE // 1024, rom[6]))
-    print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh"
-          % (pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5), args.mclk, sr10, sr11))
+    mhz = pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5)
+    print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh, SRA bit 7 = %d"
+          % (mhz, args.mclk, sr10, sr11, mclk_sra(mhz) >> 7))
     print("build.py: free space %d bytes (%.2f KB) of the %d KB image, between the code and the"
           " mode data" % (free, free / 1024, IMAGE_SIZE // 1024))
 
