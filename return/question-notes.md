@@ -403,3 +403,14 @@ gives bit 2 = 0 as a "should", and the data book names the bit only for text mod
 2026; the ROM pull request after PR #245), with card runs on the VI-940 (1 MB), the VI-941B and a
 Trio64V+ before the issue is closed. If the answer says bit 2 must be 0 there, the ROM goes back to
 09h.
+
+### Q-2026-12-01-4: SRA bit 7 at 57 MHz and above (open, 1 December 2026)
+
+**Background:** issue #186. The build turns SRA bit 7 off from 57 MHz on (`build.py mclk_sra`, the
+data book's "less than 57 MHz"; spec A open question 5 found it allowed but not needed there on the
+VI-940). On the DSP-3364P at 70 MHz the bit decides whether the clean ROM is slower or faster than
+the stock BIOS in the standard modes (test image `x70s.vbi`). The usual builds run at 55 or 60 MHz,
+and 60 MHz is above the limit too.
+
+**Plan while open:** nothing changes in the ROM. Card runs of a 60 MHz pair (bit off and on) on the
+VI-940 and the DSP-3364P, and RUNTESTS with the bit on at 70 MHz, gather evidence for the answer.

@@ -1230,3 +1230,42 @@ modes only); VGADOC S3.TXT CR31.
 chips may (or should) set it there, and any chip, memory size or mode where it must stay 0; and as
 a black-box observation, CR31 after 4F02h 101h, 103h and 111h on the stock BIOSes of the 86C764X,
 86C764-P and 86C765 cards.
+
+## Q-2026-12-01-4
+
+**Milestone:** later
+
+**Rules:** POST-20, POST-36c, POST-23, MODE-145 (SRA in a mode set), spec A open question 5
+
+**Question:** On the Trio64 family, may SRA bit 7 (2-MCLK CPU writes to memory) be 1 at a memory
+clock of 57 MHz or more, up to the 70 MHz a build may load (POST-23), and should a BIOS set it
+there? In particular: (1) does a program see anything different with the bit on above 57 MHz: the
+bytes it writes and reads back through the VGA and VESA windows with 8-, 16- and 32-bit accesses,
+the graphics engine's results and the picture; (2) does that depend on the chip (86C764-P, 86C764X,
+86C765), the memory type and speed (fast page 70 ns, EDO), or the memory size (1, 2, 4 MB); (3) the
+data book asks for SR15 bit 7 with it between 55 and 57 MHz when linear addressing is used; is there
+a corresponding condition above 57 MHz; (4) as a black-box observation, what value of SRA a program
+reads after POST and after a mode set (03h, 12h, 13h, 4F02h 101h) on the stock BIOS of the
+DSP-3364P, which runs its memory clock at about 70 MHz, and on the stock BIOSes of the other cards.
+
+**Observed:** Clean ROM sets SRA bit 7 = 1 in every mode set below 57 MHz and 0 from 57 MHz on
+(build input, issue #186). On the DSP-3364P (86C764X, 2 MB fast page) at 70 MHz, VIDSPEED (bytes per
+millisecond, 32-bit writes, stock BIOS / clean ROM with the bit 0 / clean ROM with the bit 1): 80x25
+text 51200 / 39384 / 56888, mode 13h 51360 / 40554 / 58724, mode 12h 25533 / 20310 / 29344, 800x600
+16 colours 27876 / 19418 / 28029, 640x480x256 29069 / 40127 / 57838; the bit adds 30-45 % to
+16- and 32-bit writes in every mode and changes no read speed. With the bit 0 the stock BIOS was
+17-33 % faster in the planar modes and 21-24 % on 32-bit writes in text and 13h; with it 1 the clean
+ROM is at or above the stock BIOS in every mode but 1024x768 16 colours (-4 %, where the stock BIOS
+runs interlaced at 33 kHz). Spec A open question 5 (VI-940, 86C764-P, 1 MB fast page 70 ns): S3COMPAT's
+VRAM test passed with the bit set and clear at 50.11, 59.96 and 69.8 MHz.
+
+**Tried:** the Trio32/64 data book SRA bit 7 ("Setting this bit to 1 improves performance for
+systems using an MCLK less than 57 MHz. For MCLK frequencies between 55 and 57 MHz, bit 7 of SR15
+should also be set to 1 if linear addressing is being used") and SR15 bit 7; section 7.3 (memory
+cycle timing); the Trio64V+ data book SRA; spec A POST-20, POST-23 and open question 5 (answered
+"allowed and not needed above 57 MHz" for the VI-940 only).
+
+**Wanted:** a rule for SRA bit 7 by memory clock: whether a BIOS of these chips may (or should) set
+it at 57 MHz and above, and any chip, memory type or size where it must stay 0 there; and as a
+black-box observation, SRA after POST and after the mode sets above on the stock BIOSes of the
+DSP-3364P (at its 70 MHz) and the other cards.
