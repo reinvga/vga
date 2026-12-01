@@ -87,7 +87,8 @@ load_s3:
 ;     book gives it for the text modes (T32/64 CR31; MODE-146: bits 0 and 2 may be 1; MQ-8: safe
 ;     in the planar modes). It doubled the 16- and 32-bit writes and the reads of the text modes,
 ;     04h and 13h (odd/even and chain 4), and changed nothing in the planar modes; set in every
-;     standard mode, and in 102h and 104h (vbe/vesaparm.inc), so all of them share one value.
+;     standard mode, and in 102h and 104h (vbe/vesaparm.inc), so all of them share one value. In
+;     the packed and direct colour VESA modes too (mode_enh_cr below).
 ;   SRA bit 7, 2-MCLK CPU writes instead of 3, which "improves performance for systems using an
 ;     MCLK less than 57 MHz" (T32/64 SRA; V+ SRA; spec A POST-20 and its open question 5: the
 ;     VRAM test passed with it on the VI-940 at 50.1, 60 and 69.8 MHz). It made 16- and 32-bit
@@ -96,8 +97,7 @@ load_s3:
 ;     does not stay; MCLK_SRA is 80h below 57 MHz and 00h from there on (build.py mclk_sra).
 ;     SR15 bit 7, its pair for linear addressing, stays 0 (POST-25): the ROM has no linear window.
 ;   Both on: 16- and 32-bit writes at or above the stock ROM's in every standard mode (32-bit
-;   writes in text +17 %, 13h +8 %, 12h +7 %), still below it in the packed and direct colour
-;   VESA modes (-12 to -25 %); 8-bit writes the same, at the bus limit.
+;   writes in text +17 %, 13h +8 %, 12h +7 %); 8-bit writes the same, at the bus limit.
 section modedata
 mode_vga_cr:
         db 0x67, 0xFF, 0x00     ; CR67 = 00h: colour mode 0 (MODE-145)
@@ -143,11 +143,20 @@ mode_vga_sr:
 ; part C VBE-44): with each mode's own list (vbe/vesaparm.inc: CR67, CR51, CR50, CR5D, CR5E, CR3B,
 ; CR3A, CR54, the clock) every register of the VGA table above is set, so the result does not
 ; depend on the mode before (VBE-47, MODE-144 the other way round).
+;
+; CR31 bit 2, the 16-bit memory path of the VGA table above, is on here too (project choice
+; against MODE-127's "should" bit 2 = 0, Q-2026-12-01-3; T32/64 CR31: with it 0, "8-bit memory
+; bus operation"). Without it the packed and direct colour modes stopped at the planar modes'
+; write speed, about 20000 bytes/ms whatever the resolution, and 32-bit writes were no faster than
+; 16-bit ones. With it, on the DSP-3364P (2 MB, 70 MHz MCLK; VIDSPEED, issue #186): 32-bit writes
+; +101 % to +114 % in every such mode (640x400x256 40320 bytes/ms, as 13h's 40655), 16-bit writes
+; +33 % to +93 %, 16- and 32-bit reads about +80 %; 8-bit access the same. VALIDATE, VBESHOW
+; (every mode's picture) and VGASHOW passed.
 mode_enh_cr:
         db 0x33, 0x08, 0x00     ; CR33 bit 3 = 0, as in the VGA modes (CR3A bit 4 = 1 keeps the
                                 ;   VCLK undivided, MODE-133)
-        db 0x31, 0xFF, 0x09     ; CR31 = 09h: enhanced mapping, the fixed 64 KB window at A0000h,
-                                ;   the bank from CR6A (MODE-127)
+        db 0x31, 0xFF, 0x0D     ; CR31 = 0Dh: enhanced mapping, the fixed 64 KB window at A0000h,
+                                ;   the bank from CR6A (MODE-127), the 16-bit path (above)
         db 0x32, 0xFF, 0x00     ; CR32 = 00h: no wrap at 256 KB (MODE-129)
         db 0x35, 0x0F, 0x00     ; CR35 bits 3-0 = 0: bank 0 (MODE-128, VBE-53)
         db 0x69, 0xFF, 0x00     ; CR69 = 00h: display start 0 (MODE-128)
