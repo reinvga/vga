@@ -21,7 +21,7 @@
 ;     t_efill).
 ;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
 ;     blocks per mode, the DAC), the BIOS function tests, every listed VESA mode banked and linear,
-;     the VBE 2.0 functions, AH=0Eh text in every direct colour mode (issue #77, dtext: all PASS on
+;     the VBE 2.0 functions, AH=0Eh text in every packed and direct colour mode (issues #74, #77, dtext: all PASS on
 ;     the current ROM, WARN 1 on a BIOS that draws nothing there), the datasheet register/clock/memory-mapping rules, the #200 bench
 ;     observation section, and pass 2 (VGA modes right after a VESA mode: the one prevesa asks for
 ;     when 4F01h offers it, else the same mode banked, else 0101h; the line names the mode it set,
@@ -8831,19 +8831,20 @@ vesa_more:
         call dtext
         ret
 
-; AH=0Eh text in the direct colour modes (issue #77): DOS prints its console output through INT 10h
-; AH=0Eh, and VBE 1.2 makes the BIOS output functions optional in a VESA mode (VBE12 6.3,
-; ModeAttributes D2). Our ROM draws AH=0Eh alone in these modes (D2 stays 0; the project's choice on
-; issue #77, gfx/direct.inc): the glyph of INT 43h, its 1 bits in the colour of DAC entry BL packed
-; by the mode's masks, its 0 bits 0, and below the last row the text rows move up one row. One line
-; per direct colour mode (memory model 6, 15 to 32 bits a pixel) in the 4F00h list that 4F01h marks
+; AH=0Eh text in the packed and direct colour modes (issues #74, #77): DOS prints its console output
+; through INT 10h AH=0Eh, and VBE 1.2 makes the BIOS output functions optional in a VESA mode (VBE12
+; 6.3, ModeAttributes D2). Our ROM draws AH=0Eh alone in these modes (D2 stays 0; the project's
+; choice on issues #77 and #74, gfx/vesatty.inc): the glyph of INT 43h, its 1 bits DAC entry BL (at
+; 8 bits a pixel) or its colour packed by the mode's masks, its 0 bits 0, and below the last row the
+; text rows move up one row. One line per packed mode at 8 bits a pixel (memory model 4) and per
+; direct colour mode (memory model 6, 15 to 32 bits a pixel) in the 4F00h list that 4F01h marks
 ; supported, read back through window A (B when A cannot be read):
 ;   "Hi" at row 0 in colour 0Fh with the caller's bank 1 set (4F05h); a cell in the last column of
 ;   the row whose lines cross the first window boundary (granularity), in colour 07h; then "X" at
 ;   row last, column 5, "Q" in the last column and "R", which wraps below the last row: the scroll.
-; The expected pixel: the DAC entry's 6-bit red, green and blue (AX=1015h) widened to 8 bits with
-; their top bits repeated below, the top MaskSize bits of each at its FieldPosition (4F01h, VBE12
-; 6.3); the glyph from the INT 43h vector and 0040:0085h, the cell from 0040:004Ah and 0040:0084h.
+; The expected pixel: at 8 bits the DAC entry; else the DAC entry's 6-bit red, green and blue
+; (AX=1015h) widened to 8 bits with their top bits repeated below, the top MaskSize bits of each at
+; its FieldPosition (4F01h, VBE12 6.3); the glyph from the INT 43h vector and 0040:0085h, the cell from 0040:004Ah and 0040:0084h.
 ; Fail bits:
 ;   1 a pixel of "Hi" not the glyph in colour 0Fh (something was drawn), 2 the cursor not after "Hi"
 ;   (0002h) or not at the start of the next row after the last column, 4 the cell across the window
@@ -8852,7 +8853,7 @@ vesa_more:
 ;   at the last row, column 1, 20h the caller's bank (4F05h BH=1) changed by AH=0Eh, 40h nothing drawn
 ;   although D2 = 1 (the BIOS says its output functions work), 80h 4F02h refused the mode
 ; Warn bits: 1 nothing drawn and D2 = 0: VBE 1.2 allows it, a stock BIOS does so ("nothing drawn")
-; SKIP when the 4F00h list has no direct colour mode or the mode has no readable window.
+; SKIP when the 4F00h list has no packed or direct colour mode or the mode has no readable window.
 ; /V: D:DTX records (vdebug.inc), the geometry and colours of each mode and the first wrong pixel
 ; of each cell.
 
@@ -8889,25 +8890,30 @@ dtext:  push cs
         and al,0x11
         cmp al,0x11
         jne .nx
-        cmp byte [mibuf+0x1B],6         ; direct colour
-        jne .nx
         mov al,[mibuf+0x19]
+        cmp byte [mibuf+0x1B],4         ; packed pixel at 8 bits
+        jne .dc
+        cmp al,8
+        je .one
+        jmp .nx
+.dc:    cmp byte [mibuf+0x1B],6         ; direct colour
+        jne .nx
         cmp al,15
         jb .nx
         cmp al,32
         ja .nx
-        inc word [dtn]
+.one:   inc word [dtn]
         call dtone
 .nx:    pop si
         jmp .m
 .end:   cmp word [dtn],0
         jne .r
-        SKIPL C_VBE,'AH=0Eh text in direct colour modes','no direct colour mode in the 4F00 list'
+        SKIPL C_VBE,'AH=0Eh text in VESA modes','no packed or direct colour mode in the 4F00 list'
 .r:     mov ax,0x0003
         int 0x10
         ret
 
-; One direct colour mode, [vm] with its 4F01h block in mibuf.
+; One packed or direct colour mode, [vm] with its 4F01h block in mibuf.
 dtone:  mov byte [dtwin],0              ; the window to read through: A, else B
         mov ax,[mibuf+8]
         mov dl,[mibuf+2]
@@ -8920,7 +8926,7 @@ dtone:  mov byte [dtwin],0              ; the window to read through: A, else B
         and dl,3
         cmp dl,3
         je .w
-        SKIPL C_VBE,'AH=0Eh text in a direct colour mode','no readable window (4F01)'
+        SKIPL C_VBE,'AH=0Eh text in a VESA mode','no readable window (4F01)'
         ret
 .w:     mov [dtseg],ax
         TB C_VBE,'AH=0Eh text in mode '
@@ -8959,12 +8965,17 @@ dtone:  mov byte [dtwin],0              ; the window to read through: A, else B
         mov eax,[es:0x43*4]
         mov [dtfont],eax
         pop es
+        mov dword [dtwhite],0x0F        ; at 8 bits a pixel the DAC entry is the pixel
+        mov dword [dtgrey],0x07
+        cmp word [dtpb],1
+        je .col
         mov al,0x0F
         call dtcolour
         mov [dtwhite],edx
         mov al,0x07
         call dtcolour
         mov [dtgrey],edx
+.col:
         VS 'D:DTX mode='
         mov ax,[vm]
         call vhex4
