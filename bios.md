@@ -89,6 +89,10 @@ Q100 (100h queryable only): 100h is settable now.
 | 105h | 1024x768 | 256 | DMT 60 Hz | 1 MB | 44h |
 | 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
 | 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
+| 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 47h |
+| 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 350 lines, 70.7 Hz | 1 MB | 48h |
+| 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 49h |
+| 10Ch | 132x60 text, 8x8 | 16 | 132-column line, 480 lines, 60.5 Hz | 1 MB | 4Ah |
 | 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 4Bh-4Dh |
 | 110h, 111h | 640x480 | 32K, 64K | DMT 60 Hz | 1 MB | 4Eh, 4Fh |
 | 112h | 640x480 | 16.8M | DMT 60 Hz | 2 MB | 50h |
@@ -102,11 +106,13 @@ most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz
 resolution table (T32/64 1.6) has 1024x768x32 and 1280x1024x16 only interlaced. A mode that needs
 2 MB is listed on a 1 MB card too, with ModeAttributes D0 = 0, and 4F02h refuses it.
 
-Held back: the 132-column text modes 109h-10Ch (132x25, 132x43, 132x50, 132x60; AH=00h 47h-4Ah).
-At their 41.5 MHz pixel clock the data book wants CR31 bit 6 (high speed text font fetch); with it
-on, the DSP-3364P locked up the machine soon after the mode set, and with it off the text was
-garbled (issue #98). 4F01h and 4F02h refuse them until the dirty side answers Q-2026-11-24-5;
-`src/rom/vesaparm.py` keeps them defined (`HELD`).
+The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below the 40 MHz above
+which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
+both stay 0 (spec C open question 18, Q-2026-11-24-5; issue #232). From ROM 0.1.16 they were held
+back: at their old 41.5 MHz pixel clock, with CR31 bit 6 on, the DSP-3364P locked up the machine
+soon after the mode set, and with it off the text was garbled (issue #98). 10Bh and 10Ch were never
+measured on a card by the dirty side (the data book's feature list names 132x43); they share the
+line of 109h and 10Ah and are listed as a project choice, for FreeDOS MODE (FD-14).
 
 Choices the specification settled in the cleanroom export of 24 November 2026
 ([return/question-notes.md](return/question-notes.md)), and the one still open
@@ -119,10 +125,10 @@ Choices the specification settled in the cleanroom export of 24 November 2026
   clocks (MODE-113, all modes). The ROM still cuts them to 63 and 31, which affects 113h, 114h
   (sync 32 to 31) and 116h, 117h (blank 78 to 63, sync 34 to 31); MODE-113 asks for 64 and 32
   (issue #90).
-- No public timing has 132 columns: 109h-10Ch, while held back, are defined with the 640-pixel
-  line of DMT 640x480 with every interval times 132 / 80 (1056 of 1320 pixels at 41.54 MHz,
-  31.47 kHz) and the IBM 400- and 350-line or the DMT 480-line vertical timing. Still open
-  (Q-2026-11-24-3, and Q-2026-11-24-5 for the lockup).
+- No public timing has 132 columns: 109h-10Ch use our own line (spec C open question 1,
+  Q-2026-11-24-3: the measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
+  of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz, 70.72 Hz),
+  with the IBM 400- and 350-line or the DMT 480-line vertical timing ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
 - 106h is left out for its clock: MODE-102 (all modes).
 - BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
@@ -180,7 +186,7 @@ and the VBE 1.2 calls 4F00h, 4F01h, 4F02h, 4F03h, 4F04h (save/restore state, the
 S3 registers, [src/rom/state/svga.inc](src/rom/state/svga.inc)), 4F05h with its far window function, 4F06h, 4F07h
 and 4F08h (a 6-bit DAC, [src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)) for every VBE 1.2 mode the chip can show at a VESA DMT or IBM
 timing (below, "VESA modes"), and a 4F15h (VBE/DDC) that reports no DDC level for BL=00h (AX=004Fh,
-BX=0000h) and fails every other call with AX=014Fh, as no EDID is read (VBE-84). The tests and checks that need more (the held-back 132-column text modes) fail: they are listed in `EXPECTED_FAIL` in `tests.py`
+BX=0000h) and fails every other call with AX=014Fh, as no EDID is read (VBE-84). The tests and checks that need more fail: they are listed in `EXPECTED_FAIL` in `tests.py`
 and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
 remove its entry). An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`,
 empty now): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result

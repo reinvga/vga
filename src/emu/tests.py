@@ -113,8 +113,7 @@ Tests
   vbeshow_text     VBESHOW in each VESA text mode 108h-10Ch, one check each (vbeshow_text.<mode>h): exit
                    code 0, the result line (columns x rows x 4 text, the rate within 0.5 % of VBE12_MODES,
                    the total lines), three D:INF lines and, while VBESHOW waits for its key, the white
-                   frame, the 16 bars and the info box in the text buffer. 109h-10Ch are XFAIL: held back
-                   in the ROM (issue #98), 4F01h refuses them
+                   frame, the 16 bars and the info box in the text buffer
   vgashow           VGASHOW lists its modes (00h-03h and 07h at 400 lines, 11h-13h) and runs them (/A, /R) with measured
                    refresh and line frequency (every mode at its IBM timing, stdshow_check); "VGASHOW 13" prints the result line (mode, resolution,
                    Hz, kHz, lines) and draws the same info centred on the screen (text modes on the
@@ -1140,8 +1139,7 @@ def vbeshow_text_errors(c: Ctx, com: bytes, mode: int) -> list[str]:
 
 def t_vbeshow_text(c: Ctx) -> str:
     """VBESHOW in every VESA text mode, 108h-10Ch, one check each (vbeshow_text.<mode>h, see
-    vbeshow_text_errors). 109h-10Ch are held back in the ROM (issue #98): 4F01h refuses them, so their
-    checks are in EXPECTED_FAIL until the modes come back."""
+    vbeshow_text_errors)."""
     com = c.tool('VBESHOW.COM')
     for mode in VBESHOW_TEXT:
         err = vbeshow_text_errors(c, com, mode)
@@ -5057,32 +5055,34 @@ def t_vbe(c: Ctx) -> str:
 # model, BitsPerPixel, the timing (pixel clock in MHz, pixels and lines a frame, the polarities of
 # HSYNC and VSYNC) and the cell height. Timings: DMT 1.0 rev. 13 (glenwing.github.io/docs) at 60 Hz, the
 # IBM 400- and 350-line timings (VGATEST, bios-rules MODE-11), the 320x200 modes as the 400-line
-# timing at half the pixel clock, double-scanned, and the 132-column text modes as the 640-pixel
-# line times 132 / 80 (1320 pixels at 41.539 MHz, the line rate of DMT 640x480, project choice).
-# Not listed: 106h, 118h and 119h-11Bh (their DMT pixel clocks are above the data book's limits,
-# T32/64 table 8-1, CLK-1). Held back: 109h-10Ch (VBE12_HELD), which locked up the DSP-3364P with
-# CR31 bit 6 on and showed a garbled picture without it (issue #98); defined here, refused by the ROM.
+# timing at half the pixel clock, double-scanned, and the 132-column text modes on a line of 1240
+# pixels at the pixel clock for spec C's measured 70.53 Hz at 449 lines (open question 1; 132
+# character clocks, front porch 3, sync 12, back porch 8, project choice), at most 40 MHz (open
+# question 18, issue #232). Not listed: 106h, 118h and 119h-11Bh (their DMT pixel clocks are above
+# the data book's limits, T32/64 table 8-1, CLK-1). VBE12_HELD: none now; 109h-10Ch were held back
+# from ROM 0.1.16 (issue #98: at 41.5 MHz they locked up the DSP-3364P with CR31 bit 6 on and showed
+# a garbled picture without it) until issue #232.
 _T480 = (25.175, 800, 525, '-', '-')
 _T400 = (25.175, 800, 449, '-', '+')
 _T600 = (40.000, 1056, 628, '+', '+')
 _T768 = (65.000, 1344, 806, '-', '-')
 _T1024 = (108.000, 1688, 1066, '+', '+')
-_T132 = 25.175 * 132 / 80
+_T132 = 1240 * 449 * 70.53 / 1e6
 _T320 = (25.175 / 2, 400, 449, '-', '+')
 VBE12_MODES = {
     0x100: (640, 400, 4, 8, _T400, 16), 0x101: (640, 480, 4, 8, _T480, 16),
     0x102: (800, 600, 3, 4, _T600, 16), 0x103: (800, 600, 4, 8, _T600, 16),
     0x104: (1024, 768, 3, 4, _T768, 16), 0x105: (1024, 768, 4, 8, _T768, 16),
     0x107: (1280, 1024, 4, 8, _T1024, 16),
-    0x108: (80, 60, 0, 4, _T480, 8), 0x109: (132, 25, 0, 4, (_T132, 1320, 449, '-', '+'), 16),
-    0x10A: (132, 43, 0, 4, (_T132, 1320, 449, '+', '-'), 8), 0x10B: (132, 50, 0, 4, (_T132, 1320, 449, '-', '+'), 8),
-    0x10C: (132, 60, 0, 4, (_T132, 1320, 525, '-', '-'), 8),
+    0x108: (80, 60, 0, 4, _T480, 8), 0x109: (132, 25, 0, 4, (_T132, 1240, 449, '-', '+'), 16),
+    0x10A: (132, 43, 0, 4, (_T132, 1240, 449, '+', '-'), 8), 0x10B: (132, 50, 0, 4, (_T132, 1240, 449, '-', '+'), 8),
+    0x10C: (132, 60, 0, 4, (_T132, 1240, 525, '-', '-'), 8),
     0x10D: (320, 200, 6, 15, _T320, 8), 0x10E: (320, 200, 6, 16, _T320, 8), 0x10F: (320, 200, 6, 32, _T320, 8),
     0x110: (640, 480, 6, 15, _T480, 16), 0x111: (640, 480, 6, 16, _T480, 16), 0x112: (640, 480, 6, 32, _T480, 16),
     0x113: (800, 600, 6, 15, _T600, 16), 0x114: (800, 600, 6, 16, _T600, 16), 0x115: (800, 600, 6, 32, _T600, 16),
     0x116: (1024, 768, 6, 15, _T768, 16), 0x117: (1024, 768, 6, 16, _T768, 16),
 }
-VBE12_HELD = (0x109, 0x10A, 0x10B, 0x10C)
+VBE12_HELD: tuple[int, ...] = ()
 VBE12_LISTED = sorted(set(VBE12_MODES) - set(VBE12_HELD))
 # the colour fields 1Fh-26h (VBE12 6.3): 1:5:5:5, 5:6:5, 8:8:8 with a reserved byte at the top
 VBE12_MASKS = {15: (5, 10, 5, 5, 5, 0, 1, 15), 16: (5, 11, 6, 5, 5, 0, 0, 0), 32: (8, 16, 8, 8, 8, 0, 8, 24)}
@@ -5141,8 +5141,10 @@ def t_vbe_modes(c: Ctx) -> str:
     modes refuse, VBE-57), the text calls in the text modes and 102h, none in the other graphics
     modes (VBE-31 D2); a mode that does not fit: 4F02h and AH=00h refuse it and change nothing
     (VBE-2, VBE-12). After each, AH=00h 03h gives the registers of a fresh mode 03h (MODE-144).
-    The held-back modes (VBE12_HELD, issue #98): 4F01h and 4F02h refuse them (AX = 014Fh) and change
-    nothing. 4F01h of 112h and 108h into a buffer at ES:FF80h writes the same block, wrapped to
+    A text mode runs at a pixel clock of 40 MHz or below with CR31 bit 6 and CR3A bit 5 (the high
+    speed text font fetch and writing) at 0 (T64-CLK-2, spec C open question 18; issue #98: 41.5 MHz
+    with bit 6 locked up the DSP-3364P; issue #232). The held-back modes (VBE12_HELD, none now):
+    4F01h and 4F02h refuse them (AX = 014Fh) and change nothing. 4F01h of 112h and 108h into a buffer at ES:FF80h writes the same block, wrapped to
     ES:0000h."""
     saved = Machine.vram
     bad: dict[str, list[str]] = {}
@@ -5192,6 +5194,16 @@ def hpulse(start: int, field: int, mask: int) -> int:
     return ((field - start - 1) & mask) + 1
 
 
+def vbe_text_clock(m: Machine, mhz: float) -> tuple[bool, str]:
+    """A VESA text mode's pixel clock mhz (measured) is 40 MHz or below and CR31 bit 6 and CR3A bit 5
+    (high speed text font fetch and writing) are 0 (T64-CLK-2, spec C open question 18; issue #98:
+    41.5 MHz with bit 6 locked up the DSP-3364P; issue #232): (passed, message) for chk."""
+    cr31, cr3a = m.r['crtc'].get(0x31, 0), m.r['crtc'].get(0x3A, 0)
+    return (0 < mhz <= 40.0 * 1.001 and not cr31 & 0x40 and not cr3a & 0x20,
+            'text at %.2f MHz, CR31 %02X, CR3A %02X: expected 40 MHz or below with CR31 bit 6 and CR3A bit 5 '
+            'at 0 (T64-CLK-2, issues #98, #232)' % (mhz, cr31, cr3a))
+
+
 def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: list[str]) -> None:
     """The checks of t_vbe_modes for one mode on machine m (in mode 03h), problems appended to err."""
     def chk(cond: object, msg: str) -> None:
@@ -5231,6 +5243,8 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
     rate = mhz * 1e6 / (htot * vtot)
     chk(hz and abs(hz - rate) <= rate * 0.005 and pix == htot and lines == vtot,
         'timing %.2f Hz %s x %s, expected %.2f Hz %d x %d' % (hz or 0, pix, lines, rate, htot, vtot))
+    if text:
+        chk(*vbe_text_clock(m, (hz or 0) * (pix or 0) * (lines or 0) / 1e6))
     misc = m.r['misc']
     chk(((misc >> 6) & 1, misc >> 7) == (hpol == '-', vpol == '-'), 'MISC %02X: sync polarities, expected H%s V%s' % (misc, hpol, vpol))
     cr = m.r['crtc']
@@ -5771,8 +5785,6 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # out the milestone 1 text set (modes 00h-03h and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=10h, AH=11h,
 # AH=1Bh, and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
 EXPECTED_FAIL = {
-    # VBESHOW in the 132-column text modes: held back in the ROM (vesaparm.py HELD), 4F01h refuses them
-    'vbeshow_text.10[9abc]h': 'VESA 109h-10Ch, held back until issue #98 (132-column text) is fixed',
     # the tests that need VBE as a whole
     # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
     # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)

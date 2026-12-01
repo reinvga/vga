@@ -96,6 +96,7 @@ EGA 0Dh-10h, 11h, 12h and 13h, and 43 and 50 line text through AH=11h.
 | 105h | 1024x768 | 256 | 1 MB |
 | 107h | 1280x1024 | 256 | 2 MB |
 | 108h | 80x60 text | 16 | 1 MB |
+| 109h-10Ch | 132x25, 132x43, 132x50, 132x60 text | 16 | 1 MB |
 | 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | 1 MB |
 | 110h, 111h | 640x480 | 32K, 64K | 1 MB |
 | 112h | 640x480 | 16.8M | 2 MB |
@@ -103,8 +104,7 @@ EGA 0Dh-10h, 11h, 12h and 13h, and 43 and 50 line text through AH=11h.
 | 115h | 800x600 | 16.8M | 2 MB |
 | 116h, 117h | 1024x768 | 32K, 64K | 2 MB |
 
-Not offered: 106h and 118h-11Bh (pixel clock above the chip's limit), and the 132-column text
-modes 109h-10Ch, held back until question Q-2026-11-24-5 is answered (#98). A mode that needs 2 MB is listed on a 1 MB card but cannot be
+Not offered: 106h and 118h-11Bh (pixel clock above the chip's limit). A mode that needs 2 MB is listed on a 1 MB card but cannot be
 set. The display FIFO is set per mode.
 
 ### Output and the graphics engine

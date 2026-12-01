@@ -74,11 +74,12 @@ What the cards showed that the data book and the emulators do not; each comes wi
   only when the chip does not answer. The emulator models such a board with
   `Machine.setup_3c3` (rom_test `wake3c3`). Issue #58. A Trio64V+ also gets 3C3h = 01h after the
   unlock, whatever it answered (POST-46, `post_wake` in [post/chip.inc](post/chip.inc), rom_test `vplus`).
-- No text mode above 40 MHz yet. The data book asks for CR31 bit 6 (high speed text font fetch)
+- No text mode above 40 MHz. The data book asks for CR31 bit 6 (high speed text font fetch)
   and CR3A bit 5 above 40 MHz (T64-CLK-2). On the DSP-3364P, 132-column text at 41.5 MHz with
   CR31 bit 6 on locked up the machine soon after the mode set (at the latest at the next write to
-  video memory or mode set); with it off the text was garbled. So 109h-10Ch are held back
-  (`HELD` in [vesaparm.py](vesaparm.py)) until Q-2026-11-24-5 is answered. Issue #98.
+  video memory or mode set); with it off the text was garbled (issue #98), so 109h-10Ch were held
+  back (`HELD` in [vesaparm.py](vesaparm.py)). They now run at 39.375 MHz with both bits 0, as spec
+  C open question 18 (Q-2026-11-24-5) answers; `vbe_modes` checks it (issue #232).
 - The planar VESA modes (102h, 104h) keep the IBM mapping: CR31 = 01h, bit 3 (the enhanced
   mapping) and bit 6 (high speed text font fetch) off, with the bank in CR6A = bank x 4. With bit
   3 on (ROM 0.1.17, after reading VGADOC S3.TXT CR31 bit 3 "Set to enable access to video memory
