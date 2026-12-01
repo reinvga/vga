@@ -54,6 +54,10 @@ When the survey started, the ROM had them in 102h only.
 | Alien Trilogy | 110h | none (VGALOGX1 = 0) | 86Box |
 | X-Men: Children of the Atom | 101h | none (VGALOGX1 = 0) | 86Box |
 | 496 recordings, [86box-games-int10.md](86box-games-int10.md) | 101h only | none | 86Box |
+| Stash (The Black Lotus, 1997) | 10Eh (320x200, 16 bpp) | none seen | 86Box |
+| State of Mind (Bomb, 1998) | 10Eh | none seen | 86Box |
+| Heaven Seven, Kkowboy, Moral Hard Candy (1999-2000) | none on the ROM (they want a linear frame buffer) | none | 86Box |
+| 6 other demos (Second Reality, Memories, TUBE, PULS, FastTracker 2, Area 5150), [86box-games-int10.md](86box-games-int10.md) | none | none | 86Box |
 | 446 shareware games 1983-1992, [issue #249](https://github.com/reinvga/vga/issues/249) | none (4F00h and 4F03h only) | none | 86Box |
 | VGA-only games: Commander Keen 4-6, Keen Dreams, Jazz Jackrabbit, Mario!!!, DUFF, Boulderoid, Prehistorik 2, Jurassic Park, Lollypop | none | none (VGALOGX1 = 0) | 86Box |
 
@@ -65,6 +69,11 @@ Notes on the table:
   through INT 10h 4F05h.
 - **Quake:** it lists VESA modes only with a VBE 2.0 BIOS. On the ROM alone it stays in 13h and
   Mode X. With UniVBE in front of the ROM it draws through UniVBE's linear frame buffer
+  ([issue #224](https://github.com/reinvga/vga/issues/224)).
+- **The demos:** from [issue #222](https://github.com/reinvga/vga/issues/222), on ROM 0.8.3 and
+  0.8.4, before VGALOGX1, details in [86box-games-int10.md](86box-games-int10.md). Stash banks
+  through 4F05h; State of Mind through the window function. Heaven Seven, Kkowboy and Moral Hard
+  Candy read the mode list and set no mode; under UniVBE they set linear frame buffer modes
   ([issue #224](https://github.com/reinvga/vga/issues/224)).
 - **X-Men:** it has SciTech Display Doctor built in. It sets 101h through the ROM and banks through
   its own driver.
