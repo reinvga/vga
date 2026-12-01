@@ -282,6 +282,7 @@ init:   pusha
         call post_linear        ; POST-11, POST-13
         call post_engine_wait   ; project choice: a warm boot's engine command ends first
         call post_mclk          ; POST-21 to POST-27, POST-29
+        call post_dram_timing   ; project choice: CR68 RAS times (#186; against POST-18)
         call mem_size           ; POST-41, POST-14 to POST-17
         call post_engine        ; POST-30 to POST-33
         call post_s3_state      ; POST-36

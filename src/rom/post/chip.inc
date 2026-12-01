@@ -12,7 +12,8 @@
 ;   post_engine_wait  wait for a running engine command (warm boot) (project choice)
 ;                  post/s3state.inc
 ;   post_mclk      program the memory clock, then a pause           (POST-21 to POST-27, POST-29)
-;   mem_size       DRAM power-up, find the memory size              (POST-41, POST-14 to POST-17)
+;   post_dram_timing  the shorter DRAM RAS times                    (project choice, issue #186)
+;   mem_size      DRAM power-up, find the memory size              (POST-41, POST-14 to POST-17)
 ;                  post/memsize.inc
 ;   post_engine    reset and idle the graphics engine               (POST-30 to POST-33)
 ;   engine_close   close the engine registers once it is idle       (POST-33, MODE-149)
@@ -164,6 +165,30 @@ post_mclk:
         MOD_SR 0x15, 0x01, 0x00 ; ... and back to 0
         mov cx, MCLK_PAUSE
         jmp pit_delay
+
+; ---------------------------------------------------------------------------
+; post_dram_timing: the shorter of the two DRAM RAS times the chip offers, set at every POST:
+; CR68 bit 2 = 1 (RAS low 3.5 MCLKs, not 4.5) and bit 3 = 1 (RAS precharge 2.5 MCLKs, not 3.5).
+; CR68 holds the board's power-on straps (PD[23:16]); the data book lets the BIOS program its
+; DRAM timing bits after reset ("All of these settings in CR68 can be made by power-on strapping of
+; PD[23:16] at reset or by programming after reset", T32/64 7.3; T32/64 CR68, Table 5-2; V+ CR68).
+; CR39 = A5h (POST-3, post_wake) opens it. The other bits stay as strapped: the CAS/OE stretch and
+; WE delay (bits 1-0, in nanoseconds "measured for each design"), the monitor bits 6-4 and the bus
+; size bit 7. A bit already strapped to 1 stays 1, so no board gets a longer time than its straps.
+; CR58 bit 7 stays 0 (POST-13), so these two bits alone set the RAS times.
+; Project choice (owner, 1 December 2026, issue #186), against POST-18 and POST-36z of spec A,
+; which leave CR68 as strapped; asked as Q-2026-12-01-2. Every CPU access to video memory is a
+; DRAM cycle of its own, so its RAS times bound the CPU's byte reads. The ECS VI-940 (86C764-P,
+; 1 MB) straps CR68 = 00h, the longest times: with both bits set its byte reads rose 6-8 % in
+; 13h, 12h and the EGA modes (to the stock ROM's speed) and up to 21 % in the VESA modes, 16-bit
+; writes in the VESA modes 7-12 %, and VALIDATE's engine fill a column 4 KB apart went from 12.2 to
+; 10.1 MCLK/px; RUNTESTS 169 PASS / 0 FAIL / 0 WARN twice, pictures right (764p_021, 764p_022;
+; VIDSPEED). One bit alone gave about half of that.
+; Clobbers: AX, BL.
+; ---------------------------------------------------------------------------
+post_dram_timing:
+        MOD_CR 0x68, 0x00, 0x0C ; CR68 bits 3-2 = 1, bits 7-4 and 1-0 kept
+        ret
 
 ; ---------------------------------------------------------------------------
 ; post_dclk_pll: restart the pixel clock (DCLK) PLL: power it down (SR14 bit 0 = 1) for at least

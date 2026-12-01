@@ -38,6 +38,7 @@ A 1 MB card runs fewer VALIDATE tests (148): the modes that need 2 MB are skippe
 | Wake, unlock, identify | 3C3h wake (the DSP-3364P needs it); a Trio64V+ gets 3C3h = 01h after the unlock |
 | Pixel clock PLL restart | Down for at least 10 ms, up, then 10 ms, on every chip (#182: the Hercules board's pixel clock did not start at some power-ons) |
 | Memory clock | Loaded from the build's `MCLK`; waits for a running graphics engine command first and pauses at least 250 us after the load |
+| DRAM timing | The shorter RAS low (3.5 MCLKs) and precharge (2.5 MCLKs) times in CR68 bits 3-2, the other strapped bits kept (#186) |
 | Memory size | 1, 2 or 4 MB, within each data book's limits (4 MB on a Trio64 with fast page memory, on a Trio64V+ with fast page or EDO) |
 | Sign-on | ROM version and commit, then the chip (86C764-P, 86C764X or Trio64V+ 86C765 by CR2F), the memory size and type, the memory clock; held 1.92 s |
 | Mode 03h at boot | Every init call, a warm reset too, runs the whole POST |
@@ -52,7 +53,8 @@ EGA 0Dh-10h, 11h, 12h and 13h, and 43 and 50 line text through AH=11h.
 CPU access to video memory: every mode set turns on the 16-bit VGA memory path (CR31 bit 2, the
 standard modes, 102h and 104h) and, below a 57 MHz memory clock, 2-MCLK CPU writes (SRA bit 7, every
 mode). On the 1 MB 86C764-P, 16- and 32-bit writes are as fast as the stock ROM's or faster in every
-standard mode (#186).
+standard mode, and with the POST's DRAM timing byte reads are within about 1 % of the stock ROM's
+(#186).
 
 ### INT 10h functions
 

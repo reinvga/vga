@@ -50,7 +50,10 @@ Tests
   mclk_pause   POST waits at least 250 us after the MCLK load (SR15 bit 0 back to 0) before its
                next OUT that is not to the PIT, with PIT channel 0 in mode 3 and in mode 2
                (POST-29; project choice, issue #182)
-  dclk_pll     a board whose pixel clock PLL does not run after power-on (Machine.dclk_dead, the
+  dram_timing  POST sets CR68 bits 3-2 (RAS precharge 2.5, RAS low 3.5 MCLKs) once, after the MCLK
+               load and before the memory size test, and keeps the other strapped bits (project
+               choice, issue #186; against POST-18)
+  dclk_pll    a board whose pixel clock PLL does not run after power-on (Machine.dclk_dead, the
                Hercules Terminator 64, issue #182): POST powers the DCLK PLL down for at least 10 ms
                and up again, at least 10 ms before its next access, before the MCLK load, and leaves
                mode 03h with its attribute palette and DAC loaded and a running display
@@ -599,6 +602,32 @@ def t_mclk_pause(c: Ctx) -> None:
         check(250 <= us <= 1000, 'PIT channel 0 in mode %d: the next OUT %.0f us after the MCLK load, '
               'expected 250 to 1000 us (MCLK_PAUSE)' % (mode, us))
         c.note('mode %d: %.0f us' % (mode, us))
+
+
+def t_dram_timing(c: Ctx) -> None:
+    """POST writes CR68 once, with CR39 = A5h, after the MCLK load (SR15 bit 0 back to 0) and before
+    the memory size test's first CR36 write: bits 3-2 = 1 (RAS precharge 2.5 MCLKs, RAS low 3.5
+    MCLKs, T32/64 CR68), bits 7-4 and 1-0 as strapped, on the straps of our cards: 00h (ECS VI-940),
+    8Dh and FDh (DSP-3364P), and 0Fh, already the shortest times (post_dram_timing, project choice,
+    issue #186)."""
+    for strap in (0x00, 0x8D, 0xFD, 0x0F):
+        m = Recorder(c.rom)
+        log: list[Any] = []
+        m.wlog = log                             # every SR/CR write with its old value
+        m.r['crtc'][0x68] = strap
+        m.post()
+        got = m.r['crtc'].get(0x68, 0)
+        check(got == strap | 0x0C, 'strap %02Xh: CR68 = %02Xh after POST, expected %02Xh'
+              % (strap, got, strap | 0x0C))
+        cr68 = [k for k, w in enumerate(log) if w[0] == 'CR' and w[1] == 0x68]
+        check(len(cr68) == 1, 'strap %02Xh: %d CR68 writes in POST, expected 1' % (strap, len(cr68)))
+        check(all(log[k][6] == 0xA5 for k in cr68), 'strap %02Xh: CR68 written without CR39 = A5h'
+              % strap)
+        load =[k for k, w in enumerate(log) if w[0] == 'SR' and w[1] == 0x15 and w[3] & 1 and not w[2] & 1]
+        cr36 = [k for k, w in enumerate(log) if w[0] == 'CR' and w[1] == 0x36]
+        if cr68 and load and cr36:
+            check(load[0] < cr68[0] < cr36[0], 'strap %02Xh: CR68 written at %d, expected after the MCLK '
+                  'load (%d) and before the first CR36 write (%d)' % (strap, cr68[0], load[0], cr36[0]))
 
 
 def t_dclk_pll(c: Ctx) -> None:
@@ -1970,7 +1999,7 @@ def t_vbe_fifo_m(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dram_timing', t_dram_timing), ('dclk_pll', t_dclk_pll), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
