@@ -107,4 +107,5 @@ output functions. The ROM already drew AH=0Eh there for DOS text
   6.3), and the calls draw nothing there. Its output would also be the costliest to build: a plane
   of 104h is 98,304 bytes, so every call would have to switch banks at line 512 in CPU code, since
   the graphics engine does not draw in planar modes. [Issue #75](https://github.com/reinvga/vga/issues/75)
-  is closed as not planned, and Q-2026-12-01-1 to the dirty side is withdrawn.
+  is closed as not planned. Q-2026-12-01-1 to the dirty side stays open: its answer (what a stock
+  BIOS of these chips does in 104h) is still wanted for the record.

@@ -1159,8 +1159,6 @@ image of its own; with each row the program-visible behaviour a ROM must give.
 
 ## Q-2026-12-01-1
 
-**Status:** withdrawn by the owner, 2 December 2026: as a project decision the ROM does not support the output functions in 104h (D2 = 0, nothing drawn), because no game in the survey of issue #73 sets 104h ([docs/vesa-survey.md](../docs/vesa-survey.md)); issue #75 is closed as not planned. No answer is wanted; the question is removed after the next return export.
-
 **Milestone:** later
 
 **Rules:** VBE-10, VBE-31, VBE-52, B06-5 to B06-8, B08-2 to B08-5, B09-5 to B09-10, B0C-4 to B0C-6,
