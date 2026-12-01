@@ -133,15 +133,18 @@ Choices the specification settled in the cleanroom export of 24 November 2026
 - BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
   would describe 3-byte pixels, which the Trio64 does not have).
-- The BIOS text and pixel calls draw in 102h (VESA's mode 6Ah) and in the text modes
-  (ModeAttributes D2 = 1), not in the other graphics modes. One exception, so that DOS output is
-  seen: AH=0Eh (teletype) draws in the 256-colour modes 100h, 101h, 103h, 105h and 107h and the
-  direct colour modes 10Dh-117h, which keep D2 = 0 (issues #74 and #77,
-  [src/rom/gfx/vesatty.inc](src/rom/gfx/vesatty.inc)). The colour BL is a DAC entry, the pixel
-  itself at 8 bits a pixel and packed to the mode's pixel in a direct colour mode (07h light grey,
-  0Fh white), the cell's other pixels are 0, and below the last row
-  the graphics engine scrolls the text rows up (one BitBLT and one fill, at 1 byte a pixel as the
-  mode set clear runs it).
+- The BIOS text and pixel calls (AH=06h/07h, 08h, 09h/0Ah, 0Ch/0Dh, 0Eh, 13h) draw in every VESA
+  mode but 104h (ModeAttributes D2 = 1; 104h is issue #75): the text modes, 102h (VESA's mode 6Ah),
+  the 256-colour modes 100h, 101h, 103h, 105h and 107h and the direct colour modes 10Dh-117h
+  (issues #74 and #77, [src/rom/gfx/vesa.inc](src/rom/gfx/vesa.inc)). VBE 1.2 asks a BIOS that
+  reports D2 = 1 for all of them (VBE-31, Q-2026-11-25-6). In the 256-colour and direct colour
+  modes they work as in mode 13h: one page, the colour BL a DAC entry with no XOR (the pixel itself
+  at 8 bits a pixel, packed to the mode's pixel in a direct colour mode: 07h light grey, 0Fh white),
+  AH=09h/0Ah on background BH, AH=0Eh and 13h on pixel 0 (black), AH=08h a pixel set when not 0, AH=0Dh in a
+  direct colour mode the first DAC entry of that colour, AH=06h/07h the new lines in colour BH, and
+  AH=05h leaves the display start (4F07h) alone. The CPU draws through the bank window; a scroll
+  moves the lines with the graphics engine at 1 byte a pixel (one BitBLT where a scan line is one
+  engine line, else one a line and piece) and fills the new lines with the CPU.
 
 Every mode is checked in the emulator (`vbe_modes` in [src/emu/tests.py](src/emu/tests.py), with
 1, 2 and 4 MB, and VALIDATE's line per mode); only 101h has been run on a card so far.
