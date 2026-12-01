@@ -1256,14 +1256,18 @@ text 51200 / 39384 / 56888, mode 13h 51360 / 40554 / 58724, mode 12h 25533 / 203
 16- and 32-bit writes in every mode and changes no read speed. With the bit 0 the stock BIOS was
 17-33 % faster in the planar modes and 21-24 % on 32-bit writes in text and 13h; with it 1 the clean
 ROM is at or above the stock BIOS in every mode but 1024x768 16 colours (-4 %, where the stock BIOS
-runs interlaced at 33 kHz). Spec A open question 5 (VI-940, 86C764-P, 1 MB fast page 70 ns): S3COMPAT's
-VRAM test passed with the bit set and clear at 50.11, 59.96 and 69.8 MHz.
+runs interlaced at 33 kHz). With the bit on at 70 MHz on the same card (SRA = 80h read back), the
+clean side's tests pass: VALIDATE 183 PASS / 0 FAIL / 0 WARN (its video memory, VBE window and
+graphics engine checks included), and the VGASHOW, EGASHOW, CGASHOW and VBESHOW pictures of every
+mode were right. This card is the only one the clean side has run above 55 MHz.
 
 **Tried:** the Trio32/64 data book SRA bit 7 ("Setting this bit to 1 improves performance for
 systems using an MCLK less than 57 MHz. For MCLK frequencies between 55 and 57 MHz, bit 7 of SR15
 should also be set to 1 if linear addressing is being used") and SR15 bit 7; section 7.3 (memory
 cycle timing); the Trio64V+ data book SRA; spec A POST-20, POST-23 and open question 5 (answered
-"allowed and not needed above 57 MHz" for the VI-940 only).
+"allowed and not needed above 57 MHz", from a VRAM test it records on the VI-940 at 59.96 and 69.8
+MHz; the clean side's card runs of that board are all at 55 MHz or below, so that bench is not
+confirmed).
 
 **Wanted:** a rule for SRA bit 7 by memory clock: whether a BIOS of these chips may (or should) set
 it at 57 MHz and above, and any chip, memory type or size where it must stay 0 there; and as a
