@@ -1941,12 +1941,13 @@ def t_int10_cr53(c: Ctx) -> None:
 # The display FIFO M after 4F02h (CR54 bits 7-3) by mode, with 1 MB and with 2 or 4 MB: each of M + 1
 # cycles an entry cycle of 9 MCLKs (T32/64 7.4) within the time the 64- or 128-byte FIFO lasts at
 # the default build's 55.04 MHz (MODE-137; issue #156: at the bound the cards were clean, above it
-# they streaked; MODE-136's old M = 31 streaked). The planar and text modes keep the VGA modes' 31
-# (MODE-148). None: the mode needs more than 1 MB. Other MCLKs: tests.py mclk_build.
+# they streaked; MODE-136's old M = 31 streaked); 113h and 114h with 1 MB one below it, M = 2
+# (vesaparm.py FIFO_M1_CARD: video playback streaked at 3 on the VI-940, issue #254). The planar
+# and text modes keep the VGA modes' 31 (MODE-148). None: the mode needs more than 1 MB. Other MCLKs: tests.py mclk_build.
 FIFO_M: dict[int, tuple[int | None, int]] = {0x100: (14, 30), 0x101: (14, 30), 0x102: (31, 31), 0x103: (8, 18), 0x104: (31, 31),
           0x105: (5, 11), 0x107: (None, 6), 0x108: (31, 31), 0x10D: (14, 30), 0x10E: (14, 30),
-          0x10F: (6, 14), 0x110: (6, 14), 0x111: (6, 14), 0x112: (None, 6), 0x113: (3, 8),
-          0x114: (3, 8), 0x115: (None, 3), 0x116: (None, 5), 0x117: (None, 5)}
+          0x10F: (6, 14), 0x110: (6, 14), 0x111: (6, 14), 0x112: (None, 6), 0x113: (2, 8),
+          0x114: (2, 8), 0x115: (None, 3), 0x116: (None, 5), 0x117: (None, 5)}
 
 
 def t_vbe_fifo_m(c: Ctx) -> None:
