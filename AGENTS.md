@@ -139,7 +139,7 @@ on the `gh` credential, not on the network. The consequence for this repository'
 agent delivers a CI-green PR and the owner merges it.
 
 What the agent must do:
-- Before making file changes in the repository, create a new git worktree and branch, and make sure the branch is up-to-date with the remote main branch.
+- Before making file changes in the repository, create a new git worktree and branch, and start out with a branch that's rebased against the remote main.
 
 
 Github integration:

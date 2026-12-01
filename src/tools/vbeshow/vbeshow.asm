@@ -48,9 +48,9 @@
 ;                            text screen, the cursor hidden; /L: columns of white blocks and spaces.
 ;                            The result line says "text": "Mode 0108  80x60x4 text, 59.9 Hz  31.4 kHz
 ;                            525 lines total". Expected on the current ROM: 108h at 59.9 Hz, 31.4 kHz,
-;                            525 lines (VESA 640x480 timing); 109h-10Ch are held back (issue #98), 4F01h
-;                            refuses them ("mode info (4F01) failed, BIOS status 014F"). The emulator
-;                            test vbeshow_text checks each, with 109h-10Ch as expected failures
+;                            525 lines (VESA 640x480 timing); 109h-10Bh at 70.7 Hz, 31.7 kHz, 449
+;                            lines and 10Ch at 60.5 Hz, 31.7 kHz, 525 lines (the ROM's 132-column
+;                            line, issue #232). The emulator test vbeshow_text checks each
 ;   AH=0Eh line              direct colour modes (memory model 6) and 8-bit packed modes (model 4) only:
 ;                            "INT 10h AH=0Eh text" in white on black, centred one text row below the info
 ;                            box, printed by the BIOS teletype as DOS prints (issues #77, #74). Expected on

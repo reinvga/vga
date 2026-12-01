@@ -29,10 +29,13 @@ The modes (VBE12 4) and why some are not listed:
   (108 MHz above 80 MHz in 15/16 bpp and 50 MHz in 32 bpp; 11Bh needs more than 4 MB as well). The
   data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
   interlaced, which these modes may not be (MODE-105).
-  Held back (HELD): 109h-10Ch. At their 41.5 MHz DCLK the data book wants CR31 bit 6 (high speed
-  text font fetch, T64-CLK-2); with it the DSP-3364P locked up the machine at the next access to
-  video memory, without it the picture was garbled (card runs, issue #98; asked as Q-2026-11-24-5).
-  They stay defined here and come back by taking them out of HELD.
+  109h-10Ch run at a DCLK of 40 MHz or below (spec C open question 18, answering Q-2026-11-24-5):
+  ROM 0.1.16 to 0.8.x held them back, because at their old 41.5 MHz DCLK the data book wants CR31
+  bit 6 (high speed text font fetch, T64-CLK-2), with which the DSP-3364P locked up the machine at
+  the next access to video memory, and without it the picture was garbled (card runs, issue #98).
+  10Bh and 10Ch are listed too, on the line of 109h and 10Ah (project choice, spec C open question
+  1 leaves it to the project; the data book's feature list names 132 columns by 43 rows, T32/64
+  1.6; FreeDOS MODE reaches all four, FD-14). HELD stays for a mode to be held back again.
 
 The rules each value follows (spec B unless named):
 
@@ -88,10 +91,16 @@ The rules each value follows (spec B unless named):
   text (T64-CLK-2), so the planar modes leave it off at every clock.
 - Text modes: 8-dot characters, the registers of mode 03h at 200 lines (Ferraro Table 9.6) but
   the palette (the EGA values, B00-11) and the timing; the 16-line cell's cursor and underline of
-  mode 03h at 400 lines (VGATEST). TEXT132: the 132-column line is the 640-pixel line of DMT
-  640x480 (the same 31.47 kHz as the IBM text timing) with every interval times 132 / 80, rounded
-  to character clocks: no DMT or IBM timing has 132 columns (project choice, Q-2026-11-24-3).
-  Above 40 MHz CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing, T64-CLK-2).
+  mode 03h at 400 lines (VGATEST). TEXT132: no DMT or IBM timing has 132 columns, so the line is
+  our own (spec C open question 1, answering Q-2026-11-24-3: a line that gives the measured
+  70.53 Hz at 449 lines, 31.67 kHz, with a DCLK of 40 MHz or below, the cell width and totals the
+  project's choice): 132 active character clocks of 8 dots, a front porch of 3, a sync of 12 and
+  a back porch of 8 (0.61, 2.44 and 1.63 us; DMT 640x480 has 0.64, 3.81 and 1.91 us), 155 in all,
+  1240 pixels. The pixel clock aimed at is 1240 x 449 x 70.53 Hz = 39.27 MHz, which MODE-119 makes
+  39.375 MHz: 31.75 kHz, 70.72 Hz at 449 lines (0.27 % above the measured rate), 60.48 Hz at the
+  525 lines of 10Ch. With 40 MHz or below neither CR31 bit 6 nor CR3A bit 5 is set (T64-CLK-2,
+  spec C open question 18): the common list's CR31 = 00h and CR3A bits 5-2 = 0 stay. The rule
+  stays in the code for any text mode above 40 MHz, but none is defined.
 
 The ROM's own AH=00h numbers (VBE12 3: "it is up to the OEM to define this number"): 40h for 101h
 (spec C VBE-45), 6Ah for 102h (VBE12 4: VESA's 7-bit number), the others 41h-55h in list order.
@@ -138,11 +147,11 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
     assert v400 == (400, 12, 2, 35) and (h400pol, v400pol) == ('-', '+'), (v400, h400pol, v400pol)
     assert v350 == (350, 37, 2, 60) and (h350pol, v350pol) == ('+', '-'), (v350, h350pol, v350pol)
     ibm_640_400 = (25.175, DMT_640_480[1], h400pol, v400, v400pol)
-    # TEXT132: the 640-pixel line times 132 / 80 (1.65): 1056 active, the porches and sync rounded
-    # to character clocks (3.3, 19.8, 9.9 -> 3, 20, 10; the total stays 165 x 8 = 1320 pixels)
-    h132 = (1056, 3 * 8, 20 * 8, 10 * 8)
-    assert sum(h132) == sum(DMT_640_480[1]) * 132 // 80
-    p132 = DMT_640_480[0] * 132 / 80
+    # TEXT132 (see the header): 132 active, front porch 3, sync 12, back porch 8 character clocks,
+    # the pixel clock for 70.53 Hz at 449 lines (spec C open question 1), at most 40 MHz (question 18)
+    h132 = (132 * 8, 3 * 8, 12 * 8, 8 * 8)
+    p132 = sum(h132) * 449 * 70.53 / 1e6
+    assert pll(p132)[3] <= 40.0, 'T64-CLK-2: no high speed text bits in 109h-10Ch'
     # 320x200: the 640-pixel line halved, at half the pixel clock, 400 lines double-scanned
     h320 = tuple(x // 2 for x in DMT_640_480[1])
     t320 = (25.175 / 2, h320, h400pol, v400, v400pol)
@@ -461,7 +470,7 @@ class Mode:
 
 
 # modes defined in modes() but not listed and without tables (4F01h and 4F02h refuse them), see the header
-HELD = (0x109, 0x10A, 0x10B, 0x10C)
+HELD: tuple[int, ...] = ()
 
 
 def generate(vgaref: str) -> str:
