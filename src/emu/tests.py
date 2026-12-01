@@ -143,10 +143,13 @@ Tests
                    aliased, VRAM bit 15 of the upper dword): D:VRS names lane 5 bit 15, register dumps
                    follow; on the console the same output and D:RES records (issue #106)
   validate_vbe     VALIDATE's extra VBE function tests alone (4F00 capabilities vs 4F08, 4F04 per state mask,
-                   invalid subfunctions and undefined functions refused, 4F0A table layout, 4F10 DPMS
-                   states and SR0D sync control, 4F14 S3 OEM functions with the refresh rates measured):
-                   4F15 DDC, the DCLK VCO): each of the nine labels exactly once, and each result may be
+                   invalid subfunctions, window B and 4F05h-4F07h in modes 03h and 13h and undefined
+                   functions refused, 4F0A table layout, 4F10 DPMS states and SR0D sync control, 4F14 S3 OEM functions with the refresh rates measured):
+                   4F15 DDC, the DCLK VCO): each of the ten labels exactly once, and each result may be
                    PASS or INFO on any ROM; one AH=0Eh text line for each direct colour mode, all PASS
+  validate_winb    negative controls of VALIDATE's 'VBE window B, 4F05-4F07 in std modes' line, fixtures on
+                   the INT 10h entry: window B and 4F06h/4F07h in modes 03h and 13h accepted with nothing
+                   changed WARN 55, accepted with the bank or CR13 changed FAIL 00A2
   validate_bench  VALIDATE's bench observation section alone (#200): the 4F07 display start near
                    the end of memory and the planar 102h pages past 256 KB/plane PASS, and cleanup
                    still finds the mode 03 baseline; that line may be WARN 01
@@ -1444,6 +1447,15 @@ def build_validate_vbe(tmp: str) -> bytes:
     return build_validate_cut(tmp, 'valvbe', cuts)
 
 
+
+def build_validate_winb(tmp: str) -> bytes:
+    """VALIDATE with only the 'VBE window B, 4F05-4F07 in std modes' test (vesa_winb)."""
+    cuts = [("        call phase1\n", ""),
+            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
+            ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call vesa_winb\n        jmp emu_end\n"),
+            ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
+    return build_validate_cut(tmp, 'valwinb', cuts)
+
 def build_validate_bench(tmp: str) -> bytes:
     """VALIDATE with only the #200 bench observation section (the 4F07 wrap, the planar CR6A pages) and the cleanup around it: setup stays (it sets [banks] and the
     mode 03 baseline), post_tests and everything from the VGA mode lines on are cut out."""
@@ -1826,9 +1838,10 @@ def t_validate_bench(c: Ctx) -> str:
 
 
 def t_validate_vbe(c: Ctx) -> str:
-    """VALIDATE's VBE function tests alone (vesa_more: 4F00 vs 4F08, 4F04 state masks, invalid and
-    undefined functions, 4F0A table, 4F10 power, 4F14 S3 OEM, 4F15 DDC, the DCLK VCO): each of the
-    nine lines exactly once, each PASS or INFO (4F15 its own check, validate_vbe.4f15); and one
+    """VALIDATE's VBE function tests alone (vesa_more: 4F00 vs 4F08, 4F04 state masks, invalid
+    subfunctions, window B and 4F05h-4F07h in modes 03h and 13h, undefined functions, 4F0A table, 4F10
+    power, 4F14 S3 OEM, 4F15 DDC, the DCLK VCO): each of the ten lines exactly once, each PASS or
+    INFO (4F15 its own check, validate_vbe.4f15); and one
     'AH=0Eh text in mode xxxx' line for each direct colour mode the ROM offers, every one PASS."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_vbe(tmp)
@@ -1837,10 +1850,10 @@ def t_validate_vbe(c: Ctx) -> str:
     check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
     lines = [l for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE')]
     skips_counted(r.stdout.decode('latin1'), 'VALIDATE')
-    names = ('4F00 capabilities', '4F04 state masks', 'VBE invalid', 'VBE undefined', '4F0A table',
+    names = ('4F00 capabilities', '4F04 state masks', 'VBE invalid', 'VBE window B', 'VBE undefined', '4F0A table',
              '4F10 power', '4F15 DDC', '4F14 S3 OEM', 'DCLK VCO')
     tests = [l for l in lines if l.startswith(names) and re.search(r'  (PASS|FAIL [0-9A-F]+|WARN [0-9A-F]+|INFO)$', l)]
-    # each of the nine labels exactly once: a repeated label must not stand in for a missing one
+    # each of the ten labels exactly once: a repeated label must not stand in for a missing one
     count = {n: sum(1 for l in tests if l.startswith(n)) for n in names}
     wrong = ['%s x%d' % (n, k) for n, k in count.items() if k != 1]
     check(not wrong, 'VBE lines not there exactly once: %s; lines %s' % (', '.join(wrong), tests))
@@ -1862,6 +1875,39 @@ def t_validate_vbe(c: Ctx) -> str:
     check(not bad, '%d AH=0Eh text lines not PASS:\n    ' % len(bad) + '\n    '.join(bad))
     return '%d tests, AH=0Eh text in %d modes' % (len(tests), len(direct))
 
+
+
+def t_validate_winb(c: Ctx) -> str:
+    """Negative controls of VALIDATE's 'VBE window B, 4F05-4F07 in std modes' line (the run with the ROM
+    intact is validate_vbe), two fixtures on the INT 10h entry:
+    - accepted, nothing changed: 4F05h BL = 1 and 4F06h/4F07h in modes 03h and 13h return 004Fh at
+      once: WARN 55 (1, 4, 10h, 40h);
+    - accepted with a change: 4F05h BL = 1 runs as BL = 0 (it moves window A), 4F06h/4F07h in modes
+      03h and 13h return 004Fh with CR13 changed: FAIL 00A2 (2, 20h, 80h)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_validate_winb(tmp)
+    res = []
+    for change, want in ((False, 'WARN 55'), (True, 'FAIL 00A2')):
+        def fix(m: Machine, regs: dict[str, int]) -> dict[str, int] | None:
+            if regs['ax'] == 0x4F05 and regs['bx'] & 0xFF == 1:
+                if not change:
+                    return {'ax': 0x004F}
+                m.mu.reg_write(UC_X86_REG_BX, regs['bx'] & 0xFF00)
+                return None
+            if regs['ax'] in (0x4F06, 0x4F07) and bda(m, 0x49) in (0x03, 0x13):
+                if change:
+                    m.r['crtc'][0x13] = 0x99         # not the 28h of modes 03h and 13h (VGA offset)
+                return {'ax': 0x004F}
+            return None
+        m = c.machine()
+        vbe_fixture(m, fix)
+        r = m.run_com(com, '')
+        c.save('VALWINB-%s' % ('FAIL' if change else 'WARN'), r)
+        check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
+        lines = [l.strip() for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE') if l.startswith('VBE window B')]
+        check(len(lines) == 1 and lines[0].endswith('  ' + want), 'expected one line ending %s: %s' % (want, lines))
+        res.append(want)
+    return ', '.join(res)
 
 def direct_text_lines(lines: list[str], what: str) -> dict[int, str]:
     """VALIDATE's 'AH=0Eh text in mode xxxx' result lines (dtext, issue #77) by mode, each mode once."""
@@ -4692,7 +4738,7 @@ def _vbe_4f01(m: Machine, mb: int) -> tuple[int, int]:
 
 
 def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
-    """VBE-1, VBE-2, VBE-3, VBE-41, VBE-6 and VBE-57 for t_vbe: the calls refused in mode 03h change nothing."""
+    """VBE-1, VBE-2, VBE-3, VBE-41, VBE-6 and VBE-57 for t_vbe: the calls refused in modes 03h and 13h change nothing."""
     # VBE-1, VBE-3: functions outside 00h-08h (4F03h, 4F04h, 4F06h and 4F07h by the owner's decisions
     # of 24 November 2026, 4F08h by that of 25 November 2026)
     before = vga_state(m)
@@ -4722,13 +4768,19 @@ def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
         r = m.int10(0x4F02, bx=bx, cx=0x1234, dx=0x5678)
         check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x014F, bx, 0x1234, 0x5678), 'VBE-41: 4F02h BX=%04X: AX %04X' % (bx, r['ax']))
         check(vga_state(m) == before, 'VBE-2: refused 4F02h BX=%04X changed the video state' % bx)
-    # VBE-6/57: 4F05h-4F07h and the window function refuse in a standard mode
-    cr6a = m.r['crtc'].get(0x6A, 0)
-    for ax, bx in ((0x4F05, 0x0000), (0x4F05, 0x0100), (0x4F06, 0x0000), (0x4F06, 0x0001), (0x4F07, 0x0000), (0x4F07, 0x0001)):
-        check(m.int10(ax, bx=bx, cx=640, dx=1)['ax'] == 0x014F, 'VBE-6: %04Xh BX=%04X in mode 03h not refused' % (ax, bx))
-    check(vga_state(m) == before, 'VBE-6: 4F05h-4F07h changed mode 03h')
-    vbe_far(m, winfunc, 0, 1)
-    check(m.r['crtc'].get(0x6A, 0) == cr6a and vga_state(m) == before, 'VBE-57: the window function changed mode 03h')
+    # VBE-6/57: 4F05h-4F07h and the window function refuse in a standard mode, 03h and 13h (VALIDATE
+    # 'VBE window B, 4F05-4F07 in std modes' makes the same calls on the card)
+    for mode in (0x03, 0x13):
+        if mode != 0x03:
+            m.int10(mode)
+            before = vga_state(m)
+        cr6a = m.r['crtc'].get(0x6A, 0)
+        for ax, bx in ((0x4F05, 0x0000), (0x4F05, 0x0100), (0x4F06, 0x0000), (0x4F06, 0x0001), (0x4F07, 0x0000), (0x4F07, 0x0001)):
+            check(m.int10(ax, bx=bx, cx=640, dx=1)['ax'] == 0x014F, 'VBE-6: %04Xh BX=%04X in mode %02Xh not refused' % (ax, bx, mode))
+        check(vga_state(m) == before, 'VBE-6: 4F05h-4F07h changed mode %02Xh' % mode)
+        vbe_far(m, winfunc, 0, 1)
+        check(m.r['crtc'].get(0x6A, 0) == cr6a and vga_state(m) == before, 'VBE-57: the window function changed mode %02Xh' % mode)
+    m.int10(0x0003)
 
 
 def _vbe_set_101(c: Ctx, m: Machine) -> None:
@@ -4818,6 +4870,8 @@ def _vbe_banks(m: Machine, winfunc: tuple[int, int], blocks: int) -> None:
         check(r['edx'] & 0xFFFF == bank and r['ebx'] == 0x11110100, 'VBE-56: far get %X, expected %X' % (r['edx'] & 0xFFFF, bank))
     vbe_far(m, winfunc, 0, blocks)
     check(vbe_bank(m) == 0, 'VBE-54 (open question 9): far set out of range changed the bank')
+    vbe_far(m, winfunc, 0x0001, 1)
+    check(vbe_bank(m) == 0, 'VBE-50/56: far set of window B (BL = 1) changed the bank')
     check(s3_keys(m) == keys, 'VBE-5: locks and indexes after the window calls %s, expected %s' % (s3_keys(m), keys))
     m.sync()
 
@@ -5676,7 +5730,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_direct_text', t_validate_direct_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -5727,7 +5781,7 @@ TAGS = {
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
-    'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean',
+    'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
     'validate_direct_text': 'vbe s3 card vram cleanroom clean',
     'validate_bench': 'vbe s3 tools card vram cleanroom clean',
     'validate_nochip': 's3 card cleanroom clean',
@@ -5756,7 +5810,7 @@ TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VA
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
-            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_engine_fill': 10, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
+            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_engine_fill': 10, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'validate_winb': 10, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
             'vgatest': 40}
 
 
