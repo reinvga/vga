@@ -1156,3 +1156,41 @@ are cited in the export, but their rows have not crossed. PR #213 (one ROM file 
 spec B (the mode set rows that differ on a Trio64V2) and spec C (4F15h and the mode list), and the
 image rows of ROM-2 and ROM-4 for a ROM that also serves the 775, or the statement that it needs an
 image of its own; with each row the program-visible behaviour a ROM must give.
+
+## Q-2026-12-01-1
+
+**Milestone:** later
+
+**Rules:** VBE-10, VBE-31, VBE-52, B06-5 to B06-8, B08-2 to B08-5, B09-5 to B09-10, B0C-4 to B0C-6,
+B0D-1 to B0D-2, B0E-1 to B0E-10, B13-1 to B13-7
+
+**Question:** In the planar VESA mode 104h (1024x768, 16 colours) on the Trio64 family, what must a
+program see from the standard output functions? In particular: (1) ModeAttributes D2 in the 4F01h
+block of 104h: must it be 0, may it be 1, and does a stock BIOS of these chips report 1 there; (2)
+if D2 = 1: AH=06h/07h, 08h, 09h/0Ah, 0Ch/0Dh, 0Eh and 13h as in the planar mode 12h (B06-7 fill,
+B09-6/B09-7 colour and XOR, B0C-4/B0C-5 pixel and XOR, B08-5 read back), with a plane of 98304
+bytes, so that the cells and pixels below line 512 (offset 64 KB of each plane) lie in the second
+bank of VBE-52: what a program may rely on there, whether the caller's 4F05h bank comes back as it
+was after each call, and whether a cell or a scroll that crosses the 64 KB boundary is drawn whole;
+(3) the BIOS data after 4F02h 104h (0040:004Ah, 0084h, 0085h, 004Ch, 0062h) and the pages AH=05h
+and the BH of AH=02h, 09h, 0Ch and 0Eh select; (4) the display start (4F07h): whether the output
+functions draw from video memory offset 0 or follow it.
+
+**Observed:** Clean ROM 0.8.9 (PR #238) reports D2 = 1 in every listed VESA mode but 104h and draws
+there: in the text modes, in 102h (each plane's 60000 bytes in the window's first 64 KB, bank 0) and,
+since Q-2026-11-25-6, in the packed and direct colour modes. In 104h it reports D2 = 0 and its
+output functions draw nothing (issue #75). The clean side's survey of DOS games (issue #73: Duke
+Nukem 3D, Blood, Descent, The Settlers II, Warcraft II, Quake; and the 496 VGALOG recordings of
+games in 86Box in docs/86box-games-int10.md, whose only VESA mode is 101h) found no program that sets
+104h, so no program is known to need output there.
+
+**Tried:** VBE 1.2 6.3 (D2: "If bit D2 is 1 then the BIOS must support all of the standard output
+functions", no per-mode rule); spec C VBE-10, VBE-31, VBE-52 and open question 16 (the 256-colour
+modes only); bios-rules B06, B08, B09, B0C, B0D, B0E, B13 (the standard planar modes 0Dh-12h, each
+plane inside 64 KB); RBIL INT 10h AH=09h, 0Ch, 0Eh; Ferraro 7.4.10-7.4.14 and 10.5 (planar
+addressing, set/reset, the latches); the Trio32/64 data book CR6A (64 KB pages of display memory).
+
+**Wanted:** a rule for 104h: the D2 value a BIOS of these chips gives, and, if it is 1, the rows for
+each output function in 104h (as the planar rows of bios-rules, with the bank and the BIOS data);
+and as a black-box observation, whether the stock BIOSes of the 86C764X, 86C764-P and 86C765 cards
+report D2 = 1 in 104h and whether AH=0Eh, 09h, 0Ch/0Dh and 06h draw there, also below line 512.
