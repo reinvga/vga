@@ -8,7 +8,9 @@ pull request #171) and a question on VBE window B (Q-2026-11-27-3 in
 [return/dirty-side-questions.md](../return/dirty-side-questions.md), pull request #172). The
 recordings themselves are kept outside the repository, by the owner. A second run on 27 and 28
 November 2026 added 406 recordings of shareware games from 1983 to 1992 ("Shareware games, 1983 to 1992" below);
-it found one compatibility gap, the index the ROM keeps in 0040:008Ah.
+it found one compatibility gap, the index the ROM keeps in 0040:008Ah. Popular demoscene
+productions were run on 29 and 30 November 2026 ("Demoscene productions" below, issue #222);
+they found one ROM bug, now fixed, and one missing feature.
 
 ## Setup
 
@@ -228,3 +230,47 @@ Findings:
   GRASP runtime and Gamblers & Money Grubbers), AH=51h (Battle Ground). None is a function of this
   ROM.
 
+## Demoscene productions
+
+Eleven popular DOS demos and intros, run in two batches with every INT 10h call logged by VGALOG
+(`/M` or `/M /XL`). Full notes are in [issue #222](https://github.com/reinvga/vga/issues/222). The
+demos are black boxes: only their INT 10h calls and their screens were looked at.
+
+- Setup, run 1 (29 November 2026): ROM 0.8.3-4214524a (main bc4aa6d), our 86Box fork with the S3
+  Trio64 PCI and the "reinVGA Trio64" BIOS choice, a scratch copy of the rein_1 VM (MS-DOS 7.1).
+  TUBE and PULS ran on the i420EX board (iDX4-100); Heaven Seven and Second Reality ran on the DFI
+  K6BV3+ (K6-2/400), because Heaven Seven needs MMX.
+- Setup, run 2 (30 November 2026): ROM 0.8.4-90fea1f2 (main eaed33b), the same card on the DFI
+  K6BV3+, without EMM386 (Stash refuses v86 mode) and with a PS/2 mouse and CTMOUSE. VGALOG's
+  ring was read from guest memory after each demo, so a demo that does not exit still gives its
+  log.
+- After every boot, C0000h was checked to hold the clean ROM. "No sound" was chosen in every
+  setup.
+
+| Demo | INT 10h calls | Result |
+| --- | --- | --- |
+| TUBE (baze, 256 bytes, 2001) | mode 13h only | right |
+| PULS (Rrrola, 256 bytes, 2009) | mode 13h only | right; leaves 13h on at exit (its design) |
+| Memories (HellMood, 256 bytes, 2020) | AH=0Fh, mode 13h | right; leaves 13h on at exit (its design) |
+| Second Reality (Future Crew, 1993) | AX=1A00h, AH=0Fh, AX=1130h, modes 13h, 0Dh, 0Eh, 03h | full run, every part right, back to DOS |
+| FastTracker 2.09 (Triton, 1998) | AX=1A00h, AH=0Fh, AX=1130h, mode 13h, then its own registers | its own 640x400 interface and the mouse right |
+| Stash (The Black Lotus, 1997) | 4F00h, 4F01h 100h-10Eh, 4F02h 10Eh, about 25,000 4F05h (window A, banks 0 and 1 a frame), mode 03h at the end | full run, every part right, back to the prompt with its end text |
+| State of Mind (Bomb, 1998) | 4F00h, 4F0Ah (not in VBE 1.2, answered 0100h; it goes on), 4F01h 100h-117h, 4F02h 10Eh, no 4F05h (it banks through the window function, as far as the calls show), 4F02h BX = 0003h at the end | every part right; at the end the screen stayed in 10Eh: bug #223, fixed in ROM 0.8.5 |
+| Heaven Seven, DOS build (Exceed, 2000) | 4F00h, 4F01h for every listed mode, no 4F02h | stops with "VESA error": no linear frame buffer mode (#224) |
+| Kkowboy (Blasphemy, 1999) | 4F00h, 4F01h 100h-117h, no 4F02h | stops with "no suitable modes available" (#224) |
+| Moral Hard Candy (Blasphemy, 1999) | as Kkowboy | stops with "no suitable video modes available" (#224) |
+| Area 5150 (CRTC and Hornet, 2022) | AH=0Fh only, then its own CRTC writes | garbage picture, as expected: it needs an IBM PC with a real CGA at 4.77 MHz |
+
+Findings:
+
+- **One ROM bug, [issue #223](https://github.com/reinvga/vga/issues/223):** 4F02h refused the
+  standard VGA modes (BX = 0003h), which VBE 1.2 allows. State of Mind sets mode 3 that way when
+  it ends, so DOS came back in 10Eh. Fixed in ROM 0.8.5 (pull request #227).
+- **One missing feature, [issue #224](https://github.com/reinvga/vga/issues/224):** Heaven Seven,
+  Kkowboy and Moral Hard Candy find no usable mode in our VBE 1.2 list. Under UniVBE 6.7 (a
+  diagnostic only), Heaven Seven sets a 640x480 mode and the two Blasphemy demos set 512x384 at 32
+  bits a pixel, all through the linear frame buffer (4F02h bit 14), and then run. The ROM offers VBE
+  1.2 with banked modes only, by design; VBE 2.0 is asked as Q-2026-11-29-1.
+- **No BIOS text or pixel output in a VESA mode:** Stash and State of Mind draw 10Eh themselves
+  ([vesa-survey.md](vesa-survey.md)).
+- **Card:** the demos have been run in 86Box only, not on a card.
