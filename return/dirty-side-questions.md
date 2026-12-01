@@ -1194,3 +1194,43 @@ addressing, set/reset, the latches); the Trio32/64 data book CR6A (64 KB pages o
 each output function in 104h (as the planar rows of bios-rules, with the bank and the BIOS data);
 and as a black-box observation, whether the stock BIOSes of the 86C764X, 86C764-P and 86C765 cards
 report D2 = 1 in 104h and whether AH=0Eh, 09h, 0Ch/0Dh and 06h draw there, also below line 512.
+
+## Q-2026-12-01-2
+
+**Milestone:** later
+
+**Rules:** POST-18, POST-36, POST-13, MODE-150, CONV-10
+
+**Question:** May a video BIOS of the Trio64 family program the DRAM timing bits of CR68 after
+reset, and what must a program read in CR68 after POST? In particular: (1) may POST set CR68 bit 2
+(RAS low time 3.5 MCLKs instead of 4.5) and bit 3 (RAS precharge 2.5 MCLKs instead of 3.5) when
+the straps leave them 0, keeping bits 7-4 and 1-0 as strapped; (2) does a stock BIOS of these
+chips leave CR68 as strapped, or does it change bits 3-0, and to what, on each of our cards (ECS
+VI-940 and VI-941B, 86C764-P; ExpertColor DSP-3364P, 86C764X; STB Powergraph 64 and Hercules
+Terminator 64, 86C765); (3) is there a lower limit for these times that depends on the DRAM fitted
+(its access time, fast page or EDO), the memory clock, or the memory size, that a BIOS must keep.
+
+**Observed:** On the ECS VI-940 (86C764-P, 1 MB fast page, CR68 = 00h as read after the clean
+ROM's POST on every run so far), a clean ROM that sets CR68 bits 3 and 2 at POST (CR68 = 0Ch)
+passed VALIDATE twice (169 PASS / 0 FAIL / 0 WARN) and showed the right picture in VGASHOW and
+VBESHOW. With it, VIDSPEED (a third-party benchmark, run as a black box) measured CPU byte reads
+from video memory of 1828 bytes/ms in mode 13h and 1824 in mode 12h, against 1689 and 1695 with
+CR68 = 00h and 1831 and 1832 with the stock BIOS on the same card. One of the two bits alone gave
+about half of that gain. The 16-bit and 32-bit writes in the VESA modes rose 7-12 %, and a
+graphics engine fill that opens a new DRAM page per pixel took 10.1 instead of 12.2 MCLKs per
+pixel. On the ECS VI-941B (86C764-P, 2 MB) CR68 bits 3-0 change from boot to boot (the board
+leaves those strapping pins floating), so its DRAM timing differs between boots; on the
+DSP-3364P bits 3-0 read Dh on every run. The owner decided on 1 December 2026 to set both bits at
+POST on every chip.
+
+**Tried:** T32/64 7.3 ("All of these settings in CR68 can be made by power-on strapping of
+PD[23:16] at reset or by programming after reset"), Figures 7-4 to 7-6 and their notes, Table 5-2,
+the CR68 and CR58 bit 7 register descriptions; V+ CR68, MM81EC bit 16 and 7.3; spec A POST-18
+(CR68 "never written. The memory timing of the board is the strapping's") and POST-36z, whose
+source column names the data book and the design choice of clean-room.md "The parts of the clean
+ROM" item 1; no rule gives a minimum time per DRAM type or clock.
+
+**Wanted:** a rule for CR68 after POST that replaces or keeps POST-18 and POST-36z: whether bits
+3-2 may or must be set, and any condition (DRAM type, access time, MCLK, memory size, chip); and as
+a black-box observation, CR68 as a program reads it after the stock BIOS's POST on each of the five
+cards named above, with the strapped value where it can be told apart.

@@ -391,3 +391,18 @@ to CR81-CR84 and clears CR37 bit 2 (V2 3.8), where our image has code.
 
 **Plan while open:** nothing changes in the ROM or the card runs. The emulator's Trio64V2 model
 (`--chip 775`) stays as it is.
+
+### Q-2026-12-01-2: CR68 DRAM timing at POST (open, 1 December 2026)
+
+**Background:** issue #186 (CPU access to video memory slower than the stock ROM). After ROM 0.8.9
+the byte reads on the ECS VI-940 stayed 7-8 % below the stock ROM's. The data book's one setting
+for them is the DRAM timing in CR68 bits 3-0, which the VI-940 straps to 00h, the longest times.
+Test images on the card (`c68b.vbi`, `c68r.vbi`, `c68p.vbi` on the bench share; runs 764p_021 and
+764p_022; VIDSPEED files `vidspeed.c86` and `vidspeed.68r`) showed both bits 3 and 2 needed for the
+stock read speed. The owner chose on 1 December 2026 to set both at POST on every chip
+(`post_dram_timing`, ROM 0.8.10), against spec A POST-18 and POST-36z, and to ask this question.
+
+**Plan while open:** the ROM sets CR68 bits 3-2 at POST. The owner runs it on the VI-941B (whose
+CR68 bits 3-0 float from boot to boot), the DSP-3364P (strapped Dh, bits 3-2 already 1, so nothing
+changes there) and both Trio64V+ cards. If an answer gives a limit our boards break, or a card shows
+corruption, the step is taken out or limited to the boards that pass.
