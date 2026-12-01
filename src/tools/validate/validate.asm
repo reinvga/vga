@@ -8259,6 +8259,7 @@ vesa_winb:
         cmp ah,[tmpw]
         je .wb2
         FAILB 2
+        call wbcr6a
 .wb2:   mov ax,0x4F05
         mov bx,0x0101                   ; get window B
         int 0x10
@@ -8284,6 +8285,7 @@ vesa_winb:
         cmp ah,[tmpw]
         je .wb5
         FAILB 8
+        call wbcr6a
 .wb5:   mov ax,0x0003
         mov dl,0x10
         call vbestd
@@ -8293,6 +8295,19 @@ vesa_winb:
         mov bx,0x101
         call setm
         call tend
+        ret
+
+; wbcr6a: the detail of FAIL 2 and FAIL 8 of vesa_winb: ' CR6A=' the value read after the window
+; B call, then in brackets the value read before it. In: AH = after, [tmpw] = before. Kept: AX.
+wbcr6a: push ax
+        PS ' CR6A='
+        mov al,ah
+        call phex2
+        PS '('
+        mov al,[tmpw]
+        call phex2
+        PS ')'
+        pop ax
         ret
 
 ; vbestd: the standard mode part of 'VBE window B, 4F05-4F07 in std modes'. Sets mode AX (AH=00h),
@@ -8374,8 +8389,9 @@ rdstdcr:
 ;                               2026); a change is a FAIL. In 101h: WARN 1 4F05h BX = 0001h (set window
 ;                               B) not refused, FAIL 2 it moved the bank (CR6A), WARN 4 4F05h BX = 0101h
 ;                               (get window B) not refused, FAIL 8 the window function with BL = 1 moved
-;                               the bank. In modes 03h and 13h each of 4F05h BH = 0 and 1, 4F06h BL = 0
-;                               and 1, 4F07h BL = 0 and 1: WARN 10h (03h) and 40h (13h) one not refused,
+;                               the bank; each of the two prints CR6A=after(before). In modes 03h and
+;                               13h each of 4F05h BH = 0 and 1, 4F06h BL = 0 and 1, 4F07h BL = 0 and
+;                               1: WARN 10h (03h) and 40h (13h) one not refused,
 ;                               FAIL 20h (03h) and 80h (13h) one changed CR0C, CR0D, CR13, CR31, CR35,
 ;                               CR51 or CR6A. With window B offered the 101h part is not run: the
 ;                               line says "window B offered"

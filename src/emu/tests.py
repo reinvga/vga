@@ -1894,7 +1894,8 @@ def t_validate_winb(c: Ctx) -> str:
     - accepted, nothing changed: 4F05h BL = 1 and 4F06h/4F07h in modes 03h and 13h return 004Fh at
       once: WARN 55 (1, 4, 10h, 40h);
     - accepted with a change: 4F05h BL = 1 runs as BL = 0 (it moves window A), 4F06h/4F07h in modes
-      03h and 13h return 004Fh with CR13 changed: FAIL 00A2 (2, 20h, 80h)."""
+      03h and 13h return 004Fh with CR13 changed: FAIL 00A2 (2, 20h, 80h), the line showing the bank
+      moved from 1 to 2 as CR6A=02(01)."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_winb(tmp)
     res = []
@@ -1917,6 +1918,7 @@ def t_validate_winb(c: Ctx) -> str:
         check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
         lines = [l.strip() for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE') if l.startswith('VBE window B')]
         check(len(lines) == 1 and lines[0].endswith('  ' + want), 'expected one line ending %s: %s' % (want, lines))
+        check(('CR6A=02(01)' in lines[0]) == change, 'CR6A=02(01) expected on the FAIL line only: %s' % lines)
         res.append(want)
     return ', '.join(res)
 
