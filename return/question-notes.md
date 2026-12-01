@@ -391,3 +391,15 @@ to CR81-CR84 and clears CR37 bit 2 (V2 3.8), where our image has code.
 
 **Plan while open:** nothing changes in the ROM or the card runs. The emulator's Trio64V2 model
 (`--chip 775`) stays as it is.
+
+### Q-2026-12-01-3: CR31 bit 2 in the packed and direct colour modes (open, 1 December 2026)
+
+**Background:** issue #186. With CR31 = 09h (MODE-127) the packed and direct colour modes wrote no
+faster than the planar modes; CR31 = 0Dh (bit 2, the 16-bit path the standard modes have had since
+0.8.9) doubled their 32-bit writes on the DSP-3364P and passed VALIDATE and VBESHOW there. MODE-127
+gives bit 2 = 0 as a "should", and the data book names the bit only for text modes.
+
+**Plan while open:** the ROM sets CR31 = 0Dh in these modes as a project choice (owner, 1 December
+2026; the ROM pull request after PR #245), with card runs on the VI-940 (1 MB), the VI-941B and a
+Trio64V+ before the issue is closed. If the answer says bit 2 must be 0 there, the ROM goes back to
+09h.
