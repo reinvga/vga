@@ -194,7 +194,7 @@ also works under Windows 9x.
 | `/M /XL` | as `/M` with a 128 KB ring: the last 4096 calls |
 | `/T` | as `/M`, and every VGA and S3 port access of the mode sets (AH=00h, 4F02h) |
 | `/P` | as `/T`, and the port accesses of the program itself for a while after its 4F02h |
-| `/W` | as `/M`, and the far calls through the window function (4F01h WinFuncPtr) |
+| `/W` | as `/M`, and the far calls through the window function (4F01h WinFuncPtr); `/W` is itself memory mode, so `/M` and `/W` together are refused (exit code 1, nothing installed) |
 | `/D` | memory mode: write the calls, the trace and the text call counts to `VGALOG.BIN` |
 | `/U` | unload: INT 10h put back, `VGALOG.BIN` closed |
 | `/H`, `/?`, `/HELP` | the help |

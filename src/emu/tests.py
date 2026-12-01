@@ -199,7 +199,8 @@ Tests
                    INT 1 put back after each mode set, the trap flag clear on return
   vgalog_win       VGALOG /W: 4F01h's WinFuncPtr points to VGALOG, far calls through it set the bank the
                    BIOS's routine sets and return to the caller, the first 64 are records, all counted
-                   with the BIOS's routine in the chip and ROM block; /U gives the BIOS's address back
+                   with the BIOS's routine in the chip and ROM block; /U gives the BIOS's address back;
+                   /M and /W together are refused (exit code 1, INT 10h not hooked)
   vgalog_post      VGALOG /P: after a program's 4F02h its own OUTs are traced in order (also after an
                    INT 21h), its mode 03h ends the trace, INT 1 put back; the trace stops by itself
                    after 12288 events and before 0F 01h (a protected mode switch)
@@ -2821,9 +2822,16 @@ def t_vgalog_win(c: Ctx) -> str:
     returns to the caller with the stack as it was; the first 64 far calls are records (AX=4F05h, BX,
     DX, the return address, depth byte 80h), all are counted in the chip and ROM block with the BIOS's
     routine; the INT 10h calls before them stay in the ring, and after /U 4F01h returns the BIOS's own
-    address again."""
+    address again. /M and /W together are refused with exit code 1 and nothing installed, in either
+    order and with /XL between them (the first used to install and the other was lost)."""
     com = c.tool('VGALOG.COM')
     m = c.machine()
+    vec = m.mem(0x40, 4)
+    for args in ('/M /W', '/W /M', '/M /XL /W', '-w -m'):
+        rx = m.run_com(com, args, seg=0x2000)
+        check(rx.exit == ('exit', 1), 'VGALOG %s not refused: %s' % (args, rx.exit))
+        check(b'choose one of the two' in bytes(rx.stdout), 'VGALOG %s message: %r' % (args, bytes(rx.stdout)[-120:]))
+        check(m.mem(0x40, 4) == vec, 'VGALOG %s hooked INT 10h' % args)
     rom = m.int10(0x4F01, cx=0x0101, es=0x3000, di=0)
     rof, rsg = struct.unpack('<HH', m.mem(0x3000C, 4))
     if rom['ax'] != 0x004F or not (rof or rsg):
