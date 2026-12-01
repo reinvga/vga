@@ -187,7 +187,9 @@ Tests
   vgalog_mem       VGALOG /M keeps the calls in memory (the text/pixel calls AH=02h,03h,08h,09h,0Ah,0Ch,
                    0Dh,0Eh,13h skipped but counted, nested BIOS calls with their depth,
                    registers in and out, SR10/SR11 and CR58-5A/6D after), /D writes them in call order
-                   plus a VGALOGC1 part with the nine counts at the end,
+                   plus a VGALOGC1 part with the nine counts at the end and a VGALOGX1 part with
+                   those made in an extended mode (the first 64 also kept as records: AH=0Eh in
+                   101h is, in 03h it is not),
                    the S3 locks are put back, /U unhooks, /D afterwards is refused; /D commits the file
                    and resets the disk before it says it is written; a program's mode 07h and 03h
                    (M7.COM) loaded where /D runs next are logged
@@ -2507,7 +2509,8 @@ def t_vgatest(c: Ctx) -> str:
 def t_vgalog_mem(c: Ctx) -> str:
     """VGALOG /M keeps INT 10h calls in its ring buffer (text output skipped but counted, nested BIOS
     calls with their depth, registers in and out, SR10/SR11 and CR58-5A/6D after); /D writes them in call
-    order plus the VGALOGC1 counter part at the end, and with
+    order plus the VGALOGC1 counter part and the VGALOGX1 part (the calls in an extended mode, the
+    first of them kept as records: AH=0Eh in 101h, not in 03h) at the end, and with
     no call yet it writes no file and says so. /D commits the file and resets the disk before it reports
     success; a program's mode sets (M7.COM) at the segment /D runs at next are in it.
     With another INT 10h hook after it (Windows in a DOS box)
@@ -2516,7 +2519,8 @@ def t_vgalog_mem(c: Ctx) -> str:
     m = c.machine()
     # AX=1130h BH=2 on this ROM without VGALOG: VGALOG must not change the result (a self-comparison)
     m0 = c.machine()
-    for ax, kw in ((0x0003, {}), (0x0E41, dict(bx=7)), (0x4F02, dict(bx=0x0101)), (0x4F05, dict(bx=0, dx=2))):
+    for ax, kw in ((0x0003, {}), (0x0E41, dict(bx=7)), (0x4F02, dict(bx=0x0101)), (0x4F05, dict(bx=0, dx=2)),
+                   (0x0E42, dict(bx=7))):
         m0.int10(ax, **kw)                          # the calls before AX=1130h below
     f0 = m0.int10(0x1130, bx=0x0200)
     r = m.run_com(com, '/M', seg=0x2000)
@@ -2526,7 +2530,7 @@ def t_vgalog_mem(c: Ctx) -> str:
           and b'No events registered, not writing output file' in r0.stdout,
           '/D with no calls: exit %s, files %s, output %r' % (r0.exit, sorted(r0.files), r0.stdout[-80:]))
     calls = [(0x0003, {}), (0x0E41, dict(bx=7)), (0x4F02, dict(bx=0x0101)), (0x4F05, dict(bx=0, dx=2)),
-             (0x1130, dict(bx=0x0200)), (0x0007, {}), (0x0003, {})]
+             (0x0E42, dict(bx=7)), (0x1130, dict(bx=0x0200)), (0x0007, {}), (0x0003, {}), (0x0E43, dict(bx=7))]
     ret = {}
     for ax, kw in calls:
         res = m.int10(ax, **kw)
@@ -2544,14 +2548,17 @@ def t_vgalog_mem(c: Ctx) -> str:
     check(flags == 0, 'header flags %04X without /T' % flags)
     vgalog_info(c, m, bytes(b[16:48]), '/M')
     recs = [b[48 + 32 * i:80 + 32 * i] for i in range(n)]
-    check(len(b) == 48 + 32 * n + 44, 'VGALOG.BIN is %d bytes for %d records' % (len(b), n))
+    check(len(b) == 48 + 32 * n + 88, 'VGALOG.BIN is %d bytes for %d records' % (len(b), n))
     c1 = 48 + 32 * n
     check(b[c1:c1 + 8] == b'VGALOGC1', 'no text-call counter part after the %d records' % n)
     cntr = struct.unpack_from('<9I', b, c1 + 8)
-    check(cntr[7] >= 1, "the counters missed the caller's AH=0Eh call: %s" % (list(cntr),))
+    check(cntr[7] >= 3, "the counters missed the caller's AH=0Eh calls: %s" % (list(cntr),))
+    check(b[c1 + 44:c1 + 52] == b'VGALOGX1', 'no extended-mode counter part after the VGALOGC1 part')
+    cntx = struct.unpack_from('<9I', b, c1 + 52)
+    check(1 <= cntx[7] < cntr[7], 'extended-mode counters %s: the AH=0Eh in 101h only' % (list(cntx),))
     top = [struct.unpack_from('<H', x, 2)[0] for x in recs if x[23] == 0]
-    check(top == [0x0003, 0x4F02, 0x4F05, 0x1130, 0x0007, 0x0003], 'calls at depth 0: %s (AH=0Eh must be skipped)'
-          % ['%04X' % a for a in top])
+    check(top == [0x0003, 0x4F02, 0x4F05, 0x0E42, 0x1130, 0x0007, 0x0003],
+          'calls at depth 0: %s (AH=0Eh kept in 101h only)' % ['%04X' % a for a in top])
     nested = [x for x in recs if x[23] > 0]
     # a BIOS may make INT 10h calls of its own inside a call (VGALOG records them with their depth);
     # which calls, if any, is the BIOS's choice: a nested record comes after a depth-0 record
@@ -2580,6 +2587,17 @@ def t_vgalog_mem(c: Ctx) -> str:
     top7 = [struct.unpack_from('<H', b7, 50 + 32 * i)[0] for i in range(n7) if b7[48 + 32 * i + 23] == 0]
     check(top7[-2:] == [0x0007, 0x0003], 'M7.COM calls at depth 0 not last in VGALOG.BIN: %s'
           % ['%04X' % a for a in top7[-4:]])
+    # 70 more AH=0Eh calls in 101h: all counted in VGALOGX1, but only XMAX (64) in all kept as records
+    m.int10(0x4F02, bx=0x0101)
+    for _ in range(70):
+        m.int10(0x0E2E, bx=7)
+    m.int10(0x0003)
+    _, bx, _, nx, _ = vgalog_dump(m, com)
+    kept = sum(1 for i in range(nx) if bx[48 + 32 * i + 23] == 0 and bx[48 + 32 * i + 3] == 0x0E)
+    x1 = 48 + 32 * nx + 44
+    cx7 = struct.unpack_from('<9I', bx, x1 + 8)[7] if bx[x1:x1 + 8] == b'VGALOGX1' else -1
+    check(kept == 64 and cx7 == 71, 'AH=0Eh in 101h: %d records kept (64 expected), %d counted (71 expected)'
+          % (kept, cx7))
     # Another program hooks INT 10h after VGALOG, as Windows 9x does in a DOS box: /D and the install
     # check find the resident copy through the MCB chain, /U (only as the last hook) refuses
     vec = m.mem(0x40, 4)
@@ -2622,7 +2640,7 @@ def t_vgalog_xl(c: Ctx) -> str:
         m.int10(0x0F00)                 # AH=0Fh: logged in memory mode, cheap
     rd, b, total, n, flags = vgalog_dump(m, com, 'no memory-mode VGALOG.BIN after /M /XL')
     check(total == 2600 and n == 2600, '/XL ring did not keep all 2600 calls: total=%d n=%d' % (total, n))
-    check(len(b) == 48 + 32 * n + 44, 'VGALOG.BIN is %d bytes for %d records' % (len(b), n))
+    check(len(b) == 48 + 32 * n + 88, 'VGALOG.BIN is %d bytes for %d records' % (len(b), n))
     # record k = slot k (2600 < 4096, nothing wrapped yet): call number k, AX=0F00h; 2500 is in the
     # ring's second 64 KB segment
     bad = [k for k in (0, 1, 1000, 2047, 2048, 2500, 2599)
@@ -2698,7 +2716,7 @@ def t_vgalog_trace(c: Ctx) -> str:
     t = 48 + 32 * n
     check(b[t:t + 8] == b'VGALOGT1', 'no trace part after the %d calls' % n)
     ttot, tn = struct.unpack_from('<II', b, t + 8)
-    check(len(b) == t + 16 + 4 * tn + 44 and tn == ttot, 'trace part: %d events in total, %d in the file, %d bytes'
+    check(len(b) == t + 16 + 4 * tn + 88 and tn == ttot, 'trace part: %d events in total, %d in the file, %d bytes'
           % (ttot, tn, len(b) - t - 16))
     check(b[t + 16 + 4 * tn:t + 16 + 4 * tn + 8] == b'VGALOGC1', 'no counter part after the trace part')
     evs = [struct.unpack_from('<HBB', b, t + 16 + 4 * i) for i in range(tn)]
