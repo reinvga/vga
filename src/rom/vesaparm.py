@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Write src/rom/vbe/vesaparm.inc, the data of the VESA modes, from the public timings and spec B's rules.
 
-    python3 src/rom/vesaparm.py [-o src/rom/vbe/vesaparm.inc]
+    python3 src/rom/vesaparm.py [-o src/rom/vbe/vesaparm.inc] [--mclk 55.04]
     python3 src/rom/vesaparm.py --check     exit 1 when vesaparm.inc differs from what it generates
+
+The display FIFO M depends on the MCLK the ROM loads (build.py --mclk), so the vesaparm.inc in the
+tree is the one for the default MCLK (55.04 MHz, build.py MCLK_DEFAULT) and build.py writes the one
+for the MCLK of each build itself (generate()); --mclk takes the PLL's output in MHz.
 
 Every VBE 1.2 mode (VBE12 4, standards/vesa/vbe12.txt) this ROM lists, with its registers derived
 here by the formulas of spec B (cleanroom-facts/s3/cleanroom/spec-b-modeset.md, MODE-104 to
@@ -58,10 +62,11 @@ The rules each value follows (spec B unless named):
 - DCLK by MODE-119 (the first N within 0.5 %), the PLL at the pixel rate, twice it where SR15 bit 4
   halves DCLK (10Dh-10Fh, CLK-7; 107h, colour mode 8); the limits of T32/64 table 8-1 (CLK-1).
 - The memory refresh count n in CR3A (MODE-130) from the line rate of the DCLK produced.
-- The display FIFO M, two values a mode, by the installed memory (project choice, issue #156, a
-  temporary rule until Q-2026-11-26-2 is answered; #157 plans a measured one). The bound: each of
+- The display FIFO M, two values a mode, by the installed memory (MODE-137, answering
+  Q-2026-11-26-2; issue #156; #157 plans a measured one). The bound: each of
   the M + 1 cycles an entry cycle of 9 MCLKs, the slowest T32/64 7.4 gives ("6-9 MCLKs"), at the
-  slowest MCLK a build may load (50.11 MHz, POST-23), within the time the FIFO lasts at the mode's
+  MCLK the build loads (POST-23; ROM 0.1.29 to 0.8.9 used the slowest a build may load, 50.11 MHz,
+  for every build), within the time the FIFO lasts at the mode's
   pixel rate: 64 bytes on the 32-bit bus of 1 MB, 128 on 2 and 4 MB (T64-MEM-1); M is that bound
   for the installed memory. MODE-136's 9 + 2 M MCLKs (one entry cycle, then page-mode cycles) left
   the Windows 98 desktop streaking under CPU and engine traffic on every 764 card, worst on the 1 MB
@@ -116,7 +121,7 @@ import vgaparm  # noqa: E402
 
 OUT = os.path.join(HERE, 'vbe', 'vesaparm.inc')
 FREF = 14.31818                         # MHz, PLL-1
-MCLK_SLOWEST = FREF * (40 + 2) / ((1 + 2) << 2)     # 50.11 MHz, SR10 41h / SR11 28h (POST-23)
+MCLK_DEFAULT = FREF * (0x79 + 2) / ((6 + 2) << 2)   # 55.04 MHz, SR10 46h / SR11 79h (build.py MCLK_DEFAULT)
 CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mode -> MHz (CLK-1)
 
 # A timing: pixel clock (MHz), the horizontal active, front porch, sync, back porch (pixels) and
@@ -205,7 +210,7 @@ class Mode:
     source: str                                             # the timing's source, set by generate()
 
     def __init__(self, s: vgaparm.Sources, number: int, ah00: int, kind: str, x: int, y: int, depth: int,
-                 timing: Timing, extra: dict[str, int]) -> None:
+                 timing: Timing, extra: dict[str, int], mclk: float = MCLK_DEFAULT) -> None:
         self.number, self.ah00, self.kind, self.x, self.y = number, ah00, kind, x, y
         pclk, (ha, hfp, hs, hbp), hpol, (va, vfp, vs, vbp), vpol = timing
         self.text = kind == 'text'
@@ -277,7 +282,7 @@ class Mode:
         self.refresh = next(n for n in (1, 2, 3) if n * self.hz_line * 0.008 >= 512)  # MODE-130
         if self.enhanced:
             # M + 1 entry cycles of 9 MCLKs within the time the FIFO lasts (T32/64 7.4; issue #156)
-            bound = {f: min(31, int(f * MCLK_SLOWEST / self.rate / 9) - 1) for f in (64, 128)}
+            bound = {f: min(31, int(f * mclk / self.rate / 9) - 1) for f in (64, 128)}
             assert bound[128] >= 0, hex(number)
             self.fifo_m = bound[128]                        # 2 and 4 MB (CR54 in the CR list)
             self.fifo_m1 = bound[64] if self.fits1mb else self.fifo_m   # 1 MB (VM_FIFO1)
@@ -286,7 +291,7 @@ class Mode:
         else:
             # the VGA modes' M = 31 (MODE-148): its 71 MCLKs must drain no more than the FIFO
             self.fifo_m = self.fifo_m1 = 31
-            assert (9 + 2 * 31) / MCLK_SLOWEST * self.rate <= 64, hex(number)
+            assert (9 + 2 * 31) / mclk * self.rate <= 64, hex(number)
 
     # ---- the registers
     def misc(self) -> int:
@@ -474,13 +479,14 @@ class Mode:
 HELD: tuple[int, ...] = ()
 
 
-def generate(vgaref: str) -> str:
+def generate(vgaref: str, mclk: float = MCLK_DEFAULT) -> str:
+    """vesaparm.inc's text, the display FIFO M for an MCLK of mclk MHz."""
     s = vgaparm.Sources(vgaref)
     ms = []
     for row in modes(s):
         if row[0] in HELD:
             continue
-        m = Mode(s, *row)
+        m = Mode(s, *row, mclk=mclk)
         t = row[6]
         m.source = ('DMT' if t in (DMT_640_480, DMT_800_600, DMT_1024_768, DMT_1280_1024) else
                     'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
@@ -493,8 +499,9 @@ def generate(vgaref: str) -> str:
     assert e[0x09] == 0xEF and e[0x0A:0x0A + 0x19] == [
         0x5F, 0x4F, 0x50, 0x82, 0x52, 0x9E, 0x0B, 0x3E, 0x00, 0x40, 0, 0, 0, 0, 0, 0,
         0xEA, 0x8C, 0xDF, 0x50, 0x00, 0xDF, 0x0B, 0xE3, 0xFF], e
-    assert [(r[0], r[2]) for r in m101.cr_rows()] == [(0x67, 0), (0x51, 0), (0x50, 0x40), (0x5D, 0),
-                                                       (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17), (0x54, 0xD8)]
+    assert [(r[0], r[2]) for r in m101.cr_rows()][:-1] == [(0x67, 0), (0x51, 0), (0x50, 0x40), (0x5D, 0),
+                                                            (0x5E, 0x40), (0x3B, 0x5A), (0x3A, 0x17)]
+    assert m101.cr_rows()[-1][0] == 0x54
     assert m101.pll is not None and m101.pll[:3] == (40, 1, 3)
 
     out = ['; vbe/vesaparm.inc - the VESA modes of this ROM (VBE12 4): the mode list, one row per mode, the',
@@ -505,6 +512,7 @@ def generate(vgaref: str) -> str:
            '; A row (VM_*, modes.inc): bytes 0-7 a std_modes row (TM_*), then the VESA number, the',
            '; ModeInfoBlock head, the parameter table entry, the CRTC and sequencer lists, and the bytes',
            '; of one image (all planes; 0 in a text mode, whose pages are in the head).',
+           '; The display FIFO M for an MCLK of %.2f MHz (build.py --mclk writes this file for its MCLK).' % mclk,
            ';']
     for m in ms:
         out += ['; ' + l for l in m.summary()]
@@ -549,8 +557,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('-o', default=OUT)
     ap.add_argument('--check', action='store_true', help='exit 1 when -o differs from what is generated')
+    ap.add_argument('--mclk', type=float, default=MCLK_DEFAULT,
+                    help='the MCLK in MHz the FIFO M is for, the PLL output (default %.2f)' % MCLK_DEFAULT)
     a = ap.parse_args()
-    text = generate(vgaparm.VGAREF)
+    text = generate(vgaparm.VGAREF, a.mclk)
     if a.check:
         if not os.path.exists(a.o) or open(a.o).read() != text:
             print('vesaparm.py: %s differs from what vesaparm.py generates' % a.o)

@@ -24,7 +24,8 @@ Tests
   mclk_build       build.py --mclk (make MCLK=): the POST-23 examples 50, 55, 60, 69.8 and 70 MHz each
                    build an image whose POST loads the SR10/SR11 of that table and signs on with the
                    clock, SRA bit 7 (2-MCLK CPU writes) after POST and after mode 12h 1 at 50 and 55
-                   MHz and 0 from 60 MHz on (issue #186); 49.9 and 70.1 MHz are refused (POST-22).
+                   MHz and 0 from 60 MHz on (issue #186), the FIFO M of 105h (2 MB) after 4F02h that
+                   clock's (MODE-137); 49.9 and 70.1 MHz are refused (POST-22).
                    SKIP without NASM or build/fonts
   rom.*            every test of rom_test.py (make vbios-test), on a machine of its own
   mode.00h-13h     INT 10h AH=00h for each standard mode: AH=0Fh, the BIOS data area (0040:0049h, 4Ah,
@@ -573,18 +574,20 @@ def t_mclk_build(c: Ctx) -> str:
     """build.py --mclk: the PLL setting of each POST-23 example (spec A) is what POST loads into
     SR10/SR11, and the sign-on shows its clock; requests outside 50-70 MHz are refused (POST-22).
     SRA bit 7 (2-MCLK CPU writes) after POST (mode 03h) and after mode 12h is 1 below 57 MHz and 0
-    from there on (T32/64 SRA; POST-20; mode/s3regs.inc; issue #186)."""
+    from there on (T32/64 SRA; POST-20; mode/s3regs.inc; issue #186). The display FIFO M after 4F02h
+    105h with 2 MB follows the MCLK (MODE-137: floor(128 x MCLK / (9 x 65.15 MHz)) - 1)."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
     if not os.path.isdir(fonts):
         raise Skip('%s not found (make fonts)' % fonts)
     build = os.path.join(REPO, 'src', 'rom', 'build.py')
-    # POST-23: the asked MHz, SR10, SR11, the sign-on's MHz and SRA bit 7 (POST-20)
-    table = ((50, 0x41, 0x28, '50.1', 0x80), (55, 0x46, 0x79, '55.0', 0x80), (60, 0x42, 0x41, '60.0', 0),
-             (69.8, 0x22, 0x25, '69.8', 0), (70, 0x27, 0x56, '70.0', 0))
+    # POST-23: the asked MHz, SR10, SR11, the sign-on's MHz, SRA bit 7 (POST-20) and the FIFO M of
+    # 105h with 2 MB (MODE-137, 1024x768 at 65.15 MHz, a byte a pixel)
+    table = ((50, 0x41, 0x28, '50.1', 0x80, 9), (55, 0x46, 0x79, '55.0', 0x80, 11), (60, 0x42, 0x41, '60.0', 0, 12),
+             (69.8, 0x22, 0x25, '69.8', 0, 14), (70, 0x27, 0x56, '70.0', 0, 14))
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, 'mclk.vbi')
-        for mhz, sr10, sr11, shown, sra7 in table:
+        for mhz, sr10, sr11, shown, sra7, fifo_m in table:
             subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out,
                             '--sha', '00000000', '--mclk', str(mhz)], check=True, capture_output=True)
             m = rom_test.Recorder(open(out, 'rb').read())     # records the sign-on's teletype text
@@ -601,6 +604,10 @@ def t_mclk_build(c: Ctx) -> str:
                   % (mhz, sra, sra7 >> 7))
             text = m.tty.decode('ascii', 'replace')
             check(' %sMHz\r\n' % shown in text, '--mclk %s: sign-on %r, expected %s MHz' % (mhz, text, shown))
+            m.far_call(b'\xB8\x02\x4F\xBB\x05\x01\xCD\x10\xF4')
+            cr54 = m.r['crtc'].get(0x54, 0)
+            check(cr54 == fifo_m << 3, '--mclk %s: CR54 = %02Xh after 4F02h 105h, expected %02Xh (FIFO M %d,'
+                  ' MODE-137)' % (mhz, cr54, fifo_m << 3, fifo_m))
         for mhz in (49.9, 70.1):
             r = subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out,
                                 '--mclk', str(mhz)], capture_output=True, text=True)
@@ -4846,7 +4853,8 @@ def _vbe_set_101(c: Ctx, m: Machine) -> None:
     left = sum(1 for x in m.vram if x)
     check(not left, 'VBE-43: %d of %d bytes of video memory not cleared' % (left, len(m.vram)))
     cr, sr = m.r['crtc'], m.r['seq']
-    want = {0x31: 0x09, 0x32: 0x00, 0x13: 0x50, 0x0C: 0, 0x0D: 0, 0x69: 0, 0x6A: 0, 0x50: 0x40, 0x43: 0, 0x67: 0, 0x54: 0xD8,
+    # CR54: MODE-136's D8h (M = 27) is for 50.11 MHz; by MODE-137 the default build's 55.04 MHz gives M = 30
+    want = {0x31: 0x09, 0x32: 0x00, 0x13: 0x50, 0x0C: 0, 0x0D: 0, 0x69: 0, 0x6A: 0, 0x50: 0x40, 0x43: 0, 0x67: 0, 0x54: 0xF0,
             0x60: 0xFF, 0x42: 0, 0x5D: 0, 0x5E: 0x40, 0x3B: 0x5A, 0x18: 0xFF}
     bad = ['CR%02X %02X (%02X)' % (k, cr.get(k, 0), v) for k, v in want.items() if cr.get(k, 0) != v]
     bad += ['CR35 bits 3-0 %X' % (cr.get(0x35, 0) & 15)] if cr.get(0x35, 0) & 15 else []

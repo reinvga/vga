@@ -15,7 +15,10 @@ knows a repeated call by the INT 10h vector (s3trio64.asm init).
 
 --mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 55): the
 PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
-NASM as MCLK_SR10/MCLK_SR11 (post.inc post_mclk).
+NASM as MCLK_SR10/MCLK_SR11 (post.inc post_mclk). The display FIFO M of the VESA modes depends
+on the MCLK too, so vbe/vesaparm.inc is written here for that MCLK (vesaparm.generate) into the
+temporary folder NASM runs in: NASM looks for an include in its current folder before the -i ones
+(NASM manual 4.6.1), so the build takes that file, not the tree's (the default MCLK's).
 
 A PCI 2.1 POST skips an image whose vendor/device IDs do not match the
 card (PCI 2.3 section 6.3.2), so pass the card's real IDs when it is not
@@ -43,12 +46,15 @@ import sys
 import tempfile
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "s3trio64.asm")
+sys.path.insert(0, os.path.dirname(SRC))
+import vesaparm  # noqa: E402
+import vgaparm  # noqa: E402
 FONT_FILES = ("VGA-ROM.F08", "VGA-ROM.F14", "ROM8X16.BIN", "ALT9X14.BIN", "ALT9X16.BIN")
 IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.8.9"
+VERSION = "0.8.10"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -194,6 +200,8 @@ def main() -> None:
     if not MCLK_MIN <= args.mclk <= MCLK_MAX:
         die("--mclk must be %g to %g MHz (POST-22)" % (MCLK_MIN, MCLK_MAX))
     sr10, sr11 = mclk_pll(args.mclk)
+    mhz = pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5)
+    nasm = os.path.abspath(args.nasm) if os.sep in args.nasm else args.nasm    # NASM runs in td
 
     for name in FONT_FILES:
         if not os.path.isfile(os.path.join(args.fonts, name)):
@@ -205,15 +213,18 @@ def main() -> None:
         mapfile = os.path.join(td, "hello.map")
         # the fonts are the last bytes of the image: s3trio64.asm places them by their total size
         font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
-        r = subprocess.run([args.nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
+        os.mkdir(os.path.join(td, "vbe"))
+        with open(os.path.join(td, "vbe", "vesaparm.inc"), "w") as f:
+            f.write(vesaparm.generate(vgaparm.VGAREF, mhz))
+        r = subprocess.run([nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
                            + ['-DREIN_VERSION="%s"' % field(version(args.sha))]
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
-                           + ["-DMCLK_SRA=0x%02X" % mclk_sra(pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5))]
+                           + ["-DMCLK_SRA=0x%02X" % mclk_sra(mhz)]
                            + (["-DDIAG"] if args.diag else [])
                            + ["--before", "[map sections %s]" % mapfile] + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # the topic folders
-                            "-o", binfile, SRC])
+                            "-o", binfile, SRC], cwd=td)
         if r.returncode:
             die("NASM failed with exit code %d" % r.returncode)
         with open(binfile, "rb") as f:
@@ -251,8 +262,7 @@ def main() -> None:
               "6.3.2): build with --vendor and --device", file=sys.stderr)
     print("build.py: %s, %d KB: %d x the %d KB image, checksum %02Xh"
           % (args.out, len(out) // 1024, len(out) // IMAGE_SIZE, IMAGE_SIZE // 1024, rom[6]))
-    mhz = pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5)
-    print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh, SRA bit 7 = %d"
+    print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh, SRA bit 7 = %d, FIFO M for it"
           % (mhz, args.mclk, sr10, sr11, mclk_sra(mhz) >> 7))
     print("build.py: free space %d bytes (%.2f KB) of the %d KB image, between the code and the"
           " mode data" % (free, free / 1024, IMAGE_SIZE // 1024))
