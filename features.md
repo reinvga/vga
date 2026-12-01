@@ -109,11 +109,11 @@ set. The display FIFO is set per mode.
 
 ### Output and the graphics engine
 
-- The BIOS text and pixel calls draw in the text modes and in 102h. In the 256-colour modes 100h,
-  101h, 103h, 105h and 107h and the direct colour modes 10Dh-117h AH=0Eh draws too, so DOS output
-  is seen (#74, #77).
-- The graphics engine clears video memory at a VESA mode set (one fill), and scrolls the AH=0Eh
-  text in the 256-colour and direct colour modes.
+- The BIOS text and pixel calls (AH=06h-0Eh, 13h) draw in every VESA mode but 104h: the text
+  modes, 102h, the 256-colour modes 100h, 101h, 103h, 105h and 107h and the direct colour modes
+  10Dh-117h (ModeAttributes D2 = 1; #74, #77), so DOS output is seen there.
+- The graphics engine clears video memory at a VESA mode set (one fill), and moves the lines of a
+  scroll in the 256-colour and direct colour modes.
 
 ## The tools
 
@@ -122,7 +122,7 @@ DOS tools for a 386 or later; each runs on any VGA BIOS (a stock one too) and on
 
 | Tool | What it does |
 | --- | --- |
-| VALIDATE | Tests the video BIOS against public sources: POST, chip ID, memory clock and type, every VGA mode against the IBM reference, the BIOS functions, every VESA mode and VBE function, AH=0Eh text in the 256-colour and direct colour modes, graphics engine fill speed (INFO). One PASS, FAIL, WARN, INFO or SKIP line per test, in eight groups (`/G`) |
+| VALIDATE | Tests the video BIOS against public sources: POST, chip ID, memory clock and type, every VGA mode against the IBM reference, the BIOS functions, every VESA mode and VBE function, the BIOS text and pixel calls in the 256-colour and direct colour modes, graphics engine fill speed (INFO). One PASS, FAIL, WARN, INFO or SKIP line per test, in eight groups (`/G`) |
 | VBESHOW | Shows each VESA mode the BIOS lists with a frame and a pattern, and measures its refresh, line frequency and total lines; interactive, every mode in turn or robot; register overrides (`/O`) and an LCD phase pattern (`/L`) |
 | VGASHOW, EGASHOW, CGASHOW | The same for the standard modes 00h-13h, split by adapter: 400-line text and 11h-13h, 350-line text and 0Dh-10h, 200-line text and 04h-06h |
 | DACDUMP | Prints the miscellaneous output register and the 256 DAC entries |

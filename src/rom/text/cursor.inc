@@ -135,6 +135,9 @@ i10_set_page:
         movzx bx, byte [bp+CALLER_AL]
         and bx, 7
         mov dl, [cs:di+TM_FLAGS]        ; DL = the memory model
+        test dl, TM_BANKED
+        jnz int10_return        ; a VESA packed or direct colour mode: one page, and the display
+                                ; start is 4F07h's (project choice, gfx/vesa.inc)
         test dl, TM_GRAPHICS
         jz .set
         call gfx_page_mask

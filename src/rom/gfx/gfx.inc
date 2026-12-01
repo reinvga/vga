@@ -147,13 +147,15 @@ gfx_cursor:
 ; colour is not 0; AL = 00h when none matches. The font: 256 codes at INT 43h, or in the CGA
 ; modes 00h-7Fh at INT 43h and 80h-FFh at INT 1Fh (B08-3). AH is not defined (B08-6) and comes
 ; back as given. The routine of the memory model reads the cell's pattern (planar_pattern,
-; pattern_256, cga_pattern), which is kept on the stack below the saved registers.
+; pattern_256, cga_pattern, vesa_pattern), which is kept on the stack below the saved registers.
 ; ---------------------------------------------------------------------------
 GFX_PATTERN equ -GFX_SAVED - 32 ; [bp+GFX_PATTERN]: the cell's pattern, up to 32 lines
 
 gfx_read_char:
         call gfx_mode
         jc int10_return
+        test byte [cs:di+TM_FLAGS], TM_BANKED
+        jnz vesa_read_char          ; a VESA packed or direct colour mode: gfx/vesa.inc
         sub sp, GFX_SAVED + 32
         call gfx_begin
         call gfx_cursor         ; AX = the start of page BH, DX = its cursor
@@ -172,7 +174,15 @@ gfx_read_char:
         jmp .match
 .planar:
         call planar_pattern
-.match: call gfx_model
+.match: call glyph_match
+        mov [bp+CALLER_AL], bl
+        jmp gfx_return
+
+; glyph_match: BL = the code of the first glyph of the graphics font (B08-3, above) whose DX
+; bytes equal the pattern at [bp+GFX_PATTERN], 00h when none does. In: DS = 0040h.
+; Clobbers: AX, BX, CX, SI, DI, ES, FS.
+glyph_match:
+        call gfx_model
         mov ah, al              ; AH = the memory model
         push ds
         push word 0
@@ -197,8 +207,7 @@ gfx_read_char:
         les di, [fs:VEC_INT1F]  ; CGA: 80h-FFh from the second half (B08-3)
         jmp .code
 .found: pop ds
-        mov [bp+CALLER_AL], bl
-        jmp gfx_return
+        ret
 
 ; ---------------------------------------------------------------------------
 ; AH=09h, 0Ah in the graphics modes (B09-5 to B09-13, B0A-2): the character AL in colour BL, CX
@@ -209,6 +218,8 @@ gfx_read_char:
 gfx_write_char:
         call gfx_mode
         jc int10_return
+        test byte [cs:di+TM_FLAGS], TM_BANKED
+        jnz vesa_write_char          ; a VESA packed or direct colour mode: gfx/vesa.inc
         sub sp, GFX_SAVED
         call gfx_begin
         call gfx_cursor         ; AX = the start of page BH, DX = its cursor
@@ -232,12 +243,13 @@ gfx_write_char:
 ; AH=0Eh in the graphics modes (B0E-1, B0E-2, B0E-4 to B0E-10, B0E-12): AL at the cursor of the
 ; active page, drawn in colour BL as AH=09h with CX = 1 draws it; CR, LF, BS, BEL and the cursor
 ; as in a text mode (tty_control, tty_advance; below the last row the active page scrolls up,
-; scroll_page_up). A VESA mode without BIOS output: vesa_teletype, which draws in the packed
-; and direct colour modes only (gfx/vesatty.inc).
+; scroll_page_up). The VESA packed and direct colour modes: vesa_teletype (gfx/vesa.inc).
 ; ---------------------------------------------------------------------------
 gfx_teletype:
         call gfx_mode
-        jc vesa_teletype
+        jc int10_return
+        test byte [cs:di+TM_FLAGS], TM_BANKED
+        jnz vesa_teletype          ; a VESA packed or direct colour mode: gfx/vesa.inc
         sub sp, GFX_SAVED
         call gfx_begin
         movzx bx, byte [BDA_ACTIVE_PAGE]
@@ -269,6 +281,8 @@ gfx_teletype:
 gfx_write_string:
         call gfx_mode
         jc int10_return
+        test byte [cs:di+TM_FLAGS], TM_BANKED
+        jnz vesa_write_string          ; a VESA packed or direct colour mode: gfx/vesa.inc
         sub sp, GFX_SAVED
         call gfx_begin
         mov gs, [bp+CALLER_ES]  ; GS:SI = the string, the caller's ES:BP (FS is the font's)

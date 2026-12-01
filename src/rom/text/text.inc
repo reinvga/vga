@@ -225,7 +225,8 @@ scroll_lines:
 ; scroll_page_up: the page at DI up one line, as the teletype scrolls (B0E-10, B0E-11): the
 ; bottom line becomes blanks in the attribute its first cell had. In: ES = the text buffer, or
 ; the video memory in a graphics mode (gfx_begin), where the new line is colour 0
-; (gfx_scroll_window; vesa_scroll in a VESA packed or direct colour mode, gfx/vesatty.inc).
+; (gfx_scroll_window; vesa_scroll in a VESA packed or direct colour mode, with the locals of
+; gfx/vesa.inc).
 ; Kept: everything.
 ; In a text mode the lines of a whole page follow each other in the buffer, so lines 1 to the
 ; last move up as one block and the bottom line is one fill: the teletype scrolls at every line
@@ -260,18 +261,19 @@ scroll_page_up:
         popa
         ret
 .graphics:
-        call gfx_model
-        test al, TM_TTY
-        jz .planes
-        call vesa_scroll
-        popa
-        ret
-.planes:
         xor cx, cx              ; the whole screen ...
         mov dh, [BDA_LAST_ROW]
         mov dl, [BDA_COLUMNS]
         dec dl
         mov bx, 0x0106          ; ... one line up
+        call gfx_model
+        test al, TM_BANKED
+        jz .planes
+        mov dword [bp+DV_FILL], 0       ; the new line pixel 0, as colour 0 below
+        call vesa_scroll
+        popa
+        ret
+.planes:
         xor ah, ah              ; the new line in colour 0, the background (project choice)
         call gfx_scroll_window
         popa

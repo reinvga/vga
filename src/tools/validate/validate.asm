@@ -22,7 +22,8 @@
 ;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
 ;     blocks per mode, the DAC), the BIOS function tests, every listed VESA mode banked and linear,
 ;     the VBE 2.0 functions, AH=0Eh text in every packed and direct colour mode (issues #74, #77, dtext: all PASS on
-;     the current ROM, WARN 1 on a BIOS that draws nothing there), the datasheet register/clock/memory-mapping rules, the #200 bench
+;     the current ROM, WARN 1 on a BIOS that draws nothing there with D2 = 0) and the other output calls there
+;     (issue #74, doone: all PASS on the current ROM, SKIP where D2 = 0), the datasheet register/clock/memory-mapping rules, the #200 bench
 ;     observation section, and pass 2 (VGA modes right after a VESA mode: the one prevesa asks for
 ;     when 4F01h offers it, else the same mode banked, else 0101h; the line names the mode it set,
 ;     and a 4F02h refusal of a mode 4F01h offered is named on the line and fails with bit 80h, also
@@ -8833,8 +8834,8 @@ vesa_more:
 
 ; AH=0Eh text in the packed and direct colour modes (issues #74, #77): DOS prints its console output
 ; through INT 10h AH=0Eh, and VBE 1.2 makes the BIOS output functions optional in a VESA mode (VBE12
-; 6.3, ModeAttributes D2). Our ROM draws AH=0Eh alone in these modes (D2 stays 0; the project's
-; choice on issues #77 and #74, gfx/vesatty.inc): the glyph of INT 43h, its 1 bits DAC entry BL (at
+; 6.3, ModeAttributes D2). Our ROM draws in these modes with D2 = 1 (issue #74, Q-2026-11-25-6,
+; gfx/vesa.inc; the other output calls: doone below): the glyph of INT 43h, its 1 bits DAC entry BL (at
 ; 8 bits a pixel) or its colour packed by the mode's masks, its 0 bits 0, and below the last row the
 ; text rows move up one row. One line per packed mode at 8 bits a pixel (memory model 4) and per
 ; direct colour mode (memory model 6, 15 to 32 bits a pixel) in the 4F00h list that 4F01h marks
@@ -8904,6 +8905,7 @@ dtext:  push cs
         ja .nx
 .one:   inc word [dtn]
         call dtone
+        call doone
 .nx:    pop si
         jmp .m
 .end:   cmp word [dtn],0
@@ -8913,8 +8915,10 @@ dtext:  push cs
         int 0x10
         ret
 
-; One packed or direct colour mode, [vm] with its 4F01h block in mibuf.
-dtone:  mov byte [dtwin],0              ; the window to read through: A, else B
+; One packed or direct colour mode, [vm] with its 4F01h block in mibuf. [dtok] = 1 once the mode is
+; set and the fields below are read (doone runs then).
+dtone:  mov byte [dtok],0
+        mov byte [dtwin],0              ; the window to read through: A, else B
         mov ax,[mibuf+8]
         mov dl,[mibuf+2]
         and dl,3
@@ -8941,7 +8945,8 @@ dtone:  mov byte [dtwin],0              ; the window to read through: A, else B
         call phex4
         FAILB 0x80
         jmp tend
-.set:   movzx eax,word [mibuf+4]        ; granularity KB, 0 taken as 64
+.set:   mov byte [dtok],1
+        movzx eax,word [mibuf+4]        ; granularity KB, 0 taken as 64
         or ax,ax
         jnz .g
         mov ax,64
@@ -9141,6 +9146,224 @@ dtone:  mov byte [dtwin],0              ; the window to read through: A, else B
         call dtcell8
         jmp tend
 
+; ---------------------------------------------------------------------------
+; VBE  BIOS output in mode xxxx (issue #74, Q-2026-11-25-6): with ModeAttributes D2 = 1 the BIOS
+; supports every output function in the mode (VBE12 6.3, VBE-31). After dtone, in each packed and
+; direct colour mode it tested, a fresh 4F02h, read back through the same window (rdvb, dtcell),
+; the calls drawing as in mode 13h (B09-13 background BH, B08-5, B0C-2, B06-7):
+;   AH=09h "A" in colour 0Fh on background 01h, CX = 2, at row 2 column 3 (the third cell left as
+;   it was); "C" in 0Fh on 0 at row 4 column 6, then AH=08h there; AH=0Ch colour 0Eh at the last
+;   pixel (XResolution - 1, YResolution - 1), its bytes in video memory (DX x the bytes of a line +
+;   CX x the bytes of a pixel) and AH=0Dh there; rows 6, 7 and 8 "K", "L", "M" across the screen,
+;   then AH=06h up 1 (BH = 02h) and AH=07h down 1 (BH = 0Eh) on the window of rows 6-8 and the four
+;   columns around the middle, where a scan line of two engine lines splits (our ROM moves lines
+;   with the graphics engine, gfx/vesascroll.inc).
+; The expected pixel of a colour: dtpix (as dtext's). The caller's bank (4F05h, 1) is set before
+; AH=09h and each scroll and must be there after them.
+; Fail bits:
+;   1 a cell of AH=09h wrong (the glyph in 0Fh on 01h) or the third cell drawn, 2 AH=08h did not return
+;   "C", 4 the pixel of AH=0Ch wrong in video memory or AH=0Dh not 0Eh, 8 after AH=06h a cell of the
+;   window not one row up, its new row not colour 02h or a cell beside it changed, 10h after AH=07h a
+;   cell not one row down or the new row not colour 0Eh, 20h the caller's bank changed by a call,
+;   80h 4F02h refused the mode
+; SKIP when the mode reports D2 = 0 (VBE 1.2 allows a BIOS without output functions there); nothing
+; when dtone could not set or read the mode (its own line says why).
+; /V: the first wrong pixel of each cell (D:DTX, dtcell).
+; ---------------------------------------------------------------------------
+doone:  cmp byte [dtok],0
+        je .r
+        test byte [mibuf],4
+        jnz .go
+        SKIPL C_VBE,'BIOS output in a VESA mode','ModeAttributes D2 = 0'
+.r:     ret
+.go:    TB C_VBE,'BIOS output in mode '
+        mov ax,[vm]
+        call phex4
+        call tdots
+        mov bx,[vm]
+        call setm
+        cmp ax,0x004F
+        je .set
+        PS 'set '
+        call phex4
+        FAILB 0x80
+        jmp tend
+.set:   mov word [dtcurb],0xFFFF        ; the bank rdvb set is gone
+        ; AH=09h: "A" twice in 0Fh on 01h
+        call dtbank1
+        mov dx,0x0203
+        call dtcur
+        mov ax,0x0941
+        mov bx,0x010F
+        mov cx,2
+        int 0x10
+        call dtbchk
+        mov al,0x01
+        call dtpix
+        mov [dtbgp],edx
+        mov word [dtr],2
+        mov word [dtc],3
+        mov al,'A'
+        mov edx,[dtwhite]
+        call dtcell
+        jc .f1
+        inc word [dtc]
+        call dtcell
+        jc .f1
+        mov dword [dtbgp],0
+        inc word [dtc]
+        mov al,' '
+        call dtcell
+        jnc .t2
+.f1:    FAILB 1
+.t2:    mov dword [dtbgp],0
+        ; AH=08h on "C" in 0Fh on 0
+        mov dx,0x0406
+        call dtcur
+        mov ax,0x0943
+        mov bx,0x000F
+        mov cx,1
+        int 0x10
+        mov ax,0x0800
+        xor bh,bh
+        int 0x10
+        cmp al,'C'
+        je .t4
+        FAILB 2
+.t4:    ; AH=0Ch/0Dh at the last pixel
+        mov cx,[mibuf+0x12]
+        dec cx
+        mov dx,[mibuf+0x14]
+        dec dx
+        mov ax,0x0C0E
+        xor bh,bh
+        int 0x10
+        mov ax,0x0D00
+        int 0x10
+        cmp al,0x0E
+        jne .f4
+        movzx eax,dx                    ; the pixel's bytes: DX x the line + CX x the pixel
+        imul eax,[dtbpl]
+        movzx ecx,cx
+        movzx ebx,word [dtpb]
+        imul ecx,ebx
+        add eax,ecx
+        mov edi,eax
+        mov ecx,ebx
+        xor edx,edx
+.pb:    dec ecx
+        lea eax,[edi+ecx]
+        call rdvb
+        shl edx,8
+        mov dl,al
+        or ecx,ecx
+        jnz .pb
+        push edx
+        mov al,0x0E
+        call dtpix
+        pop eax
+        cmp eax,edx
+        je .t8
+.f4:    FAILB 4
+.t8:    ; rows 6-8: "K", "L", "M"
+        xor si,si
+.row:   mov dx,si
+        add dx,6
+        shl dx,8
+        call dtcur
+        mov ax,si
+        add ax,0x094B
+        mov bx,0x000F
+        mov cx,[dtcols]
+        int 0x10
+        inc si
+        cmp si,3
+        jb .row
+        mov ax,[dtcols]
+        shr ax,1
+        sub ax,2
+        mov [dtwl],ax
+        call dtbank1
+        mov ax,0x0601
+        mov bh,0x02
+        call dtwin4
+        call dtbchk
+        mov word [dtr],6                ; up 1: "L" on row 6, "M" on row 7, row 8 colour 02h
+        mov ax,[dtwl]
+        mov [dtc],ax
+        mov al,'L'
+        mov edx,[dtwhite]
+        call dtcell
+        jc .f8
+        mov word [dtr],7
+        add word [dtc],3
+        mov al,'M'
+        call dtcell
+        jc .f8
+        mov word [dtr],6                ; beside the window: "K" as it was
+        inc word [dtc]
+        mov al,'K'
+        call dtcell
+        jc .f8
+        sub word [dtc],5
+        call dtcell
+        jc .f8
+        mov word [dtr],8
+        inc word [dtc]
+        mov al,0x02
+        call dtpix
+        mov [dtbgp],edx
+        mov al,' '
+        call dtcell
+        mov dword [dtbgp],0
+        jnc .t10
+.f8:    FAILB 8
+.t10:   call dtbank1
+        mov ax,0x0701
+        mov bh,0x0E
+        call dtwin4
+        call dtbchk
+        mov word [dtr],7                ; down 1: "L" on row 7, "M" on row 8, row 6 colour 0Eh
+        mov ax,[dtwl]
+        mov [dtc],ax
+        mov al,'L'
+        mov edx,[dtwhite]
+        call dtcell
+        jc .f10
+        mov word [dtr],8
+        add word [dtc],3
+        mov al,'M'
+        call dtcell
+        jc .f10
+        mov word [dtr],6
+        mov al,0x0E
+        call dtpix
+        mov [dtbgp],edx
+        mov al,' '
+        call dtcell
+        mov dword [dtbgp],0
+        jnc .end
+.f10:   FAILB 0x10
+.end:   jmp tend
+
+dtwin4: mov ch,6                        ; AX, BH: scroll the window of rows 6-8, columns [dtwl] to +3
+        mov cl,[dtwl]
+        mov dh,8
+        mov dl,cl
+        add dl,3
+        int 0x10
+        ret
+
+dtpix:  movzx edx,al                    ; AL = DAC entry -> EDX = its pixel (at 8 bits the entry)
+        cmp word [dtpb],1
+        je .r
+        pushad
+        call dtcolour
+        mov [dtwant],edx
+        popad
+        mov edx,[dtwant]
+.r:     ret
+
 dtput:  mov bl,0x0F                     ; AL the character in colour 0Fh
 dtputc: xor bh,bh                       ; AL the character in colour BL
         int 0x10
@@ -9217,7 +9440,7 @@ dtcolour:
         ret
 
 ; The cell at row [dtr], column [dtc]: CF when a pixel is not the glyph of AL from the INT 43h font,
-; its 1 bits EDX and its 0 bits 0; [dtany] = 1 when any pixel of the cell is not 0. The first wrong
+; its 1 bits EDX and its 0 bits [dtbgp] (0 but in doone); [dtany] = 1 when any pixel of the cell is not 0. The first wrong
 ; pixel goes to /V as D:DTX r= c= l= x= got= exp=. Keeps every register.
 dtcell: pushad
         push fs
@@ -9258,7 +9481,7 @@ dtcell: pushad
         or edx,edx
         jz .z
         mov byte [dtany],1
-.z:     xor ebx,ebx
+.z:     mov ebx,[dtbgp]                 ; a 0 bit: the background
         shl byte [dtg],1
         jnc .e
         mov ebx,[dtwant]
@@ -11818,6 +12041,9 @@ dtl     dw 0
 dtx     dw 0
 dtn     dw 0                            ; the modes tested
 dtwin   db 0
+dtbgp   dd 0                            ; dtcell: the pixel of a 0 bit
+dtwl    dw 0                            ; doone: the scroll window's left column
+dtok    db 0                            ; dtone set the mode and read its fields
 dtany   db 0
 dtbad   db 0
 dtg     db 0

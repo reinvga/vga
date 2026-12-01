@@ -57,7 +57,7 @@ VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 | --- | --- |
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
-| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode, the geometry and colours of each AH=0Eh text test and its first wrong pixel, the PIT counts of each engine fill run |
+| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode, the geometry and colours of each AH=0Eh text test and the first wrong pixel of each cell it or the BIOS output test reads, the PIT counts of each engine fill run |
 | `/G tag[,tag...]` | run only these test groups (below) |
 | `/H`, `/?` | the help |
 
@@ -73,6 +73,16 @@ D2 = 0 (VBE 1.2 allows it) and FAIL 40h when D2 = 1. The fail bits are in the co
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM every line
 passes, in the emulator (`validate_vbe`, negative controls in `validate_vesa_text`); the direct
 colour modes on the cards too, the 256-colour modes card run pending.
+
+The other BIOS output calls in the same modes (issue #74): one line `BIOS output in mode xxxx` after
+each AH=0Eh line, when ModeAttributes D2 = 1 (a SKIP line when D2 = 0, which VBE 1.2 allows). After a
+fresh mode set it checks AH=09h (colour BL on background BH, CX cells), AH=08h, AH=0Ch/0Dh at the last
+pixel (its bytes in video memory too), and AH=06h up and AH=07h down on a window across the middle
+column, with the new lines' colour BH and the cells beside the window; all read back through the
+bank window, and the caller's bank (4F05h) must survive the calls. The fail bits are in the comment
+of `doone` in [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM
+every line passes in the emulator (`validate_vbe`; negative control in `validate_vesa_text`, AH=07h
+a no-op fails every line with 10h); card run pending.
 
 Window B and VBE calls in a standard mode: one line `VBE window B, 4F05-4F07 in std modes` in the
 `vesafn` group. In 101h, on a BIOS with one window (4F01h WinBAttributes bit 0 clear), 4F05h for

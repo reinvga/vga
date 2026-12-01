@@ -414,7 +414,7 @@ class Mode:
             return 'TM_VESA'
         if self.kind == 'planar':
             return 'TM_PLANAR | TM_VESA' + (' | TM_OUTPUT' if self.output else '')
-        return 'TM_256 | TM_VESA | TM_TTY'                  # AH=0Eh draws (gfx/vesatty.inc)
+        return 'TM_256 | TM_VESA | TM_BANKED'               # the BIOS output (gfx/vesa.inc)
 
     def state(self) -> str:
         """TM_STATE (AH=1Bh): colours as a power of two (0 where 2^16 and 2^24 do not fit the
@@ -428,7 +428,7 @@ class Mode:
 
     def info_head(self) -> list[str]:
         """The ModeInfoBlock up to 27h (VBE12 6.3; offsets VBE20 4.3) as NASM lines."""
-        attr = 0x0F if self.text else 0x1F if self.output else 0x1B     # D2: BIOS output (VBE-31)
+        attr = 0x0F if self.text else 0x1F if self.output or self.enhanced else 0x1B   # D2 (VBE-31, gfx/vesa.inc)
         if self.text:
             # VBE20's text examples: window at B800h, 32 KB, D0 = 0; no window function
             win = ['db 0x06, 0x00', 'dw 32, 32', 'dw 0xB800, 0x0000', 'dw 0, 0']
