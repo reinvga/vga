@@ -118,6 +118,8 @@ set. The display FIFO is set per mode.
 - The BIOS text and pixel calls (AH=06h-0Eh, 13h) draw in every VESA mode but 104h: the text
   modes, 102h, the 256-colour modes 100h, 101h, 103h, 105h and 107h and the direct colour modes
   10Dh-117h (ModeAttributes D2 = 1; #74, #77), so DOS output is seen there.
+  No output in 104h is a project decision: games do not use that mode (#75). Which of these calls
+  real programs make: [docs/vesa-survey.md](docs/vesa-survey.md).
 - The graphics engine clears video memory at a VESA mode set (one fill), and moves the lines of a
   scroll in the 256-colour and direct colour modes.
 
