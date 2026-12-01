@@ -104,7 +104,8 @@ What the cards showed that the data book and the emulators do not; each comes wi
   under Windows 98 when the mouse moved, on every 764 card, worst on the 1 MB VI-940 (32-bit bus,
   64-byte FIFO, the slowest DRAM straps). M is now the bound for an entry cycle of 9 MCLKs on each
   of the M + 1 cycles (T32/64 7.4, "6-9 MCLKs") within the time the installed memory's FIFO lasts,
-  so two values a mode (VM_FIFO1 for 1 MB, rom_test `vbe_fifo_m`). Test builds on the cards: at the
+  so two values a mode (VM_FIFO1 for 1 MB, rom_test `vbe_fifo_m`), at the MCLK of the build
+  (MODE-137): build.py writes vbe/vesaparm.inc for its `--mclk` (tests.py `mclk_build`). Test builds on the cards: at the
   bound clean, above it streaks. Issue #156; a measured M is planned in #157; Q-2026-11-26-2.
 - POST restarts the pixel clock PLL. On the Hercules Terminator 64 (86C765) the DCLK PLL does not
   run after some power-ons, on every ROM up to 0.8.0: the picture stays black with sync, 3DAh does

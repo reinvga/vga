@@ -43,6 +43,8 @@ VBIOS = build/video/rein/86c764_or_765.vbi
 DIAGBIOS = build/diag/video/rein/86c764_or_765-diag.vbi
 # the ROM source: s3trio64.asm and the .inc files it includes, in src/rom and its topic folders
 ROM_INCS = $(wildcard src/rom/*.inc src/rom/*/*.inc)
+# build.py and what it writes vbe/vesaparm.inc with for the build's MCLK (the display FIFO M, MODE-137)
+ROM_GEN = src/rom/build.py src/rom/vesaparm.py src/rom/vgaparm.py src/tools/validate/vgaref.inc
 # PAD (the file size in KB, the image in every 32 KB block) is not a prerequisite of $(VBIOS):
 # after changing it, make clean first
 PAD ?= 64
@@ -170,7 +172,7 @@ build/FONTS.TXT: src/rom/FONTS.TXT | build
 # 86c764p-hi.vbi (the image in the upper half alone; both halves now hold the image, ROM-4),
 # 86c764p.vbi, then 86c764.vbi and its copy 86c765.vbi (now one file, 86c764_or_765.vbi, as the
 # image serves the 86C764-P, the 86C764X and the 86C765 alike)
-$(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt build/mclk.txt | build/video/rein
+$(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt build/mclk.txt | build/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 	rm -f $(addprefix build/video/rein/,86c764p-hi.vbi 86c764p.vbi 86c764.vbi 86c765.vbi)
 
@@ -181,7 +183,7 @@ build/diag/video/rein:
 
 # the diagnostic build: the same image with NASM -DDIAG (diag.inc); the rm: its name before the one
 # image, vbios-86c764-diag.vbi
-$(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) src/rom/build.py $(FONTS) build/sha.txt build/mclk.txt | build/diag/video/rein
+$(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt build/mclk.txt | build/diag/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 	rm -f build/diag/video/rein/vbios-86c764-diag.vbi
 
