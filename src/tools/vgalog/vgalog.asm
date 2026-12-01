@@ -16,6 +16,8 @@
 ;   VGALOG /M /XL    as /M, but the ring buffer is 128 KB (the last 4096 calls) instead of 32 KB
 ;                    (the last 1024); about 130 KB of conventional memory (about 194 KB with /T).
 ;                    /XL without a memory mode (/M, /T, /P, /W) is refused.
+;                    /M and /W together are refused (exit code 1, nothing installed): choose one;
+;                    /W already is memory mode, with the window function hook.
 ;   VGALOG /T        memory mode with a port trace: as /M, and during every mode set (AH=00h and AX=4F02h,
 ;                    with the calls the BIOS makes from inside them) VGALOG single-steps the BIOS and keeps
 ;                    each access to a VGA or S3 port in a second ring buffer of 64 KB (the last 16384
@@ -161,6 +163,7 @@ rbn     dw RBN                  ; active ring slots (RBNXL with /XL); /D reads i
 rmask   dw RBN-1                ; rnext mask (rbn-1; rbn is a power of two)
 rseg    dw 0                    ; the ring's segment (CS + RSEGP), set at install
 xlflag  db 0                    ; 1 = /XL was given on the command line
+mwseen  db 0                    ; pre-scan: bit 0 = /M given, bit 1 = /W given (both: refused)
 tflag   db 0                    ; 1 = port trace (/T)
 tron    db 0                    ; 1 while a traced mode set runs
 tpend   db 0                    ; an IN ran at the last trap: 1 = byte, 2 = word (value read at this one)
@@ -1005,15 +1008,24 @@ ring:                                   ; not the ring itself: it starts at rseg
 
 ; ---------------- command line ----------------
 init:   mov si,0x81
-        ; pre-scan the whole command line for /XL (with /M, /T, /P or /W): a 128 KB ring, not 32 KB
+        ; pre-scan the whole command line for /XL (with /M, /T, /P or /W): a 128 KB ring, not 32 KB;
+        ; and for /M and /W together, which is refused (the first would install, the other be lost)
 .ps:    lodsb
         cmp al,13
         je .pd
         cmp al,'/'
+        je .pw
+        cmp al,'-'
         jne .ps
-        lodsb
+.pw:    lodsb
         or al,0x20
-        cmp al,'x'
+        cmp al,'m'
+        jne .pm
+        or byte [mwseen],1
+.pm:    cmp al,'w'
+        jne .px
+        or byte [mwseen],2
+.px:    cmp al,'x'
         jne .ps
         lodsb
         or al,0x20
@@ -1021,7 +1033,14 @@ init:   mov si,0x81
         jne .ps
         mov byte [xlflag],1
         jmp .ps
-.pd:    cmp byte [xlflag],0
+.pd:    cmp byte [mwseen],3
+        jne .pl
+        mov dx,s_mw
+        mov ah,9
+        int 0x21
+        mov ax,0x4C01
+        int 0x21
+.pl:    cmp byte [xlflag],0
         je .pn
         mov word [rbn],RBNXL
         mov word [rmask],RBNXL-1
@@ -1638,6 +1657,8 @@ s_use   db 'VGALOG ',VERSION,' - logs INT 10h AH=00 and VBE 4F01/4F02/4F06 calls
         db '  VGALOG /U           unload (INT 10h restored, VGALOG.BIN closed)',13,10
         db '  VGALOG /H, /?, /HELP  this help',13,10,'$'
 s_bad   db 'VGALOG ',VERSION,': bad argument.',13,10,13,10,'$'
+s_mw    db 'VGALOG ',VERSION,': /M and /W cannot be used together, choose one of the two (/W is /M with',13,10
+        db 'the window function hook). Nothing installed.',13,10,'$'
 s_twice db 'VGALOG ',VERSION,': already installed.',13,10,'$'
 s_unl   db 'VGALOG ',VERSION,': unloaded, VGALOG.BIN closed.',13,10,'$'
 s_unlm  db 'VGALOG ',VERSION,': unloaded (memory mode; the calls not written with /D are gone).',13,10,'$'
