@@ -2,6 +2,26 @@
 
 # bios
 
+## What this project does
+
+reinVGA is an open source video BIOS (VGA BIOS) for graphics cards with the S3 Trio64 chips. The
+video BIOS is the small program on the card that starts the card when the PC is switched on and
+gives programs the screen modes and text and graphics functions they expect.
+
+We write it from scratch, using only public sources: the chip makers' data books, the VESA and IBM
+standards, and other published references. No code from the original video BIOSes is used. A
+clean-room process keeps the two apart: one side studies the original behaviour and writes a specification, the other side
+writes the code from that specification and the public sources alone. The process is described in
+[cleanroom-process.md](cleanroom-process.md).
+
+Our goals:
+
+1. **Public code that everyone can use** in their own projects. That includes people who write
+   emulators and need video ROM code they can read, debug and learn from.
+2. **Better compatibility and speed** than the original Trio64 video BIOSes.
+
+## The ROM
+
 The VBIOS, a PCI option ROM for S3 Trio64-family cards. [cleanroom.md](cleanroom.md) describes the
 clean-room distribution: its contents and the emulator setup.
 
