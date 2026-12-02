@@ -281,7 +281,7 @@ behaviour go back to the clean side, as answers through the wall.
 
 ## Limits and open items
 
-- No one can prove that an AI agent never saw vendor BIOS code in its training. The separate session
+No one can prove that an AI agent never saw vendor BIOS code in its training. The separate session
   and the similarity check reduce that risk; they do not remove it. For the project's own dirty
   material, the dirty-side repository is opted out of the GitHub Archive Program, which copies public
   repositories into long-term archives, and the GitHub Copilot setting "Allow GitHub to use my data
