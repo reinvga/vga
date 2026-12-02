@@ -392,6 +392,31 @@ to CR81-CR84 and clears CR37 bit 2 (V2 3.8), where our image has code.
 **Plan while open:** nothing changes in the ROM or the card runs. The emulator's Trio64V2 model
 (`--chip 775`) stays as it is.
 
+**Update, 2 December 2026:** issue #260 makes the 775 a target: its own image (`.vbi`) and make
+target, reusing the 764/765 code. The question was narrowed: part (1), one image for all three
+chips, is withdrawn; the GX (86C785) is left out (no card); the V2 data book already gives the
+CR36 bits 3-2 memory types, the 2 MB limit (CR69 bit 3 reserved), the MCLK limits (3.1.2), the
+340 MHz DCLK PLL (3.6), the subsystem ID mechanism (3.8), the serial port at MMFF20 and its own
+"the BIOS must" lines (SR1A bit 4 = 1 at reset, CR26 = 00h at each mode set after CR39 = A5h),
+and the clean side cites the book for those. The V2 chip rows went to a question of their own,
+Q-2026-12-02-1.
+
+**Plan while open (from 2 December 2026):** the make target, the 8901h PCI data structure and what
+the data book requires can be built and run in the emulator (`--chip 775`) before the answer; no
+775 card run has been made yet.
+
+### Q-2026-12-02-1: the Trio64V2 chip rows (open, 2 December 2026)
+
+**Background:** issue #260. The cleanroom export of 28 November 2026 (7851ace) has no `V2-` row in
+[chip-rules.md](../cleanroom-facts/s3/chip-rules.md): its allowlist lets the citations of V2-CLK-1, V2-PLL-1 and V2-REG-6 stand without
+clearing the rows, and the other chip rows outside milestones 1-4 did not cross (CH-8). The ID-INF
+owner decision cuts the INF parts of VP-ID-1 and V2-ID-1. With the 775 now a target the scope
+reason no longer holds, so the question asks for every `V2-` row, not only the four whose IDs leaked
+through as citations, and for CLK-1 on the Trio64V2 (its chip column stops at UV+).
+
+**Plan while open:** where a V2 rule is needed before the answer, the ROM cites the V2 data book
+section directly ([src/rom/CLAUDE.md](../src/rom/CLAUDE.md) allows a data book section as the source).
+
 ### Q-2026-12-01-3: CR31 bit 2 in the packed and direct colour modes (open, 1 December 2026)
 
 **Background:** issue #186. With CR31 = 09h (MODE-127) the packed and direct colour modes wrote no

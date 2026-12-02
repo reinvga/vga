@@ -180,6 +180,17 @@ class ReturnExport(unittest.TestCase):
         with open(good, 'w') as f:
             f.write(QUESTIONS.replace('POST-1, B00-7', 'M10F-1, MODE-102 (all modes), VBE-10'))
         self.assertExit(self.export(questions=good), 0)
+        shutil.rmtree(self.out)
+        os.remove(self.out + '.zip')
+        bad = os.path.join(self.tmp, 'q-range.md')          # a range needs an ID after "to"
+        with open(bad, 'w') as f:
+            f.write(QUESTIONS.replace('POST-1, B00-7', 'B06-5 to 8'))
+        self.assertExit(self.export(questions=bad), 1)
+        good = os.path.join(self.tmp, 'q-ranges.md')        # issue #261: lettered rows, ranges
+        with open(good, 'w') as f:
+            f.write(QUESTIONS.replace('POST-1, B00-7', 'POST-36c, B06-5 to B06-8,\nMODE-145 (SRA in a'
+                                      ' mode set)'))
+        self.assertExit(self.export(questions=good), 0)
 
     def test_9_commit_outside_rom_source(self) -> None:
         """Issue #34: the image names the last src/rom commit, like the sign-on (build.py), so a
