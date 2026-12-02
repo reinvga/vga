@@ -55,8 +55,8 @@ longer than that: in the EU and the EEA, 70 years after the death of the author 
 
 The dirty repository is private, uses different credentials from the clean repositories, and is inaccessible to the clean side. 
 The clean repositories were created after a special cleanroom-export, after being reviewed by a third party for leaks. 
-The dirty repository was public under a different account until 20 November 2026. The owner dates the change to private to about an hour before the first push to the 
-clean repositories. Their contents and the outstanding handover are described below.
+The dirty repository was public under a different account 27- October 20 November 2026. The owner dates the change to private to about an hour before the first push to the 
+clean repositories. In other words, the clean room code was created after it went private. Their contents and the outstanding handover are described below.
 
 Some material the dirty side works with is public, and is kept from the clean side by rule rather
 than by access: vendor BIOS images on ROM archive sites, the third-party disassembly, the source code
