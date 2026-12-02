@@ -77,7 +77,9 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   should be explained.
 - The card results are on the share: each RUNTESTS.BAT run on the test machine is a zip in
   `/srv/dosshare/rein/results/`, named `<chip>_<counter>.zip`. The highest counter for a chip is its
-  latest run, and the one below it is the previous log to compare with.
+  latest run, and the one below it is the previous log to compare with. The ROM that ran is the
+  `D:ENV VROMID=` line near the top of any `.dbg` file in the zip (`reinVGA-0.9.2-0075285b`), and
+  `CRC=` on the `D:ENV SYSBIOS=` line above it tells apart images whose text does not say.
 - SR16 and SR17 in `vgaregs.txt` are expected to differ from run to run (00h 00h, 72h E9h, 76h FDh,
   FFh FDh seen on the 764-P). The data book reserves them for S3 testing of the clock synthesizer and
   the ROM never writes them, so a change there is of no consequence and needs no explanation.
