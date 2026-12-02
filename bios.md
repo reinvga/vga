@@ -36,7 +36,8 @@ Our goals:
    people who write emulators and need video ROM code they can read, debug and learn from. Every
    rule names its public source, and the code comments say what each part does and why, with the
    source, so the ROM can be understood and checked.
-2. **Better compatibility and speed** than the original Trio64 video BIOSes.
+2. **Better compatibility** than the original Trio64 video BIOSes.
+3. **Better speed** than the original Trio64 video BIOSes.
 
 ## The ROM
 
