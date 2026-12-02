@@ -1112,26 +1112,27 @@ that a program may rely on for a BIOS to report VbeVersion 0200h.
 ROM-4, CLK-1, PLL-1, VP-SYS-1, VBE-84, MODE-136, MODE-153, V2-ID-1, V2-CLK-1, V2-PLL-1, V2-REG-6
 
 **Question:** The owner wants the ROM to support the Trio64V2/DX (86C775), the third chip of
-milestone 7, after the Trio64 and the Trio64V+. Spec A says "The 86C775 rows are still to be
-written". What must a program, and the system BIOS before the ROM runs, see on a Trio64V2/DX card
-for the ROM to support it? In particular: (1) the image: the PCI data structure carries device ID
-8811h (ROM-2), and the 775 answers 8901h, so a PCI 2.1 system BIOS skips the image on it. May one
-64 KB EEPROM image serve the 764, the 765 and the 775 (two PCI data structures, one per 32 KB half
-of ROM-4, or a PCI 3.0 device list), or must the 775 get an image of its own? (2) the PCI subsystem
-ID (V2 3.8): with CR37 bit 2 = 1 at power-on, the chip answers the system BIOS's reads of
-configuration 2Ch-2Fh from ROM bytes C0040h-C0043h, until the video BIOS copies them to CR81-CR84
-and clears CR37 bit 2. What must those four bytes hold in an image of ours, which values a program
-may then read at 2Ch-2Fh and in CR81-CR84, and whether a warm boot changes them; (3) the
-identification (CR2D = 89h, CR2E = 01h, CR2F by stepping; the DX and the GX, 86C785) and the
-Trio64V+ rows (POST-44 to POST-50) that hold on a Trio64V2 as written, and those that change; (4)
-memory: the CR36 memory types (EDO, the GX's SGRAM, V2 3.1), the sizes up to 4 MB, the memory test,
-and the DRAM timing a program may rely on (V2 3.1.2); (5) the clocks: the MCLK limit and default
-(POST-22, POST-23), the DCLK limit per colour mode (V2-CLK-1, V2 3.6: the PLL up to 340 MHz) and
-the third R bit (SR12 bit 7, V2-PLL-1), and whether SR15 and the load sequence of POST-25 hold; (6)
-the mode set: the display FIFO M and fetch registers (MODE-136, MODE-153, V2 3.2.5), SR01 bit 5
-(V2-REG-6: up to 3 HSYNCs before the screen goes off), and the VESA modes and refresh rates the
-chip and 2 MB of EDO allow; (7) DDC: decision M7-DDC judges DDC on the 775 (the GW503A); the
-answers of 4F15h (VBE-84 for a Trio64V2) and the serial port register a program uses for it.
+milestone 7, after the Trio64 and the Trio64V+ (issue #260). Spec A says "The 86C775 rows are still
+to be written". The owner has decided that the 775 gets an image of its own, built next to the
+764/765 image, so the question of one image for all three chips is withdrawn; the GX (86C785) is
+left out, as the project has no GX card to test SGRAM on. The V2 chip rows themselves are asked
+for in Q-2026-12-02-1. What must a program, and the system BIOS before the ROM runs, see on a
+Trio64V2/DX card for the ROM to support it? In particular: (1) the image: the ROM-2 and ROM-4 rows
+for a 775 image (PCI data structure with device ID 8901h); (2) the PCI subsystem ID (V2 3.8): with
+CR37 bit 2 = 1 at power-on, the chip answers the system BIOS's reads of configuration 2Ch-2Fh from
+ROM bytes C0040h-C0043h, until the video BIOS copies them to CR81-CR84 and clears CR37 bit 2. What
+must those four bytes hold in an image of ours, which values a program may then read at 2Ch-2Fh and
+in CR81-CR84, whether a warm boot changes them, and whether a display driver depends on them; (3)
+the identification (CR2D = 89h, CR2E = 01h, CR2F by stepping) and the Trio64V+ rows (POST-44 to
+POST-50, POST-25) that hold on a Trio64V2/DX as written, and those that change; (4) memory: the
+size detection and memory test with 1 MB and 2 MB (V2 4.1 makes CR69 bit 3 reserved, 2 MB at
+most), and the memory clock and DRAM timing a program may rely on with the CR36 bits 3-2 memory
+types (V2 3.1.2 gives the limits, 66 MHz fast page and 60 MHz 1-cycle EDO, not the value to use);
+(5) the mode set: the display FIFO values per mode (MODE-136, MODE-153; V2 4.1 moves the CR54 M
+bits, CR54 bit 2 now the lsb; V2 3.2.5 adds CR85 and the L parameters of CR90-CR93, which it ties
+to the Streams Processor), and the VESA modes and refresh rates the chip allows with 1 MB and 2 MB
+of EDO; (6) DDC: decision M7-DDC judges DDC on the 775 (the GW503A); the answers of 4F15h (VBE-84
+for a Trio64V2), with the serial port at MMFF20 as on the Trio64V+ (Q-2026-11-28-4).
 
 **Observed:** Clean ROM 0.8.1 (main 9b489d4) has no Trio64V2 code: its PCI data structure has
 5333h:8811h, POST identifies a Trio64 (CR2E 10h/11h) or a Trio64V+ (CR2F bit 6), and bytes
@@ -1139,23 +1140,25 @@ answers of 4F15h (VBE-84 for a Trio64V2) and the serial port register a program 
 GW503A (2 MB EDO, PCI 5333:8901) and the ST775C (rev C, 1 MB EDO), has run it. The emulator has a
 Trio64V2 model (`--chip 775`: CR2D-CR30 = 89h 01h 06h E1h, PCI 8901h); with the device ID patched
 (build.py --device 0x8901) the ROM runs POST and INT 10h there and signs on with "S3 chip ID 8901
-rev 06", no chip name, which says nothing about the card.
+rev 06", no chip name, which says nothing about the card. Main 620e472 (ROM 0.9.2) is the same in
+all of this.
 
-**Tried:** the Trio64V2/DX & GX preliminary data book (trio64v2-dx-gx.pdf): 3.1 (memory, SGRAM on
-the GX, DRAM speed), 3.2.5 (FIFO fetching), 3.5 (1-cycle linear addressing, CR87 bit 1), 3.6 (DCLK
-PLL 340 MHz, SR12 bit 7), 3.8 (PCI subsystem ID, CR37 bit 2, C0040h-C0043h, CR81-CR84), 4.1 (the
-registers changed from the Trio64V+: SR1, SRA, SRD, SR12, SR1C, CR2D-CR2F); the Trio64V+ data book
-DB018-A and the Trio64UV+ book for the inherited rows (chip-rules.md, "Inheritance"); PCI 2.3
-6.3.1.2 (one vendor and device ID per PCI data structure) and the PCI 3.0 device list; The PCI ID
+**Tried:** the Trio64V2/DX & GX preliminary data book (trio64v2-dx-gx.pdf): 3.1 (memory, DRAM
+speed), 3.2.5 (FIFO fetching), 3.5 (1-cycle linear addressing, CR87 bit 1), 3.6 (DCLK PLL 340 MHz,
+SR12 bit 7), 3.8 (PCI subsystem ID, CR37 bit 2, C0040h-C0043h, CR81-CR84), 4.1 (the registers
+changed from the Trio64V+: SR1, SRA, SRD, SR12, SR1C, CR2D-CR2F, CR32, CR36, CR37, CR40, CR54,
+CR66, CR68, CR69 and more), 4.2 (the new registers: SR1A, SR1B, CR23, CR26, CR72, CR80-CR88,
+CR90-CR93), and the pin description of SPCLK and SPD (the serial port enabled by MMFF20 bit 4). The book's own "the BIOS
+must" lines (SR1A bit 4 = 1 at reset, CR26 = 00h at each mode set) the clean side takes from the
+book. The Trio64V+ data book DB018-A and the Trio64UV+ book for the inherited rows (chip-rules.md,
+"Inheritance"); PCI 2.3 6.3.1.2 (one vendor and device ID per PCI data structure); The PCI ID
 Repository (8901h: Trio64V2/DX or /GX); spec A POST-43 to POST-50, ROM-2, ROM-4; spec C VBE-84;
-milestone 7 scope and decision M7-DDC (clean-room.md); V2-ID-1, V2-CLK-1, V2-PLL-1 and V2-REG-6
-are cited in the export, but their rows have not crossed. PR #213 (one ROM file for the 764 and the
-765) changes nothing for the 775.
+milestone 7 scope and decision M7-DDC (clean-room.md).
 
 **Wanted:** the 86C775 rows of spec A (POST, identification, memory, clocks, the subsystem ID),
-spec B (the mode set rows that differ on a Trio64V2) and spec C (4F15h and the mode list), and the
-image rows of ROM-2 and ROM-4 for a ROM that also serves the 775, or the statement that it needs an
-image of its own; with each row the program-visible behaviour a ROM must give.
+spec B (the mode set rows that differ on a Trio64V2/DX) and spec C (4F15h and the mode list), and
+the ROM-2 and ROM-4 rows for a 775 image of its own; with each row the program-visible behaviour a
+ROM must give.
 
 ## Q-2026-12-01-1
 
@@ -1235,7 +1238,7 @@ a black-box observation, CR31 after 4F02h 101h, 103h and 111h on the stock BIOSe
 
 **Milestone:** later
 
-**Rules:** POST-20, POST-36c, POST-23, MODE-145 (SRA in a mode set), spec A open question 5
+**Rules:** POST-20, POST-36c, POST-23, MODE-145 (SRA in a mode set)
 
 **Question:** On the Trio64 family, may SRA bit 7 (2-MCLK CPU writes to memory) be 1 at a memory
 clock of 57 MHz or more, up to the 70 MHz a build may load (POST-23), and should a BIOS set it
@@ -1273,3 +1276,36 @@ confirmed).
 it at 57 MHz and above, and any chip, memory type or size where it must stay 0 there; and as a
 black-box observation, SRA after POST and after the mode sets above on the stock BIOSes of the
 DSP-3364P (at its 70 MHz) and the other cards.
+
+## Q-2026-12-02-1
+
+**Milestone:** later
+
+**Rules:** V2-ID-1, V2-CLK-1, V2-PLL-1, V2-REG-6, CLK-1, PLL-1, VP-ID-1
+
+**Question:** May the Trio64V2 rows of chip-rules.md (prefix `V2-`) cross now that the 86C775 is a
+target of the clean ROM (issue #260, milestone 7)? The clean side has the IDs of four of them only
+as citations (V2-ID-1, V2-CLK-1, V2-PLL-1, V2-REG-6) and does not know whether there are more. In
+particular: (1) every `V2-` row, with its text and sources; (2) V2-ID-1 without its driver-INF
+parts, which the ID-INF decision cuts; (3) whether CLK-1, whose chip column names T32, T64, V+ and
+UV+, holds on the Trio64V2/DX, or what V2-CLK-1 gives in its place (the highest DCLK per colour
+mode, CR67 bits 7-4); (4) any row of the "Inheritance" rule (Trio64V+ rows that hold on a
+Trio64V2, or not) that names the Trio64V2.
+
+**Observed:** The cleanroom export of 28 November 2026 (7851ace) has no `V2-` row in chip-rules.md.
+Its allowlist says the citations of V2-CLK-1 and V2-PLL-1 "may stand (`allow-cite:`): they are
+other-chip or contrast examples and do not clear those rows", and the same for V2-REG-6 in spec B
+question 14; the other rule IDs of chip-rules.md "are cut (CH-8) or outside milestones 1-4 and do
+not cross". The ID-INF decision cuts "the INF parts of VP-ID-1/V2-ID-1". The tools and the
+emulator of the export cite V2-PLL-1 (the 340 MHz DCLK VCO limit) and V2-REG-6 (SR01 bit 5, the
+screen off up to 3 HSYNCs later) without the rows.
+
+**Tried:** the cleanroom exports of 24 November (b88fe46) and 28 November 2026 (7851ace):
+chip-rules.md, its "Inheritance" and "Documents" sections, the allowlist; the Trio64V2/DX & GX
+preliminary data book (trio64v2-dx-gx.pdf), section 3 (changes from the Trio64V+) and section 4
+(register changes), which the clean side can read but which does not say which Trio64V+ rows still
+hold; Q-2026-11-29-2, which asks for the behaviour and points here for the rows.
+
+**Wanted:** the `V2-` rows of chip-rules.md cleared to cross, V2-ID-1 without its INF parts, and
+CLK-1 with the Trio64V2/DX in its chip column or V2-CLK-1 in its place; or, for any row that may not
+cross, the reason.
