@@ -1,50 +1,11 @@
-<p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
+# The video bios
 
-# bios
+It is a PCI option ROM for S3 Trio64-family cards. 
 
-## What this project does
-
-reinVGA is an open source video BIOS (VGA BIOS) for graphics cards with the S3 Trio64 chips. The
-video BIOS is the small program on the card that starts the card when the PC is switched on and
-gives programs the screen modes and text and graphics functions they expect.
-
-We write it from scratch, using only public sources: the chip makers' data books, the VESA and IBM
-standards, and other published references. No code from the original video BIOSes is used. A
-clean-room process keeps the two apart: one side studies the original behaviour and writes a specification, the other side
-writes the code from that specification and the public sources alone. The process is described in
-[cleanroom-process.md](cleanroom-process.md).
-
-Most of the video BIOS is general CGA, EGA and VGA code and tables: the standard modes, text
-output, fonts, palettes and the BIOS data. This part works the same on any VGA chip and can be
-reused for other chips. Only the chip setup, the memory clock and the VESA modes are specific to
-the S3 Trio64. A possible future feature is support for other chip families, such as the Cirrus
-Logic CL-GD543x.
-
-The specification the ROM is written from ([cleanroom-facts/s3/](cleanroom-facts/s3/)) has 597
-rules, each naming its public source. 427 of them (about 70 %) describe a general video BIOS: 344
-for the CGA, EGA and VGA functions and tables, 61 for VESA VBE 1.2 and 22 for the PCI option ROM
-and its calling conventions. The other 170 (about 30 %) are specific to the S3 chips: the chip
-rules, the power-on setup of the chip and the register setup of the VESA modes.
-
-Developers are welcome to take the clean-room export (the specification, the rules, the test
-tools and the emulator, [cleanroom.md](cleanroom.md)) and build their own software from it,
-including video BIOSes of their own, for these chips or others.
-
-Our goals:
-
-1. **Public code and documentation for everyone** to use in their own projects. That includes
-   people who write emulators and need video ROM code they can read, debug and learn from. Every
-   rule names its public source, and the code comments say what each part does and why, with the
-   source, so the ROM can be understood and checked.
-2. **Great compatibility with DOS games.**
-3. **Better speed** than the original Trio64 video BIOSes.
-
-## The ROM
-
-The VBIOS, a PCI option ROM for S3 Trio64-family cards. [cleanroom.md](cleanroom.md) describes the
+[cleanroom.md](cleanroom.md) describes the
 clean-room distribution: its contents and the emulator setup.
 
-## make all
+## Building
 
 `make all` (or just `make`) builds:
 
@@ -195,41 +156,19 @@ VBE/PM (4F10h, monitor power management) is held off, for the free space of the 
 - Python 3.12 or later.
 - Network access to GitHub for the first build after `make clean` (or `FONTZIP=`).
 
-## CI
 
-GitHub Actions (`.github/workflows/build.yml`, Python 3.15) runs on every pull request ([CI.md](CI.md)). `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
-flat, as in `build/TOOLS.ZIP`; the version and the 8-digit SHA are the ones the tools print). `rom` builds and tests the ROM and publishes
-`rom-<version>-<shortsha>.zip`: `86c764_or_765.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
-flat; the version and the 8-digit SHA are the ones the sign-on shows (the last commit that
-changed `src/rom`, so a commit elsewhere leaves the image as it was). Both zips are uploaded as the
-files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
+## Power-on (POST)
 
-The `emu-suite` job runs the emulator suite (`src/emu/tests.py`, every test) on the two
-artifacts, unpacked, once, on the Trio64 model (`--chip 764p`), through
-[src/emu/suite.py](src/emu/suite.py): the tests whose result depends on the chip model run once more
-on the Trio64V+ model, in the `765` group, and the Trio64-only tests are in a `764` group
-(`CHIP_GROUPS`, one image serves both chips); each VALIDATE and S3TESTS test group
-(`validate.<tag>`, `s3tests.<tag>`, `/G <tag>`) runs in an emulator process of its own, so do the longest
-other tests (alone or in small parts, `REST_PARTS`), and the other tests in one more process; the
-number of cores plus one of them run at a time (`--at-once`, 3 on the two-core runner), the slowest
-first. Each process keeps its own output and logs (`emu-logs/<name>.txt`,
-`emu-logs/<name>/`); suite.py then prints the outputs one after the other, a table of the groups
-(the counts of each process, `ok` or `FAIL`) and a last line that adds up their counts, and the job fails when any process has a FAIL or an XPASS or ended without its
-summary line. The ROM is built with
-the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). What the ROM does is in [features.md](features.md).
-A test or check that needs more than the ROM has yet is listed in `EXPECTED_FAIL` in `tests.py`
-(empty now) and reports XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
-remove its entry). An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`,
-empty now): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
-per check, so one entry names one check. The counts and the result lines go to the job summary, the
-output and logs to the `emu-suite` artifact. The tests of the DOS tools use the tools from the tools
-zip (`--build build/tools`); the tests that assemble a cut-down VALIDATE use NASM 3.02, and the vgatest
-test takes `standards/VGATEST2.ZIP`.
+| Step | What it does |
+| --- | --- |
+| Power-up pause | Waits at least 2 ms before the first access to the chip |
+| Wake, unlock, identify | Wakes the chip through 3C3h, unlocks the S3 registers and identifies the chip by CR2D-CR2F |
+| Pixel clock PLL | Restarts the PLL: off for at least 10 ms, on, then 10 ms to settle |
+| Memory clock | Loads the build's `MCLK`, after any running graphics engine command has finished |
+| Memory size | Finds 1, 2 or 4 MB, within each chip's data book limits |
+| Sign-on | Two lines: the ROM name, version and commit; then the chip, its revision, the memory size and type, and the memory clock. Held on screen for about 2 s |
+| Mode 03h | Sets 80x25 text. Every init call, a warm reset too, runs the whole POST |
+| Registers left | The S3 registers locked again; on the Trio64V+ its extra registers set up as well |
+| BIOS data | Display combination code 0Bh at 0040:008Ah; the inter-application area 0040:00F0h-00FFh left alone |
 
-Locally: `make check` builds the tools and the ROM and runs the tests tagged `clean` on it through
-`suite.py`, as CI does (the 765 group on the Trio64V+ model included), with the bundled NASM 3.02
-(`ROM=<image>` for another image); `tests.py` refuses another NASM version.
-Without `-t clean` it runs every test:
-`python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi -j $(nproc)`.
-`--list` lists the tests, `-k`, `-t` and `--tests` select them, `--logs` keeps the tools' output.
-`python3 src/emu/suite.py --out emu-logs -- --rom build/video/rein/86c764_or_765.vbi` runs it as CI does.
+

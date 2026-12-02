@@ -1,7 +1,7 @@
 # CI
 
-One GitHub Actions workflow, `build`, in [.github/workflows/build.yml](.github/workflows/build.yml).
-The comments in that file are the detailed reference; this is the summary.
+One GitHub Actions workflow, `build`, in [.github/workflows/build.yml](.github/workflows/build.yml),
+on Python 3.15. The comments in that file are the detailed reference; this is the summary.
 
 ## When it runs
 
@@ -49,11 +49,14 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 - typecheck, tools and rom run side by side; emu-suite waits for tools and rom. A mypy error or a
   function over 120 lines fails typecheck, and so the build.
 - The tools version comes from [src/tools/common/version.inc](src/tools/common/version.inc), the ROM
-  version from `VERSION` in [src/rom/build.py](src/rom/build.py). The short SHA in the ROM zip name is
-  that of the last commit that changed src/rom, as in the sign-on.
-- The ROM zip holds the ROM (`86c764_or_765.vbi`, the image in both halves of the 64 KB file, one
-  image for the Trio64 and the Trio64V+),
-  `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks.
+  version from `VERSION` in [src/rom/build.py](src/rom/build.py). Each zip name carries the version
+  and the 8-digit SHA its contents print. For the ROM that is the last commit that changed src/rom,
+  as in the sign-on, so a commit elsewhere leaves the image as it was.
+- The tools zip holds the tools flat, as in `build/TOOLS.ZIP`.
+- The ROM zip holds, flat, the ROM (`86c764_or_765.vbi`, the image in both halves of the 64 KB file,
+  one image for the Trio64 and the Trio64V+, built with the Trio64's IDs, 5333:8811, the default),
+  `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks. What the ROM does is in
+  [features.md](features.md).
 - Both zips are uploaded as they are (`archive: false`), not zipped again.
 
 ## ROM version check
@@ -69,13 +72,30 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
   tests whose result depends on the chip model (`CHIP_GROUPS` in suite.py) once more on the
   Trio64V+ model, in the `765` group; the Trio64-only tests are in the `764` group. A test of
   another chip SKIPs.
-- It splits the tests over several emulator processes (each VALIDATE and S3TESTS test group and each of the
-  longest other tests in one of its own),
-  runs cores + 1 of them at a time, the slowest first, and prints a table of the groups (the counts
-  of each process, `ok` or `FAIL`, so a failure confined to the `765` group is seen at once) and one
-  summary line that adds them up.
+- It splits the tests over several emulator processes: each VALIDATE and S3TESTS test group
+  (`validate.<tag>`, `s3tests.<tag>`, `/G <tag>`) in one of its own, the longest other tests alone
+  or in small parts (`REST_PARTS`), and the rest in one more. It runs cores + 1 of them at a time
+  (`--at-once`, 3 on the two-core runner), the slowest first. Each process keeps its own output and
+  logs (`emu-logs/<name>.txt`, `emu-logs/<name>/`); suite.py prints the outputs one after the other,
+  then a table of the groups (the counts of each process, `ok` or `FAIL`, so a failure confined to
+  the `765` group is seen at once) and one summary line that adds them up.
+- The tests of the DOS tools use the tools from the tools zip (`--build build/tools`); the tests
+  that assemble a cut-down VALIDATE use NASM 3.02.
 - Tests that need more than the ROM has yet are in `EXPECTED_FAIL` in tests.py and report XFAIL.
-  Only a new failure fails the job: a FAIL, an XPASS, or a process that ended without its summary.
+  An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`): a line that fails
+  another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18
+  tests) has a result per check, so one entry names one check.
+- Only a new failure fails the job: a FAIL, an XPASS (a test now passes: remove its entry), or a
+  process that ended without its summary.
 - The results go to the job summary (the table of the groups and the summary line, then failures,
   unexpected passes and skips, then every result) and to the `emu-suite` artifact (`emu-suite.txt`, `emu-logs/`), also when the
   suite fails.
+
+## Running it locally
+
+- `make check` builds the tools and the ROM and runs the tests tagged `clean` on it through
+  suite.py, as CI does (the 765 group on the Trio64V+ model included), with the bundled NASM 3.02
+  (`ROM=<image>` for another image); tests.py refuses another NASM version.
+- Every test: `python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi -j $(nproc)`.
+  `--list` lists the tests, `-k`, `-t` and `--tests` select them, `--logs` keeps the tools' output.
+- As CI does: `python3 src/emu/suite.py --out emu-logs -- --rom build/video/rein/86c764_or_765.vbi`.

@@ -1,1 +1,46 @@
 <p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
+# What this project does
+
+reinVGA is an open source video BIOS (VGA BIOS) for graphics cards with the S3 Trio64 chips. The
+video BIOS is the small program on the card that starts the card when the PC is switched on and
+gives programs the screen modes and text and graphics functions they expect.
+
+We write it from scratch, using only public sources: the chip makers' data books, the VESA and IBM
+standards, and other published references. No code from the original video BIOSes is used. A
+clean-room process keeps the two apart: one side studies the original behaviour and writes a specification, the other side
+writes the code from that specification and the public sources alone. The process is described in
+[cleanroom-process.md](cleanroom-process.md).
+
+Most of the video BIOS is general CGA, EGA and VGA code and tables: the standard modes, text
+output, fonts, palettes and the BIOS data. This part works the same on any VGA chip and can be
+reused for other chips. Only the chip setup, the memory clock and the VESA modes are specific to
+the S3 Trio64. A possible future feature is support for other chip families, such as the Cirrus
+Logic CL-GD543x.
+
+The specification the ROM is written from ([cleanroom-facts/s3/](cleanroom-facts/s3/)) has 597
+rules, each naming its public source. 427 of them (about 70 %) describe a general video BIOS: 344
+for the CGA, EGA and VGA functions and tables, 61 for VESA VBE 1.2 and 22 for the PCI option ROM
+and its calling conventions. The other 170 (about 30 %) are specific to the S3 chips: the chip
+rules, the power-on setup of the chip and the register setup of the VESA modes.
+
+Developers are welcome to take the clean-room export (the specification, the rules, the test
+tools and the emulator, [cleanroom.md](cleanroom.md)) and build their own software from it,
+including video BIOSes of their own, for these chips or others.
+
+Our goals:
+
+1. **Public code and documentation for everyone** to use in their own projects. That includes
+   people who write emulators and need video ROM code they can read, debug and learn from. Every
+   rule names its public source, and the code comments say what each part does and why, with the
+   source, so the ROM can be understood and checked.
+2. **Great compatibility with DOS games.**
+3. **Better speed** than the original Trio64 video BIOSes.
+
+
+# How it is checked
+
+- Emulator: every ROM feature above has a test in [src/emu/](src/emu/). The tests run on a model
+  of the Trio64 and, where the result depends on the chip, of the Trio64V+ (`make check`, CI).
+- 86Box: the VESA modes, Windows 98 and DOS games, using our 86Box fork's "reinVGA" cards.
+- Real cards: RUNTESTS.BAT on the test cards listed in "Chips".
+

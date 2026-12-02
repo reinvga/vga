@@ -2,8 +2,7 @@
 
 reinVGA is an open source video BIOS for PCI graphics cards with the S3 Trio64 and Trio64V+ chips,
 with DOS tools that test a video BIOS on a real card. This page describes what the ROM and the
-tools do. [bios.md](bios.md) covers building the ROM, and [tools.md](tools.md) covers running the
-tools.
+tools do. For details, see [bios.md](bios.md) and [tools.md](tools.md).
 
 ## Chips
 
@@ -21,38 +20,28 @@ One ROM image, `86c764_or_765.vbi`, serves every supported chip. The chips share
 All three supported chips get the same features. The few places where the ROM acts differently by
 chip are noted below.
 
-## The ROM
+## The ROM (the bios)
+
+- Very good compatibility with MSDOS games. 
+
+- Good [performance.md](performance).
+
+- VGA, EGA, CGA, MGA, VBE 1.2 supported. 
+
+- Compatible with all 600+ DOS-games tried.
+
+- Supports different memory speeds. 
+
 
 ### Image
 
 - A 32 KB PCI option ROM, stored twice in a 64 KB file, so a board may map either half of its
-  EEPROM.
-- Real-mode code for a 486 or later.
-- Build options: other PCI IDs (`VENDOR=`, `DEVICE=`), the file size (`PAD=32|64|128`) and the
-  memory clock (`MCLK=`, 50 to 70 MHz, default 55 MHz; above the data book's 60 MHz is an
-  overclock). See [bios.md](bios.md).
-
-### Power-on (POST)
-
-| Step | What it does |
-| --- | --- |
-| Power-up pause | Waits at least 2 ms before the first access to the chip |
-| Wake, unlock, identify | Wakes the chip through 3C3h, unlocks the S3 registers and identifies the chip by CR2D-CR2F |
-| Pixel clock PLL | Restarts the PLL: off for at least 10 ms, on, then 10 ms to settle |
-| Memory clock | Loads the build's `MCLK`, after any running graphics engine command has finished |
-| Memory size | Finds 1, 2 or 4 MB, within each chip's data book limits |
-| Sign-on | Two lines: the ROM name, version and commit; then the chip, its revision, the memory size and type, and the memory clock. Held on screen for about 2 s |
-| Mode 03h | Sets 80x25 text. Every init call, a warm reset too, runs the whole POST |
-| Registers left | The S3 registers locked again; on the Trio64V+ its extra registers set up as well |
-| BIOS data | Display combination code 0Bh at 0040:008Ah; the inter-application area 0040:00F0h-00FFh left alone |
+  EEPROM. The VGA cards themselves have a 64KB EEPROM or EPROM from the factory, so this size fits them well.
 
 ### Standard VGA modes
 
 All of 00h-13h at the IBM timings: text at 200, 350 and 400 lines, monochrome 07h, CGA 04h-06h,
 EGA 0Dh-10h, and 11h, 12h and 13h. AH=11h gives 43 and 50 line text.
-
-Every mode set turns on the 16-bit path to video memory. Below a 57 MHz memory clock it also turns
-on 2-MCLK CPU writes. Speed against a card's own ROM: [performance.md](performance.md).
 
 ### INT 10h functions
 
@@ -147,9 +136,3 @@ every chip in "Chips", and names the chip it finds. Details and options: [tools.
 | NEXTNAME | Names the next results archive by the chip on the card (`764P`, `764X`, `765`, ...) and a run number |
 | RUNTESTS.BAT | The full card run: VALIDATE, S3TESTS and every viewer under VGALOG, with VGAREGS snapshots, packed into a numbered archive in `RESULTS` |
 
-## How it is checked
-
-- Emulator: every ROM feature above has a test in [src/emu/](src/emu/). The tests run on a model
-  of the Trio64 and, where the result depends on the chip, of the Trio64V+ (`make check`, CI).
-- 86Box: the VESA modes, Windows 98 and DOS games, using our 86Box fork's "reinVGA" cards.
-- Real cards: RUNTESTS.BAT on the test cards listed in "Chips".
