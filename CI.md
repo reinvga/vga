@@ -41,7 +41,7 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 
 | Job | Needs | Does | Publishes |
 | --- | --- | --- | --- |
-| typecheck | | `make typecheck`: mypy and the function length check ([python.md](python.md)) | |
+| typecheck | | `make typecheck`: mypy and the function length check ([python-conventions.md](python-conventions.md)) | |
 | tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
 | rom | | ROM version check, `make vbios`, `make vbios-test` | `rom-<version>-<shortsha>.zip` |
 | emu-suite (video bios) | tools, rom | the emulator suite on the two zips above | `emu-suite` (output and logs) |

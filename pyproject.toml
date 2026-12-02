@@ -4,7 +4,7 @@
 #   python3 -m venv .venv
 #   .venv/bin/pip install .               (unicorn, for make vbios-test)
 #   .venv/bin/pip install .[coverage]     (also capstone, for src/emu/codemap.py)
-#   .venv/bin/pip install .[typecheck]    (also mypy and capstone, for make typecheck, python.md)
+#   .venv/bin/pip install .[typecheck]    (also mypy and capstone, for make typecheck, python-conventions.md)
 #
 # This only installs the dependencies; the tests run from the source tree.
 [build-system]
@@ -26,7 +26,7 @@ coverage = [
     "capstone==5.0.9",   # x86 disassembler for src/emu/codemap.py
 ]
 typecheck = [
-    "mypy==2.4.1",       # make typecheck (python.md)
+    "mypy==2.4.1",       # make typecheck (python-conventions.md)
     "capstone==5.0.9",   # imported by src/emu/codemap.py, which mypy checks
 ]
 
@@ -34,7 +34,7 @@ typecheck = [
 py-modules = []
 packages = []
 
-# make typecheck (python.md): every function and method signature typed (disallow_untyped_defs,
+# make typecheck (python-conventions.md): every function and method signature typed (disallow_untyped_defs,
 # disallow_incomplete_defs), the bodies checked too; not --strict. unicorn and capstone ship no
 # type information. standards/ and datasheets/ hold third-party files and are not checked.
 [tool.mypy]

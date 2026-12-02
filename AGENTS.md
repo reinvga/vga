@@ -45,8 +45,9 @@ before opening a file in it (an agent that reads a file there loads it automatic
   values, file flushing, /V, exit codes, VERSION).
 - [src/assembly.md](src/assembly.md): assembly conventions and the CPU speed rules, for both
   `src/rom` and `src/tools` (both CLAUDE.md files import it).
-- [python.md](python.md): the Python conventions for all our Python code (type hints on every
-  signature, mypy, at most 120 lines a function); `make typecheck` checks them and CI runs it.
+- [python-conventions.md](python-conventions.md): the Python conventions for all our Python code
+  (type hints on every signature, mypy, at most 120 lines a function); `make typecheck` checks them
+  and CI runs it.
 
 Builds require NASM. 
 The NASM 3.0.2 version we use is available from ../nasm/ from the repo.
@@ -105,8 +106,9 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   passes (an XPASS fails the run).
 - Verify locally before every push; CI is the second check, not the first. At least run the
   quick checks: `make` (the ROM and the tools build) and `make typecheck` (mypy and the 120-line
-  function limit, [python.md](python.md); mypy comes with `pip install .[typecheck]`, in a venv
-  if the system Python has none). Then run the emulator tests the change touches
+  function limit, [python-conventions.md](python-conventions.md); mypy comes with
+  `pip install .[typecheck]`, in a venv if the system Python has none). Then run the emulator
+  tests the change touches
   (`python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi -k <test>`), or `make check` for a
   ROM change. After a rebase on main, run them again: main may have changed what the branch
   relies on.
