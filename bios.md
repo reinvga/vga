@@ -32,11 +32,11 @@ including video BIOSes of their own, for these chips or others.
 
 Our goals:
 
-1. **Public code that everyone can use** in their own projects. That includes people who write
-   emulators and need video ROM code they can read, debug and learn from.
-2. **Documentation**, as a primary goal: every rule names its public source, and the code comments
-   say what each part does and why, with the source, so the ROM can be understood and checked.
-3. **Better compatibility and speed** than the original Trio64 video BIOSes, as a secondary goal.
+1. **Public code and documentation for everyone** to use in their own projects. That includes
+   people who write emulators and need video ROM code they can read, debug and learn from. Every
+   rule names its public source, and the code comments say what each part does and why, with the
+   source, so the ROM can be understood and checked.
+2. **Better compatibility and speed** than the original Trio64 video BIOSes.
 
 ## The ROM
 
