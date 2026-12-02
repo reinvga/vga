@@ -24,15 +24,16 @@ name: build
 # Markdown extracts are inputs (src/rom/vgaparm.py builds the ROM's tables from the Ferraro tables
 # in cleanroom-facts/s3/cleanroom/primary-extracts/, and src/emu/rom_test.py and tests.py check
 # against them). workflow_dispatch has no filter.
+#
+# A push to main runs nothing either: the pull request's run already built and tested the merge
+# (refs/pull/N/merge), so a run on the merge commit would repeat it a minute later (CI.md, "When it
+# runs"). workflow_dispatch on main runs it by hand.
 on:
-  push:
-    branches: [main]
-    paths: &code
+  pull_request:
+    paths:
       - '**'
       - '!**.md'
       - 'cleanroom-facts/**'
-  pull_request:
-    paths: *code
   workflow_dispatch:
 
 env:

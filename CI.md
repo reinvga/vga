@@ -5,10 +5,18 @@ The comments in that file are the detailed reference; this is the summary.
 
 ## When it runs
 
-- On a push to main, on every pull request, and by hand (workflow_dispatch).
-- A push or pull request that changes only Markdown files (`*.md`) does not run it: no NASM build,
-  no emulator suite. The filter is `on.push.paths` and `on.pull_request.paths`: every file, then not
-  `**.md`, then `cleanroom-facts/**` again (the last matching pattern wins).
+- On every pull request, and by hand (workflow_dispatch, Actions tab, "Run workflow").
+- Not on a push to main. The pull request's run already built and tested the merge
+  (`refs/pull/N/merge`), so a run on the merge commit would repeat the same work a minute later.
+- So a commit pushed straight to main is not built or tested by CI, and neither is the code on
+  main after a merge when main moved between the pull request's run and its merge. Whether a
+  change goes through a pull request or straight to main is the developer's choice; the workflow
+  can be started by hand on main when a run is wanted there.
+- Artifacts (the ROM and tools zips) come from the pull request runs; main itself publishes none
+  unless the workflow is started by hand.
+- A pull request that changes only Markdown files (`*.md`) does not run it: no NASM build, no
+  emulator suite. The filter is `on.pull_request.paths`: every file, then not `**.md`, then
+  `cleanroom-facts/**` again (the last matching pattern wins).
 - Markdown under [cleanroom-facts/](cleanroom-facts/) still runs it, because those files are inputs:
   [src/rom/vgaparm.py](src/rom/vgaparm.py) builds the ROM's tables from the Ferraro table extracts in
   `cleanroom-facts/s3/cleanroom/primary-extracts/`, and [src/emu/rom_test.py](src/emu/rom_test.py)
