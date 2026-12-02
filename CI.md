@@ -8,10 +8,10 @@ The comments in that file are the detailed reference; this is the summary.
 - On every pull request, and by hand (workflow_dispatch, Actions tab, "Run workflow").
 - Not on a push to main. The pull request's run already built and tested the merge
   (`refs/pull/N/merge`), so a run on the merge commit would repeat the same work a minute later.
-- The cost: when main moves between a pull request's run and its merge (two pull requests merged
-  one after the other, neither rebased on the other), the code on main after the merge was not
-  tested by either run. Rebase and let the run finish before merging, or start the workflow by
-  hand on main after such merges.
+- So a commit pushed straight to main is not built or tested by CI, and neither is the code on
+  main after a merge when main moved between the pull request's run and its merge. Whether a
+  change goes through a pull request or straight to main is the developer's choice; the workflow
+  can be started by hand on main when a run is wanted there.
 - Artifacts (the ROM and tools zips) come from the pull request runs; main itself publishes none
   unless the workflow is started by hand.
 - A pull request that changes only Markdown files (`*.md`) does not run it: no NASM build, no
