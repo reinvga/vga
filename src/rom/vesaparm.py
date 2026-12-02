@@ -34,7 +34,7 @@ The modes (VBE12 4) and why some are not listed:
   data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
   interlaced, which these modes may not be (MODE-105).
   109h-10Ch run at a DCLK of 40 MHz or below (spec C open question 18, answering Q-2026-11-24-5):
-  ROM 0.1.16 to 0.8.x held them back, because at their old 41.5 MHz DCLK the data book wants CR31
+  ROM 0.1.16 to 0.8.6 held them back, because at their old 41.5 MHz DCLK the data book wants CR31
   bit 6 (high speed text font fetch, T64-CLK-2), with which the DSP-3364P locked up the machine at
   the next access to video memory, and without it the picture was garbled (card runs, issue #98).
   10Bh and 10Ch are listed too, on the line of 109h and 10Ah (project choice, spec C open question

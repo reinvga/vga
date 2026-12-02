@@ -48,7 +48,7 @@ EGASHOW and CGASHOW stay within 31.5 kHz and 70 Hz, which every VGA monitor take
 ### VALIDATE
 
 Tests the video BIOS (INT 10h and VBE) against public sources and prints one result line per test:
-PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the reason. Takes about 3 minutes; a key
+PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the reason. Takes about 1 minute; a key
 starts it, Esc cancels. Exit code 0 when nothing failed, 1 otherwise.
 
 VALIDATE is chip-free (issue #253): it reads only the registers of the IBM VGA and calls only INT
@@ -359,7 +359,7 @@ VALIDATE's tests are divided into eight groups, each with a tag (the header of
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm)): `post` (ROM checksum), `core`
 (the phase 1 BIOS checks), `vgamodes` (the VGA modes and Mode X against the IBM tables), `biosfn`
 (the VGA BIOS functions), `vesamodes` (4F00h, the VESA modes), `vesafn` (the VBE functions), `bench`
-(the #200 bench observations) and `pass2` (the VGA modes right after a VESA mode). S3TESTS has the
+(the bench observations) and `pass2` (the VGA modes right after a VESA mode). S3TESTS has the
 same groups but `biosfn` ([src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm)). `/G
 tag[,tag...]` runs only the groups named, setup and cleanup always; each group left out is one SKIP
 line. The emulator suite has one test per group of each tool, `validate.<tag>` and

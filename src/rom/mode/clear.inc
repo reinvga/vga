@@ -23,7 +23,7 @@
 ; in the packed and direct colour modes, not in the planar ones, whose window wrapped at 256 KB
 ; with bit 3 or bit 6 on, on the cards, issue #99), and bank 0 in the window again at the end
 ; (MODE-128). In a planar mode a window holds 64 KB of each plane, 256 KB of video memory, 4 of
-; CR6A's 64 KB pages (T32/64 CR6A: the pages count video memory; spec C 4 of #200 as VALIDATE's
+; CR6A's 64 KB pages (T32/64 CR6A: the pages count video memory; as VALIDATE's
 ; planar pages test has it): the bank goes up by 4, and every byte written goes to the four
 ; planes as above; REP STOSD as for every clear (i486 PRM: about a dword per clock plus the bus).
 ; A VESA text mode clears its 32 KB buffer as the standard text modes do: the font is in plane 2

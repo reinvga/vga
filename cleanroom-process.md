@@ -126,8 +126,8 @@ the decision as a labelled project design choice instead of a guess by the write
 - identification facts from S3's driver files stay on the dirty side (8 November);
 - milestones 1 to 4 do without the monitor sense and always behave as on a colour monitor
   (8 November);
-- the display FIFO setting of mode 101h is a provisional project choice, not a proved bound, and its
-  check on the card is still to be done;
+- the display FIFO setting of mode 101h was a provisional project choice, not a proved bound, until
+  card runs under Windows 98 replaced it with a computed bound (issue #156);
 - the fonts are Joseph Gil's public domain collection, which the clean side downloads from its public
   origin itself and checks against the file hashes in the allowlist; no font file, font table or font
   build script crosses (18 November);

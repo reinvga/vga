@@ -29,13 +29,15 @@ clean-room distribution: its contents and the emulator setup.
 
 The ROM fonts (8x8, 8x14 and 8x16) are the VGA built-in fonts of Joseph (Yossi) Gil's EGA/VGA
 screen font collection, FNTCOL16.ZIP version 1.6. They are not stored here: `make fonts` (run by
-`make all`) downloads the archive from its public origin, the x2ftp mirror
-([fntcol16.zip](http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip)), checks
+`make all`) downloads the copy of the archive in this repository's `ci_files` release
+([FNTCOL16.ZIP](https://github.com/reinvga/vga/releases/download/ci_files/FNTCOL16.ZIP)); its public
+origin is the x2ftp mirror
+([fntcol16.zip](http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip)). It checks
 `VGA-ROM.F08`, `VGA-ROM.F14`, `VGA-ROM.F16` and `COPYLEFT.TXT` against the SHA-256 hashes in the
 allowlist entry
 ([allowlist.md](cleanroom-facts/s3/cleanroom/allowlist.md), "Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
-`FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download; CI uses the copy in the
-`ci_files` release.
+`FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download, either one, as the files
+are checked by their hashes, not by the archive's.
 
 The collection has no 9-dot fonts, so `make fonts` also builds, by our own rules, the ROM's 8x16
 font and the 9x14 and 9x16 alternate tables (`ROM8X16.BIN`, `ALT9X14.BIN`, `ALT9X16.BIN`), in IBM's
@@ -109,9 +111,9 @@ the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, iss
 measured on a card by the dirty side (the data book's feature list names 132x43); they share the
 line of 109h and 10Ah and are listed as a project choice, for FreeDOS MODE (FD-14).
 
-Choices the specification settled in the cleanroom export of 24 November 2026
-([return/question-notes.md](return/question-notes.md)), and the one still open
-([return/dirty-side-questions.md](return/dirty-side-questions.md)):
+Choices the specification settled, or left to the project, through the questions to the dirty side
+([return/dirty-side-questions.md](return/dirty-side-questions.md),
+[return/question-notes.md](return/question-notes.md)):
 
 - The 16-bit modes count the horizontal registers in units of 4 pixels (8 bytes), the rule of
   VALIDATE's refresh prediction, which matched the card for 110h-117h: MODE-109 (all modes) in
@@ -152,7 +154,7 @@ VBE/PM (4F10h, monitor power management) is held off, for the free space of the 
 
 - NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with `NASM=/path/to/nasm`.
 - Python 3.12 or later.
-- Network access to the x2ftp mirror for the first build after `make clean` (or `FONTZIP=`).
+- Network access to GitHub for the first build after `make clean` (or `FONTZIP=`).
 
 ## CI
 
@@ -176,8 +178,8 @@ first. Each process keeps its own output and logs (`emu-logs/<name>.txt`,
 (the counts of each process, `ok` or `FAIL`) and a last line that adds up their counts, and the job fails when any process has a FAIL or an XPASS or ended without its
 summary line. The ROM is built with
 the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). What the ROM does is in [features.md](features.md).
-The tests and checks that need more fail: they are listed in `EXPECTED_FAIL` in `tests.py`
-and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
+A test or check that needs more than the ROM has yet is listed in `EXPECTED_FAIL` in `tests.py`
+(empty now) and reports XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
 remove its entry). An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`,
 empty now): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result
 per check, so one entry names one check. The counts and the result lines go to the job summary, the

@@ -20,7 +20,7 @@ the ROM (`build/video/rein/86c764_or_765.vbi`), the tools (`make tools`, then `b
 `*.BAT`) and the scratch VM (`build/86box-vm/`). To test a branch, run the copy in its worktree,
 from the worktree's root, so the VM gets that branch's ROM and that branch's tools:
 
-    cd /home/perhenden/devel/rein/vga-<branch>      # the PR's worktree
+    cd ../vga-<branch>                              # the PR's worktree, next to this checkout
     S=.claude/skills/86box-rein/rein86.py
     make vbios                                      # the branch's ROM
     python3 $S prepare                              # a fresh scratch VM
@@ -47,11 +47,12 @@ up, checks and runs the Trio64V+ by default; `prepare 764` (or
 `prepare trio64`) picks the Trio64 instead, and every later command (`check`, `start`, `int10`...)
 takes the card of the scratch VM, so the choice is made once, at `prepare`.
 
-We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out at
-`/home/perhenden/devel/rein/86Box` (`../86Box` from this repository). Build it there with the
+We run our fork of 86Box, [reinvga/86Box](https://github.com/reinvga/86Box), checked out next to
+this repository, at `../86Box` (the folder that holds this checkout, called the rein directory
+below). Build it there with the
 automation socket on:
 
-    cd /home/perhenden/devel/rein/86Box
+    cd ../86Box
     cmake -B build -S . -D AUTOMATION=ON
     cd build
     make -j 10
@@ -62,8 +63,7 @@ otherwise; set the link up as the user says, never point it at a full ROM set). 
 pulling the fork.
 
 **Never use a system-installed 86Box** (a package, a Flatpak, an AppImage, `86Box` on `PATH`) nor
-any other 86Box build: only our fork in the rein directory, `/home/perhenden/devel/rein/86Box`
-(this repository's parent), or a worktree of it, `/home/perhenden/devel/rein/86Box-<branch>`.
+any other 86Box build: only our fork in the rein directory, `../86Box`, or a worktree of it, `../86Box-<branch>`.
 `rein86.py` refuses any other binary, also through `BOX86`.
 
 To change files in the fork (a `vid_s3.c` entry for our ROM, for one), never edit the
@@ -71,7 +71,7 @@ To change files in the fork (a `vid_s3.c` entry for our ROM, for one), never edi
 build and run that worktree (`BOX86=<worktree>/build/src/86Box`, with its own `build/src/roms`
 link):
 
-    cd /home/perhenden/devel/rein/86Box
+    cd ../86Box
     git worktree add -b <branch> ../86Box-<branch> master
     cd ../86Box-<branch>
     cmake -B build -S . -D AUTOMATION=ON

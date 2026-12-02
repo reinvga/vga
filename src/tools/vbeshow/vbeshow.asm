@@ -21,7 +21,7 @@
 ;                        the locks are put back; the override line is printed once at the start.
 ;                        Bench use: CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset
 ;                        and AR13 pixel panning, with the measured refresh and the picture as the
-;                        readout (#200)
+;                        readout
 ;                        CR00-CR07: CR11 bit 7 (set by every mode) locks them; /O clears it for the
 ;                        write and puts CR11 back as found, e.g. VBESHOW 101 /O CR03=82 (issue #52;
 ;                        overrides are applied in order, so an /O CR11 stays as given)
@@ -2217,7 +2217,7 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '  /O SR18=40         override a register after each mode set, before the picture and',13,10
         db '                      the measurement: SR/CR/GR/AR with a 1-2 digit hex index and value',13,10
         db '                      (up to 8, repeat /O); S3 extended registers are unlocked for the',13,10
-        db '                      write and the locks put back. For bench observations (#200):',13,10
+        db '                      write and the locks put back. For bench observations:',13,10
         db '                      CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset,',13,10
         db '                      AR13 pixel panning, with the measured refresh and the picture.',13,10
         db '                      CR00-CR07: CR11 bit 7 is lifted for the write and put back',13,10

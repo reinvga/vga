@@ -164,7 +164,7 @@ compat_run:
         PS 13,10,'--- VESA functions: S3 registers ---',13,10
         call s3_vesa_func
         call s3_vesa_more
-.nn:    GCALL G_BENCH,s3_bench          ; the #200 bench observations
+.nn:    GCALL G_BENCH,s3_bench          ; the bench observations
         test byte [groups],G_PASS2
         jz .clean
         mov byte [pass],2
@@ -1193,7 +1193,7 @@ gskips: test byte [groups],G_POST
         SKIPL C_S3,'Group vesafn: VESA functions, S3 registers','not selected (/G)'
 .5:     test byte [groups],G_BENCH
         jnz .6
-        SKIPL C_S3,'Group bench: #200 bench observations, S3 registers','not selected (/G)'
+        SKIPL C_S3,'Group bench: bench observations, S3 registers','not selected (/G)'
 .6:     test byte [groups],G_PASS2
         jnz .7
         SKIPL C_S3,'Group pass2: S3 extensions off after a VESA mode','not selected (/G)'
@@ -1865,7 +1865,7 @@ stdcr:  db 0x31, 0x35, 0x51, 0x6A       ; the S3 registers a refused call must l
 STDCRN  equ $ - stdcr
 
 ; ======================================================================
-; Bench observations (#200) in the S3 registers:
+; Bench observations in the S3 registers:
 ;   4F07 start near the end: CRTC   4F07h sets the start at three offsets at the top of the frame
 ;           buffer (the last full 640x480 frame, the last bank, the last dword) in 101h; CR0C/CR0D/CR69
 ;           must hold start/4 (dword units, CR31 bit 3): FAIL 2, the line names start and CR. INFO
@@ -1877,7 +1877,7 @@ STDCRN  equ $ - stdcr
 ;           for every bank and, after a warn, a register dump while 102h is still set.
 
 s3_bench:
-        PS 13,10,'--- Bench observations (#200) ---',13,10
+        PS 13,10,'--- Bench observations ---',13,10
         TB C_S3,'4F07 start near the end: CRTC'
         call tdots
         mov bx,0x101
@@ -3714,7 +3714,7 @@ s_efcol db 'S3   Engine fill: column, 4 KB apart ..... $'
 s_efrow db 'S3   Engine fill: row, one run ........... $'
 
 s_badarg db 'S3TESTS ',VERSION,': bad argument. S3TESTS /H for help.',13,10,'$'
-s_start db 'S3TESTS ',VERSION,': the test takes about 3 minutes. The screen will change modes',13,10
+s_start db 'S3TESTS ',VERSION,': the test takes about 1 minute. The screen will change modes',13,10
         db 'constantly. Wait for the DOS prompt to come back.',13,10
         db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
         db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10
@@ -3730,7 +3730,7 @@ s_help  db 'S3TESTS ',VERSION,' - S3 Trio64-family video BIOS tests against the 
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
         db '                      vesamodes vesafn bench pass2',13,10
         db '  /H, /?              this help',13,10
-        db 'About 3 minutes; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
+        db 'About 1 minute; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
         db 'The chip-free VGA and VESA checks are in VALIDATE.',13,10
         db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
         db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10
