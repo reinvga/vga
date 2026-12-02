@@ -78,6 +78,9 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
 - The card results are on the share: each RUNTESTS.BAT run on the test machine is a zip in
   `/srv/dosshare/rein/results/`, named `<chip>_<counter>.zip`. The highest counter for a chip is its
   latest run, and the one below it is the previous log to compare with.
+- SR16 and SR17 in `vgaregs.txt` are expected to differ from run to run (00h 00h, 72h E9h, 76h FDh,
+  FFh FDh seen on the 764-P). The data book reserves them for S3 testing of the clock synthesizer and
+  the ROM never writes them, so a change there is of no consequence and needs no explanation.
 - The ROM version is a.b.c, `VERSION` in [src/rom/build.py](src/rom/build.py); its sign-on shows
   it with the short SHA of the last src/rom commit (`reinVGA-0.1.0-a76af67e`). The owner sets a and
   b; c goes up by one in each pull request that changes src/rom, its Markdown files apart (`make rom-bump`,
