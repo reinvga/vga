@@ -248,6 +248,14 @@ The three repositories were later merged into this one ([git-history-note.md](gi
 
 The first export on 20 November came from a modified local checkout. It omitted emulator and PoC files and differed from the main-branch export in generated files and the allowlist. Early pushes also included a dirty-side working note and a manifest with private paths and commit messages. The owner reports that the export was replaced and the history force-pushed on 21 November, with no reference to the old history remaining. The replacement export's manifest was edited before its first commit: the owner tried a list of renamed and deleted files in it, then decided against the list. That departed from the procedure, which commits the export unmodified; the owner states that nothing in the edit came from the dirty side. No clean-side session read the two stray items of the first export before it was replaced (the owner's statement). The earlier full-export clean test run is recorded separately. The review decisions are applied (21 November), and the delta review of the corrections to the six returned files cleared them the same day. The owner recreates the clean repositories from an unmodified export and records its source commit, manifest and test result. The corrections that followed the correctness notes were cleared by a delta review of their own the same day. Later changes on the dirty side wait for a delta review; until it has cleared them, the export carries the reviewed versions.
 
+
+### Note on git history
+
+After the export, the files were split into three repositories. 
+Those repositories were later merged again. Git history was mostly preserved, but not entirely. 
+Dates before 2026-11-22 on commits may be wrong.
+
+
 ## What the clean side may and may not do
 
 May:
