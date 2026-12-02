@@ -7,7 +7,7 @@ reinVGA is an open source video BIOS (VGA BIOS) for graphics cards with the S3 T
 gives programs the screen modes and text and graphics functions they expect.
 
 We write it from scratch, using only public sources: the chip makers' data books, the VESA and IBM
-standards, and other published references. No code from the original video BIOSes is used. A
+standards, and other published references. No code from the original video BIOSes is used, nor modern video BIOSes from emulators and such. A
 clean-room process keeps the two apart: one side studies the original behaviour and writes a specification, the other side
 writes the code from that specification and the public sources alone. The process is described in
 [cleanroom-process.md](cleanroom-process.md).
