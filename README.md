@@ -12,7 +12,7 @@ clean-room process keeps the two apart: one side studies the original behaviour 
 writes the code from that specification and the public sources alone. The process is described in
 [cleanroom-process.md](cleanroom-process.md).
 
-A large part of the work is [docs](documentation.md) and [test tools](tools.md).
+A large part of the work is [documentation](docs.md) and [test tools](tools.md).
 
 Most of the video BIOS is general CGA, EGA and VGA code and tables: the standard modes, text
 output, fonts, palettes and the BIOS data. This part works the same on any VGA chip and can be
