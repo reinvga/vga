@@ -1,5 +1,5 @@
 # The Python dependencies of the emulator tests in src/emu/ (the DOS tools only need NASM 3.02).
-# Recorded toolchain: Python 3.15.2 (CI; 3.12 or later works), unicorn 2.1.4, capstone 5.0.9.
+# Recorded toolchain: Python 3.15.2 (CI; 3.14 or later works), unicorn 2.1.4, capstone 5.0.9.
 #
 #   python3 -m venv .venv
 #   .venv/bin/pip install .               (unicorn, for make vbios-test)
@@ -16,7 +16,7 @@ name = "cleanroom-emu"
 version = "1.0.0"
 description = "Emulator tests of the clean-room distribution"
 readme = "bios.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "unicorn==2.1.4",    # x86 CPU emulator
 ]
@@ -39,7 +39,7 @@ packages = []
 # type information. standards/ and datasheets/ hold third-party files and are not checked.
 [tool.mypy]
 files = ["src", "return", ".claude/skills"]
-python_version = "3.12"
+python_version = "3.14"
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
 check_untyped_defs = true
