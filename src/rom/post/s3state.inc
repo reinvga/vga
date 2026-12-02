@@ -15,7 +15,7 @@
 ; addressing is turned on (T32/64 11.2.2; V+ 13.2.2, 15.1), not before an MCLK change. After a
 ; cold boot the engine has run nothing, and the first read shows it idle. CR40 bit 0 = 1 opens
 ; the engine registers (9AE8h); the wait is engine_idle's, bounded (110 to 220 ms, POST-33;
-; mode/clear.inc), and an engine still busy after it is reset (engine_abort, the reset of
+; hw/engine.inc), and an engine still busy after it is reset (engine_abort, the reset of
 ; POST-30). CR40 bit 0 stays 1: post_engine opens it anyway. Clobbers: AX, BX, ECX, DX.
 ; ---------------------------------------------------------------------------
 post_engine_wait:

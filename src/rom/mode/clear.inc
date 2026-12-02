@@ -4,7 +4,8 @@
 ; engine does not finish (Ferraro 6.4, 7.4; T32/64 CR6A, 13.3.3.3). The order of the mode set is
 ; in mode/modeset.inc.
 ;
-; Routines: clear_buffer, engine_clear, engine_abort, engine_idle, port_words.
+; Routines: clear_buffer, engine_clear. The engine steps it shares (engine_idle, engine_abort,
+; port_words, engine_fill_regs) are in hw/engine.inc.
 
 ; clear_buffer: erase video memory as the mode needs (B00-5). A text mode: the buffer's 32 KB to
 ; blanks 0720h (space, light grey on black), B800:0000-7FFF, or B000:0000-7FFF in mode 07h. A
@@ -140,62 +141,10 @@ engine_clear:
 .ret:   popf
         ret
 
-; engine_abort: reset an engine that did not go idle (42E8h bits 15-14 = 10b, then 01b; interrupts
-; off, their status cleared; POST-30). Out: CF = 1. Clobbers: AX, DX.
-engine_abort:
-        OUTW S3_SUBSYS_CTRL, 0x800F
-        OUTW S3_SUBSYS_CTRL, 0x400F
-        stc
-        ret
-
-; engine_idle: wait until the engine is idle, 9AE8h bit 9 = 0 (ENG-3). CF = 1 when it is still
-; busy after about 262144 units of PIT channel 0 (110 to 220 ms, hw/timer.inc pit_delay; a 4 MB
-; fill takes about 20 ms) or 65536 reads, whichever comes first, so a stopped counter cannot hang
-; it (POST-33, CONV-5). Clobbers: AX, BX, ECX, DX.
-engine_idle:
-        push si
-        call pit_read
-        mov bx, ax              ; BX = the last count
-        mov ecx, 0x40000        ; ECX = the units left
-        xor si, si              ; SI = the reads left (65536)
-.poll:  mov dx, S3_GP_STAT
-        in ax, dx
-        test ah, 0x02           ; bit 9: busy (TEST clears CF)
-        jz .done
-        call pit_read
-        mov dx, bx
-        sub dx, ax              ; DX = the units since the last read
-        mov bx, ax
-        movzx edx, dx
-        sub ecx, edx
-        jbe .late
-        dec si
-        jnz .poll
-.late:  stc
-.done:  pop si
-        ret
-
-; port_words: OUT DX, AX for each (port, word) at CS:SI, up to a port 0. Clobbers: AX, DX, SI.
-port_words:
-        mov dx, [cs:si]
-        test dx, dx
-        jz .end
-        mov ax, [cs:si+2]
-        out dx, ax
-        add si, 4
-        jmp port_words
-.end:   ret
-
-; The fill's registers (T32/64 18, 13.3.3.3): the scissors 0-4095 (BEE8h index 1-4), FRGD_MIX
-; always (PIX_CNTL, index A = 000h), both MB fields 0 (index D, E = 000h, the power-on values,
-; POST-32), every plane written (WRT_MASK), FRGD_MIX: the colour source FRGD_COLOR with the mix
-; NEW (0027h), colour 0; then 0,0, 1024 wide, and the command 40B1h: rectangle fill (bits 15-13 =
-; 010b, bit 11 = 0), +Y +X (bits 7-5 = 101b), draw (bit 4), bit 0 = 1 (T64-ENG-1).
+; The fill's command (T32/64 18, 13.3.3.3), after engine_fill_regs (hw/engine.inc) and the height:
+; 0,0, 1024 wide, and the command 40B1h: rectangle fill (bits 15-13 = 010b, bit 11 = 0), +Y +X
+; (bits 7-5 = 101b), draw (bit 4), bit 0 = 1 (T64-ENG-1).
 section modedata
-engine_fill_regs:
-        dw S3_MULTIFUNC, 0x1000, S3_MULTIFUNC, 0x2000, S3_MULTIFUNC, 0x3FFF, S3_MULTIFUNC, 0x4FFF
-        dw S3_MULTIFUNC, 0xA000, S3_MULTIFUNC, 0xD000, S3_MULTIFUNC, 0xE000
-        dw S3_WRT_MASK, 0xFFFF, S3_FRGD_MIX, 0x0027, S3_FRGD_COLOR, 0x0000, 0
 engine_fill_cmd:
         dw S3_CUR_X, 0, S3_CUR_Y, 0, S3_MAJ_AXIS, 1023, S3_GP_STAT, 0x40B1, 0
 section .text
