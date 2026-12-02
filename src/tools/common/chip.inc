@@ -1,4 +1,4 @@
-; chip.inc - which Trio64-family chip the card has, and that chip's limits (VALIDATE, VGAREGS,
+; chip.inc - which Trio64-family chip the card has, and that chip's limits (S3TESTS, VGAREGS,
 ; NEXTNAME). Include it once, in the code part of a tool; it needs no other include.
 ;
 ; chipfind   finds the card through the PCI BIOS (INT 1Ah AX=B102h, vendor 5333h; the device IDs are
@@ -16,7 +16,8 @@
 ;            An 8811h whose CR2F has bit 7 set and bit 6 clear, an 8813h with CR2F bit 7 or 6 set, or
 ;            either with bits 7-6 clear and a CR2E other than 10h and 11h, is not classified: no
 ;            public source names it, so chipfind reports no chip and no chip limit is judged on it.
-;            reinvga/docs cleanroom-facts/s3/chip-rules.md T64-ID-1, VP-ID-1; spec-a-post.md POST-44.
+;            cleanroom-facts/s3/chip-rules.md T64-ID-1, VP-ID-1; cleanroom-facts/s3/cleanroom/spec-a-post.md
+;            POST-44.
 ;            On a find it also runs chipidregs.
 ;            Out: CF=1 when none of them is found ([chip] = CHIP_NONE); else CF=0 and [chip] = CHIP_*,
 ;            [chipbx] = the PCI bus/device/function (BX of the PCI BIOS), [chipdev], [chiprev],
@@ -26,16 +27,14 @@
 ;            else [chipcr6f] = 00h). Why: on the STB Powergraph 64 (Trio64V+) a CR6F read sets
 ;            CR38 = CR39 = 10h until the next POST, so the tool would not leave the card as found
 ;            (issue #267). CR38 and CR39 are unlocked and restored with the CRTC index (colour or
-;            mono). Used by chipfind and by CHIPID.COM when PCI is absent.
+;            mono). Used by chipfind.
 ;            Keeps every register except flags.
 ; chipname   DX -> the '$' string with the chip's market name ([chip]). On CHIP_T64V2, CR6F bit 0
 ;            selects Trio64V2/DX vs Trio64V2/GX.
-; chippart, chipvar   the S3 part number for [chip] and the variant names of the CR2F code: assembled
-;            only when the tool defines CHIPVAR before the include (the guarded block below). The clean
-;            tools do not carry them; a crossing copy of this file has the whole CHIPVAR block cut
-;            (reinvga/docs cleanroom-facts/s3/cleanroom/allowlist.md).
+; The S3 part numbers and the variant names of the CR2F code are not in the clean tools
+; (cleanroom-facts/s3/cleanroom/allowlist.md).
 ;
-; Limits per chip (kHz), rule IDs from reinvga/docs cleanroom-facts/s3/chip-rules.md:
+; Limits per chip (kHz), rule IDs from cleanroom-facts/s3/chip-rules.md:
 ;   [vcomin]   DCLK PLL VCO minimum below which a VCO in the datasheet range is a WARN: 135 MHz on every
 ;              chip (datasheet section 9.1, PLL-1, worded "should": "Programmed PLL M and PLL N values
 ;              should be consistent with the following constraints: 1. 135 MHz < (M+2)fREF/(N+2) < 270 MHz").
@@ -56,10 +55,10 @@
 ;              4-6, MEM-1), 66.67 MHz (15 ns) on the Trio64UV+ (table 6-7); on the Trio64V2 the memory
 ;              type decides (60 MHz 1-cycle EDO, else 66.67 MHz, V2-MEM-1), this field holds the higher
 ;              one (MEM-1). The 70 MHz of the DSP-3364P board policy (T64-MEM-7) is no chip limit and
-;              not here: it is the ROM patcher's limit (s3tpatch.py). The Trio3D and Trio3D/2X have no row in the chip
-;              rules: their MCLK is not assessed (FFFFFFFFh)
+;              not here. The Trio3D and Trio3D/2X have no row in the chip rules: their MCLK is not
+;              assessed (FFFFFFFFh)
 ; The Trio64UV+ book lists only its changes from the Trio64V+: its PLL and colour mode limits are the
-; Trio64V+ ones (reinvga/docs cleanroom-facts/s3/chip-rules.md, inheritance).
+; Trio64V+ ones (cleanroom-facts/s3/chip-rules.md, inheritance).
 
 CHIP_NONE   equ 0
 CHIP_T32    equ 1

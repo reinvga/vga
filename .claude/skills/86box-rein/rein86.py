@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the clean ROM in 86Box on a scratch copy of the rein_1 VM (docs/86box-runs.md).
+"""Run the clean ROM in 86Box on a scratch copy of the rein_1 VM.
 
     rein86.py prepare [board] [card]
                                  scratch VM in build/86box-vm/, then check; board: one of
@@ -68,7 +68,7 @@ CARDS = {
 CARD, CARD_BIOS = CARDS[DEFAULT_CARD]
 CARD_ROM = CARD_ROMS[DEFAULT_CARD]
 ROM = ROMS / CARD_ROM
-HOSTS = {"ninja", "k6bv3p_a"}  # host boards checked to have no onboard video (docs/86box-runs.md)
+HOSTS = {"ninja", "k6bv3p_a"}  # host boards checked to have no onboard video (86BOX-HOST, cleanroom-facts/s3/clean-room.md)
 # Boards prepare can put in the scratch VM instead of the VM's own, with the [Machine] settings
 # they need. k6bv3p_a, the DFI K6BV3+ (rev. A+): VIA Apollo MVP3, Award BIOS, the nearest to the
 # owner's EPoX MVP3GM-2 test machine; checked 21 November 2026 in our fork's machine_table.c:
@@ -123,7 +123,7 @@ def scratch_card() -> str | None:
 
 
 def rom_paths() -> list[Path]:
-    """The ROM paths 86Box searches, in its order (docs/86box-runs.md "ROM paths")."""
+    """The ROM paths 86Box searches, in its order."""
     paths = [ROMS, SCRATCH / "roms", BOX86.resolve().parent / "roms"]
     home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
     dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"

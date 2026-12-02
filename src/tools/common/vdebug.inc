@@ -915,7 +915,7 @@ vregs:  cmp byte [cs:vflag],1
         loop .b2
         call vnl
         mov dx,[cs:vcrt]                ; the S3 locks back as found: CR39, CR38, then SR08
-        mov al,0x39                     ; (T64-REG-1; the order of VALIDATE's restore_locks)
+        mov al,0x39                     ; (T64-REG-1; the order of S3TESTS's restore_locks)
         mov ah,[cs:vl39]
         out dx,ax
         mov al,0x38

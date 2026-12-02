@@ -3,10 +3,9 @@
 ; Purpose
 ;   Dumps what the RAMDAC holds and the two status bytes a monitor-sense check reads: 3C2h
 ;   (STATUS_0, bit 4 = monitor sense status) and 3CCh (the MISC output register, bits 3-2 = the
-;   VGA clock select), then all 256 DAC palette entries as hex lines. Bench helper for the
-;   #200 H3/H4 runs (hcol/hnon/h07/hmon.bat on the card): the palette and 3C2h after POST with
-;   each display kind, and the palette a 07h mode set loads. Reads only: it changes nothing and
-;   leaves every index and lock as it was.
+;   VGA clock select), then all 256 DAC palette entries as hex lines. A bench helper: it shows
+;   the palette and 3C2h after POST with each display kind, and the palette a 07h mode set loads.
+;   Reads only: it changes nothing and leaves every index and lock as it was.
 ;
 ; Usage
 ;   DACDUMP           tool version, then "3C2h=xx 3CCh=xx", then 256 lines "nn: RR GG BB", on stdout

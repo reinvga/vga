@@ -1,8 +1,8 @@
-; VBESHOW.COM - VESA mode viewer for LCD and monitor checks of the Trio64V2/DX VBIOS (386+)
+; VBESHOW.COM - VESA mode viewer for LCD and monitor checks of the Trio64-family VBIOS (386+)
 ;
 ; Purpose
 ;   A visual test: it shows what a VESA mode set by the BIOS looks like on a real monitor, and measures
-;   the timing the monitor receives. VALIDATE checks registers; VBESHOW checks the picture.
+;   the timing the monitor receives. VALIDATE and S3TESTS check registers; VBESHOW checks the picture.
 ;
 ; Usage
 ;   VBESHOW                list all VESA modes the BIOS reports (4F00 mode list, 4F01 per mode)
@@ -27,7 +27,7 @@
 ;                        overrides are applied in order, so an /O CR11 stays as given)
 ;   /L                   alternating 1-pixel vertical lines over the whole screen instead of the bars
 ;   /V                   debug log in VBESHOW.DBG (see src/tools/common/vdebug.inc): the NASM version
-;                        that assembled this tool (D:ENV NASM=), the ROM version (D:ENV ROM=), every INT 10h call, 4F00/4F01
+;                        that assembled this tool (D:ENV NASM=), the ROM's identification (D:ENV VROMID=), every INT 10h call, 4F00/4F01
 ;                        blocks, the three info box lines (D:INF), registers and per-frame timer counts of
 ;                        each mode shown
 ;   /S                   silent: no monitor warning and no key press before the modes (batch runs)
@@ -50,7 +50,7 @@
 ;                            525 lines total". Expected on the current ROM: 108h at 59.9 Hz, 31.4 kHz,
 ;                            525 lines (VESA 640x480 timing); 109h-10Bh at 70.7 Hz, 31.7 kHz, 449
 ;                            lines and 10Ch at 60.5 Hz, 31.7 kHz, 525 lines (the ROM's 132-column
-;                            line, issue #232). The emulator test vbeshow_text checks each
+;                            line, issue #232). The emulator test vbeshow_text checks each text mode.
 ;   AH=0Eh line              direct colour modes (memory model 6) and 8-bit packed modes (model 4) only:
 ;                            "INT 10h AH=0Eh text" in white on black, centred one text row below the info
 ;                            box, printed by the BIOS teletype as DOS prints (issues #77, #74). Expected on
@@ -83,7 +83,7 @@ org 0x100
 %include "version.inc"
 %include "vdebug.mac"
 
-; Command line parser: a hex mode number and the switches /L, /A, /I, /H, /?, /HELP.
+; Command line parser: a hex mode number and the switches /L, /A, /R, /I, /O, /V, /S, /H, /?, /HELP.
 ; Anything else prints "bad argument" and the usage text.
 start:  cld
         mov si,0x81

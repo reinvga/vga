@@ -2,11 +2,11 @@
 ; loading, grey summing and cursor emulation of the next mode set, video on and off, the display
 ; switch and the screen on and off; BL selects the subfunction.
 ;
-; Why it is here, though milestone 1 lists it as out of scope: a system BIOS asks it at POST to
-; find out whether the card has a VGA BIOS of its own; with no answer it tries to set the card up
-; itself (a mainboard's POST was seen turning the screen off and on with BL=36h). Every
-; subfunction not here returns as it came (B12-1). BL=20h installs the print-screen routine of
-; info/prtsc.inc; BL=35h keeps its state with the routines of AH=1Ch (state/state.inc).
+; Why it is here: a system BIOS asks it at POST to find out whether the card has a VGA BIOS of
+; its own; with no answer it tries to set the card up itself (a mainboard's POST was seen
+; turning the screen off and on with BL=36h). Every subfunction not here returns as it came
+; (B12-1). BL=20h installs the print-screen routine of info/prtsc.inc; BL=35h keeps its state
+; with the routines of AH=1Ch (state/state.inc).
 ; Reading: Ferraro 11.13 (one section per BL); RBIL INT 10/AH=12h.
 ;
 ; Routines: i10_alt_select (the dispatch), alt_done, and one routine per subfunction.

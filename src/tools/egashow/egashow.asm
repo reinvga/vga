@@ -28,9 +28,7 @@
 ;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
 ;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:
 ;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
-;   GR06 and GR08 left as the mode set made them; the CGA modes their interleaved 16 KB at B8000h
-;   (up to tools 1.0.2 at A0000h, a black screen, issue #167). On top
-;   of the pattern, centred, an info box with three lines: the mode with resolution and colour
+;   GR06 and GR08 left as the mode set made them. On top of the pattern, centred, an info box with three lines: the mode with resolution and colour
 ;   depth, the measured refresh in Hz, line frequency in kHz and the CRTC total lines, and the key
 ;   that follows. Text modes: the lines are written into the text screen; graphics modes: a black
 ;   box with the ROM 8x16 font in white, drawn pixel by pixel. After each mode the result line

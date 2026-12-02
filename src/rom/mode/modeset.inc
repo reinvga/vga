@@ -7,10 +7,9 @@
 ; registers, plus the text geometry for the BIOS data area. Setting a mode is writing those
 ; registers in a safe order (screen off, sequencer held in reset around MISC), loading the colour
 ; palette (DAC) and, in a text mode, the font into plane 2, clearing the screen, and filling the
-; BIOS data area. Last come the optional tables a program may have installed through 0040:00A8h: the
-; dynamic
-; save area gets a copy of the palette registers, and font and palette overrides that list the
-; mode replace the defaults (Ferraro 9.2.2; RBIL MEM 0040:00A8h).
+; BIOS data area. Last come the optional tables a program may have installed through 0040:00A8h:
+; the dynamic save area gets a copy of the palette registers, and font and palette overrides that
+; list the mode replace the defaults (Ferraro 9.2.2; RBIL MEM 0040:00A8h).
 ; Reading: Ferraro 11.2.1 (AH=00h) and chapter 10 (the registers, one section each); chapter 6
 ; (text modes: 6.4 display memory and planes, 6.5 the text modes, 6.7 fonts); chapter 7 (graphics
 ; modes: 7.4.10-7.4.14 the planar modes, four planes behind A0000h, 8 pixels a byte); RBIL INT
@@ -75,8 +74,8 @@ i10_get_mode:
         jmp int10_return
 
 ; ---------------------------------------------------------------------------
-; set_mode: set a mode of std_modes. In: AL = the mode, bit 7 = keep video memory;
-; DS = 0040h. The index registers and the S3 locks come back as found (CONV-8, CONV-9; through
+; set_mode: set a mode of std_modes or vesa_modes (mode_row). In: AL = the mode, bit 7 = keep
+; video memory; DS = 0040h. The index registers and the S3 locks come back as found (CONV-8, CONV-9; through
 ; s3_open_call): a program may be in the middle of its own register accesses when it calls us.
 ; Clobbers: EAX, EBX, ECX, EDX, ESI, EDI, ES, FS.
 ; ---------------------------------------------------------------------------

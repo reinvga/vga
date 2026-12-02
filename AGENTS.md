@@ -1,7 +1,7 @@
 # AGENTS.md
 
-Guidance for anyone, human or AI agent, changing this repository. Read README.md first: it describes
-the tools, the VBIOS, and their validation. 
+Guidance for anyone, human or AI agent, changing this repository. Read [features.md](features.md) first,
+then [bios.md](bios.md) (the VBIOS) and [tools.md](tools.md) (the tools and their validation).
 
 ## Cleanroom implementation
 We are doing a cleanroom implementation. You are on the cleanroom side. 
@@ -17,7 +17,7 @@ You are restricted in what information you can use in your code.
   found by the tools but get no ROM of ours because we don't have any physical devices to test on. 
 
   | Chip | Test cards |
-  | --- | --- | --- |
+  | --- | --- |
   | 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB fast page, runs a 70 MHz memory clock (CR2F = 20h). Its strapping pins float too, a fault of that board: CR36, CR37 and CR68 change from boot to boot: 8Eh 0Eh 8Dh in most runs, 9Eh 7Fh FDh (764x_001, 764x_004), 8Eh 0Fh 8Dh (764x_008) and 9Eh 3Fh 8Dh (764x_013). Only VL-Bus bits (CR36 bit 4, CR37 bits 0 and 4) and monitor ID bits (CR37 bits 6-5, CR68 bits 6-4) change, none used on PCI; the DRAM timing in CR68 bits 3-0 stays Dh. CR69 bits 6-5 and CR6A bit 6, outside their address fields, follow the CR68 monitor ID bits (E0h C0h with FDh, 80h 80h with 8Dh) |
   | 86C764-P, Trio64 | two ECS VI-940, 1 MB fast page (an early chip revision), and the ECS VI-941B, 2 MB fast page (a late revision); both read CR2F = 02h. The VI-941B leaves the strapping pins floating: CR36 bit 4, CR37 and the DRAM timing in CR68 bits 3-0 change from boot to boot (a fault of that board). The VI-940 of runs 764p_008 to 764p_014 and 764p_017 to 764p_019 floats too, in bits a PCI board does not use: CR36 bit 4 and CR37 bit 0 (VL-Bus) and CR37 bit 5 (monitor ID), CEh 0Bh, CEh 0Ah or DEh 2Bh; the memory size and type in CR36 (1 MB fast page) and CR68 = 00h stay the same |
   | 86C765, Trio64V+ | STB Powergraph 64 (CR2F 41h, PCI rev 40h) and Hercules Terminator 64 (CR2F 54h), 2 MB. A fault seen on one board alone can still be ours: the STB-only full-screen AVI fault in Windows (#218) was a ROM bug (gone on 0.9.2, board not recapped), and a CR6F read sets CR38/CR39 to 10h on the STB (#267) |
@@ -60,9 +60,9 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   block: purpose, usage, every test and the outcome expected on the current ROM. Each test routine has
   a comment block listing its fail and warn bits and what each one means.
 - When a test or an expectation changes, update the header, the routine block, the bit legend printed
-  in the log and README.md in the same change.
+  in the log and [tools.md](tools.md) or [bios.md](bios.md) in the same change.
 - Record why a choice was made (for example why a fix is a WARN, why a timing was kept) next to the
-  code or in README.md, with the source.
+  code or in [bios.md](bios.md) or [tools.md](tools.md), with the source.
 - Generated documents and README text: no long dashes, no emoji, no accented letters such as e-acute.
 - In Markdown files, a reference to another Markdown file is a relative link
   (`[docs/764-rom.md](docs/764-rom.md)`, from docs/ `[764-rom.md](764-rom.md)`), and so is a reference to a
@@ -114,7 +114,7 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
 - A bug that has ever been on the main branch (in a ROM, a tool, the patchers or the tests) gets a
   GitHub issue before it is fixed; what is wrong, the cause, the effect of the
   fix, and how it is tested. Labels: the type (`fix`; `speed` and `picture` for improvements), every
-  chip whose ROM or tool has the bug by its chip code (`775`, `765`, `764`; README "Chip codes")
+  chip whose ROM or tool has the bug by its chip code (`775`, `765`, `764`; the NEXTNAME codes in [tools.md](tools.md))
   The fixing commit and pull request name the issue
   (`Fixes #N`). Close it once the fix is verified on a card, and say in a comment which chips are
   still checked in the emulator only. A bug that never reached main (made and fixed on an unmerged

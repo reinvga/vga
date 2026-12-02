@@ -1456,7 +1456,7 @@ vexit:  push ax                         ; AX = exit code (AH=4Ch on entry)
         pop ax
         int 0x21
 
-; /V debug log (shared with VBESHOW and VALIDATE)
+; /V debug log (shared with VBESHOW, VALIDATE and S3TESTS)
 %include "vdebug.inc"
 
 ; ---------------------------------------------------------------- DOS output

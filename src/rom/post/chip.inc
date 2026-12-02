@@ -188,7 +188,7 @@ post_mclk:
 ;   4. The first VALIDATE log of a black boot (card run 765_007): 3DAh never changes (0.0 Hz in
 ;      every mode), AR00-AR0F read 00h, the DAC reads 3Fh and takes no write. Everything that
 ;      stood still runs on DCLK, which pointed at the DCLK PLL and its power-down bit.
-;   5. That bit typed in DEBUG on a black boot (DCLK.BAT on the bench share): SR14 = 01h, then 00h;
+;   5. That bit typed in DEBUG on a black boot: SR14 = 01h, then 00h;
 ;      3DAh started to change, and MODE CO80 gave the picture.
 ;   6. A test ROM with this routine: the picture on 10 of 10 cold boots on the Hercules board (card
 ;      run 765_008), and the usual results on the ECS VI-940 (86C764-P, 1 MB, 764p_013).

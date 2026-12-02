@@ -1,7 +1,7 @@
 # Features
 
 What reinVGA does today: the ROM on each chip of the S3 Trio64 family and what each DOS tool
-does. ROM 0.8.2, tools 1.0.4 (main, 29 November 2026).
+does. ROM 0.9.2, tools 1.1.0.
 
 ## Chips
 
@@ -9,17 +9,15 @@ The ROM is one image, `86c764_or_765.vbi`, for every chip it supports. The 86C76
 and the 86C765 get the same feature set: everything in "The ROM" below holds on all three, and
 the few places where the ROM acts by chip are named there.
 
-| Chip | ROM | Tools | Test cards | Latest card result (VALIDATE PASS / FAIL / WARN) |
-| --- | --- | --- | --- | --- |
-| 86C764-P, Trio64 | Yes, the full feature set | Yes | ECS VI-941B (2 MB), two ECS VI-940 (1 MB) | VI-941B 158 / 0 / 0 (0.8.1, run 764p_015); both VI-940 148 / 0 / 0 (0.8.2, runs 764p_016, 764p_017) |
-| 86C764X, Trio64 PnP | Yes, identical to the 86C764-P | Yes | ExpertColor DSP-3364P (2 MB) | 158 / 0 / 0 (0.8.1, run 764x_011) |
-| 86C765, Trio64V+ | Yes, identical to the 86C764-P | Yes | STB Powergraph 64, Hercules Terminator 64 (2 MB each) | both 158 / 0 / 0 (0.8.1, runs 765_009, 765_010) |
-| 86C775, Trio64V2/DX (86C785 GX) | No: out of scope for now | Yes | Gainward GW503A, ST775C | not run on our ROM |
-| 86C732 Trio32, 86C767 Trio64UV+ | No: no card to test on | Yes, found and named | none | none |
+| Chip | ROM | Tools | Test cards |
+| --- | --- | --- | --- |
+| 86C764-P, Trio64 | Yes, the full feature set | Yes | ECS VI-941B (2 MB), two ECS VI-940 (1 MB) |
+| 86C764X, Trio64 PnP | Yes, identical to the 86C764-P | Yes | ExpertColor DSP-3364P (2 MB) |
+| 86C765, Trio64V+ | Yes, identical to the 86C764-P | Yes | STB Powergraph 64, Hercules Terminator 64 (2 MB each) |
+| 86C775, Trio64V2/DX (86C785 GX) | No: out of scope for now | Yes | Gainward GW503A, ST775C |
+| 86C732 Trio32, 86C767 Trio64UV+ | No: no card to test on | Yes, found and named | none |
 
-A 1 MB card runs fewer VALIDATE tests (148): the modes that need 2 MB are skipped. These results
-are of VALIDATE before issue #253 split its S3 checks out into S3TESTS: a run since gives VALIDATE
-and S3TESTS lines, which add up to the same checks.
+A 1 MB card runs fewer VALIDATE and S3TESTS tests: the modes that need 2 MB are skipped.
 
 ## The ROM
 

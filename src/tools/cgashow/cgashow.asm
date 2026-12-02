@@ -10,7 +10,7 @@
 ;
 ; Usage
 ;   CGASHOW                list the 7 modes with their resolution and colour depth
-;   CGASHOW mode [/S]      set one mode (hex: 0D, 0x0D or 0Dh) and show it; any key returns
+;   CGASHOW mode [/S]      set one mode (hex: 04, 0x04 or 04h) and show it; any key returns
 ;   CGASHOW /A [/S]        every mode in turn, in table order: a beep when the mode is up, any
 ;                          key for the next, Esc stops; a summary is printed at the end
 ;   CGASHOW /R [/S]        robot: as /A, but each mode stays about 0.5 s (9 BIOS ticks) and no key
@@ -26,13 +26,11 @@
 ;
 ; The test pattern and what to expect
 ;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
-;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:
-;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
-;   GR06 and GR08 left as the mode set made them; the CGA modes their interleaved 16 KB at B8000h,
-;   80 bytes a line, the odd lines from BA000h: 4 bars in 04h/05h, 2 in 06h (up to tools 1.0.2 at
-;   A0000h, a black screen, issue #167; up to tools 1.0.4 stepped stripes and a garbled info box,
-;   issue #246). On top
-;   of the pattern, centred, an info box with three lines: the mode with resolution and colour
+;   modes: vertical bars, one for each colour, written directly to video memory: the interleaved
+;   16 KB at B8000h, 80 bytes a line, the odd lines from BA000h: 4 bars in 04h/05h, 2 in 06h, with
+;   SR02, GR05, GR06 and GR08 left as the mode set made them (up to tools 1.0.2 at A0000h, a black
+;   screen, issue #167; up to tools 1.0.4 stepped stripes and a garbled info box, issue #246). On
+;   top of the pattern, centred, an info box with three lines: the mode with resolution and colour
 ;   depth, the measured refresh in Hz, line frequency in kHz and the CRTC total lines, and the key
 ;   that follows. Text modes: the lines are written into the text screen; graphics modes: a black
 ;   box with the ROM 8x16 font in white, drawn pixel by pixel. After each mode the result line

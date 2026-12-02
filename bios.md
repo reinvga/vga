@@ -1,9 +1,9 @@
-<p align="center"><a href="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg"><img src="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg?raw=true" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></a></p>
+<p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
 
 # bios
 
-The VBIOS, a PCI option ROM for S3 Trio64-family cards. [bios-cleanroom.md](bios-cleanroom.md) describes the
-clean-room distribution: its contents, related repositories, and the emulator setup.
+The VBIOS, a PCI option ROM for S3 Trio64-family cards. [cleanroom.md](cleanroom.md) describes the
+clean-room distribution: its contents and the emulator setup.
 
 ## make all
 
@@ -17,11 +17,8 @@ clean-room distribution: its contents, related repositories, and the emulator se
   board may map either half of the part (the ExpertColor DSP-3364P maps the upper half, #78), so one file
   serves every board. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
   its init as well; the init knows such a repeated call by the INT 10h vector (`init` in
-  [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). Up to ROM 0.7.1 the image was written once with FFh after
-  it, and `86c764p-hi.vbi` carried it in the upper half. Up to 28 November 2026 the file was named
-  `86c764p.vbi`, then up to 29 November 2026 `86c764.vbi` with a copy as `86c765.vbi`; it is one file
-  now, `86c764_or_765.vbi`, as the same image serves the 86C764-P, the 86C764X and the Trio64V+
-  (86C765): they share the PCI IDs 5333:8811 and the ROM tells them apart by CR2F (POST-43, POST-44).
+  [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). The same image serves the 86C764-P, the 86C764X and
+  the Trio64V+ (86C765): they share the PCI IDs 5333:8811 and the ROM tells them apart by CR2F (POST-43, POST-44).
   It is in `video/rein/`, its place in an 86Box ROM set, so that 86Box finds it with `-R build`; our
   86Box fork's "reinVGA Trio64" and "reinVGA Trio64V+" entries both load it under this name.
 - `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
@@ -36,8 +33,7 @@ screen font collection, FNTCOL16.ZIP version 1.6. They are not stored here: `mak
 ([fntcol16.zip](http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip)), checks
 `VGA-ROM.F08`, `VGA-ROM.F14`, `VGA-ROM.F16` and `COPYLEFT.TXT` against the SHA-256 hashes in the
 allowlist entry
-([allowlist.md](https://github.com/reinvga/docs/blob/main/cleanroom-facts/s3/cleanroom/allowlist.md),
-"Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
+([allowlist.md](cleanroom-facts/s3/cleanroom/allowlist.md), "Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
 `FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download; CI uses the copy in the
 `ci_files` release.
 
@@ -59,8 +55,7 @@ write another card's PCI IDs into the image, and `PAD=32|64|128` sets the file s
 every 32 KB block (one, two or four copies; `make clean` after changing `PAD`). `MCLK=` sets the memory
 clock POST loads, in MHz, 50 to 70 (default 55): [src/rom/build.py](src/rom/build.py) takes the PLL setting
 nearest to it (spec A POST-23), so `MCLK=60` gives 59.96 MHz (SR10/SR11 = 42h/41h) and the default
-55 MHz gives 55.04 MHz (46h/79h; the owner's choice of 29 November 2026, POST-23 has 50 MHz, still
-available as `MCLK=50`, 50.11 MHz, 41h/28h); the build prints the clock and the sign-on shows it. The display FIFO M
+55 MHz gives 55.04 MHz (46h/79h; POST-23 has 50 MHz, available as `MCLK=50`, 50.11 MHz, 41h/28h); the build prints the clock and the sign-on shows it. The display FIFO M
 of the VESA modes follows the clock (spec B MODE-137): the build writes [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc)
 for its `MCLK`, and the copy in the tree is the default's. The data book limit is 60 MHz:
 above it is an overclock of the board (POST-22), and VALIDATE reports it as WARN 02 on its MCLK line.
@@ -68,7 +63,7 @@ A change of `MCLK` builds the ROM again (`build/mclk.txt`); `make return-export`
 
 `make vbios-test` builds the ROM and runs the rom_test tests on it in the emulator, with the Trio64
 model and then with the Trio64V+ model (needs `pip install .`, see
-[bios-cleanroom.md](bios-cleanroom.md)). `make clean` empties `build/`.
+[cleanroom.md](cleanroom.md)). `make clean` empties `build/`.
 
 ## VESA modes
 
@@ -78,8 +73,7 @@ The ROM lists every VBE 1.2 mode ([standards/vesa/vbe12.txt](standards/vesa/vbe1
 the data book's clock limits (T32/64 table 8-1, chip rule CLK-1). The registers of each are derived
 by [src/rom/vesaparm.py](src/rom/vesaparm.py) with the formulas of spec B (MODE-104 to MODE-136)
 and written to [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc); `make check` fails when the two
-differ. The owner's decision of 24 November 2026 to add every VBE 1.2 mode left replaces decision
-Q100 (100h queryable only): 100h is settable now.
+differ.
 
 | Mode | Picture | Colours | Timing | Memory | AH=00h |
 | --- | --- | --- | --- | --- | --- |
@@ -110,9 +104,8 @@ resolution table (T32/64 1.6) has 1024x768x32 and 1280x1024x16 only interlaced. 
 
 The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below the 40 MHz above
 which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
-both stay 0 (spec C open question 18, Q-2026-11-24-5; issue #232). From ROM 0.1.16 they were held
-back: at their old 41.5 MHz pixel clock, with CR31 bit 6 on, the DSP-3364P locked up the machine
-soon after the mode set, and with it off the text was garbled (issue #98). 10Bh and 10Ch were never
+both stay 0 (spec C open question 18, Q-2026-11-24-5; issue #232; at a pixel clock above 40 MHz
+the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, issue #98). 10Bh and 10Ch were never
 measured on a card by the dirty side (the data book's feature list names 132x43); they share the
 line of 109h and 10Ah and are listed as a project choice, for FreeDOS MODE (FD-14).
 
@@ -124,9 +117,8 @@ Choices the specification settled in the cleanroom export of 24 November 2026
   VALIDATE's refresh prediction, which matched the card for 110h-117h: MODE-109 (all modes) in
   [spec-b-modeset.md](cleanroom-facts/s3/cleanroom/spec-b-modeset.md).
 - CR5D bits 3 and 5 stay 0, so a horizontal blank is at most 64 and a sync at most 32 character
-  clocks (MODE-113, all modes). The ROM still cuts them to 63 and 31, which affects 113h, 114h
-  (sync 32 to 31) and 116h, 117h (blank 78 to 63, sync 34 to 31); MODE-113 asks for 64 and 32
-  (issue #90).
+  clocks (MODE-113, all modes): 113h and 114h get a sync of 32, 116h and 117h a blank of 64 and a
+  sync of 32 (issue #90).
 - No public timing has 132 columns: 109h-10Ch use our own line (spec C open question 1,
   Q-2026-11-24-3: the measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
   of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz, 70.72 Hz),
@@ -136,7 +128,7 @@ Choices the specification settled in the cleanroom export of 24 November 2026
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
   would describe 3-byte pixels, which the Trio64 does not have).
 - The BIOS text and pixel calls (AH=06h/07h, 08h, 09h/0Ah, 0Ch/0Dh, 0Eh, 13h) draw in every VESA
-  mode but 104h (ModeAttributes D2 = 1; 104h is issue #75): the text modes, 102h (VESA's mode 6Ah),
+  mode but 104h (ModeAttributes D2 = 1; no output in 104h is a project decision, issue #75): the text modes, 102h (VESA's mode 6Ah),
   the 256-colour modes 100h, 101h, 103h, 105h and 107h and the direct colour modes 10Dh-117h
   (issues #74 and #77, [src/rom/gfx/vesa.inc](src/rom/gfx/vesa.inc)). VBE 1.2 asks a BIOS that
   reports D2 = 1 for all of them (VBE-31, Q-2026-11-25-6). In the 256-colour and direct colour
@@ -149,11 +141,11 @@ Choices the specification settled in the cleanroom export of 24 November 2026
   engine line, else one a line and piece) and fills the new lines with the CPU.
 
 Every mode is checked in the emulator (`vbe_modes` in [src/emu/tests.py](src/emu/tests.py), with
-1, 2 and 4 MB, and VALIDATE's line per mode); only 101h has been run on a card so far.
+1, 2 and 4 MB, and VALIDATE's line per mode), and on the test cards by VALIDATE, S3TESTS and
+`VBESHOW /R` in RUNTESTS.BAT ([tools.md](tools.md)).
 
-VBE/PM (4F10h, monitor power management) is held off: the owner's decision of 24 November 2026,
-for the free space of the 32 KB image (about 5.5 KB at main 7c91c30, 6,046 bytes after the refactor of ROM
-0.1.8, one block between the code and the mode data). 4F10h answers AX = 0100h, not supported, like every function the ROM does not have
+VBE/PM (4F10h, monitor power management) is held off, for the free space of the 32 KB image.
+4F10h answers AX = 0100h, not supported, like every function the ROM does not have
 ([src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)), and X-VESA reports "VBE/PM standard not supported".
 
 ## Requirements
@@ -164,36 +156,27 @@ for the free space of the 32 KB image (about 5.5 KB at main 7c91c30, 6,046 bytes
 
 ## CI
 
-GitHub Actions (`.github/workflows/build.yml`, Python 3.15) runs on every push to `main` and on pull requests, in
-three jobs. `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
+GitHub Actions (`.github/workflows/build.yml`, Python 3.15) runs on every pull request ([CI.md](CI.md)). `tools` builds the DOS tools and publishes `tools-<version>-<shortsha>.zip` (the tools,
 flat, as in `build/TOOLS.ZIP`; the version and the 8-digit SHA are the ones the tools print). `rom` builds and tests the ROM and publishes
 `rom-<version>-<shortsha>.zip`: `86c764_or_765.vbi` with Gil's notice `COPYLEFT.TXT` and `FONTS.TXT`,
 flat; the version and the 8-digit SHA are the ones the sign-on shows (the last commit that
 changed `src/rom`, so a commit elsewhere leaves the image as it was). Both zips are uploaded as the
 files themselves. NASM 3.02 and Gil's `FNTCOL16.ZIP` come from the `ci_files` release.
 
-The third job, `emu-suite`, runs the emulator suite (`src/emu/tests.py`, every test) on the two
+The `emu-suite` job runs the emulator suite (`src/emu/tests.py`, every test) on the two
 artifacts, unpacked, once, on the Trio64 model (`--chip 764p`), through
 [src/emu/suite.py](src/emu/suite.py): the tests whose result depends on the chip model run once more
 on the Trio64V+ model, in the `765` group, and the Trio64-only tests are in a `764` group
-(`CHIP_GROUPS`, one image serves both chips); each VALIDATE test group
-(`validate.<tag>`, VALIDATE `/G <tag>`) runs in an emulator process of its own, so do the longest
+(`CHIP_GROUPS`, one image serves both chips); each VALIDATE and S3TESTS test group
+(`validate.<tag>`, `s3tests.<tag>`, `/G <tag>`) runs in an emulator process of its own, so do the longest
 other tests (alone or in small parts, `REST_PARTS`), and the other tests in one more process; the
 number of cores plus one of them run at a time (`--at-once`, 3 on the two-core runner), the slowest
 first. Each process keeps its own output and logs (`emu-logs/<name>.txt`,
 `emu-logs/<name>/`); suite.py then prints the outputs one after the other, a table of the groups
 (the counts of each process, `ok` or `FAIL`) and a last line that adds up their counts, and the job fails when any process has a FAIL or an XPASS or ended without its
 summary line. The ROM is built with
-the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). The ROM carries out the
-milestone 1 text set, AH=10h (palette registers and DAC), AH=11h (fonts), AH=12h BL=35h (the display
-switch), AH=1Bh (the state block), AH=1Ch (save/restore video state, [src/rom/state/state.inc](src/rom/state/state.inc)),
-the mode set of every standard VGA mode (00h-07h, 0Dh-13h) and, in every graphics mode, the text calls
-AH=06h-0Ah, 0Eh and 13h drawing characters as pixels, AH=0Bh (the CGA palette) and AH=0Ch/0Dh (pixels),
-and the VBE 1.2 calls 4F00h, 4F01h, 4F02h, 4F03h, 4F04h (save/restore state, the AH=1Ch classes and the
-S3 registers, [src/rom/state/svga.inc](src/rom/state/svga.inc)), 4F05h with its far window function, 4F06h, 4F07h
-and 4F08h (a 6-bit DAC, [src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)) for every VBE 1.2 mode the chip can show at a VESA DMT or IBM
-timing (below, "VESA modes"), and a 4F15h (VBE/DDC) that reports no DDC level for BL=00h (AX=004Fh,
-BX=0000h) and fails every other call with AX=014Fh, as no EDID is read (VBE-84). The tests and checks that need more fail: they are listed in `EXPECTED_FAIL` in `tests.py`
+the Trio64's IDs (5333:8811, the default), with the emulator modelling the Trio64 (`--chip 764p`). What the ROM does is in [features.md](features.md).
+The tests and checks that need more fail: they are listed in `EXPECTED_FAIL` in `tests.py`
 and report XFAIL, so only a new failure fails the build (an XPASS means a test or check now passes:
 remove its entry). An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`,
 empty now): a line that fails another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18 tests) has a result

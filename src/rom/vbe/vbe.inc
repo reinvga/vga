@@ -15,7 +15,7 @@
 ; 3-0 and CR51 bits 3-2 count when CR6A is 0 (T32/64 CR31, CR35, CR51, CR6A). The planar
 ; 16-colour modes (102h, 104h) stay on the VGA's own planar path and bank the same CR6A, whose
 ; pages count video memory: 64 KB of each plane is 4 pages. They keep the IBM mapping (CR31 =
-; 01h): with the enhanced mapping (bit 3) or the high speed font fetch (bit 6) their window
+; 05h): with the enhanced mapping (bit 3) or the high speed font fetch (bit 6) their window
 ; wrapped at 256 KB on the cards whatever the bank (issue #99, vesaparm.py). The mode set itself is
 ; mode/modeset.inc's: every VESA mode has an AH=00h number of this ROM there (mode/modes.inc,
 ; vesa_modes).

@@ -157,7 +157,7 @@ build/video/rein:
 
 # the ROM fonts: Gil's FNTCOL16 from its public origin, checked against the allowlist hashes,
 # and the 9-dot alternate tables built from them
-# (one rule for all three files, grouped target)
+# (one rule for all of them, a grouped target)
 $(FONTS) build/fonts/COPYLEFT.TXT &: src/rom/gilfonts.py | build
 	python3 src/rom/gilfonts.py -o build/fonts $(if $(FONTZIP),--zip "$(FONTZIP)")
 
@@ -174,10 +174,8 @@ build/FONTS.TXT: src/rom/FONTS.TXT | build
 # the VBIOS, PCI option ROM: the 32 KB image in every 32 KB block of PAD KB (ROM-4), one image for
 # the Trio64 and the Trio64V+ (POST-43); VENDOR/DEVICE = another card's IDs (the image has the
 # Trio64's, 5333:8811).
-# the rm: the file names of older builds, a stale copy of which would fail the 86Box ROM check:
-# 86c764p-hi.vbi (the image in the upper half alone; both halves now hold the image, ROM-4),
-# 86c764p.vbi, then 86c764.vbi and its copy 86c765.vbi (now one file, 86c764_or_765.vbi, as the
-# image serves the 86C764-P, the 86C764X and the 86C765 alike)
+# the rm: the file names of older builds (86c764p-hi.vbi, 86c764p.vbi, 86c764.vbi, 86c765.vbi), a
+# stale copy of which would fail the 86Box ROM check
 $(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt build/mclk.txt | build/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 	rm -f $(addprefix build/video/rein/,86c764p-hi.vbi 86c764p.vbi 86c764.vbi 86c765.vbi)
@@ -187,8 +185,8 @@ vbios: $(VBIOS) $(NOTICE)
 build/diag/video/rein:
 	mkdir -p $@
 
-# the diagnostic build: the same image with NASM -DDIAG (diag.inc); the rm: its name before the one
-# image, vbios-86c764-diag.vbi
+# the diagnostic build: the same image with NASM -DDIAG (diag.inc); the rm: an older build's name,
+# vbios-86c764-diag.vbi
 $(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt build/mclk.txt | build/diag/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 	rm -f build/diag/video/rein/vbios-86c764-diag.vbi

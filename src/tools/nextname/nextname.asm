@@ -17,7 +17,7 @@
 ;   755    Trio64V2/DX on PCI device 8900h (86C755 in The PCI ID Repository), whatever CR6F holds
 ;   732    Trio32            767   Trio64UV+          3D, 3D2X   Trio3D, Trio3D/2X (PCI 8904h, 8A13h)
 ;   NONE   no chip that chipfind classifies (no S3 card, or an 8811h or 8813h it does not name)
-;   CR2F 20h and 02h are card observations, as in VALIDATE's mclkbrd and the emulator's CHIP_CR2F.
+;   CR2F 20h and 02h are card observations, as in S3TESTS's mclkbrd and the emulator's CHIP_CR2F.
 ;
 ; Usage
 ;   NEXTNAME          the tool version, the chip, then the name; writes ZIPNAME.BAT

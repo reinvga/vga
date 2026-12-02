@@ -4,8 +4,8 @@
 ; AX=1A00h is the usual VGA presence test (RBIL INT 10/AX=1A00h; Ferraro 9.5.1 "Testing for
 ; Adapters"); a system BIOS asks it at POST. AH=1Bh is how a program asks a VGA for its whole
 ; state at once: one 64-byte block with the mode's BIOS data, colours, pages and scan lines, and a
-; pointer to what the BIOS supports (Ferraro 9.4.3, 9.4.4). It is not one of the milestone calls;
-; it is a standard VGA call (B1B-1). Every subfunction not here returns as it came (B1A-1).
+; pointer to what the BIOS supports (Ferraro 9.4.3, 9.4.4). It is a standard VGA call (B1B-1).
+; Every subfunction not here returns as it came (B1A-1).
 ; Reading: Ferraro 11.15.1 (AH=1Ah), 9.4.6 (the DCC), 11.15.2 and Tables 9.10-9.17 (AH=1Bh).
 ;
 ; Routines: i10_dcc, dcc_set, dcc_table_ptr, dcc_get, i10_state, state_word, mode_state,

@@ -199,10 +199,10 @@ Findings:
   FallOut". It calls AX=1A00h, which answers BX = 0008h (VGA, colour display), but then reads
   0040:008Ah itself and wants at least 7 there (its code, unpacked from its LZEXE 0.91 file:
   `call` to a routine doing `mov ax,1A00h / int 10h / mov al,[0040:008Ah]`, then `cmp ax,7 / jnl`).
-  The ROM keeps 00h there: its DCC table has one entry, VGA with a colour display, at index 0
+  The ROM of these recordings (0.1.29) kept 00h there: its DCC table had one entry, VGA with a colour display, at index 0
   ([src/rom/tables/tables.inc](../src/rom/tables/tables.inc), `post_bda` in
   [src/rom/post/s3state.inc](../src/rom/post/s3state.inc)). RBIL's tables M0039 and M0040, our
-  sources, give the table's layout but not where in it an entry sits, so the one-entry table meets
+  sources, give the table's layout but not where in it an entry sits, so the one-entry table met
   them; a program that reads the index directly expects a longer table with the VGA entry further
   down. A compatibility gap: [issue #176](https://github.com/reinvga/vga/issues/176); the entries
   and their order are asked in Q-2026-11-28-1 (pull request #177). The answer (TAB-22, BDA-18,

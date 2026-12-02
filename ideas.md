@@ -3,9 +3,7 @@
 Maybe to implement. 
 
 
-1. We can use the graphics engine to clear or set video memory instead of doing it by cpu instructions and the bus.
-2. We can use the github project of cga-tester (unsure about name) to verify our cga implementation
-3. A DOS TSR that gives the full CGA behaviour where a program writes the CGA hardware directly
+1. A DOS TSR that gives the full CGA behaviour where a program writes the CGA hardware directly
    (the CGA Compatibility Tester and CT.EXE 7.70 do, in their "direct write" screens). A VGA has
    no CGA mode control (3D8h) or colour select (3D9h) register, and CGA values written into the
    CRTC give another picture (an 8-line character height on the 400-line display fills only the
