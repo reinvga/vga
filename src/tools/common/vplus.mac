@@ -1,0 +1,31 @@
+; vplus.mac - IS_VPLUS: is the card a Trio64V+, by its chip ID registers (16- and 32-bit code).
+;
+; Why: on the STB Powergraph 64 (Trio64V+) a read of CR6F sets CR38 = CR39 = 10h until the next
+; POST, which no restore undoes, so a tool that reads it does not leave the card as found (issue
+; #267). The register dumps skip CR6F on the Trio64V+ alone: no other chip has shown it.
+;
+; The rule is chip.inc's: CR2D/CR2E = 88h/11h (PCI 8811h) with CR2F bit 6 set (POST-44, VP-ID-1),
+; or CR2D/CR2E = 89h/05h-0Fh (PCI 8905h-890Fh, "Trio 64V+ family", The PCI ID Repository).
+; In: AL = CR2D, AH = CR2E, DL = CR2F. Out: ZF = 1 on a Trio64V+. Keeps every register.
+
+%ifndef VPLUS_MAC
+%define VPLUS_MAC
+%macro IS_VPLUS 0
+        cmp ax,0x1188
+        jne %%f
+        test dl,0x40
+        jz %%no
+        cmp al,al                       ; ZF = 1
+        jmp %%e
+%%f:    cmp al,0x89
+        jne %%e                         ; ZF = 0
+        cmp ah,0x05
+        jb %%no
+        cmp ah,0x0F
+        ja %%no
+        cmp al,al
+        jmp %%e
+%%no:   cmp al,0x89+1                   ; ZF = 0 (AL is 88h or 89h here)
+%%e:
+%endmacro
+%endif

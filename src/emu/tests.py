@@ -289,9 +289,9 @@ Tests
   tool_locks       VBESHOW, VGASHOW, EGASHOW and CGASHOW with /V, and VALIDATE and S3TESTS /V /G post,
                    each on a locked card and with the S3 keys open: SR08 bits 3-0, CR38 and CR39 after
                    the run as before it (issue #225: the /V register dump left them unlocked)
-  tool_cr6f        NEXTNAME, VGAREGS, S3TESTS, VALIDATE and VBESHOW (the last three with /V) read CR6F only
-                   for the Trio64V2 DX/GX split (chipfind on PCI 8901h/8900h); the dumps show it as "--"
-                   (issue #267: on the STB Powergraph 64 a CR6F read leaves CR38 = CR39 = 10h until POST)
+  tool_cr6f        no tool reads CR6F on the Trio64V+ (VGAREGS and /V dumps show "--"; issue #267: on the STB
+                   Powergraph 64 a CR6F read leaves CR38 = CR39 = 10h until POST); on other models the dumps
+                   read it, and chipfind (NEXTNAME) on the Trio64V2 only
   sr8_readback     (emulator only, Trio64 model) T64-REG-1/#237: SR8 bits 7-4 are reserved and do not
                    read back as written on the 86C764X (06h written reads 46h); bits 3-0, the lock
                    key, read back as written
@@ -4246,28 +4246,28 @@ def t_tool_locks(c: Ctx) -> str:
 
 def t_tool_cr6f(c: Ctx) -> str:
     """Issue #267: on the STB Powergraph 64 (Trio64V+, CR2F 41h) a read of CR6F leaves CR38 = CR39 = 10h
-    until the next POST, whatever is written to them (DEBUG probes T38E and T38F on the card). The tools
-    read CR6F only where they need it: chipfind on the Trio64V2 (PCI 8901h, 8900h), for the DX/GX split.
-    The register dumps (VGAREGS, the /V D:REG records) show CR6F as "--" on every chip. The model counts
-    the CR6F reads; on the V2 model the tools that run chipfind (NEXTNAME, VGAREGS, S3TESTS) must read
-    it, on every other model no tool may."""
-    v2 = Machine.chip == 'v2'
-    runs = (('NEXTNAME', '', True), ('VGAREGS', 'T', True), ('S3TESTS', '/S /V /G post', True),
-            ('VALIDATE', '/S /V /G post', False), ('VBESHOW', '101 /S /V', False))
-    for tool, args, finds in runs:
+    until the next POST, whatever is written to them (DEBUG probes T38E and T38F on the card). On the
+    Trio64V+ model no tool reads CR6F: VGAREGS and the /V D:REG dump show it as "--". On the other models
+    the dumps read it (VGAREGS, and VALIDATE, S3TESTS, VBESHOW with /V), and chipfind (NEXTNAME) only on
+    the Trio64V2, for the DX/GX split. The model counts the CR6F reads."""
+    vp, v2 = Machine.chip == 'vplus', Machine.chip == 'v2'
+    runs = (('NEXTNAME', '', v2), ('VGAREGS', 'T', True), ('S3TESTS', '/S /V /G post', True),
+            ('VALIDATE', '/S /V /G post', True), ('VBESHOW', '101 /S /V', True))
+    for tool, args, reads in runs:
         m = c.machine()
         m.r['cr6f_reads'] = 0                           # the ROM's POST reads CR6F on a Trio64V+ (is_vplus)
         r = m.run_com(c.tool(tool + '.COM'), args, name=tool + '.COM')
         n = m.r.get('cr6f_reads', 0)
-        want = v2 and finds
-        check(r.exit is not None and r.exit[0] == 'exit' and (n > 0) == want, '%s %s: %d CR6F reads, expected %s (exit %s)'
-              % (tool, args, n, 'some' if want else 'none', r.exit))
-        dump = bytes(r.files.get('VGAREGS.TXT', b'')).decode('latin1')
+        want = reads and not vp
+        check(r.exit is not None and r.exit[0] == 'exit' and (n > 0) == want,
+              '%s %s: %d CR6F reads, expected %s (exit %s)' % (tool, args, n, 'some' if want else 'none', r.exit))
         if tool == 'VGAREGS':
+            dump = bytes(r.files.get('VGAREGS.TXT', b'')).decode('latin1')
             rows = [l.split() for l in dump.splitlines() if l.startswith(('CR60:', 'CRE0:'))]
-            check(len(rows) == 2 and all(row[16] == '--' for row in rows),
-                  'VGAREGS: CR6F and CREF not "--": %r' % rows)
-    return '%d tools: CR6F read %s' % (len(runs), 'by chipfind only (V2)' if v2 else 'by none')
+            check(len(rows) == 2 and all((row[16] == '--') == vp for row in rows),
+                  'VGAREGS: CR6F and CREF %r, expected "--" only on the Trio64V+' % rows)
+    return '%d tools: CR6F %s' % (len(runs), 'read by none (V+)' if vp else 'read by the dumps'
+                                  + (' and chipfind' if v2 else ''))
 
 
 def t_sr8_readback(c: Ctx) -> str:
