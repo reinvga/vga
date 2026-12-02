@@ -14,6 +14,12 @@ clean-room process keeps the two apart: one side studies the original behaviour 
 writes the code from that specification and the public sources alone. The process is described in
 [cleanroom-process.md](cleanroom-process.md).
 
+Most of the video BIOS is general CGA, EGA and VGA code and tables: the standard modes, text
+output, fonts, palettes and the BIOS data. This part works the same on any VGA chip and can be
+reused for other chips. Only the chip setup, the memory clock and the VESA modes are specific to
+the S3 Trio64. A possible future feature is support for other chip families, such as the Cirrus
+Logic CL-GD543x.
+
 Our goals:
 
 1. **Public code that everyone can use** in their own projects. That includes people who write
