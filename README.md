@@ -40,6 +40,16 @@ Our goals:
 3. **Better speed** than the original Trio64 video BIOSes.
 
 
+# Supported chips
+
+- 86c764-p, the first Trio64
+- 86c764x, the second Trio64
+- 86c765, Trio64v+
+
+## Planned
+
+- 86c755, Trio64v2
+
 # How it is checked
 
 - Emulator: every ROM feature above has a test in [src/emu/](src/emu/). The tests run on a model

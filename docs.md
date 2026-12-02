@@ -1,6 +1,4 @@
-<p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
-
-# docs
+# Documentation
 
 Documentation and public information sources for the project: vendor data books, standards,
 public reference texts, and the clean-room facts the BIOS and tools are written from.

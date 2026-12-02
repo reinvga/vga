@@ -1,6 +1,4 @@
-<p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
-
-# tools
+# Tools
 
 DOS tools for testing the project's video BIOS on real hardware. [cleanroom.md](cleanroom.md)
 describes the clean-room distribution: its contents and what each tool does.
@@ -9,9 +7,9 @@ To link the code to the documentation, there are Rule IDs in the source comments
 in [cleanroom-facts/s3/](cleanroom-facts/s3/) (`bios-rules.md`,
 `chip-rules.md` and the specs in `cleanroom/`). Each rule there cites its public source.
 
-## make all
+## Building the tools
 
-`make all` (or just `make`) builds, in `build/`:
+`make all` (or just `make`) builds, and creates the tools in `build/`:
 
 - `VALIDATE.COM`: the VBIOS test tool: INT 10h and VBE against public sources, chip-free;
 - `S3TESTS.COM`: the S3 Trio64-family tests: the chip setup and the S3 registers against the data
