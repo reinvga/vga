@@ -190,12 +190,9 @@ not the author, the IDs cleared and held, and every finding with its decision.
 | 19 November | First review of the PoC PCI option ROM, a Claude Code session that did not write it | All three files cleared |
 | 20 November | Release delta review of v1.0.6, OpenAI Codex, not an author of the files | 529 rule IDs and 348 prose blocks cleared; VGALOG, VGAREGS, VGAREGSW and RUNTESTS.BAT cleared on their first review; VALIDATE held for three exact comment rewrites |
 | 20 November | Tool delta review, OpenAI Codex, not an author of the files | The three rewrites verified and VALIDATE cleared at the common reviewed commit; the changes to VGASHOW and the emulator tests kept 
-Note: the first valid cleanroom-export occurred after this review|
-| 21 November 2026 | Milestones 1-4 delta review by OpenAI Codex independent reviewers | First whole-file reviews of the previously audited tools, includes and emulator files, the process documents and primary extracts. ROM-10 cleared. The record identifies files held for exact rewrites or independent review of the author's changes. |
-| 21 November 2026 | The author's corrections to the six returned files | The VGA reference table regenerated from VGATEST alone, by a generator that crosses with it; the test tool, the chip include, the debug include and the emulator tests rid of the findings; the sign-on scan no longer crosses |
-| 21 November 2026 | Delta review of the author's corrections, OpenAI Codex in fresh sessions, not an author of the files | The reference table, the chip include (as exported), the debug include, the PoC test and this document cleared at the reviewed commit; the generator, the test tool and the emulator tests cleared at the commit that applied the reviewer's exact rewrites, verbatim. No file held. Correctness notes recorded, none a leak |
-| 21 November 2026 | The author's fixes for those correctness notes; the owner holds the emulator tests | The test tool, the chip include, the emulator tests, the emulator model's header and the PoC test changed; the emulator tests left out of the export until a review clears them |
-| 21 November 2026 | Delta review of those fixes, OpenAI Codex with fresh independent readers, not an author of the files | All six file deltas cleared at the reviewed commit, the emulator tests included; no rule ID changed, no file held, no exact rewrite. Correctness and coverage notes recorded, none a leak |
+
+Note: the first cleanroom-export was done after this review. Later, the reviews have continued, as the clean room side asks questions and the dirty side answers. This process uses the "returns export" for the 
+data sent from the clean side to the dirty side. And a "cleanroom-export" for the updated full set of data going from the dirty side to the clean side. The cleanroom-export is verified by a third party, the Leak reviewer. Both exports are automatically verified by tools as well.
 
 Later reviews are not recorded here, but are available in git history for the cleanroom-export repository.
 
