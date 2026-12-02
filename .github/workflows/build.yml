@@ -167,10 +167,9 @@ jobs:
 
   # The emulator suite (src/emu/tests.py, every test), on the two artifacts the tools and rom jobs
   # published, unpacked: the ROM from the rom zip, and the tools from the tools zip (--build
-  # build/tools); the tests that assemble a cut-down VALIDATE or S3TESTS use NASM 3.02. The ROM carries out the
-  # milestone 1 text set, AH=10h, AH=11h and modes 12h and 13h, so the tests and checks that need more
-  # (the other graphics modes, AH=1Bh, VBE) fail; they are listed in tests.py EXPECTED_FAIL and
-  # report XFAIL, so only a new failure (FAIL or XPASS) fails the build. src/emu/suite.py splits the
+  # build/tools); the tests that assemble a cut-down VALIDATE or S3TESTS use NASM 3.02. A test or
+  # check listed in tests.py EXPECTED_FAIL (none now) reports XFAIL, so only a new failure (FAIL or
+  # XPASS) fails the build. src/emu/suite.py splits the
   # tests over 34 emulator processes (each VALIDATE and S3TESTS test group, tests.py validate.<tag> and
   # s3tests.<tag>, /G;
   # the slow tests outside them, the longest alone; the rest), cores + 1 of them at a time (suite.py's

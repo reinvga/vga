@@ -19,11 +19,11 @@
 ; pages off the screen are clean too), by one graphics engine fill (engine_clear below; MODE-151:
 ; the engine writes memory inside the chip, about 10 ms for 2 MB on both 764 cards against 151 ms
 ; for the CPU loop, ENGPOC, 25 November 2026). When the engine does not finish, the CPU clears
-; it: every 64 KB bank in turn through the window at A0000h (CR6A, CR31 bit 0 = 1 by now; bits 3
-; and 6 in the packed and direct colour modes, not in the planar ones, whose window wrapped at
-; 256 KB with either on the cards, issue #99), and bank 0 in the window again at the end
+; it: every 64 KB bank in turn through the window at A0000h (CR6A, CR31 bit 0 = 1 by now; bit 3
+; in the packed and direct colour modes, not in the planar ones, whose window wrapped at 256 KB
+; with bit 3 or bit 6 on, on the cards, issue #99), and bank 0 in the window again at the end
 ; (MODE-128). In a planar mode a window holds 64 KB of each plane, 256 KB of video memory, 4 of
-; CR6A's 64 KB pages (T32/64 CR6A: the pages count video memory; spec C 4 of #200 as VALIDATE's
+; CR6A's 64 KB pages (T32/64 CR6A: the pages count video memory; as VALIDATE's
 ; planar pages test has it): the bank goes up by 4, and every byte written goes to the four
 ; planes as above; REP STOSD as for every clear (i486 PRM: about a dword per clock plus the bus).
 ; A VESA text mode clears its 32 KB buffer as the standard text modes do: the font is in plane 2

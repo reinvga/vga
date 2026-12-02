@@ -59,7 +59,7 @@ Card observations and model defaults (no data book gives them)
   - The power-on values: MULT_MISC2 D000h and MULT_MISC E000h on the Trio32/Trio64 (T32/64 18);
     every other register, and those two on the Trio64V+ family (ENG-1), unset until written.
 Not modelled, an EngineError when used (strict, the default; Machine.engine_strict = False records it
-in skipped and drops the command, as the model did before it had an engine): a byte or doubleword
+in skipped and drops the command): a byte or doubleword
 access but a PIX_TRANS byte in an 8-bit transfer, a read of any engine port but 9AE8h, the ports
 92E8h, 9EE8h, B2E8h, E2EAh, a PIX_TRANS write with no transfer waiting, every command but the three
 above, CMD bit 0 = 0 (T64-ENG-1), bit 3 (radial), bit 8 without bit 1 (an image through the plane) or

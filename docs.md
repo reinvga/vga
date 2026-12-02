@@ -3,17 +3,17 @@
 # docs
 
 Documentation and public information sources for the project: vendor data books, standards,
-public reference texts, and the clean-room facts the BIOS and tools are written from. There is no
-code here and nothing to build: the ROM is built in [reinvga/bios](https://github.com/reinvga/bios) and the DOS tools in
-[reinvga/tools](https://github.com/reinvga/tools). [cleanroom.md](cleanroom.md) is the clean-room distribution's description
-of this repository.
+public reference texts, and the clean-room facts the BIOS and tools are written from.
+[cleanroom.md](cleanroom.md) describes the clean-room distribution, [bios.md](bios.md) the ROM,
+[tools.md](tools.md) the DOS tools and [features.md](features.md) what both do today.
 
 ## Directory structure
 
 ```
-docs/
+./
 ├── docs.md                      this file: contents and the catalogue of the reference texts
 ├── cleanroom.md                 the clean-room distribution's description of this repository
+├── cleanroom-process.md         how the clean side, the dirty side and the leak reviewer work
 ├── reinvga-banner.svg           the banner at the top of this file
 ├── cleanroom-facts/
 │   └── s3/                      the clean-room facts for the S3 Trio64 BIOS
@@ -23,17 +23,22 @@ docs/
 │       ├── clean-room.md        the clean-room process
 │       └── cleanroom/
 │           ├── allowlist.md     the files cleared for the distribution
+│           ├── findings.md
+│           ├── freedos-1.4.md
 │           ├── milestone-calls.md
 │           ├── readings.md      the ranked information sources and reading order
+│           ├── return-export.md the return export to the dirty side
 │           ├── spec-a-post.md   specification A: POST
 │           ├── spec-b-modeset.md  specification B: mode set
 │           ├── spec-c-vbe.md    specification C: VBE
 │           └── primary-extracts/  short extracts from the primary sources
 ├── datasheets/
-│   ├── dram/                    V53C16256H-1.PDF, a DRAM datasheet
+│   ├── dram/                    DRAM datasheets
 │   └── s3/                      S3 graphics accelerator data books
 │       ├── pdf/                 the original PDFs
 │       └── markdown/            text conversions of the same documents (two of them as HTML)
+├── docs/                        surveys: the INT 10h calls of DOS games and VESA programs
+├── return/                      the questions to the dirty side and the return export
 └── standards/                   standards and public reference texts (catalogue below)
     ├── vesa/                    VBE 1.2 (vbe12.txt) and VBE 2.0 (vbe20.pdf)
     ├── pci/                     the PCI Local Bus Specification 2.3 (pci23.pdf)

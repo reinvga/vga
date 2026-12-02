@@ -1,7 +1,7 @@
 # Third-party reference texts
 
 The order in which the clean room reads these, and the books that are not stored here, is
-[`docs/cleanroom/readings.md`](../docs/cleanroom/readings.md). This folder is the catalogue of
+[`docs/cleanroom/readings.md`](../cleanroom-facts/s3/cleanroom/readings.md). This folder is the catalogue of
 the copies. VGADOC sits under the VESA standards and under Ralf Brown's Interrupt List.
 
 ## thoegersen/
@@ -22,7 +22,7 @@ under VGADOC's name.
 | VGABIOS.TXT | The standard INT 10h functions (AH=00h-1Ch), in Ralf Brown's style | Interface reference for the standard VGA functions, the AH=1Bh state table and AH=1Ch |
 | VGAREGS.TXT | The VGA registers | Register meanings |
 | EGAREGS.TXT, CGA.TXT | EGA and CGA registers | The EGA and CGA modes (00h-07h, 0Dh-10h) |
-| VESA.TXT | VBE 1.0-2.0 and 4F10 (VBE/PM) | Quick reference; the VESA standards decide (README "VESA standards") |
+| VESA.TXT | VBE 1.0-2.0 and 4F10 (VBE/PM) | Quick reference; the VESA standards in [vesa/](vesa/) decide |
 | S3.TXT | S3 chips up to the Trio32/Trio64: IDs, extended CR and SR registers, PLLs, S3 INT 10h functions and mode lists of S3 boards | Cross-check of the data books and of the S3 mode numbers |
 | PCI.TXT | PCI configuration mechanisms and the PCI BIOS (INT 1Ah B1xxh) | What POST uses to find the card |
 
@@ -41,9 +41,9 @@ distributed as modified lists. Programs contributed by others in the distributio
 authors' rights.
 
 Of use here: `MEMORY.LST` (the BIOS data area, tables M0024-M0027, cited by
-[`docs/bios-rules.md`](../docs/bios-rules.md) BDA-1, BDA-14 to BDA-17), `INTERRUP.A`
+[`docs/bios-rules.md`](../cleanroom-facts/s3/bios-rules.md) BDA-1, BDA-14 to BDA-17), `INTERRUP.A`
 (INT 10h, including AH=12h BL=30h-35h), `GLOSSARY.LST`, `BIBLIO.LST`. The reading order is
-[`docs/cleanroom/readings.md`](../docs/cleanroom/readings.md) row 9; the list outranks VGADOC and
+[`docs/cleanroom/readings.md`](../cleanroom-facts/s3/cleanroom/readings.md) row 9; the list outranks VGADOC and
 is outranked only by the standards and data books.
 
 ## The PCI ID database (not kept here)
@@ -57,6 +57,6 @@ or higher or 3-clause BSD; the copy this folder held from 10 November 2026 was r
 22 November 2026 (owner decision: no GPL file is part of our distribution).
 
 Of use here: the vendor:device IDs and names under vendor 5333 "S3 Graphics Ltd." (8811, 8812, 8814,
-8901, 8904, 8a13 and the rest), cited as PCI-IDS by [`docs/chip-rules.md`](../docs/chip-rules.md).
+8901, 8904, 8a13 and the rest), cited as PCI-IDS by [`docs/chip-rules.md`](../cleanroom-facts/s3/chip-rules.md).
 Public source for the clean side (owner decision, 10 November 2026); reading order
-[`docs/cleanroom/readings.md`](../docs/cleanroom/readings.md).
+[`docs/cleanroom/readings.md`](../cleanroom-facts/s3/cleanroom/readings.md).

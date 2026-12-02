@@ -2,10 +2,11 @@
 """Fetch Joseph (Yossi) Gil's FNTCOL16 font collection for the ROM fonts.
 
 The ROM fonts are the VGA built-in fonts of Gil's EGA/VGA screen font
-collection, FNTCOL16.ZIP version 1.6, taken from its public origin, the
-x2ftp mirror (docs: cleanroom-facts/s3/cleanroom/allowlist.md, "Public
-sources cleared to cross", owner decision 18 November 2026). This script
-downloads the archive (or reads a copy given with --zip), checks the files
+collection, FNTCOL16.ZIP version 1.6, from its public origin, the x2ftp
+mirror (docs: cleanroom-facts/s3/cleanroom/allowlist.md, "Public sources
+cleared to cross", owner decision 18 November 2026). This script downloads
+the copy of the archive in this repository's ci_files release (or reads a
+copy given with --zip, or the origin's with --url), checks the files
 against the SHA-256 hashes of that entry and writes them to the output
 folder, where s3trio64.asm includes them:
 
@@ -71,8 +72,10 @@ import sys
 import urllib.request
 import zipfile
 
-# FIXME temporary download until our repository with its release artefacts is public
-URL = "http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip"
+# the copy in our ci_files release, which CI uses too; the files in it are those of the public
+# origin, ORIGIN_URL, and are checked against the allowlist hashes below wherever they come from
+URL = "https://github.com/reinvga/vga/releases/download/ci_files/FNTCOL16.ZIP"
+ORIGIN_URL = "http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip"
 ZIPNAME = "fntcol16.zip"
 
 # name in the archive: (bytes, SHA-256), from the allowlist entry
@@ -175,7 +178,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--out", required=True, help="output folder")
     ap.add_argument("--zip", help="a local copy of fntcol16.zip (no download)")
-    ap.add_argument("--url", default=URL, help="where to download fntcol16.zip")
+    ap.add_argument("--url", default=URL, help="where to download the archive (default the ci_files copy; the public origin is " + ORIGIN_URL + ")")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     cached = os.path.join(args.out, ZIPNAME)

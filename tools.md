@@ -1,12 +1,12 @@
-<p align="center"><a href="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg"><img src="https://github.com/reinvga/docs/blob/main/reinvga-banner.svg?raw=true" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></a></p>
+<p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
 
 # tools
 
 DOS tools for testing the project's video BIOS on real hardware. [cleanroom.md](cleanroom.md)
-describes the clean-room distribution: its contents, what each tool does, and related repositories.
+describes the clean-room distribution: its contents and what each tool does.
 
 Rule IDs in the source comments, such as `BDA-13`, `MODE-14`, `T64-REG-1` or `CONV-8`, name facts
-in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-rules.md`,
+in [cleanroom-facts/s3/](cleanroom-facts/s3/) (`bios-rules.md`,
 `chip-rules.md` and the specs in `cleanroom/`). Each rule there cites its public source.
 
 ## make all
@@ -48,14 +48,13 @@ EGASHOW and CGASHOW stay within 31.5 kHz and 70 Hz, which every VGA monitor take
 ### VALIDATE
 
 Tests the video BIOS (INT 10h and VBE) against public sources and prints one result line per test:
-PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the reason. Takes about 3 minutes; a key
+PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the reason. Takes about 1 minute; a key
 starts it, Esc cancels. Exit code 0 when nothing failed, 1 otherwise.
 
 VALIDATE is chip-free (issue #253): it reads only the registers of the IBM VGA and calls only INT
 10h, the VESA BIOS and INT 15h, names no chip and unlocks no chip extension, so it runs the same on
-the BIOS of any VGA. The checks of the S3 registers and data books it made until 2 December 2026 are
-S3TESTS's (below); the two together make every check VALIDATE made alone before. RUNTESTS.BAT runs
-both.
+the BIOS of any VGA. The checks of the S3 registers against the data books are S3TESTS's (below).
+RUNTESTS.BAT runs both.
 
 ```
 VALIDATE [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
@@ -78,8 +77,8 @@ the mode's masks. It covers a cell across a window boundary, the scroll below th
 cursor, and the caller's bank (4F05h). A BIOS that draws nothing gets WARN 1 when ModeAttributes
 D2 = 0 (VBE 1.2 allows it) and FAIL 40h when D2 = 1. The fail bits are in the comment of `dtext` in
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM every line
-passes, in the emulator (`validate_vbe`, negative controls in `validate_vesa_text`); the direct
-colour modes on the cards too, the 256-colour modes card run pending.
+passes, in the emulator (`validate_vbe`, negative controls in `validate_vesa_text`) and on the
+cards.
 
 The other BIOS output calls in the same modes (issue #74): one line `BIOS output in mode xxxx` after
 each AH=0Eh line, when ModeAttributes D2 = 1 (a SKIP line when D2 = 0, which VBE 1.2 allows). After a
@@ -89,7 +88,7 @@ column, with the new lines' colour BH and the cells beside the window; all read 
 bank window, and the caller's bank (4F05h) must survive the calls. The fail bits are in the comment
 of `doone` in [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM
 every line passes in the emulator (`validate_vbe`; negative control in `validate_vesa_text`, AH=07h
-a no-op fails every line with 10h); card run pending.
+a no-op fails every line with 10h) and on the cards.
 
 Window B and VBE calls in a standard mode: one line `VBE window B, 4F05-4F07 in std modes` in the
 `vesafn` group. In 101h, on a BIOS with one window (4F01h WinBAttributes bit 0 clear), 4F05h for
@@ -100,16 +99,16 @@ VBE-50 and VBE-6). A call that is accepted is a WARN, since VBE 1.2 does not say
 it; a change is a FAIL. PC Player Benchmark sets window B after window A on every bank (VGALOG run
 in 86Box, 1 December 2026), so a program relies on it. A BIOS that offers window B gets the line
 with "window B offered" and only the standard mode part. On the current ROM the line passes in the
-emulator (`validate_vbe`; negative controls in `validate_winb`: WARN 55 and FAIL 00A2); card run
-pending. The bits are in the comment of `vesa_more` in
+emulator (`validate_vbe`; negative controls in `validate_winb`: WARN 55 and FAIL 00A2) and on the
+cards. The bits are in the comment of `vesa_more` in
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm). The bank register CR6A and
 CR31, CR35, CR51 after the same calls are S3TESTS's line `VBE window B, std modes: S3 registers`
 (`s3tests_winb`).
 
 ### S3TESTS
 
-Tests an S3 Trio64-family video BIOS against the chip data books: everything VALIDATE judged in the
-S3 registers until issue #253 (2 December 2026). One result line per test, as VALIDATE, in the
+Tests an S3 Trio64-family video BIOS against the chip data books: the S3 registers, which VALIDATE
+leaves alone (issue #253). One result line per test, as VALIDATE, in the
 same groups but `biosfn` (the VGA BIOS functions read no S3 register). The header of
 [src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm) lists every VALIDATE line or bit
 that moved here and its new line; the fail and warn bits keep their values. The S3 lock registers
@@ -145,8 +144,8 @@ Shows the VESA modes the BIOS reports. Each mode shows a white frame and a patte
 measures its refresh, line frequency and total lines. The VESA text modes (108h-10Ch) get the same
 picture in character cells: a frame of white full blocks, 16 colour bars of full blocks above and of
 the 50 % shade below, and the info box in the middle; their result line says `text`. On the current
-ROM 108h shows at 59.9 Hz; 109h-10Ch are held back (issue #98) and refused by 4F01h. The emulator test
-`vbeshow_text` checks all five, with 109h-10Ch as expected failures. In the 256-colour and direct colour modes VBESHOW
+ROM 108h shows at 59.9 Hz and 109h-10Ch at 70.7 Hz (10Ch at 60.5 Hz). The emulator test
+`vbeshow_text` checks all five. In the 256-colour and direct colour modes VBESHOW
 also prints `INT 10h AH=0Eh text` through the BIOS teletype, one text row below the info box, white
 on black (issues #74, #77): on the current ROM the line is there in every such mode; a BIOS without it
 leaves the place empty, which VBE 1.2 allows. The emulator test `vbeshow_tty` checks it.
@@ -360,7 +359,7 @@ VALIDATE's tests are divided into eight groups, each with a tag (the header of
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm)): `post` (ROM checksum), `core`
 (the phase 1 BIOS checks), `vgamodes` (the VGA modes and Mode X against the IBM tables), `biosfn`
 (the VGA BIOS functions), `vesamodes` (4F00h, the VESA modes), `vesafn` (the VBE functions), `bench`
-(the #200 bench observations) and `pass2` (the VGA modes right after a VESA mode). S3TESTS has the
+(the bench observations) and `pass2` (the VGA modes right after a VESA mode). S3TESTS has the
 same groups but `biosfn` ([src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm)). `/G
 tag[,tag...]` runs only the groups named, setup and cleanup always; each group left out is one SKIP
 line. The emulator suite has one test per group of each tool, `validate.<tag>` and
@@ -371,7 +370,7 @@ The two tools share their framework ([src/tools/common/toolbox.inc](src/tools/co
 
 ## CI
 
-GitHub Actions (`.github/workflows/build.yml`) builds the tools on every push to `main` and on pull
-requests (the `tools` job) and publishes them as the `tools-<version>-<shortsha>.zip` artifact
+GitHub Actions (`.github/workflows/build.yml`) builds the tools on every pull request (the `tools`
+job, [CI.md](CI.md)) and publishes them as the `tools-<version>-<shortsha>.zip` artifact
 (`build/TOOLS.ZIP`, uploaded as the file itself); NASM 3.02 comes from the `ci_files` release. The
 `emu-suite` job then runs the emulator suite on the tools from that zip (see [bios.md](bios.md) "CI").

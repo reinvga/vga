@@ -1,4 +1,4 @@
-"""vgaemu.py - run the Trio64V2 video BIOS and the DOS tools in an emulated PC (Unicorn, x86 real mode).
+"""vgaemu.py - run the S3 Trio64-family video BIOS and the DOS tools in an emulated PC (Unicorn, x86 real mode).
 
 What is emulated
   - 1 MB of RAM with the 64 KB ROM image at C0000; the ROM is started like a system BIOS does it
@@ -76,7 +76,7 @@ statement about the model, not about a card)
     FFFFFFFFh, an empty slot (PCI 2.3 6.1), and post() passes AX = 0048h to the ROM.
 What is not emulated (results that depend on it are meaningless here)
   - The linear frame buffer at the CR59/CR5A base (INT 15h AH=87h reports "not supported"), so memory
-    tests through the LFB fail. Video memory itself is modelled (below).
+    tests through the LFB fail. Video memory itself is modelled (above).
   - The graphics engine beyond what engine.py models (the rectangle fill, BitBLT, colour expansion
     through PIX_TRANS and GP_STAT, see there): a
     ROM that uses more of it stops with EngineError, or with Machine.engine_strict = False has the

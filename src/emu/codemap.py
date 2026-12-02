@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """codemap.py - which bytes of the video BIOS are code, and how much of that code the tests execute.
 
-    python3 src/emu/tests.py --rom 764PM50.BIN --coverage cov.bin     (records what the tests execute)
-    python3 src/emu/codemap.py --rom 764PM50.BIN --cover cov.bin [--list] [--min 8]
-    make coverage ROM=764PM50.BIN
+    python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi --coverage cov.bin
+                                   (records what the tests execute)
+    python3 src/emu/codemap.py --rom build/video/rein/86c764_or_765.vbi --cover cov.bin [--list] [--min 8]
 
 Needs python3 with the capstone package (pyproject.toml, extra "coverage").
 
@@ -12,8 +12,8 @@ entry (offset 3), the INT 10h entry (from the ROM header's jump and the vectors 
 the executed code), every basic block the tests ran, and every direct jump, call and loop target found
 on the way. Indirect jumps and calls through a word table in the ROM (jmp/call [cs:bx+table] and
 [bx+table] with CS) add the table's entries as long as they point to plausible code. Everything not
-reached this way is data (tables, fonts, strings, padding) or code nothing reaches (old routines our
-patches jump around); neither counts.
+reached this way is data (tables, fonts, strings, padding) or code nothing reaches; neither
+counts.
 
 Coverage = bytes of code the tests executed / bytes of code. --list prints the code ranges no test
 executed (at least --min bytes), with the nearest entry point before them, to see which functions

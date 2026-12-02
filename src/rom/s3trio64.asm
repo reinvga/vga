@@ -1,11 +1,12 @@
-; reinVGA, the clean-room video BIOS for the S3 Trio64 (86C764): a PCI option ROM that brings
-; the chip up at power-on and provides the INT 10h video services of a VGA BIOS.
+; reinVGA, the clean-room video BIOS for the S3 Trio64 (86C764) and Trio64V+ (86C765), one image
+; for both: a PCI option ROM that brings the chip up at power-on and provides the INT 10h video
+; services of a VGA BIOS.
 ;
 ; ===========================================================================================
 ; Provenance
 ; ===========================================================================================
 ; This ROM is written from scratch on the clean side of the project's clean room
-; (clean-room-process.md, cleanroom-facts/s3/clean-room.md). Its only inputs are:
+; (cleanroom-process.md, cleanroom-facts/s3/clean-room.md). Its only inputs are:
 ;   - the cleared behaviour specification in cleanroom-facts/s3/ (rules with IDs, each naming
 ;     its public source), and
 ;   - the public standards and data books the specification cites, ranked in

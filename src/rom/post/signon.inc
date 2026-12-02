@@ -38,8 +38,9 @@ signon:
 ; The Trio64 part from CR2F: 20h the 86C764X, 02h the 86C764-P, as our card runs of 25 November
 ; 2026 read them (ExpertColor DSP-3364P; two plain 86C764-P cards). The data book gives no
 ; per-part values (T64-ID-1) and the ROM need not tell them apart (POST-6): this is a project
-; choice (owner, 25 November 2026, issue #109), so a card run log names its part, until
-; Q-2026-11-25-2 is answered. Any other CR2F shows the plain "86C764".
+; choice (owner, 25 November 2026, issue #109), so a card run log names its part; the answer to
+; Q-2026-11-25-2 confirms that no data book register tells the two apart (T64-MEM-7). Any other
+; CR2F shows the plain "86C764".
 signon_chip:
         mov al, 0x30
         call cr_get

@@ -15,7 +15,7 @@ knows a repeated call by the INT 10h vector (s3trio64.asm init).
 
 --mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 55): the
 PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
-NASM as MCLK_SR10/MCLK_SR11 (post.inc post_mclk). The display FIFO M of the VESA modes depends
+NASM as MCLK_SR10/MCLK_SR11 (post/chip.inc post_mclk). The display FIFO M of the VESA modes depends
 on the MCLK too, so vbe/vesaparm.inc is written here for that MCLK (vesaparm.generate) into the
 temporary folder NASM runs in: NASM looks for an include in its current folder before the -i ones
 (NASM manual 4.6.1), so the build takes that file, not the tree's (the default MCLK's).
@@ -54,7 +54,7 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)

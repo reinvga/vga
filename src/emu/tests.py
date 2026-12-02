@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""tests.py - emulator tests for the Trio64V2 VBIOS and the DOS tools (needs python3 and unicorn).
+"""tests.py - emulator tests for the S3 Trio64-family VBIOS and the DOS tools (needs python3 and unicorn).
 
-    python3 src/emu/tests.py --rom 764PM50.BIN [--build build] [-k name] [-v]   (--chip 764p, the default)
+    python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi [--build build] [-k name] [-v]
+                                   (--chip 764p, the default)
     make check                     (-t clean through suite.py on the ROM built here, 86c764_or_765.vbi)
-    make check ROM=764PM50.BIN CHIP=764x
+    make check ROM=<image> CHIP=764x
 
-The ROM image is not in the repository; pass the 64 KB image of the card. The tools run with /V;
+--rom takes the 64 KB image (make vbios builds it). The tools run with /V;
 their output (NAME.LOG) and debug files (NAME.DBG, VGALOG.BIN) are kept in src/emu/logs (--logs).
 Run against a stock BIOS with --stock: the tests tagged patch run there too and describe it. The tools are taken from
 --build (run make first). Each test prints PASS, FAIL (with the reason) or SKIP, and a test that
@@ -86,10 +87,6 @@ Tests
                    mode set (00h-03h at 200, 350 and 400 lines, 07h at 350 and 400) against MODE-17 to
                    MODE-28, one check per mode and scan line count; every parameter table entry of a VGA
                    mode set against the same rules, entries 00h-03h against TAB-31 (mode_rules.table)
-  mode_rules       (emulator only) SR01/02/04, GR00-08, AR00-14h and CR0E/CR0F after every standard
-                   mode set (00h-03h at 200, 350 and 400 lines, 07h at 350 and 400) against MODE-17 to
-                   MODE-28, one check per mode and scan line count; every parameter table entry of a VGA
-                   mode set against the same rules, entries 00h-03h against TAB-31 (mode_rules.table)
   validate.<tag>   VALIDATE on every ROM and chip (a stock BIOS, a clean ROM, ours), one test per test
                    group of VALIDATE (/G <tag>, validate.asm header: post core vgamodes biosfn
                    vesamodes vesafn bench pass2), each on a machine of its own and with its own log
@@ -166,7 +163,7 @@ Tests
                    changed FAIL 00A2 (bank=02(01))
   s3tests_winb     the same fixtures on S3TESTS's window B line: nothing changed PASS, CR6A and CR51
                    changed FAIL 00A2 (CR6A=02(01)), CR6A bits 7-6 flipped PASS
-  validate_bench  VALIDATE's bench observation section alone (#200): the 4F07 display start near
+  validate_bench  VALIDATE's bench observation section alone: the 4F07 display start near
                    the end of memory and the planar 102h pages past 256 KB/plane PASS, and cleanup
                    still finds the mode 03 baseline of the standard registers (PASS; the S3 ones are
                    S3TESTS's cleanup since issue #253)
@@ -316,8 +313,8 @@ Tests
   --coverage FILE  records the ROM bytes all tests execute and read, for src/emu/codemap.py (test coverage)
   dos_exe          the emulated DOS runs an MZ program built with nasm: relocation, memory blocks
                    (62h/4Ah/48h), and an INT 21h hook that turns the program's own AH=4Ch into AH=31h
-  vgatest          VGATEST.EXE from standards/VGATEST2.ZIP (allowlisted public material, #200 F1, tracked
-                   in the repository since 14 November 2026; older checkouts SKIP) runs with its IBM
+  vgatest          VGATEST.EXE from standards/VGATEST2.ZIP (allowlisted public material, in
+                   the repository; SKIP without it) runs with its IBM
                    reference tables (.COL/.MON)
                    on the disk and a colour display attached: all 18 tests with -f, error file OUT.TXT.
                    One check per test (vgatest.01-18): its error lines must stay inside the two known
@@ -1119,7 +1116,7 @@ def t_vbeshow(c: Ctx) -> None:
           'VBESHOW /I: no monitor note before the list (Esc there quits)')
     r2 = c.machine(keys=[0x1C0D, 0x011B]).run_com(com, '/I')
     check(r2.stdout.count(b'75 kHz') == 1, 'VBESHOW /I: the monitor note is not shown exactly once')
-    # /O: the register overrides of the bench observations (#200 A4-A6, C1, D5), applied after the mode set
+    # /O: the register overrides of the bench observations, applied after the mode set
     ro = c.machine().run_com(com, '101 /O CR54=1F /O SR18=40 /S /V')
     check(ro.exit == ('exit', 0) and b'override CR54=1F SR18=40' in ro.stdout,
           'VBESHOW /O: no override line on stdout')
@@ -1560,7 +1557,7 @@ def build_validate_winb(tmp: str) -> bytes:
     return build_validate_cut(tmp, 'valwinb', cuts)
 
 def build_validate_bench(tmp: str) -> bytes:
-    """VALIDATE with only the #200 bench observation section (the 4F07 wrap, the planar CR6A pages) and the cleanup around it: setup stays (it sets [banks] and the
+    """VALIDATE with only the bench observation section (the 4F07 wrap, the planar CR6A pages) and the cleanup around it: setup stays (it sets [banks] and the
     mode 03 baseline), everything from the VGA mode lines on is cut out."""
     cuts = [("        call phase1\n", ""),
             ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call bench_more\n        jmp emu_end\n"),
@@ -1893,7 +1890,7 @@ def t_validate_pass2(c: Ctx) -> str:
 
 
 def t_validate_bench(c: Ctx) -> str:
-    """VALIDATE's bench observation section of #200 alone: the bench lines PASS and cleanup still finds
+    """VALIDATE's bench observation section alone: the bench lines PASS and cleanup still finds
     the mode 03 baseline of the standard registers."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_bench(tmp)
@@ -2671,7 +2668,7 @@ def t_dos_exe(c: Ctx) -> str:
 
 
 def t_vgatest(c: Ctx) -> str:
-    """VGATEST.EXE, the shipped EXE of standards/VGATEST2.ZIP (allowlisted public material, #200 F1), runs in
+    """VGATEST.EXE, the shipped EXE of standards/VGATEST2.ZIP (allowlisted public material), runs in
     the emulator with its IBM reference tables (.COL/.MON) on the disk: all
     18 tests with -f, error file OUT.TXT. Its lines must stay inside the two known groups: test 12's
     mode 10h lines on a ROM without the 8x14 font (accepted), and test 13's lines that are the model's
@@ -5449,7 +5446,7 @@ def t_vbe_modes(c: Ctx) -> str:
                 r1 = m.int10(0x4F01, cx=mode, es=0x0900, di=0)
                 r2 = m.int10(0x4F02, bx=mode)
                 if (r1['ax'], r2['ax']) != (0x014F, 0x014F) or vga_state(m) != before:
-                    bad.setdefault('%03Xh' % mode, []).append('%d MB: held back (issue #98), but 4F01h AX %04X, 4F02h AX %04X%s' % (
+                    bad.setdefault('%03Xh' % mode, []).append('%d MB: held back, but 4F01h AX %04X, 4F02h AX %04X%s' % (
                         mb, r1['ax'], r2['ax'], '' if vga_state(m) == before else ', the state changed'))
                 else:
                     bad.setdefault('%03Xh' % mode, [])
@@ -6155,7 +6152,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
-TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one validate test was
+TESTS[4:4] = VALIDATE_TESTS             # after mode_rules
 
 # Categories of each test (tests.py -t, --list): the standard the expected values come from (mda, cga,
 # ega, vga = the IBM BIOS of that adapter; vbe = VESA; s3 = the chip and its datasheet; rom = the image
@@ -6177,13 +6174,8 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one valida
 # file), which do not cross, and no test here is tagged both.
 # The tests and checks (Ctx.sub) that are expected to fail on the current ROM level, as fnmatch
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
-# like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. The ROM carries
-# out the milestone 1 text set (modes 00h-03h and 07h, AH=00h-0Ah, 0Eh, 0Fh, 12h, 13h, 1Ah), AH=10h, AH=11h,
-# AH=1Bh, and modes 12h and 13h with their text output (AH=06h-0Ah, 0Eh, 13h).
+# like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. None now.
 EXPECTED_FAIL = {
-    # the tests that need VBE as a whole
-    # VGATEST's tests (VGATEST-OUT.TXT in the logs has the lines)
-    # VALIDATE's checks, in validate.<tag> and validate_vga (VALIDATE-<TAG>.LOG and VALVGA.LOG have the details)
 }
 
 # The fail bits an EXPECTED_FAIL entry of a VALIDATE result line covers: such a line that fails
@@ -6403,7 +6395,7 @@ def summary(counts: dict[str, int], logs: str) -> None:
 
 def make_parser() -> argparse.ArgumentParser:
     """The command line of main()."""
-    ap = argparse.ArgumentParser(description='emulator tests for the Trio64V2 VBIOS tools')
+    ap = argparse.ArgumentParser(description='emulator tests for the S3 Trio64-family VBIOS and the DOS tools')
     ap.add_argument('--rom', required=True, help='64 KB VBIOS image')
     ap.add_argument('--build', default=os.path.join(SRC, 'build'), help='folder with the built .COM files')
     ap.add_argument('--nasm', default=NASM, help='NASM 3.02, executable or path, for the tests that assemble code '

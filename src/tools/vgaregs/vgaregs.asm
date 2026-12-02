@@ -29,8 +29,8 @@
 ;               CR6F read sets CR38 = CR39 = 10h until the next POST, which no restore undoes, and
 ;               VGAREGS must leave the card as found (issue #267)
 ;   GR00-GR08
-;   PCI configuration 00h-3Fh of the card (5333:8901, 8811 or 8814, src/tools/common/chip.inc), read
-;   through the PCI BIOS (INT 1Ah B10Ah)
+;   PCI configuration 00h-3Fh of the card (the S3 device chipfind finds, src/tools/common/chip.inc),
+;   read through the PCI BIOS (INT 1Ah B10Ah)
 ;   The attribute controller is not read: reading AR00-0F needs the palette address source bit
 ;   cleared, which blanks the screen, and it touches the 3C0h flip-flop a driver may be using.
 ;   The 3C4h, 3CEh and 3D4h index registers are put back.

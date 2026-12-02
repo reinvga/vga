@@ -7,8 +7,8 @@
 ; standard gives one: a measured refresh within 1.5 Hz of the IBM rate, a measured refresh within 2 %
 ; (at least 1 Hz) of the rate the standard CRTC and clock registers predict, a factor 2 either way a
 ; WARN (a doubled or halved scan), and the DAC tolerance per component that each DAC check states.
-; This tool IS allowed for the clean-room implementation team (reinvga/docs
-; cleanroom-facts/s3/cleanroom/allowlist.md). It runs on any ROM - a stock BIOS, a clean ROM or ours.
+; This tool IS allowed for the clean-room implementation team
+; (cleanroom-facts/s3/cleanroom/allowlist.md). It runs on any ROM - a stock BIOS, a clean ROM or ours.
 ;
 ; VALIDATE is chip-free (issue #253): it reads only the registers of the IBM VGA (MISC, FEAT, SR00-04,
 ; CR00-18, GR00-08, AR00-14, the DAC) and calls only INT 10h, the VESA BIOS and INT 15h AH=87h; it
@@ -23,7 +23,7 @@
 ;     the DAC), the BIOS function tests, every listed VESA mode banked and linear, the VBE 2.0
 ;     functions, AH=0Eh text in every packed and direct colour mode (issues #74, #77, dtext: all PASS
 ;     on the current ROM, WARN 1 on a BIOS that draws nothing there with D2 = 0) and the other output
-;     calls there (issue #74, doone: all PASS on the current ROM, SKIP where D2 = 0), the #200 bench
+;     calls there (issue #74, doone: all PASS on the current ROM, SKIP where D2 = 0), the bench
 ;     observation section, and pass 2 (VGA modes right after a VESA mode: the one prevesa asks for
 ;     when 4F01h offers it, else the same mode banked, else 0101h; the line names the mode it set,
 ;     and a 4F02h refusal of a mode 4F01h offered is named on the line and fails with bit 80h, also
@@ -40,7 +40,7 @@
 ;     biosfn     the VGA BIOS function tests
 ;     vesamodes  4F00h information, every listed VESA mode banked and linear
 ;     vesafn     the VBE function tests
-;     bench      the #200 bench observations (4F07 display start near the end, planar 102h pages)
+;     bench      the bench observations (4F07 display start near the end, planar 102h pages)
 ;     pass2      pass 2: the VGA modes set right after a VESA mode
 ;   Without /G every group runs. A group left out prints one SKIP line at the start ("Group <tag>:
 ;   ...  SKIP: not selected (/G)"), so the summary counts it.
@@ -149,7 +149,7 @@ compat_run:
         PS 13,10,'--- VESA functions ---',13,10
         call vesa_func
         call vesa_more
-.nn:    GCALL G_BENCH,bench_more        ; the #200 bench observations
+.nn:    GCALL G_BENCH,bench_more        ; the bench observations
         test byte [groups],G_PASS2
         jz .clean
         mov byte [pass],2
@@ -1052,7 +1052,7 @@ gskips: test byte [groups],G_POST
         SKIPL C_VBE,'Group vesafn: VESA functions','not selected (/G)'
 .6:     test byte [groups],G_BENCH
         jnz .7
-        SKIPL C_VBE,'Group bench: #200 bench observations','not selected (/G)'
+        SKIPL C_VBE,'Group bench: bench observations','not selected (/G)'
 .7:     test byte [groups],G_PASS2
         jnz .8
         SKIPL C_VGA,'Group pass2: VGA modes after a VESA mode','not selected (/G)'
@@ -7455,18 +7455,18 @@ lfb_cross:
         ret
 
 ; ======================================================================
-; Bench observations for the card questions (#200): the 4F07 wrap and the planar pages (plain BIOS
+; Bench observations for the card questions: the 4F07 wrap and the planar pages (plain BIOS
 ; behaviour, quick).
 
 bench_more:
-        PS 13,10,'--- Bench observations (#200) ---',13,10
+        PS 13,10,'--- Bench observations ---',13,10
         call start_wrap
         call planar_pages
         mov ax,3
         int 0x10
         ret
 
-; The display start near the end of memory (spec-c 11 of #200): 4F07 sets the start at three
+; The display start near the end of memory: 4F07 sets the start at three
 ; offsets at the top of the frame buffer (the last full 640x480 frame, the last bank, the last
 ; dword) and the get must return it again. Fail bit 1: the get differs. (Bit 2, the CRTC
 ; CR0C/CR0D/CR69 not holding it, is S3TESTS's line since issue #253.)
@@ -7533,7 +7533,7 @@ start_wrap:
         call tend
         ret
 
-; The planar window pages past 256 KB per plane (spec-c 4 of #200): in 102h 4F05 selects the page
+; The planar window pages past 256 KB per plane: in 102h 4F05 selects the page
 ; in all four planes at once. Every bank gets a distinct dword at offset 0, then each is read back:
 ; a bank not showing its own dword is an alias (fail 1). With no page past 256 KB/plane (1 MB or
 ; less) a SKIP line. /V: every bank's dword (D:PPG; an alias shows the dword of the bank it reached)
@@ -7707,7 +7707,7 @@ tmin    dd 0
 tst     dd 0
 
 s_badarg db 'VALIDATE ',VERSION,': bad argument. VALIDATE /H for help.',13,10,'$'
-s_start db 'VALIDATE ',VERSION,': the test takes about 3 minutes. The screen will change modes',13,10
+s_start db 'VALIDATE ',VERSION,': the test takes about 1 minute. The screen will change modes',13,10
         db 'constantly. Wait for the DOS prompt to come back.',13,10
         db 'Monitor: line frequencies up to 75 kHz (1600x1200 at 60 Hz). An LCD shows out of',13,10
         db 'range and takes no harm; an old fixed-frequency or low-end CRT can be damaged by a',13,10
@@ -7721,7 +7721,7 @@ s_help  db 'VALIDATE ',VERSION,' - VGA / SVGA / VESA conformance test for video 
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
         db '                      biosfn vesamodes vesafn bench pass2',13,10
         db '  /H, /?              this help',13,10
-        db 'About 3 minutes; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
+        db 'About 1 minute; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
         db 'The chip checks are in the chip tool (S3TESTS for the S3 Trio64 family).',13,10
         db 'Monitor: line frequencies up to 75 kHz (1600x1200 at 60 Hz). An LCD shows out of',13,10
         db 'range and takes no harm; an old fixed-frequency or low-end CRT can be damaged by a',13,10

@@ -12,7 +12,7 @@ source: use the prebuilt NASM 3.02 from this repository's GitHub release.
 
 | | |
 |---|---|
-| Release | this repository's release (was [reinvga/bios](https://github.com/reinvga/bios)), tag `ci_files` (with an underscore) |
+| Release | this repository's release, tag `ci_files` (with an underscore) |
 | Asset | `nasm-3.02-linux-x86_64.tgz` (Linux x86-64) |
 | SHA-256 | `000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952` (pinned as `NASM_SHA256` in the `Makefile`; in the release as `nasm-3.02-linux-x86_64_SHA256.txt`, which CI checks against) |
 | Unpacks to | `nasm/nasm-3.02/nasm` |

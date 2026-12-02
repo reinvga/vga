@@ -34,7 +34,7 @@ The modes (VBE12 4) and why some are not listed:
   data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
   interlaced, which these modes may not be (MODE-105).
   109h-10Ch run at a DCLK of 40 MHz or below (spec C open question 18, answering Q-2026-11-24-5):
-  ROM 0.1.16 to 0.8.x held them back, because at their old 41.5 MHz DCLK the data book wants CR31
+  ROM 0.1.16 to 0.8.6 held them back, because at their old 41.5 MHz DCLK the data book wants CR31
   bit 6 (high speed text font fetch, T64-CLK-2), with which the DSP-3364P locked up the machine at
   the next access to video memory, and without it the picture was garbled (card runs, issue #98).
   10Bh and 10Ch are listed too, on the line of 109h and 10Ah (project choice, spec C open question
@@ -107,8 +107,8 @@ The rules each value follows (spec B unless named):
   1240 pixels. The pixel clock aimed at is 1240 x 449 x 70.53 Hz = 39.27 MHz, which MODE-119 makes
   39.375 MHz: 31.75 kHz, 70.72 Hz at 449 lines (0.27 % above the measured rate), 60.48 Hz at the
   525 lines of 10Ch. With 40 MHz or below neither CR31 bit 6 nor CR3A bit 5 is set (T64-CLK-2,
-  spec C open question 18): the common list's CR31 = 00h and CR3A bits 5-2 = 0 stay. The rule
-  stays in the code for any text mode above 40 MHz, but none is defined.
+  spec C open question 18): the common list's CR31 = 04h (bit 6 = 0) and CR3A bits 5-2 = 0 stay.
+  The rule stays in the code for any text mode above 40 MHz, but none is defined.
 
 The ROM's own AH=00h numbers (VBE12 3: "it is up to the OEM to define this number"): 40h for 101h
 (spec C VBE-45), 6Ah for 102h (VBE12 4: VESA's 7-bit number), the others 41h-55h in list order.

@@ -1,8 +1,8 @@
-; VBESHOW.COM - VESA mode viewer for LCD and monitor checks of the Trio64V2/DX VBIOS (386+)
+; VBESHOW.COM - VESA mode viewer for LCD and monitor checks of the Trio64-family VBIOS (386+)
 ;
 ; Purpose
 ;   A visual test: it shows what a VESA mode set by the BIOS looks like on a real monitor, and measures
-;   the timing the monitor receives. VALIDATE checks registers; VBESHOW checks the picture.
+;   the timing the monitor receives. VALIDATE and S3TESTS check registers; VBESHOW checks the picture.
 ;
 ; Usage
 ;   VBESHOW                list all VESA modes the BIOS reports (4F00 mode list, 4F01 per mode)
@@ -21,13 +21,13 @@
 ;                        the locks are put back; the override line is printed once at the start.
 ;                        Bench use: CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset
 ;                        and AR13 pixel panning, with the measured refresh and the picture as the
-;                        readout (#200)
+;                        readout
 ;                        CR00-CR07: CR11 bit 7 (set by every mode) locks them; /O clears it for the
 ;                        write and puts CR11 back as found, e.g. VBESHOW 101 /O CR03=82 (issue #52;
 ;                        overrides are applied in order, so an /O CR11 stays as given)
 ;   /L                   alternating 1-pixel vertical lines over the whole screen instead of the bars
 ;   /V                   debug log in VBESHOW.DBG (see src/tools/common/vdebug.inc): the NASM version
-;                        that assembled this tool (D:ENV NASM=), the ROM version (D:ENV ROM=), every INT 10h call, 4F00/4F01
+;                        that assembled this tool (D:ENV NASM=), the ROM's identification (D:ENV VROMID=), every INT 10h call, 4F00/4F01
 ;                        blocks, the three info box lines (D:INF), registers and per-frame timer counts of
 ;                        each mode shown
 ;   /S                   silent: no monitor warning and no key press before the modes (batch runs)
@@ -50,7 +50,7 @@
 ;                            525 lines total". Expected on the current ROM: 108h at 59.9 Hz, 31.4 kHz,
 ;                            525 lines (VESA 640x480 timing); 109h-10Bh at 70.7 Hz, 31.7 kHz, 449
 ;                            lines and 10Ch at 60.5 Hz, 31.7 kHz, 525 lines (the ROM's 132-column
-;                            line, issue #232). The emulator test vbeshow_text checks each
+;                            line, issue #232). The emulator test vbeshow_text checks each text mode.
 ;   AH=0Eh line              direct colour modes (memory model 6) and 8-bit packed modes (model 4) only:
 ;                            "INT 10h AH=0Eh text" in white on black, centred one text row below the info
 ;                            box, printed by the BIOS teletype as DOS prints (issues #77, #74). Expected on
@@ -83,7 +83,7 @@ org 0x100
 %include "version.inc"
 %include "vdebug.mac"
 
-; Command line parser: a hex mode number and the switches /L, /A, /I, /H, /?, /HELP.
+; Command line parser: a hex mode number and the switches /L, /A, /R, /I, /O, /V, /S, /H, /?, /HELP.
 ; Anything else prints "bad argument" and the usage text.
 start:  cld
         mov si,0x81
@@ -2217,7 +2217,7 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '  /O SR18=40         override a register after each mode set, before the picture and',13,10
         db '                      the measurement: SR/CR/GR/AR with a 1-2 digit hex index and value',13,10
         db '                      (up to 8, repeat /O); S3 extended registers are unlocked for the',13,10
-        db '                      write and the locks put back. For bench observations (#200):',13,10
+        db '                      write and the locks put back. For bench observations:',13,10
         db '                      CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset,',13,10
         db '                      AR13 pixel panning, with the measured refresh and the picture.',13,10
         db '                      CR00-CR07: CR11 bit 7 is lifted for the write and put back',13,10

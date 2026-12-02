@@ -562,16 +562,6 @@ tk_main:
 ;; ======================================================================
 ;; The test framework of VALIDATE and S3TESTS (moved from validate.asm, issue #253)
 
-; ---------------- POST state: MCLK vs the datasheet PLL rules, memory type ----------------
-; SR10/SR11 set MCLK from the reference clock and the M, N and R fields (PLL-1, PLL-2).
-; Project test policy: FAIL if the calculated VCO is outside 135 MHz to [mvcomax].
-; WARN 01 for a reserved SR10 bit 7 or an N/M field below the documented range.
-; WARN 02 for MCLK above [mclkmax] for the chip and strapped memory type (MEM-1, V2-MEM-1).
-; INFO instead of WARN 02 for an MCLK above it inside a board policy (mclkbrd: the 86C764X up to
-; 70 MHz); the line shows ' board max 70000'.
-; No chip classified (CHIP_NONE): the values are printed, the limit as n/a, and the line is INFO;
-; no chip limit is judged (chip.inc). Report the memory type as INFO.
-
 ; resultw: the result of a phase-1 line that can warn: AL = 1 PASS, 0 FAIL, 2 WARN (AH = the warn
 ; bits). PASS/FAIL go through result (a FAIL line keeps ending in "FAIL"); a WARN is counted in
 ; [tcat]'s category and printed like tend's WARN, with the same /V line copy as result.

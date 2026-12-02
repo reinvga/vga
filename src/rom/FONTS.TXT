@@ -22,4 +22,4 @@ Please do not take the narrowed 8x16 glyphs or the widened 9x14 glyphs for
 Gil's fonts.
 
 The rules that make them are in src/rom/gilfonts.py of
-https://github.com/reinvga/bios
+https://github.com/reinvga/vga

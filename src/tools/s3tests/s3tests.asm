@@ -6,13 +6,13 @@
 ; between them every check VALIDATE had is still made (the table below).
 ;
 ; EVERY expectation in this tool comes from a public source or is pure observation: the chip data
-; books (reinvga/docs cleanroom-facts/s3/chip-rules.md), the VESA VBE 2.0 specification, VESA DMT,
+; books (cleanroom-facts/s3/chip-rules.md), the VESA VBE 2.0 specification, VESA DMT,
 ; the PCI specification, or zero-error/observation checks. No expected value, tolerance, table or
 ; observation comes from a vendor BIOS image. The tolerances are project test choices, as VALIDATE's:
 ; a measured refresh within 2 % (at least 1 Hz) of the rate the CRTC and clock registers predict, a
 ; factor 2 either way a WARN (a doubled or halved scan), a measured 4F14h rate within 1.5 Hz. This
-; tool IS allowed for the clean-room implementation team (reinvga/docs
-; cleanroom-facts/s3/cleanroom/allowlist.md). It runs on any ROM - a stock BIOS, a clean ROM or ours -
+; tool IS allowed for the clean-room implementation team
+; (cleanroom-facts/s3/cleanroom/allowlist.md). It runs on any ROM - a stock BIOS, a clean ROM or ours -
 ; on every chip of the family (chipfind, src/tools/common/chip.inc); on a chip it does not classify no
 ; chip limit is judged.
 ;
@@ -58,9 +58,9 @@
 ;     bench      the 4F07 start near the end of memory in the CRTC, the planar 102h pages in CR6A
 ;     pass2      the VGA modes set right after a VESA mode: S3 extensions off
 ;   Setup (the initial S3 state, the mode 03h S3 baseline, VRAM zeroed) and cleanup (mode 03h S3
-;   registers vs the baseline, the S3 extensions off) run in every run. Every line is expected to
-;   PASS on the current ROM, but the INFO lines and 'VESA 0106' (WARN 02, the DCLK above the Trio64
-;   maximum, as before in VALIDATE).
+;   registers vs the baseline, the S3 extensions off) run in every run. Every line but the INFO
+;   lines is expected to PASS on the current ROM (it does not offer 0106, whose DCLK is above the
+;   Trio64 maximum).
 ;
 ; Usage
 ;   S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] > S3TESTS.LOG
@@ -164,7 +164,7 @@ compat_run:
         PS 13,10,'--- VESA functions: S3 registers ---',13,10
         call s3_vesa_func
         call s3_vesa_more
-.nn:    GCALL G_BENCH,s3_bench          ; the #200 bench observations
+.nn:    GCALL G_BENCH,s3_bench          ; the bench observations
         test byte [groups],G_PASS2
         jz .clean
         mov byte [pass],2
@@ -260,6 +260,16 @@ t_chip: mov dx,s_chip
         call puts
         ret
 
+; ---------------- POST state: MCLK vs the datasheet PLL rules, memory type ----------------
+; SR10/SR11 set MCLK from the reference clock and the M, N and R fields (PLL-1, PLL-2).
+; Project test policy: FAIL if the calculated VCO is outside 135 MHz to [mvcomax].
+; WARN 01 for a reserved SR10 bit 7 or an N/M field below the documented range.
+; WARN 02 for MCLK above [mclkmax] for the chip and strapped memory type (MEM-1, V2-MEM-1).
+; INFO instead of WARN 02 for an MCLK above it inside a board policy (mclkbrd: the 86C764X up to
+; 70 MHz); the line shows ' board max 70000'.
+; No chip classified (CHIP_NONE): the values are printed, the limit as n/a, and the line is INFO;
+; no chip limit is judged (chip.inc). Report the memory type as INFO.
+
 t_post: call unlock
         mov al,0x59                     ; the real LFB base, as the system BIOS assigned it (PCI BAR0)
         call rdcr
@@ -340,7 +350,7 @@ t_post: call unlock
         mov byte [mbrd],1
         jmp .mr
 .mw:    or dh,2                         ; above the data book maximum (MEM-1/V2-MEM-1): WARN,
-        jmp .mr                         ; stock BIOSes and cards run higher, see the header
+        jmp .mr                         ; stock BIOSes and cards run higher
 .mf:    xor dl,dl
 .mr:    cmp dl,1                        ; a warning with an otherwise valid PLL is a WARN line,
         jne .go                         ; not a PASS
@@ -1183,7 +1193,7 @@ gskips: test byte [groups],G_POST
         SKIPL C_S3,'Group vesafn: VESA functions, S3 registers','not selected (/G)'
 .5:     test byte [groups],G_BENCH
         jnz .6
-        SKIPL C_S3,'Group bench: #200 bench observations, S3 registers','not selected (/G)'
+        SKIPL C_S3,'Group bench: bench observations, S3 registers','not selected (/G)'
 .6:     test byte [groups],G_PASS2
         jnz .7
         SKIPL C_S3,'Group pass2: S3 extensions off after a VESA mode','not selected (/G)'
@@ -1336,7 +1346,8 @@ reqmodes dw 0x100,0x101,0x102,0x103,0x104,0x105,0x106,0x107
 ; DCLK, the line frequency, H and V totals (lineinfo) and for a graphics mode HS and HB, the sync and
 ; blank in character clocks, the expected value in brackets where it differs. The data book rules
 ; are judged in the graphics modes (text modes: the refresh prediction only). INFO for a mode 4F01h
-; marks unsupported or that 4F02h refuses (VALIDATE's line fails that). Expect PASS (106h WARN 02).
+; marks unsupported or that 4F02h refuses (VALIDATE's line fails that). Expect PASS (the current ROM
+; does not offer 106h, whose DCLK is above the Trio64 maximum).
 ; The linear line: fail 800 and warn 20 of mapchk with the LFB mapped (mode | 4000h); INFO when
 ; 4F02h refuses it.
 
@@ -1854,7 +1865,7 @@ stdcr:  db 0x31, 0x35, 0x51, 0x6A       ; the S3 registers a refused call must l
 STDCRN  equ $ - stdcr
 
 ; ======================================================================
-; Bench observations (#200) in the S3 registers:
+; Bench observations in the S3 registers:
 ;   4F07 start near the end: CRTC   4F07h sets the start at three offsets at the top of the frame
 ;           buffer (the last full 640x480 frame, the last bank, the last dword) in 101h; CR0C/CR0D/CR69
 ;           must hold start/4 (dword units, CR31 bit 3): FAIL 2, the line names start and CR. INFO
@@ -1866,7 +1877,7 @@ STDCRN  equ $ - stdcr
 ;           for every bank and, after a warn, a register dump while 102h is still set.
 
 s3_bench:
-        PS 13,10,'--- Bench observations (#200) ---',13,10
+        PS 13,10,'--- Bench observations ---',13,10
         TB C_S3,'4F07 start near the end: CRTC'
         call tdots
         mov bx,0x101
@@ -2659,7 +2670,7 @@ dschk:  call rdall
 .g6:    call regchk
         ret
 
-; Register rules after a VESA mode set (reinvga/docs cleanroom-facts/s3/chip-rules.md), on [q_*] from rdall. Every chip:
+; Register rules after a VESA mode set (cleanroom-facts/s3/chip-rules.md), on [q_*] from rdall. Every chip:
 ;   FAIL 1000 SR15 bit 5 set ("This register must never be left set to 1", REG-1)
 ; Trio64V+, Trio64V2, Trio64UV+ (the chips with a Streams Processor):
 ;   FAIL 1000 CR66 bit 3 = 1 with bit 7 = 0: "illegal and causes a system hang" (Trio64UV+ update
@@ -3703,7 +3714,7 @@ s_efcol db 'S3   Engine fill: column, 4 KB apart ..... $'
 s_efrow db 'S3   Engine fill: row, one run ........... $'
 
 s_badarg db 'S3TESTS ',VERSION,': bad argument. S3TESTS /H for help.',13,10,'$'
-s_start db 'S3TESTS ',VERSION,': the test takes about 3 minutes. The screen will change modes',13,10
+s_start db 'S3TESTS ',VERSION,': the test takes about 1 minute. The screen will change modes',13,10
         db 'constantly. Wait for the DOS prompt to come back.',13,10
         db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
         db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10
@@ -3719,7 +3730,7 @@ s_help  db 'S3TESTS ',VERSION,' - S3 Trio64-family video BIOS tests against the 
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
         db '                      vesamodes vesafn bench pass2',13,10
         db '  /H, /?              this help',13,10
-        db 'About 3 minutes; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
+        db 'About 1 minute; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
         db 'The chip-free VGA and VESA checks are in VALIDATE.',13,10
         db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
         db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10

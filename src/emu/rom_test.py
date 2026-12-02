@@ -1995,7 +1995,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description='emulator tests for the VBIOS, PCI option ROM')
     ap.add_argument('rom', nargs='?', default='build/video/rein/86c764_or_765.vbi', help='ROM file')
     ap.add_argument('--chip', choices=sorted(CHIP_CODES), default='764p',
-                    help='the chip model (default 764p: the 86C764P, a Trio64, which this ROM is for)')
+                    help='the chip model (default 764p: the 86C764-P, a Trio64; 765 the Trio64V+)')
     ap.add_argument('-k', action='append', help='run only these tests (repeatable)')
     ap.add_argument('-v', action='store_true', help='print the traceback of a failure')
     a = ap.parse_args()
