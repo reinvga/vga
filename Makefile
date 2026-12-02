@@ -32,13 +32,15 @@ NASM_TGZ ?= nasm-3.02-linux-x86_64.tgz
 NASM_SHA256 ?= 000d9032d2cdd225cd92b884e3e3352fae2f2d3af0157c1de8c4a0a33d7a6952
 NASM_LOCAL = nasm/nasm-3.02/nasm
 NASM ?= $(if $(wildcard $(NASM_LOCAL) $(NASM_TGZ)),$(NASM_LOCAL),nasm)
-# a NASM path with a slash is made absolute: the VALIDATE rule runs in its own folder
+# a NASM path with a slash is made absolute: the VALIDATE and S3TESTS rules run in their own folders
 NASMBIN := $(if $(findstring /,$(NASM)),$(abspath $(NASM)),$(NASM))
 COMMON = src/tools/common
-INCS = $(wildcard $(COMMON)/*.inc)
+INCS = $(wildcard $(COMMON)/*.inc $(COMMON)/*.mac)
+# VALIDATE's and S3TESTS's shared test routines and the IBM tables (src/tools/validate)
+VTINCS = src/tools/validate/vtshared.inc src/tools/validate/vgaref.inc
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
-TOOLS = build/VALIDATE.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
+TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764_or_765.vbi
 DIAGBIOS = build/diag/video/rein/86c764_or_765-diag.vbi
 # the ROM source: s3trio64.asm and the .inc files it includes, in src/rom and its topic folders
@@ -86,8 +88,12 @@ $(TOOLS) $(VBIOS) $(DIAGBIOS): | nasm-check
 build:
 	mkdir -p build
 
-build/VALIDATE.COM: src/tools/validate/validate.asm src/tools/validate/vgaref.inc $(INCS) build/toolsha.txt | build
+# VALIDATE (the chip-free VGA and VESA tests) and S3TESTS (the S3 Trio64-family tests, issue #253)
+build/VALIDATE.COM: src/tools/validate/validate.asm $(VTINCS) $(INCS) build/toolsha.txt | build
 	cd src/tools/validate && "$(NASMBIN)" -f bin $(TOOLDEFS) -i../common/ -o ../../../$@ validate.asm
+
+build/S3TESTS.COM: src/tools/s3tests/s3tests.asm $(VTINCS) $(INCS) build/toolsha.txt | build
+	cd src/tools/s3tests && "$(NASMBIN)" -f bin $(TOOLDEFS) -i../common/ -i../validate/ -o ../../../$@ s3tests.asm
 
 build/VBESHOW.COM: src/tools/vbeshow/vbeshow.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
@@ -120,7 +126,7 @@ build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) build/toolsha.txt | b
 build/NEXTNAME.COM: src/tools/nextname/nextname.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-# RUNTESTS.BAT, the test run (VALIDATE, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R under
+# RUNTESTS.BAT, the test run (VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R under
 # VGALOG, VGAREGS snapshots): copied next to the tools
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
 	cp $< $@

@@ -1,4 +1,4 @@
-; vdebug.inc - /V debug log shared by VBESHOW, VGASHOW, EGASHOW, CGASHOW and VALIDATE (386+, NASM)
+; vdebug.inc - /V debug log shared by VBESHOW, VGASHOW, EGASHOW, CGASHOW, VALIDATE and S3TESTS (386+, NASM)
 ;
 ; Purpose
 ;   With /V a tool writes a second file, <TOOL>.DBG in the current directory, with raw information
@@ -19,7 +19,7 @@
 ;   D:ENV ...                         a tool may add its own D:ENV records (VD_ENVHOOK below)
 ;   D:PCI ...                         PCI configuration of the display controller
 ;   D:HEX tag oooo: xx xx ...          16 bytes of a memory block (tag says which block)
-;   D:TEST name                       a test starts (VALIDATE) or a mode is shown (VBESHOW)
+;   D:TEST name                       a test starts (VALIDATE, S3TESTS) or a mode is shown (VBESHOW)
 ;   D:RES text                        the normal result line(s) of the test, copied whole (name,
 ;                                     details and verdict; since 25 November 2026, before that the
 ;                                     part written before a flush was missing)
@@ -29,19 +29,20 @@
 ;   D:REG MISC= FEAT=, SR00:, GR00:, CRxx:, AR00:, DAC:, BDA49:, BDA84:   register dump
 ;   D:FRM n=  c c c ...               PIT counts per frame of a refresh measurement (decimal)
 ;   D:MEM a= exp= got=                a memory mismatch (address, expected, read)
-;   D:VRS pat= err= or= lanes=        VALIDATE VRAM test, one per pattern: errors (decimal), the OR of
+;   D:VRS pat= err= or= lanes=        S3TESTS VRAM test, one per pattern: errors (decimal), the OR of
 ;                                     every wrong bit as upper:lower dword of the 64-bit memory word
 ;                                     (address bit 2 set: upper), errors per byte lane 0-7 (decimal)
 ;   D:PLN p= a= exp= got=             VALIDATE planar check (16-colour VESA modes): a wrong byte, plane
 ;                                     p at offset a in the plane (bank * 10000h + window offset)
-;   D:PPG bank= exp= got= CR6A=       VALIDATE planar pages past 256 KB/plane: every bank's dword read
-;                                     back and CR6A after the 4F05
+;   D:PPG bank= exp= got=             VALIDATE planar pages past 256 KB/plane: every bank's dword read
+;                                     back after the 4F05
+;   D:PPG bank= CR6A=                 S3TESTS planar pages: CR6A after the 4F05 of every bank
 ;   D:DSW a2= off= a3= on=            VALIDATE AH=12h BL=35h display switch: AL after AX=1202h, the
 ;                                     SR index read back while off (01h: still decoding), AL after
 ;                                     AX=1203h, the SR index read back after it
 ;   D:CUR emu= CX= CR0A= CR0B=        VALIDATE cursor test, one per AH=01h shape of curtab: emulation
 ;                                     (00 on, 01 off), the shape and CR0A bits 5-0, CR0B bits 4-0 (#89)
-;   D:HPL ppc= ht= ha= hbs= hbe= hss= hse= dmt=   VALIDATE VESA mode, the horizontal pulses: pixels a
+;   D:HPL ppc= ht= ha= hbs= hbe= hss= hse= dmt=   S3TESTS VESA mode, the horizontal pulses: pixels a
 ;                                     character clock, HT, active, blank start and end, sync start and
 ;                                     end (character clocks, decimal), the DMT entry matched (dmttab
 ;                                     index, FF none) (#90)
@@ -54,7 +55,7 @@
 ;                                     INT 43h font (segment:offset)
 ;   D:DTX r= c= l= x= got= exp=       the first wrong pixel of a cell: row, column, glyph line, pixel
 ;                                     in the line, the pixel read and expected
-;   D:EFL mclk= col= row= ok= cr31= cr50= sr01= cr68=   VALIDATE engine fill speed (#157): the MCLK
+;   D:EFL mclk= col= row= ok= cr31= cr50= sr01= cr68=   S3TESTS engine fill speed (#157): the MCLK
 ;                                     (kHz, decimal), the PIT counts of the three column and the three
 ;                                     row runs (decimal), 1 when every run finished, the registers as
 ;                                     found and CR68 (the DRAM timing straps)

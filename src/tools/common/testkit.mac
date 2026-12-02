@@ -1,0 +1,59 @@
+; testkit.mac - the macros and test categories of the test tools VALIDATE and S3TESTS; include near
+; the top of the tool, after vdebug.mac. The code they call is in toolbox.inc.
+;
+; PS 'text'            print text to the log buffer
+; TB cat,'title'       start a test line: its category (C_*) and its title
+; TBK 'title'          start a test line, the category already in [tcat]
+; SKIPL cat,'line','reason'   a test or step left out: one SKIP line, not a result
+; GCALL bit,routine    call the routine when /G selects the group (the tool's G_* bits)
+; FAILB / WARNB bits   set fail or warn bits of the current line
+; RC idx / RS idx      read CRTC / sequencer register idx into AL (readreg)
+
+%macro PS 1+
+        call ps
+        db %1,0
+%endmacro
+; Test categories, printed in front of every result line and counted for the summary by category:
+; the standard the expected values come from (IBM MDA/CGA/EGA/VGA BIOS, VESA VBE) or the S3 chip.
+; ROM is category 0 (the image itself); NCAT and catnames are in toolbox.inc.
+C_MDA   equ 1
+C_CGA   equ 2
+C_EGA   equ 3
+C_VGA   equ 4
+C_VBE   equ 5
+C_S3    equ 6
+%macro TB 2+                            ; category, title
+        mov byte [tcat],%1
+        call tbegin
+        db %2,0
+%endmacro
+%macro SKIPL 3                          ; category, line text, reason: a test or step this card does not get
+        mov byte [tcat],%1
+        call tskip
+        db %2,0
+        db %3,0
+%endmacro
+%macro TBK 1+                           ; title; the category is already in [tcat]
+        call tbegin
+        db %1,0
+%endmacro
+%macro GCALL 2                          ; group bit, routine: call it when /G selects the group
+        test byte [groups],%1
+        jz %%n
+        call %2
+%%n:
+%endmacro
+%macro FAILB 1
+        or word [fails],%1
+%endmacro
+%macro WARNB 1
+        or word [warns],%1
+%endmacro
+%macro RC 1
+        mov ax,(%1<<8)|3
+        call readreg
+%endmacro
+%macro RS 1
+        mov ax,(%1<<8)|2
+        call readreg
+%endmacro

@@ -13,7 +13,9 @@ in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-
 
 `make all` (or just `make`) builds, in `build/`:
 
-- `VALIDATE.COM`: the VBIOS test tool: INT 10h, VBE and the chip setup against public sources;
+- `VALIDATE.COM`: the VBIOS test tool: INT 10h and VBE against public sources, chip-free;
+- `S3TESTS.COM`: the S3 Trio64-family tests: the chip setup and the S3 registers against the data
+  books (split out of VALIDATE, issue #253);
 - `VBESHOW.COM`: shows each VBE mode and measures its refresh and line frequency;
 - `VGASHOW.COM`: shows the VGA modes (text at 400 lines, 11h-13h);
 - `EGASHOW.COM`: shows the EGA modes (text at 350 lines, 0Dh-10h);
@@ -24,7 +26,7 @@ in [reinvga/docs](https://github.com/reinvga/docs) `cleanroom-facts/s3/` (`bios-
 - `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
 - `NEXTNAME.COM`: the name of the next results archive, from the chip on the card
   (`RESULTS\764P_004.ZIP`), for RUNTESTS.BAT;
-- `RUNTESTS.BAT`: runs VALIDATE, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R under VGALOG,
+- `RUNTESTS.BAT`: runs VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R under VGALOG,
   with VGAREGS snapshots, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `ZIP.EXE`: Info-ZIP for DOS, which `RUNTESTS.BAT` packs the results with;
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
@@ -38,26 +40,31 @@ Every tool takes `/H` or `/?` for its help, and prints its version on its first 
 not case sensitive. A mode number is hex, written `106`, `0x106` or `106h`. The tools that write a
 log write to standard output, so `> FILE.LOG` keeps it.
 
-Monitor warning: VALIDATE and VBESHOW set VESA modes up to a 91 kHz line frequency (1280x1024 at
-85 Hz in the 4F14h refresh test; 1600x1200 at 60 Hz is 75 kHz). An LCD shows "out of range" and
+Monitor warning: S3TESTS sets VESA modes up to a 91 kHz line frequency (1280x1024 at 85 Hz in the
+4F14h refresh test); VALIDATE and VBESHOW up to 75 kHz (1600x1200 at 60 Hz). An LCD shows "out of range" and
 takes no harm. An old fixed-frequency or low-end CRT can be damaged: do not use one. VGASHOW,
 EGASHOW and CGASHOW stay within 31.5 kHz and 70 Hz, which every VGA monitor takes.
 
 ### VALIDATE
 
-Tests the video BIOS (INT 10h, VBE and the chip setup) against public sources and prints one
-result line per test: PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the reason. Takes about
-3 minutes; a key starts it, Esc cancels. Exit code 0 when nothing failed, 1 otherwise.
+Tests the video BIOS (INT 10h and VBE) against public sources and prints one result line per test:
+PASS, FAIL or WARN with a bit mask, INFO, or SKIP with the reason. Takes about 3 minutes; a key
+starts it, Esc cancels. Exit code 0 when nothing failed, 1 otherwise.
+
+VALIDATE is chip-free (issue #253): it reads only the registers of the IBM VGA and calls only INT
+10h, the VESA BIOS and INT 15h, names no chip and unlocks no chip extension, so it runs the same on
+the BIOS of any VGA. The checks of the S3 registers and data books it made until 2 December 2026 are
+S3TESTS's (below); the two together make every check VALIDATE made alone before. RUNTESTS.BAT runs
+both.
 
 ```
-VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
+VALIDATE [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
-| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, the planar bytes read back, the cursor registers of each AH=01h shape, the horizontal pulses of each VESA mode, the geometry and colours of each AH=0Eh text test and the first wrong pixel of each cell it or the BIOS output test reads, the PIT counts of each engine fill run |
+| `/V` | debug log in `VALIDATE.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the planar bytes read back, the cursor registers of each AH=01h shape, the geometry and colours of each AH=0Eh text test and the first wrong pixel of each cell it or the BIOS output test reads |
 | `/G tag[,tag...]` | run only these test groups (below) |
 | `/H`, `/?` | the help |
 
@@ -87,14 +94,40 @@ a no-op fails every line with 10h); card run pending.
 Window B and VBE calls in a standard mode: one line `VBE window B, 4F05-4F07 in std modes` in the
 `vesafn` group. In 101h, on a BIOS with one window (4F01h WinBAttributes bit 0 clear), 4F05h for
 window B (BX = 0001h set, 0101h get) and the window function with BL = 1 must be refused and leave
-the bank (CR6A) alone; in modes 03h and 13h, 4F05h, 4F06h and 4F07h must be refused and leave CR0C,
-CR0D, CR13, CR31, CR35, CR51 and CR6A alone (VBE 1.2 6.7; spec C VBE-50 and VBE-6). A call that is
-accepted is a WARN, since VBE 1.2 does not say a BIOS must refuse it; a changed register is a FAIL.
-PC Player Benchmark sets window B after window A on every bank (VGALOG run in 86Box, 1 December
-2026), so a program relies on it. A BIOS that offers window B gets the line with "window B offered"
-and only the standard mode part. On the current ROM the line passes in the emulator (`validate_vbe`;
-negative controls in `validate_winb`: WARN 55 and FAIL 00A2); card run pending. The bits are in the
-comment of `vesa_more` in [src/tools/validate/validate.asm](src/tools/validate/validate.asm).
+the bank of window A alone (read through video memory: banks 0-3 each hold a mark); in modes 03h and
+13h, 4F05h, 4F06h and 4F07h must be refused and leave CR0C, CR0D and CR13 alone (VBE 1.2 6.7; spec C
+VBE-50 and VBE-6). A call that is accepted is a WARN, since VBE 1.2 does not say a BIOS must refuse
+it; a change is a FAIL. PC Player Benchmark sets window B after window A on every bank (VGALOG run
+in 86Box, 1 December 2026), so a program relies on it. A BIOS that offers window B gets the line
+with "window B offered" and only the standard mode part. On the current ROM the line passes in the
+emulator (`validate_vbe`; negative controls in `validate_winb`: WARN 55 and FAIL 00A2); card run
+pending. The bits are in the comment of `vesa_more` in
+[src/tools/validate/validate.asm](src/tools/validate/validate.asm). The bank register CR6A and
+CR31, CR35, CR51 after the same calls are S3TESTS's line `VBE window B, std modes: S3 registers`
+(`s3tests_winb`).
+
+### S3TESTS
+
+Tests an S3 Trio64-family video BIOS against the chip data books: everything VALIDATE judged in the
+S3 registers until issue #253 (2 December 2026). One result line per test, as VALIDATE, in the
+same groups but `biosfn` (the VGA BIOS functions read no S3 register). The header of
+[src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm) lists every VALIDATE line or bit
+that moved here and its new line; the fail and warn bits keep their values. The S3 lock registers
+(SR08, CR38, CR39) are put back as found at the end (CONV-8).
+
+```
+S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] > S3TESTS.LOG
+```
+
+| Option | Meaning |
+| --- | --- |
+| `/Q` | skip the 2 MB video memory test |
+| `/S` | silent: no start notice, no monitor warning, no key press to start |
+| `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run |
+| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode) |
+| `/H`, `/?` | the help |
+
+Example, the run RUNTESTS.BAT makes: `S3TESTS /V /S > S3TESTS.LOG`
 
 Graphics engine fill speed (issue #157): two INFO lines in the `core` group, `Engine fill: column,
 4 KB apart` and `Engine fill: row, one run`, each with the MCLKs a pixel, the time of the best of
@@ -103,8 +136,8 @@ three runs and the MCLK. In mode 101h with the screen off, the engine fills 8192
 6 to 9 MCLKs, T32/64 7.4), and as 32 runs of 256 pixels (page mode cycles). This is the measurement
 #157 plans for the POST to choose the display FIFO M from; the card runs set its speed classes, so
 nothing is judged. An engine that does not finish within about 27 ms gives `engine did not finish`.
-Routine block of `t_efill` in [src/tools/validate/validate.asm](src/tools/validate/validate.asm).
-In the emulator (`validate_engine_fill`) both lines read the same: the model has no memory timing.
+Routine block of `t_efill` in [src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm).
+In the emulator (`s3tests_engine_fill`) both lines read the same: the model has no memory timing.
 
 ### VBESHOW
 
@@ -248,7 +281,7 @@ Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`
 Names RUNTESTS.BAT's next results archive, `RESULTS\<code>_<nnn>.ZIP`, and writes the name to
 `ZIPNAME.BAT` as `set ZIPNAME=RESULTS\764P_004.ZIP` (a .COM program cannot set the environment of
 the batch file that runs it, so RUNTESTS runs `ZIPNAME.BAT` with `CALL`). The code is the chip on
-the card, found as VALIDATE finds it ([src/tools/common/chip.inc](src/tools/common/chip.inc)):
+the card, found as S3TESTS finds it ([src/tools/common/chip.inc](src/tools/common/chip.inc)):
 
 | Code | Chip |
 | --- | --- |
@@ -260,7 +293,7 @@ the card, found as VALIDATE finds it ([src/tools/common/chip.inc](src/tools/comm
 | `3D`, `3D2X` | Trio3D, Trio3D/2X |
 | `NONE` | no chip found |
 
-CR2F 20h and 02h are what our cards read (card runs of 25 November 2026), as in VALIDATE's MCLK
+CR2F 20h and 02h are what our cards read (card runs of 25 November 2026), as in S3TESTS's MCLK
 board policy; the codes have at most four characters so that the name fits DOS's 8.3 names. `nnn` is
 one more than the highest number already in `RESULTS` for that code, `001` when there is none; only
 names of exactly that form count. An old `ZIPNAME.BAT` is deleted first. When `RESULTS` already
@@ -274,8 +307,8 @@ does when the file cannot be written; else exit code 0. It does not make `RESULT
 
 ### RUNTESTS.BAT
 
-The test run for a real card. It runs VALIDATE, `VBESHOW /R`, `VGASHOW /R`, `EGASHOW /R` and
-`CGASHOW /R`, each with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
+The test run for a real card. It runs VALIDATE, S3TESTS, `VBESHOW /R`, `VGASHOW /R`, `EGASHOW /R`
+and `CGASHOW /R`, each with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
 and packs the logs with `ZIP.EXE` (Info-ZIP for DOS) into a new archive in the `RESULTS` folder,
 which it makes if needed. Copy `TOOLS.ZIP`'s files to one folder on the DOS machine and run it there,
 optionally with a label naming the card (up to nine words):
@@ -289,9 +322,11 @@ run number, `RESULTS\764X_001.ZIP` for the first run, then `764X_002.ZIP` and so
 overwrites an earlier one. The name is printed at the end. The label goes to `CARD.TXT`, so every
 results archive says which card it came from. Without a label `CARD.TXT` says `no label` and the
 run goes on. RUNTESTS stops before any test when NEXTNAME finds no name (999 reached).
-The archive holds `VALIDATE.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, `EGASHOW.LOG`, `CGASHOW.LOG`,
-their `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE), `VGALOG2.BIN` (VBESHOW),
-`VGALOG3.BIN` (VGASHOW), `VGALOG4.BIN` (EGASHOW), `VGALOG5.BIN` (CGASHOW) and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
+The archive holds `VALIDATE.LOG`, `S3TESTS.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, `EGASHOW.LOG`,
+`CGASHOW.LOG`, their `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE),
+`VGALOG2.BIN` (VBESHOW), `VGALOG3.BIN` (VGASHOW), `VGALOG4.BIN` (EGASHOW), `VGALOG5.BIN` (CGASHOW),
+`VGALOG6.BIN` (S3TESTS, which runs right after VALIDATE; the number is the next free one) and
+`CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
 `CRC=` of the `D:ENV ... VROM=` record, [src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).
 
 ## Requirements
@@ -308,17 +343,21 @@ that wrote it, as the ROM's sign-on (`reinVGA-0.1.0-<sha>`) names the ROM.
 ## Tests
 
 The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, NEXTNAME, VGAREGS, VGAREGSW,
-VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG and VALIDATE (`validate.*`, one result per check) against the ROM, with the tools
-built in `build/` (`--build`).
+VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
+result per check) against the ROM, with the tools built in `build/` (`--build`).
 
 VALIDATE's tests are divided into eight groups, each with a tag (the header of
-[src/tools/validate/validate.asm](src/tools/validate/validate.asm)): `post` (ROM checksum, chip ID,
-POST state), `core` (the phase 1 BIOS checks), `vgamodes` (the VGA modes and Mode X against the IBM
-tables), `biosfn` (the VGA BIOS functions), `vesamodes` (4F00h, the VESA and S3 SVGA modes), `vesafn`
-(the VBE functions), `bench` (the #200 bench observations) and `pass2` (the VGA modes right after a
-VESA mode). `VALIDATE /G tag[,tag...]` runs only the groups named, setup and cleanup always; each
-group left out is one SKIP line. The emulator suite has one test per group, `validate.<tag>`, and CI
-runs each in a process of its own ([src/emu/suite.py](src/emu/suite.py)).
+[src/tools/validate/validate.asm](src/tools/validate/validate.asm)): `post` (ROM checksum), `core`
+(the phase 1 BIOS checks), `vgamodes` (the VGA modes and Mode X against the IBM tables), `biosfn`
+(the VGA BIOS functions), `vesamodes` (4F00h, the VESA modes), `vesafn` (the VBE functions), `bench`
+(the #200 bench observations) and `pass2` (the VGA modes right after a VESA mode). S3TESTS has the
+same groups but `biosfn` ([src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm)). `/G
+tag[,tag...]` runs only the groups named, setup and cleanup always; each group left out is one SKIP
+line. The emulator suite has one test per group of each tool, `validate.<tag>` and
+`s3tests.<tag>`, and CI runs each in a process of its own ([src/emu/suite.py](src/emu/suite.py)).
+The two tools share their framework ([src/tools/common/toolbox.inc](src/tools/common/toolbox.inc),
+[src/tools/common/testkit.mac](src/tools/common/testkit.mac)) and some test routines
+([src/tools/validate/vtshared.inc](src/tools/validate/vtshared.inc)).
 
 ## CI
 
