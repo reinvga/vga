@@ -743,7 +743,8 @@ vromid: movzx cx,byte [2]
 ; vregs: the D:REG records. The S3 registers are unlocked for the reads (SR08 = 06h, CR38 = 48h,
 ; CR39 = A5h), so the SR08 and CR38/CR39 values in the dump are the unlocked ones; the locks and the
 ; index registers are put back as found at the end (issue #225: the locks used to stay open after a
-; viewer's /V run).
+; viewer's /V run). CR6F is not read and shows as "--" (issue #267: on the STB Powergraph 64 a CR6F
+; read leaves CR38 = CR39 = 10h until the next POST).
 vregs:  cmp byte [cs:vflag],1
         jne .r
         pushad
@@ -915,15 +916,24 @@ vregs:  cmp byte [cs:vflag],1
         pop ds
         popad
 .r:     ret
-.idx:   ; DX index port, AH first index, CX count: print ' xx' each, AH advanced
-        mov al,ah
+.idx:   ; DX index port, AH first index, CX count: print ' xx' each, AH advanced; CR6F prints ' --'
+        cmp ah,0x6F                     ; CR6F is not read: on the STB Powergraph 64 (Trio64V+) a read
+        jne .ix                         ; leaves CR38 = CR39 = 10h until the next POST (issue #267);
+        cmp dx,[cs:vcrt]                ; the Trio32/Trio64 has no CR6F
+        jne .ix
+        call vsp
+        mov al,'-'
+        call vput
+        call vput
+        jmp .in
+.ix:    mov al,ah
         out dx,al
         inc dx
         in al,dx
         dec dx
         call vsp
         call vhex2
-        inc ah
+.in:    inc ah
         loop .idx
         ret
 

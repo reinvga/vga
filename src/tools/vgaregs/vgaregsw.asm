@@ -22,7 +22,9 @@
 ;   8814 or 8905-890F (8900, 8813 and 8905-890F from The PCI ID Repository, pci-ids.ucw.cz) through
 ;   ports CF8h/CFCh (CF8h restored). CR45, CR4A and CR4B are not read (a read moves the hardware cursor
 ;   colour stack), nor CRC5, CRCA and CRCB (the same registers on the Trio32/Trio64, which decode CRTC
-;   index bits 6-0 only, #74), and the attribute controller is not touched. The 3C4h, 3CEh and 3D4h
+;   index bits 6-0 only, #74), nor CR6F and CREF (on the STB Powergraph 64, a Trio64V+, a CR6F read leaves
+;   CR38 = CR39 = 10h until the next POST, issue #267; the Trio32/Trio64 has no CR6F), and the attribute
+;   controller is not touched. The 3C4h, 3CEh and 3D4h
 ;   index registers are put back. Watch mode ignores CR46-CR4F (hardware cursor position and pattern
 ;   address, they follow the mouse), their mirrors CRC6-CRCF, and SR17 (the clock synthesizer test
 ;   counter, which runs).
@@ -343,6 +345,8 @@ readstate:
         je .cs
         cmp al,0x4B
         je .cs
+        cmp al,0x6F                     ; CR6F: a read sets CR38/CR39 to 10h on the STB (#267)
+        je .cs
         mov al,bl
         call rdcr
 .cs:    mov [edi+32+ebx],ah
@@ -460,6 +464,8 @@ snapshot:
         cmp al,0x4A
         je .cd
         cmp al,0x4B
+        je .cd
+        cmp al,0x6F                     ; CR6F: a read sets CR38/CR39 to 10h on the STB (#267)
         je .cd
         mov al,[stateA+32+ebx]
         call hex2

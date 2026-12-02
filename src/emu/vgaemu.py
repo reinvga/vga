@@ -439,6 +439,8 @@ class Machine:
             # reserved, and fast page (11b) on the Trio64 with 4 MB, which the data book requires for it
             # (pin 50 as RAS1, T64-MEM-3; tests.py --vram 4 by hand only, make check and CI stop at
             # 2 MB on the Trio64; the Trio32 takes at most 2 MB)
+            if i == 0x6F:                               # counted for the tool_cr6f test (issue #267)
+                r['cr6f_reads'] = r.get('cr6f_reads', 0) + 1
             c = chip_ids()
             cr36 = {1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram]
             if Machine.chip in ('trio64', 'trio32'):

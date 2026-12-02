@@ -53,12 +53,12 @@ REST_PARTS = {
 # on the --chip model as well. 764: the Trio64-only tests, the SR8 readback of bits 7-4 (T64-REG-1)
 # and the MCLK board policy, which SKIP on another chip. 765: engine_init (its first engine
 # commands are a Trio64V+ family rule, it SKIPs on a Trio64) alone; also the code each tool reports
-# (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool_locks), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of S3TESTS's
+# (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool_locks) and the CR6F reads of the tools (tool_cr6f), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of S3TESTS's
 # VESA modes (VALIDATE's VESA modes, chip-free, as a cross-check), and the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47).
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
     '764': ('764p', ('sr8_readback', 's3tests_mclk_board'), ()),
     '765': ('765', ('engine_init',),
-            ('nextname', 'sr8_lock', 'tool_locks', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
+            ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
              'rom.signon', 'rom.memsize')),
 }
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core

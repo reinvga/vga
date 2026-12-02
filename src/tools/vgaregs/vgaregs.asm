@@ -21,7 +21,11 @@
 ;   SR00-SR1F   with SR08 = 06h for the extended ones, SR08 restored
 ;   CR00-CRFF   with CR38 = 48h and CR39 = A5h, both restored; CR45, CR4A and CR4B are not read (a read
 ;               moves the hardware cursor colour stack) and show as "--", as do CRC5, CRCA and CRCB (the
-;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only, #74)
+;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only, #74).
+;               CR6F and CREF are not read either ("--"): on the STB Powergraph 64 (Trio64V+) a CR6F
+;               read leaves CR38 = CR39 = 10h until the next POST, whatever is written to them (issue
+;               #267). Only the Trio64V+ and Trio64V2 strap byte is lost: the Trio32/Trio64 book has
+;               no CR6F
 ;   GR00-GR08
 ;   PCI configuration 00h-3Fh of the card (5333:8901, 8811 or 8814, src/tools/common/chip.inc), read
 ;   through the PCI BIOS (INT 1Ah B10Ah)
@@ -250,6 +254,8 @@ snapshot:
         cmp al,0x4A
         je .skp
         cmp al,0x4B
+        je .skp
+        cmp al,0x6F                     ; CR6F: a read sets CR38/CR39 to 10h on the STB (#267)
         je .skp
         mov al,bl
         call rdcr
