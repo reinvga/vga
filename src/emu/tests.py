@@ -226,6 +226,9 @@ Tests
                    VGAREGSW /W logs register changes with their time (cursor registers ignored)
   vgaregs_pci      VGAREGS and VGAREGSW find PCI devices 8813h, 8905h-890Fh and 8900h (The PCI ID
                    Repository) on the model whose registers they borrow, and not 8910h
+  vgaregs_plain    VGAREGS and VGAREGSW without a Trio64-family PCI device (#269): no SR or CR data
+                   register written (no S3 lock touched), SR00-04, CR00-18 and GR00-08 read as the
+                   model holds them, "--" for the rest, the same snapshot from both
   nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
                    modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
                    ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
@@ -2615,6 +2618,40 @@ def t_vgaregs_pci(c: Ctx) -> str:
     finally:
         chip['dev'] = old
     return ', '.join('%04Xh' % d for d in devs)
+
+
+def t_vgaregs_plain(c: Ctx) -> str:
+    """Issue #269: on a card without a Trio64-family chip VGAREGS (chipfind) and VGAREGSW (its PCI scan)
+    write no lock register, since SR08, CR38 and CR39 may mean something else on another chip, and read
+    the standard VGA registers only: SR00-SR04, CR00-CR18, GR00-GR08; the rest show as "--". The
+    model's device ID is set to 8910h, which neither tool takes for the family (t_vgaregs_pci)."""
+    com, exe = c.tool('VGAREGS.COM'), c.tool('VGAREGSW.EXE')
+    chip = CHIPS[Machine.chip]
+    old = chip['dev']
+    try:
+        chip['dev'] = 0x8910
+        m = c.machine()
+        sr, cr, gr = dict(m.r['seq']), dict(m.r['crtc']), dict(m.r['gc'])
+        before = (m.r['si'], m.r['gi'], m.r['ci'])
+        m.wlog = []
+        r, r32 = m.run_com(com, 'plain'), m.run_pe32(exe, 'VGAREGSW.EXE plain')
+        check(r.exit == ('exit', 0) and r32.exit == ('exit', 0), 'exits %s %s' % (r.exit, r32.exit))
+        check(m.wlog == [], 'SR or CR data registers written: %s' % ['%s%02X=%02X' % w[:3] for w in m.wlog])
+        check((m.r['si'], m.r['gi'], m.r['ci']) == before, 'indexes changed: %s -> %s'
+              % (before, (m.r['si'], m.r['gi'], m.r['ci'])))
+    finally:
+        chip['dev'] = old
+    want = {'SR00:': [sr.get(i, 0) for i in range(5)] + [None] * 11, 'SR10:': [None] * 16,
+            'GR00:': [gr.get(i, 0) for i in range(9)]}
+    for row in range(16):
+        want['CR%X0:' % row] = [cr.get(16 * row + i, 0) if 16 * row + i <= 0x18 else None for i in range(16)]
+    want_rows = sorted(k + ' ' + ' '.join('--' if v is None else '%02X' % v for v in vals) for k, vals in want.items())
+    for tool, res in (('VGAREGS', r), ('VGAREGSW', r32)):
+        lines = res.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
+        got = sorted(l for l in lines if l[:2] in ('SR', 'CR', 'GR'))
+        check(got == want_rows, '%s snapshot:\n%s\nexpected:\n%s' % (tool, '\n'.join(got), '\n'.join(want_rows)))
+        check('PCI00: n/a' in lines, '%s: PCI line %s' % (tool, [l for l in lines if l.startswith('PCI')]))
+    return 'no lock written, SR00-04 CR00-18 GR00-08 read, the rest "--", DOS and Win32 equal'
 
 
 def t_dos_exe(c: Ctx) -> str:
@@ -6113,7 +6150,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -6169,7 +6206,7 @@ TAGS = {
     'validate_pass2': 'vga vbe card cleanroom clean',
     's3tests_vlog': 'vbe s3 tools card vram cleanroom clean', 's3tests_vbe': 's3 vbe card vram cleanroom clean',
     's3tests_winb': 's3 vbe card cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',
