@@ -24,7 +24,7 @@ chip are noted below.
 
 - Very good compatibility with MSDOS games. 
 
-- Good [performance.md](performance).
+- Good [performance](performance.md).
 
 - VGA, EGA, CGA, MGA, VBE 1.2 supported. 
 
