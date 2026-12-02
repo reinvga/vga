@@ -262,6 +262,11 @@ a read of CR6F leaves CR38 = CR39 = 10h until the next POST, which no restore un
 `/V` debug dumps of the other tools skip CR6F on the Trio64V+ too, and the chip lookup reads it only on the
 Trio64V2, the one chip that needs it.
 
+On a card without a Trio64-family chip (no Trio64-family PCI device found) VGAREGS reads the standard VGA
+registers only: SR00-SR04, CR00-CR18 and GR00-GR08. The rest show as `--`, and it writes no lock
+register, because SR08, CR38 and CR39 may mean something else on another chip (issue #269). VGAREGSW
+does the same.
+
 | Option | Meaning |
 | --- | --- |
 | `label` | an optional label for the snapshot, up to 60 characters |

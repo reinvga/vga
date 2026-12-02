@@ -7,6 +7,9 @@
 ;   clock (SR10/SR11), the clocks, FIFO and memory arbitration (CR54, CR60, CR90-CR93), linear
 ;   addressing (CR58-CR5A, CR6D), CR87 and SR15. Runs on any VGA; it changes nothing and leaves every
 ;   index and lock as it was. It only reads and prints: it compares nothing and expects nothing.
+;   On a card without a Trio64-family chip (chipfind finds none) it reads the standard VGA registers
+;   only, SR00-SR04, CR00-CR18 and GR00-GR08, and writes no lock register: SR08, CR38 and CR39 may mean
+;   something else on another chip (#269).
 ;
 ; Usage
 ;   VGAREGS [label]        append one snapshot with the label (up to 60 characters) to VGAREGS.TXT
@@ -18,8 +21,8 @@
 ;
 ; What is read
 ;   MISC (3CCh), FEAT (3CAh), PEL mask (3C6h), BIOS video mode (0040:0049), VBE mode (4F03h), BIOS tick
-;   SR00-SR1F   with SR08 = 06h for the extended ones, SR08 restored
-;   CR00-CRFF   with CR38 = 48h and CR39 = A5h, both restored; CR45, CR4A and CR4B are not read (a read
+;   SR00-SR1F   with SR08 = 06h for the extended ones, SR08 restored (no Trio64-family card: SR00-SR04)
+;   CR00-CRFF   (no Trio64-family card: CR00-CR18) with CR38 = 48h and CR39 = A5h, both restored; CR45, CR4A and CR4B are not read (a read
 ;               moves the hardware cursor colour stack) and show as "--", as do CRC5, CRCA and CRCB (the
 ;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only, #74).
 ;               On a Trio64V+ CR6F and CREF are not read either ("--"): on the STB Powergraph 64 a
@@ -39,7 +42,7 @@
 ;                                                      4F03h does not return 004Fh; TICK: 0040:006C
 ;   (VGAREGSW: "VGAREGSW <version> [<label>] Win32", then "MISC=mm FEAT=ff PEL=pp TICK=tttttttt"
 ;   with the Windows tick count in ms, no MODE and no VBE)
-;   SR00: 16 bytes, SR10: 16 bytes                     SR08 as found
+;   SR00: 16 bytes, SR10: 16 bytes                     SR08 as found; "--" for registers not read
 ;   CR00: 16 bytes ... CRF0: 16 bytes                  CR38 and CR39 as found; "--" for registers not read
 ;   GR00: GR00 to GR08, 9 bytes
 ;   PCI00: 16 dwords, configuration 00h-3Ch            " n/a" when no Trio64-family card is found
@@ -117,7 +120,9 @@ help:   mov dx,s_use
         mov ax,0x4C00
         int 0x21
 
-; Snapshot into DS:DI (advanced). Keeps the indexes and the S3 lock registers as found.
+; Snapshot into DS:DI (advanced). Keeps the indexes and the S3 lock registers as found. Without a
+; Trio64-family card ([chip] = CHIP_NONE) it reads SR00-SR04, CR00-CR18 and GR00-GR08 only and writes
+; no lock register (#269).
 snapshot:
         mov si,s_head
         call str
@@ -188,6 +193,8 @@ snapshot:
         call hex8
         call crlf
         call chipfind                   ; [chip]: CR6F is skipped on the Trio64V+ (#267); PCI below
+        cmp byte [chip],CHIP_NONE       ; another card: no S3 lock is touched, standard registers only
+        je .sr0
         ; save the locks
         mov al,0x38
         call rdcr
@@ -209,7 +216,7 @@ snapshot:
         mov ax,0xA539
         out dx,ax
         ; SR00-SR1F
-        xor bl,bl
+.sr0:   xor bl,bl
 .sr:    test bl,15
         jnz .sr1
         mov si,s_sr
@@ -220,7 +227,11 @@ snapshot:
         stosb
 .sr1:   mov al,' '
         stosb
-        mov dx,0x3C4
+        cmp bl,0x04                     ; SR00-SR04: every VGA
+        jbe .srd
+        cmp byte [chip],CHIP_NONE
+        je .srs
+.srd:   mov dx,0x3C4
         mov al,bl
         out dx,al
         inc dx
@@ -229,7 +240,10 @@ snapshot:
         jne .sr2
         mov al,[sr08]                   ; SR08 as found, not our unlock value
 .sr2:   call hex2
-        inc bl
+        jmp .sr4
+.srs:   mov ax,'--'
+        stosw
+.sr4:   inc bl
         test bl,15
         jnz .sr3
         call crlf
@@ -247,6 +261,10 @@ snapshot:
         stosb
 .cr1:   mov al,' '
         stosb
+        cmp bl,0x18                     ; CR00-CR18: every VGA
+        jbe .crd
+        cmp byte [chip],CHIP_NONE
+        je .skp
         mov al,bl                       ; CR80-CRFF are CR00-CR7F on the Trio32/Trio64 (#74)
         and al,0x7F
         cmp al,0x45
@@ -294,7 +312,9 @@ snapshot:
         cmp bl,9
         jb .gr
         call crlf
-        ; restore locks and indexes
+        ; restore locks (only unlocked on a Trio64-family card) and indexes
+        cmp byte [chip],CHIP_NONE
+        je .ri
         mov dx,[crtc]
         mov al,0x39
         mov ah,[cr39]
@@ -302,12 +322,14 @@ snapshot:
         mov al,0x38
         mov ah,[cr38]
         out dx,ax
-        mov al,[cri]
-        out dx,al
         mov dx,0x3C4
         mov al,0x08
         mov ah,[sr08]
         out dx,ax
+.ri:    mov dx,[crtc]
+        mov al,[cri]
+        out dx,al
+        mov dx,0x3C4
         mov al,[sri]
         out dx,al
         mov dx,0x3CE

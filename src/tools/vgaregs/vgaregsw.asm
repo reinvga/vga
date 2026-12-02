@@ -24,7 +24,11 @@
 ;   colour stack), nor CRC5, CRCA and CRCB (the same registers on the Trio32/Trio64, which decode CRTC
 ;   index bits 6-0 only, #74), nor, on a Trio64V+, CR6F and CREF (on the STB Powergraph 64 a CR6F read sets
 ;   CR38 = CR39 = 10h until the next POST, which no restore undoes, issue #267), and the attribute
-;   controller is not touched. The 3C4h, 3CEh and 3D4h
+;   controller is not touched. Without one of those PCI devices (found before the first read) only the
+;   standard VGA registers are read, SR00-SR04, CR00-CR18 and GR00-GR08, the rest show as "--", and no
+;   lock register is written: SR08, CR38 and CR39 may mean something else on another chip (#269). The
+;   Trio3D (8904h) and Trio3D/2X (8A13h) count as found, as in chipfind (src/tools/common/chip.inc).
+;   The 3C4h, 3CEh and 3D4h
 ;   index registers are put back. Watch mode ignores CR46-CR4F (hardware cursor position and pattern
 ;   address, they follow the mouse), their mirrors CRC6-CRCF, and SR17 (the clock synthesizer test
 ;   counter, which runs).
@@ -155,6 +159,7 @@ entry:  cld
 .ld:    mov byte [edi],0
         call [GetTickCount]
         mov [t0],eax
+        call pcifind                    ; the card decides what readstate touches (#269)
         ; first snapshot
         mov edi,obuf
         mov esi,s_snap
@@ -305,6 +310,12 @@ readstate:
         mov dx,[crtc]
         in al,dx
         mov [cri],al
+        mov ecx,0x05                    ; no Trio64-family card: SR00-04 and CR00-18, no lock (#269)
+        mov esi,0x19
+        cmp dword [pcia],0
+        je .sr0
+        mov ecx,32                      ; SR00-1F, CR00-FF
+        mov esi,256
         mov al,0x38
         call rdcr
         mov [cr38],ah
@@ -324,7 +335,7 @@ readstate:
         out dx,ax
         mov ax,0xA539
         out dx,ax
-        xor ebx,ebx                     ; SR00-1F -> +0
+.sr0:   xor ebx,ebx                     ; SR00-1F (ECX of them) -> +0
 .sr:    mov dx,0x3C4
         mov al,bl
         out dx,al
@@ -332,11 +343,13 @@ readstate:
         in al,dx
         mov [edi+ebx],al
         inc ebx
-        cmp ebx,32
+        cmp ebx,ecx
         jb .sr
+        cmp dword [pcia],0
+        je .cr0
         mov al,[sr08]
         mov [edi+8],al
-        xor ebx,ebx                     ; CR00-FF -> +32
+.cr0:   xor ebx,ebx                     ; CR00-FF (ESI of them) -> +32
 .cr:    xor ah,ah
         mov al,bl                       ; CR80-CRFF are CR00-CR7F on the Trio32/Trio64 (#74)
         and al,0x7F
@@ -362,13 +375,15 @@ readstate:
         call rdcr
 .cs:    mov [edi+32+ebx],ah
         inc ebx
-        cmp ebx,256
+        cmp ebx,esi
         jb .cr
+        cmp dword [pcia],0
+        je .gr0
         mov al,[cr38]
         mov [edi+32+0x38],al
         mov al,[cr39]
         mov [edi+32+0x39],al
-        xor ebx,ebx                     ; GR00-08 -> +288
+.gr0:   xor ebx,ebx                     ; GR00-08 -> +288
 .gr:    mov dx,0x3CE
         mov al,bl
         out dx,al
@@ -378,19 +393,23 @@ readstate:
         inc ebx
         cmp ebx,9
         jb .gr
-        mov dx,[crtc]                   ; restore locks and indexes
+        cmp dword [pcia],0              ; restore locks (only unlocked on a Trio64-family card)
+        je .ri
+        mov dx,[crtc]
         mov al,0x39
         mov ah,[cr39]
         out dx,ax
         mov al,0x38
         mov ah,[cr38]
         out dx,ax
-        mov al,[cri]
-        out dx,al
         mov dx,0x3C4
         mov al,0x08
         mov ah,[sr08]
         out dx,ax
+.ri:    mov dx,[crtc]                   ; and indexes
+        mov al,[cri]
+        out dx,al
+        mov dx,0x3C4
         mov al,[sri]
         out dx,al
         mov dx,0x3CE
@@ -449,9 +468,16 @@ snapshot:
         stosb
 .s1:    mov al,' '
         stosb
-        mov al,[stateA+ebx]
+        cmp ebx,0x04                    ; SR05-1F: "--" when not read (#269)
+        jbe .sv
+        cmp dword [pcia],0
+        jne .sv
+        mov ax,'--'
+        stosw
+        jmp .sn
+.sv:    mov al,[stateA+ebx]
         call hex2
-        inc ebx
+.sn:    inc ebx
         test bl,15
         jnz .s2
         call crlf
@@ -468,6 +494,10 @@ snapshot:
         stosb
 .c1:    mov al,' '
         stosb
+        cmp ebx,0x18                    ; CR19-FF: "--" when not read (#269)
+        jbe .cv
+        cmp dword [pcia],0
+        je .cd
         mov al,bl                       ; CRC5, CRCA, CRCB as CR45, CR4A, CR4B (#74)
         and al,0x7F
         cmp al,0x45
@@ -502,8 +532,41 @@ snapshot:
         cmp ebx,9
         jb .gr
         call crlf
-        mov esi,s_pci                   ; PCI 5333: the Trio64 family (the header), mechanism 1
+        mov esi,s_pci                   ; PCI configuration of the card pcifind found
         call str
+        mov ecx,[pcia]
+        test ecx,ecx
+        jz .na
+        mov dx,0xCF8
+        in eax,dx
+        mov [cf8],eax
+        xor ebx,ebx
+.pr:    mov al,' '
+        stosb
+        mov eax,ecx
+        or eax,ebx
+        mov dx,0xCF8
+        out dx,eax
+        mov dx,0xCFC
+        in eax,dx
+        call hex8
+        add ebx,4
+        cmp ebx,0x40
+        jb .pr
+        mov eax,[cf8]
+        mov dx,0xCF8
+        out dx,eax
+        jmp .pe
+.na:    mov esi,s_na
+        call str
+.pe:    call crlf
+        call crlf
+        ret
+
+; The card: PCI 5333h, the Trio64 family (the header), mechanism 1, bus 0 -> [pcia] = its configuration
+; address (80000000h + device << 11), 0 when none is found. CF8h restored.
+pcifind:
+        mov dword [pcia],0
         mov dx,0xCF8
         in eax,dx
         mov [cf8],eax
@@ -523,37 +586,24 @@ snapshot:
         je .fo
         cmp eax,0x88145333              ; Trio64UV+
         je .fo
+        cmp eax,0x89045333              ; Trio3D (PCI ID, as chipfind)
+        je .fo
+        cmp eax,0x8A135333              ; Trio3D/2X (PCI ID, as chipfind)
+        je .fo
         mov edx,eax                     ; 8905h-890Fh: Trio64V+ family (The PCI ID Repository)
         sub edx,0x89055333
         test dx,dx                      ; vendor 5333h
         jnz .nx
         cmp edx,0x890F0000-0x89050000
         jbe .fo
-.nx:
-        add ecx,0x800
+.nx:    add ecx,0x800
         cmp ecx,0x80010000
         jb .fd
-        mov esi,s_na
-        call str
-        jmp .pe
-.fo:    xor ebx,ebx
-.pr:    mov al,' '
-        stosb
-        mov eax,ecx
-        or eax,ebx
+        jmp .e
+.fo:    mov [pcia],ecx
+.e:     mov eax,[cf8]
         mov dx,0xCF8
         out dx,eax
-        mov dx,0xCFC
-        in eax,dx
-        call hex8
-        add ebx,4
-        cmp ebx,0x40
-        jb .pr
-.pe:    mov eax,[cf8]
-        mov dx,0xCF8
-        out dx,eax
-        call crlf
-        call crlf
         ret
 
 ; Changes from stateA to stateB as "+<ms> NAME old->new" lines at EDI (advanced).
@@ -700,6 +750,7 @@ wlen    dd 0
 written dd 0
 hfile   dd 0
 cf8     dd 0
+pcia    dd 0                            ; the card's PCI configuration address, 0 = none (pcifind)
 crtc    dw 0x3D4
 sri     db 0
 gri     db 0
