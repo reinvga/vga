@@ -86,9 +86,6 @@ set_mode:
         and byte [BDA_VIDEO_CTL], ~VIDEO_CTL_KEEP_MEM & 0xFF
         and bl, VIDEO_CTL_KEEP_MEM
         or [BDA_VIDEO_CTL], bl  ; 0087h bit 7 = this mode set keeps memory (B00-4)
-%ifdef DIAG
-        call diag_reset
-%endif
         mov bx, program_mode
         jmp s3_open_call        ; hw/regs.inc
 

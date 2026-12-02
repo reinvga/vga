@@ -49,7 +49,6 @@ CARD_ROMS = {"764": "video/rein/86c764_or_765.vbi", "765": "video/rein/86c764_or
 DEFAULT_CARD = "765"  # the Trio64V+ (owner, 30 November 2026)
 CARD_NAMES = {"764": "764", "trio64": "764", "765": "765", "trio64v+": "765",
               "trio64vplus": "765"}
-DIAG = ROMS / "diag"  # the diagnostic build's ROM set (make vbios-diag), never a ROM path
 OUT = BIOS / "build/86box-vm"  # the scratch VM, not an 86Box build
 SCRATCH = OUT / "vm"
 CFG = SCRATCH / "86box.cfg"
@@ -239,11 +238,6 @@ def check() -> None:
     check_rom_set()
     bad = []
     for d in video_dirs(ROMS):
-        # build/diag/ is the diagnostic build's own ROM set (make vbios-diag), for flashing a
-        # real card: our code too, and out of 86Box's reach, which looks up video/... at the top of
-        # each ROM path (-R build); never give it as a ROM path
-        if d.is_relative_to(DIAG):
-            continue
         files = sorted((Path(r) / f).relative_to(ROMS).as_posix()
                        for r, _, fs in os.walk(d, followlinks=True) for f in fs)
         if CARD_ROM not in files or not set(files) <= set(CARD_ROMS.values()) \

@@ -134,7 +134,6 @@
 ;     hwstate.inc       the hardware class and the latches
 ;     svga.inc          the S3 class of 4F04h
 ;   vbe/vbe.inc         AH=4Fh: the VESA BIOS Extension 1.2
-;   diag.inc            the diagnostic build only (NASM -DDIAG)
 ; and at the end of the image, below 8000h:
 ;   the mode data  std_modes (mode/modes.inc) and the VESA modes (vbe/vesaparm.inc, written by
 ;                  vesaparm.py from DMT and IBM timings), the S3 registers of a VGA mode and
@@ -291,24 +290,12 @@ init:   pusha
         call post_bda           ; POST-37
         mov ax, 0x0003          ; mode 03h, cleared (POST-34)
         int 0x10
-%ifdef DIAG
-        mov al, 1               ; P1: SR02 after the mode set
-        call diag_point
-%endif
         call signon             ; POST-39
-%ifdef DIAG
-        mov al, 2               ; P2: after the sign-on
-        call diag_point
-%endif
         call post_lock          ; POST-8, CONV-14
         cmp word [bp+INIT_AGAIN], 0
         jne .done               ; a repeated call: no second hold
         mov cx, 35              ; 35 x 54.9 ms: 1.92 s (owner, 28 November 2026)
         call hold
-%ifdef DIAG
-        mov al, 3               ; P3: when the init returns
-        call diag_point
-%endif
 .done:  mov sp, bp              ; drop INIT_AGAIN
         pop es
         pop ds
@@ -410,9 +397,6 @@ set_vector:
 section modedata
 %include "tables/tables.inc"
 section .text
-%ifdef DIAG
-%include "diag.inc"
-%endif
 
 ; ---------------------------------------------------------------------------
 ; ROM fonts: the VGA built-in fonts of Joseph (Yossi) Gil's FNTCOL16 collection, version 1.6,

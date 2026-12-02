@@ -54,7 +54,7 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.9.3"
+VERSION = "0.9.4"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -177,8 +177,6 @@ def main() -> None:
     ap.add_argument("--device", help="device ID to write (hex, e.g. 0x1229)")
     ap.add_argument("--sha", help="the commit for the sign-on (default: the last commit that"
                     " changed src/rom, 8 digits, with + when src/rom has changes not committed)")
-    ap.add_argument("--diag", action="store_true",
-                    help="the diagnostic build: NASM -DDIAG (s3trio64.asm diag)")
     ap.add_argument("--mclk", type=float, default=MCLK_DEFAULT,
                     help="the memory clock POST loads, in MHz, %g to %g (default %g); the"
                          " nearest PLL setting is taken (POST-23), e.g. 60 gives 59.96"
@@ -220,7 +218,6 @@ def main() -> None:
                            + ['-DREIN_VERSION="%s"' % field(version(args.sha))]
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
                            + ["-DMCLK_SRA=0x%02X" % mclk_sra(mhz)]
-                           + (["-DDIAG"] if args.diag else [])
                            + ["--before", "[map sections %s]" % mapfile] + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # the topic folders

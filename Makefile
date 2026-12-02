@@ -14,10 +14,6 @@
 #                 src/emu/suite.py with tests.py -t clean: every test on the Trio64 model, the tests
 #                 that depend on the chip again on the Trio64V+ model (the 765 group); ROM=<image>
 #                 runs it on another image, CHIP=764x another Trio64 model for the other tests)
-#   make vbios-diag   (build/diag/video/rein/86c764_or_765-diag.vbi: the ROM with the register
-#                      check of s3trio64.asm diag, for a real card, Trio64 or Trio64V+; in a ROM
-#                      set of its own, build/diag/, as 86Box with -R build may find only the
-#                      clean ROM under build/video/)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
 #   make return-export DIR=../out ROM=build/video/rein/86c764_or_765.vbi [CARDLOGS=folder] [QUESTIONS=file]
 #                (the return export to the dirty side, return/return_export.py; the questions file
@@ -42,7 +38,6 @@ VTINCS = src/tools/validate/vtshared.inc src/tools/validate/vgaref.inc
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/RUNTESTS.BAT build/ZIP.EXE
 VBIOS = build/video/rein/86c764_or_765.vbi
-DIAGBIOS = build/diag/video/rein/86c764_or_765-diag.vbi
 # the ROM source: s3trio64.asm and the .inc files it includes, in src/rom and its topic folders
 ROM_INCS = $(wildcard src/rom/*.inc src/rom/*/*.inc)
 # build.py and what it writes vbe/vesaparm.inc with for the build's MCLK (the display FIFO M, MODE-137)
@@ -83,7 +78,7 @@ nasm-check: $(if $(filter $(NASM_LOCAL),$(NASM)),$(NASM_LOCAL))
 	@"$(NASMBIN)" -v | grep -q 'version 3\.02' || \
 	  { echo "NASM 3.02 needed, $(NASM) is: $$("$(NASMBIN)" -v)" >&2; exit 1; }
 
-$(TOOLS) $(VBIOS) $(DIAGBIOS): | nasm-check
+$(TOOLS) $(VBIOS): | nasm-check
 
 build:
 	mkdir -p build
@@ -182,17 +177,6 @@ $(VBIOS): src/rom/s3trio64.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt bui
 
 vbios: $(VBIOS) $(NOTICE)
 
-build/diag/video/rein:
-	mkdir -p $@
-
-# the diagnostic build: the same image with NASM -DDIAG (diag.inc); the rm: an older build's name,
-# vbios-86c764-diag.vbi
-$(DIAGBIOS): src/rom/s3trio64.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt build/mclk.txt | build/diag/video/rein
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --pad $(PAD) --mclk $(MCLK) --diag $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
-	rm -f build/diag/video/rein/vbios-86c764-diag.vbi
-
-vbios-diag: $(DIAGBIOS) $(NOTICE)
-
 # the ROM version a.b.c (src/rom/build.py VERSION): c up by one, once in each pull request that
 # changes src/rom; a and b are set by hand
 rom-bump:
@@ -243,4 +227,4 @@ clean:
 
 FORCE:
 
-.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test typecheck rom-bump vbios vbios-test vbios-diag check
+.PHONY: all tools nasm-check clean FORCE fonts return-export return-export-test typecheck rom-bump vbios vbios-test check

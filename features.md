@@ -31,7 +31,6 @@ chip are noted below.
 - Build options: other PCI IDs (`VENDOR=`, `DEVICE=`), the file size (`PAD=32|64|128`) and the
   memory clock (`MCLK=`, 50 to 70 MHz, default 55 MHz; above the data book's 60 MHz is an
   overclock). See [bios.md](bios.md).
-- `make vbios-diag` builds a diagnostic variant that shows a register check on the screen.
 
 ### Power-on (POST)
 

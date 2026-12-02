@@ -44,9 +44,6 @@ int10:  push fs                 ; FS and GS first: the CALLER_xx offsets (defs.i
         push word BDA_SEG
         pop ds
         cld
-%ifdef DIAG
-        call diag
-%endif
         cmp ah, INT10_LAST
         ja .high
         movzx bx, ah
