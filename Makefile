@@ -9,7 +9,7 @@
 #   make vbios-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py on it, with
 #                      the Trio64 model and then with the Trio64V+ model)
 #   make typecheck   (mypy on our Python code, then src/funclen.py: no function over 120 lines;
-#                     python.md; needs pip install .[typecheck])
+#                     python-conventions.md; needs pip install .[typecheck])
 #   make check   (build the tools and the ROM, then run the emulator suite on it as CI does,
 #                 src/emu/suite.py with tests.py -t clean: every test on the Trio64 model, the tests
 #                 that depend on the chip again on the Trio64V+ model (the 765 group); ROM=<image>
@@ -217,8 +217,8 @@ return-export: $(FONTS) | nasm-check
 return-export-test:
 	python3 -m unittest return/test_return_export.py
 
-# the Python conventions (python.md): every signature typed, checked by mypy with the settings in
-# pyproject.toml [tool.mypy]; no function or method longer than 120 lines
+# the Python conventions (python-conventions.md): every signature typed, checked by mypy with the
+# settings in pyproject.toml [tool.mypy]; no function or method longer than 120 lines
 typecheck:
 	python3 -m mypy
 	python3 src/funclen.py

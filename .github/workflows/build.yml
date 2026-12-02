@@ -1,7 +1,8 @@
 # Summary: CI.md.
 # Four jobs. typecheck runs make typecheck: mypy on our Python code (every signature typed,
-# pyproject.toml [tool.mypy]) and src/funclen.py (no function over 120 lines), python.md; an error
-# fails the build. tools builds the DOS tools (make build/TOOLS.ZIP) and publishes them as
+# pyproject.toml [tool.mypy]) and src/funclen.py (no function over 120 lines),
+# python-conventions.md; an error fails the build. tools builds the DOS tools
+# (make build/TOOLS.ZIP) and publishes them as
 # tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios: build/video/rein/86c764_or_765.vbi,
 # one image for the Trio64 and the Trio64V+), runs it in the emulator (make vbios-test: rom_test.py
 # with the Trio64 model, then with the Trio64V+ model) and publishes

@@ -10,7 +10,7 @@ to its last line, its docstring, comments and blank lines included. A nested fun
 within its outer function and is also checked on its own. Exit code 0: all within the limit; 1:
 at least one is longer (each is printed as file:line: name is N lines).
 
-make typecheck runs it after mypy, and CI runs make typecheck (python.md).
+make typecheck runs it after mypy, and CI runs make typecheck (python-conventions.md).
 """
 
 import argparse
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 MAX_LINES = 120
-# third-party files, not ours (python.md)
+# third-party files, not ours (python-conventions.md)
 SKIP = ("standards/", "datasheets/")
 
 
