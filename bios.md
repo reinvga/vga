@@ -1,29 +1,34 @@
 # The video bios
 
-It is a PCI option ROM for S3 Trio64-family cards. 
+This is a PCI option ROM for S3 Trio64-family cards. 
 
 [cleanroom.md](cleanroom.md) describes the
 clean-room distribution: its contents and the emulator setup.
 
 ## Building
+### Requirements
+
+- NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with `NASM=/path/to/nasm`.
+- Python 3.12 or later.
+- Network access to GitHub for the first build after `make clean` (or `FONTZIP=`).
+
+## Commands 
 
 `make all` (or just `make`) builds:
 
-- `build/video/rein/86c764_or_765.vbi`: the VBIOS, PCI option ROM. A 64 KB file: the 32 KB ROM image (assembled
+
+## Key files, assembly
+
+- The VBIOS `build/video/rein/86c764_or_765.vbi` is a 64 KB file: the 32 KB ROM image (assembled
   from [src/rom/s3trio64.asm](src/rom/s3trio64.asm) and the `.inc` files it includes, one topic each
   (the file map, the provenance statement and the citation legend are in its header), by
   [src/rom/build.py](src/rom/build.py), checksum patched) twice, at 0000h and 8000h (ROM-4 in
   [spec-a-post.md](cleanroom-facts/s3/cleanroom/spec-a-post.md)). The chip decodes a 64 KB ROM range and a
-  board may map either half of the part (the ExpertColor DSP-3364P maps the upper half, #78), so one file
+  board may map either half of the part, so one file
   serves every board. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
-  its init as well; the init knows such a repeated call by the INT 10h vector (`init` in
+  its init as well. That's not common behaviour, but it is also supported; the init knows such a repeated call by the INT 10h vector (`init` in
   [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). The same image serves the 86C764-P, the 86C764X and
   the Trio64V+ (86C765): they share the PCI IDs 5333:8811 and the ROM tells them apart by CR2F (POST-43, POST-44).
-  It is in `video/rein/`, its place in an 86Box ROM set, so that 86Box finds it with `-R build`; our
-  86Box fork's "reinVGA Trio64" and "reinVGA Trio64V+" entries both load it under this name.
-- `build/COPYLEFT.TXT`: Joseph Gil's notice for the ROM fonts, which ships with the ROM.
-- `build/FONTS.TXT`: which ROM fonts are Gil's (unmodified) and which are ours (the narrowed 8x16 glyphs, the 9x14
-  alternates), from `src/rom/FONTS.TXT`; it ships with the ROM too.
 
 ## Fonts
 
@@ -51,15 +56,18 @@ fonts not be passed off as his, so they are labelled as ours here, in `FONTS.TXT
 source. The 8x8 and 8x14 fonts and the 9x16 alternates are his glyphs, unmodified. Gil's notice
 governs the use of the fonts and is kept whole with them.
 
+## How to build 
 `make all` builds the ROM as `make vbios` does. The image carries the S3 Trio64's PCI IDs,
-5333:8811 (`86c764/765 [Trio32/64/64V+]` in the PCI ID database). Options: `VENDOR=0x.... DEVICE=0x....`
-write another card's PCI IDs into the image, and `PAD=32|64|128` sets the file size in KB, with the image in
+5333:8811 (`86c764/765 [Trio32/64/64V+]` from the PCI ID database). 
+
+Options: `VENDOR=0x.... DEVICE=0x....` write another card's PCI IDs into the image, and `PAD=32|64|128` sets the file size in KB, with the image in
 every 32 KB block (one, two or four copies; `make clean` after changing `PAD`). `MCLK=` sets the memory
 clock POST loads, in MHz, 50 to 70 (default 55): [src/rom/build.py](src/rom/build.py) takes the PLL setting
 nearest to it (spec A POST-23), so `MCLK=60` gives 59.96 MHz (SR10/SR11 = 42h/41h) and the default
-55 MHz gives 55.04 MHz (46h/79h; POST-23 has 50 MHz, available as `MCLK=50`, 50.11 MHz, 41h/28h); the build prints the clock and the sign-on shows it. The display FIFO M
-of the VESA modes follows the clock (spec B MODE-137): the build writes [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc)
-for its `MCLK`, and the copy in the tree is the default's. The data book limit is 60 MHz:
+55 MHz gives 55.04 MHz (46h/79h; POST-23 has 50 MHz, available as `MCLK=50`, 50.11 MHz, 41h/28h); the build prints the memory during POST. 
+
+The display FIFO M of the VESA modes follows this clock (spec B MODE-137): the build writes [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc)
+for its `MCLK`. The data book limit is 60 MHz:
 above it is an overclock of the board (POST-22), and VALIDATE reports it as WARN 02 on its MCLK line.
 A change of `MCLK` builds the ROM again (`build/mclk.txt`); `make return-export` needs the same `MCLK`.
 
@@ -150,12 +158,11 @@ VBE/PM (4F10h, monitor power management) is held off, for the free space of the 
 4F10h answers AX = 0100h, not supported, like every function the ROM does not have
 ([src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)), and X-VESA reports "VBE/PM standard not supported".
 
-## Requirements
 
-- NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with `NASM=/path/to/nasm`.
-- Python 3.12 or later.
-- Network access to GitHub for the first build after `make clean` (or `FONTZIP=`).
+### Image
 
+- A 32 KB PCI option ROM, stored twice in a 64 KB file, so a board may map either half of its
+  EEPROM. The VGA cards themselves have a 64KB EEPROM or EPROM from the factory, so this size fits them well.
 
 ## Power-on (POST)
 

@@ -30,7 +30,7 @@ version its leak review cleared).
 
 ## Build and test
 
-Needs NASM 3.02 and Python 3.12 or later.
+Needs NASM 3.02 and Python 3.14 or later.
 
     python3 -m venv .venv
     .venv/bin/pip install .                 # unicorn (pyproject.toml)

@@ -33,10 +33,12 @@ chip are noted below.
 - Supports different memory speeds. 
 
 
-### Image
+No: 
 
-- A 32 KB PCI option ROM, stored twice in a 64 KB file, so a board may map either half of its
-  EEPROM. The VGA cards themselves have a 64KB EEPROM or EPROM from the factory, so this size fits them well.
+- Monochrome monitors
+- DDC/EDID
+- Vbe2/Vbe3
+
 
 ### Standard VGA modes
 
