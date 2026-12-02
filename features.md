@@ -17,7 +17,9 @@ the few places where the ROM acts by chip are named there.
 | 86C775, Trio64V2/DX (86C785 GX) | No: out of scope for now | Yes | Gainward GW503A, ST775C | not run on our ROM |
 | 86C732 Trio32, 86C767 Trio64UV+ | No: no card to test on | Yes, found and named | none | none |
 
-A 1 MB card runs fewer VALIDATE tests (148): the modes that need 2 MB are skipped.
+A 1 MB card runs fewer VALIDATE tests (148): the modes that need 2 MB are skipped. These results
+are of VALIDATE before issue #253 split its S3 checks out into S3TESTS: a run since gives VALIDATE
+and S3TESTS lines, which add up to the same checks.
 
 ## The ROM
 
@@ -130,7 +132,8 @@ DOS tools for a 386 or later; each runs on any VGA BIOS (a stock one too) and on
 
 | Tool | What it does |
 | --- | --- |
-| VALIDATE | Tests the video BIOS against public sources: POST, chip ID, memory clock and type, every VGA mode against the IBM reference, the BIOS functions, every VESA mode and VBE function, the BIOS text and pixel calls in the 256-colour and direct colour modes, graphics engine fill speed (INFO). One PASS, FAIL, WARN, INFO or SKIP line per test, in eight groups (`/G`) |
+| VALIDATE | Tests the video BIOS against public sources, chip-free (standard VGA registers, INT 10h and VBE only): every VGA mode against the IBM reference, the BIOS functions, every VESA mode and VBE function, the BIOS text and pixel calls in the 256-colour and direct colour modes. One PASS, FAIL, WARN, INFO or SKIP line per test, in eight groups (`/G`) |
+| S3TESTS | Tests an S3 Trio64-family BIOS against the chip data books: chip ID, memory clock and type, the S3 extensions off in every VGA mode, every VESA mode's registers, PLL and memory mapping, the S3 side of the VBE functions, 4F14h, the VRAM test, graphics engine fill speed (INFO). Lines as VALIDATE's, in seven groups |
 | VBESHOW | Shows each VESA mode the BIOS lists with a frame and a pattern, and measures its refresh, line frequency and total lines; interactive, every mode in turn or robot; register overrides (`/O`) and an LCD phase pattern (`/L`) |
 | VGASHOW, EGASHOW, CGASHOW | The same for the standard modes 00h-13h, split by adapter: 400-line text and 11h-13h, 350-line text and 0Dh-10h, 200-line text and 04h-06h |
 | DACDUMP | Prints the miscellaneous output register and the 256 DAC entries |
@@ -138,7 +141,7 @@ DOS tools for a 386 or later; each runs on any VGA BIOS (a stock one too) and on
 | VGAREGS | Appends a snapshot of the sequencer, CRTC, graphics controller and PCI registers to `VGAREGS.TXT` |
 | VGAREGSW | The same snapshot from a Windows 9x console, and a watch of register changes over time |
 | NEXTNAME | Names the next results archive by the chip on the card (`764P`, `764X`, `765`, ...) and a run number |
-| RUNTESTS.BAT | The card run: VALIDATE and every viewer under VGALOG, VGAREGS snapshots, packed into a numbered archive in `RESULTS` |
+| RUNTESTS.BAT | The card run: VALIDATE, S3TESTS and every viewer under VGALOG, VGAREGS snapshots, packed into a numbered archive in `RESULTS` |
 
 ## Checks
 

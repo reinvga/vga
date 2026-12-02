@@ -7,14 +7,15 @@ version its leak review cleared).
 ## Contents
 
 - DOS tools (NASM 3.02 source; 16-bit .COM programs for a 386 or later, and VGAREGSW, a Win32 console program for Windows 9x):
-  - VALIDATE (`src/tools/validate/validate.asm`): the VBIOS test tool: INT 10h, VBE and the chip setup against public sources;
+  - VALIDATE (`src/tools/validate/validate.asm`): the VBIOS test tool: INT 10h and VBE against public sources, chip-free;
+  - S3TESTS (`src/tools/s3tests/s3tests.asm`): the S3 Trio64-family tests: the chip setup and the S3 registers against the data books (split out of VALIDATE, issue #253);
   - VBESHOW (`src/tools/vbeshow/vbeshow.asm`): shows each VBE mode and measures its refresh and line frequency;
   - VGASHOW (`src/tools/vgashow/vgashow.asm`): shows the standard VGA modes;
   - DACDUMP (`src/tools/dacdump/dacdump.asm`): dumps the DAC;
   - VGALOG (`src/tools/vgalog/vgalog.asm`): resident INT 10h logger (VGALOG /M /XL, /D writes VGALOG.BIN);
   - VGAREGS (`src/tools/vgaregs/vgaregs.asm`): register snapshot (SR, CR, GR, PCI) appended to VGAREGS.TXT;
   - VGAREGSW (`src/tools/vgaregs/vgaregsw.asm`): the same snapshot from the Windows 9x desktop (a Win32 console .EXE);
-  - RUNTESTS.BAT (`src/tools/runtests.bat`): a batch file for the card: VALIDATE, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots; the logs stay in the folder;
+  - RUNTESTS.BAT (`src/tools/runtests.bat`): a batch file for the card: VALIDATE, S3TESTS, VBESHOW /R and VGASHOW /R under VGALOG, with VGAREGS snapshots; the logs stay in the folder;
   - the shared includes in `src/tools/common/`.
 - The emulator tests (`src/emu/`): the ROM runs its POST and INT 10h calls under unicorn with a
   VGA register model, and the DOS tools run on top of it. `tests.py --list` lists the tests.

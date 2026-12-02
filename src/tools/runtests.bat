@@ -1,11 +1,13 @@
 @rem RUNTESTS.BAT - a test run with the tools of the clean-room distribution only: VALIDATE,
-@rem VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R, each with /V /S, under VGALOG /M /XL, with
-@rem a VGAREGS snapshot before each tool and at the end. Files left in the current folder:
-@rem VALIDATE.LOG, VBESHOW.LOG, VGASHOW.LOG, EGASHOW.LOG, CGASHOW.LOG, the .DBG files, VGAREGS.TXT,
-@rem VGALOG1.BIN (VALIDATE), VGALOG2.BIN (VBESHOW), VGALOG3.BIN (VGASHOW), VGALOG4.BIN (EGASHOW),
-@rem VGALOG5.BIN (CGASHOW) and VGALOG.BIN (after the tests). The numbers 1-3 match the project's
-@rem full run (RUNALL.BAT on the dirty side), which writes VGALOG0.BIN for a tool that does not
-@rem cross; EGASHOW and CGASHOW came later (25 November 2026) and take the next numbers.
+@rem S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R, each with /V /S, under VGALOG /M
+@rem /XL, with a VGAREGS snapshot before each tool and at the end. Files left in the current folder:
+@rem VALIDATE.LOG, S3TESTS.LOG, VBESHOW.LOG, VGASHOW.LOG, EGASHOW.LOG, CGASHOW.LOG, the .DBG files,
+@rem VGAREGS.TXT, VGALOG1.BIN (VALIDATE), VGALOG2.BIN (VBESHOW), VGALOG3.BIN (VGASHOW), VGALOG4.BIN
+@rem (EGASHOW), VGALOG5.BIN (CGASHOW), VGALOG6.BIN (S3TESTS) and VGALOG.BIN (after the tests). The
+@rem numbers 1-3 match the project's full run (RUNALL.BAT on the dirty side), which writes
+@rem VGALOG0.BIN for a tool that does not cross; EGASHOW and CGASHOW came later (25 November 2026)
+@rem and take the next numbers, S3TESTS (split out of VALIDATE, issue #253, 2 December 2026) 6. It
+@rem runs right after VALIDATE: the two together make the checks VALIDATE made alone before.
 @rem At the end they are packed with ZIP.EXE (Info-ZIP) into a new archive in RESULTS, one file to
 @rem copy back, named by NEXTNAME.COM before the tests: the chip code read from the card and one
 @rem more than the highest number already there for it (RESULTS\764P_001.ZIP, then 764P_002.ZIP),
@@ -42,6 +44,13 @@ vgalog /D
 @if exist vgalog.bin ren vgalog.bin vgalog1.bin
 vgalog /U
 vgalog /M /XL
+vgaregs before S3TESTS
+S3TESTS /V /S > S3TESTS.LOG
+vgalog /D
+@if exist vgalog6.bin del vgalog6.bin
+@if exist vgalog.bin ren vgalog.bin vgalog6.bin
+vgalog /U
+vgalog /M /XL
 vgaregs before VBESHOW
 VBESHOW /R /V /S > VBESHOW.LOG
 vgalog /D
@@ -73,9 +82,10 @@ vgalog /M /XL
 vgaregs after tests
 vgalog /D
 vgalog /U
-zip -q %ZIPNAME% validate.log vbeshow.log vgashow.log egashow.log cgashow.log
-zip -q %ZIPNAME% validate.dbg vbeshow.dbg vgashow.dbg egashow.dbg cgashow.dbg
+zip -q %ZIPNAME% validate.log s3tests.log vbeshow.log vgashow.log egashow.log cgashow.log
+zip -q %ZIPNAME% validate.dbg s3tests.dbg vbeshow.dbg vgashow.dbg egashow.dbg cgashow.dbg
 zip -q %ZIPNAME% vgaregs.txt vgalog.bin vgalog1.bin vgalog2.bin vgalog3.bin vgalog4.bin vgalog5.bin
+zip -q %ZIPNAME% vgalog6.bin
 zip -q %ZIPNAME% card.txt
 @echo RUNTESTS: the results are in %ZIPNAME%
 @echo 

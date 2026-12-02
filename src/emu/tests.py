@@ -98,15 +98,21 @@ Tests
                    is the ROM's own, spec A ROM-8), every check from a public source passes, one
                    check each (validate.<tag>.<category>.<check>; pass2 also validate.pass2.after_vesa):
                    no FAIL line, with or without a bit mask, and exit code 0, except the 4F02h clear
-                   test on a BIOS that clears with the graphics engine, which the model does not run.
+                   test on a BIOS that clears with the graphics engine, which the model does not run;
+                   VALIDATE is chip-free: no line in the S3 category (issue #253), and every VGA and
+                   Mode X line has a refresh prediction from the standard registers (no 'Hz m/0.0').
                    src/emu/suite.py (CI) runs each of these in a process of its own
+  s3tests.<tag>    S3TESTS the same way, one test per group (post core vgamodes vesamodes vesafn bench
+                   pass2; S3TESTS-<TAG>.LOG), one check each (s3tests.<tag>.<category>.<check>): no
+                   FAIL line and exit code 0; vesamodes, vesafn and bench also at 1 MB (_1mb)
   validate_groups  VALIDATE /G: an unknown tag is a bad argument (exit code 1), tags are taken without
                    case, after a colon, as a comma list and from several /G; each group left out is
                    one SKIP line, and only the sections of the groups named run (the selections are
                    of the quick groups post, bench and biosfn)
   vbeshow           VBESHOW 101 runs; with /V the output is the same and VBESHOW.DBG is well formed; the
-                   monitor note is in the /H and /? help of VBESHOW and VALIDATE, shown once
-                   before the VBESHOW /I list, and VALIDATE and VBESHOW (a mode, /A) print it on
+                   monitor note is in the /H and /? help of VBESHOW, VALIDATE (75 kHz) and S3TESTS
+                   (91 kHz, the 4F14h rates), shown once before the VBESHOW /I list, and VALIDATE,
+                   S3TESTS and VBESHOW (a mode, /A) print it on
                    stderr with a key prompt, where Esc cancels (/S prints nothing); /R /S runs through
                    every mode of the 4F00h list (up to its 200 entries, also those 4F01h refuses or marks
                    unsupported), its results list has one line per listing of a mode, with a
@@ -140,26 +146,32 @@ Tests
                    once WARN 04; no other line reports a DAC entry, /V has the D:DAC records; each case
                    runs only the group of its line (/G biosfn, /G vgamodes)
   validate_vlog    VALIDATE /V /G vesamodes,vesafn,bench: the ROM named (D:ENV VROMID=, CRC=), each result
-                   line whole in D:RES, D:TEST VESA with the mode, the VRAM test's D:VRS and the planar
-                   D:PLN/D:PPG records, clean and with the card faults of 25 November 2026 (planar banks
-                   aliased, VRAM bit 15 of the upper dword): D:VRS names lane 5 bit 15, register dumps
-                   follow; on the console the same output and D:RES records (issue #106)
+                   line whole in D:RES, D:TEST VESA with the mode, the planar D:PLN/D:PPG records, clean
+                   and with the card faults of 25 November 2026 (planar banks aliased, VRAM bit 15 of
+                   the upper dword), register dumps follow; on the console the same output and D:RES
+                   records (issue #106)
+  s3tests_vlog     S3TESTS /V with the same groups and faults: the VRAM test's D:VRS (clean: no error;
+                   faulty: lane 5 bit 15, adding up to the VRAM line) and D:PPG with CR6A = bank*4
   validate_vbe     VALIDATE's extra VBE function tests alone (4F00 capabilities vs 4F08, 4F04 per state mask,
                    invalid subfunctions, window B and 4F05h-4F07h in modes 03h and 13h and undefined
-                   functions refused, 4F0A table layout, 4F10 DPMS states and SR0D sync control, 4F14 S3 OEM functions with the refresh rates measured):
-                   4F15 DDC, the DCLK VCO): each of the ten labels exactly once, and each result may be
-                   PASS or INFO on any ROM; one AH=0Eh text line for each packed and direct colour
-                   mode, all PASS
+                   functions refused, 4F0A table layout, 4F10 DPMS states, 4F15 DDC): each of the
+                   eight labels exactly once, and each result may be PASS or INFO on any ROM; one
+                   AH=0Eh text line for each packed and direct colour mode, all PASS
+  s3tests_vbe      S3TESTS's VBE function lines alone (window B and the standard modes in CR31, CR35,
+                   CR51 and CR6A, 4F10h SR0D sync control, 4F14 S3 OEM functions with the refresh rates
+                   measured, the DCLK VCO): each of the four once, PASS or INFO
   validate_winb    negative controls of VALIDATE's 'VBE window B, 4F05-4F07 in std modes' line, fixtures on
                    the INT 10h entry: window B and 4F06h/4F07h in modes 03h and 13h accepted with nothing
-                   changed WARN 55, accepted with the bank or CR13 changed FAIL 00A2
+                   changed WARN 55, accepted with window A's bank (its mark in video memory) or CR13
+                   changed FAIL 00A2 (bank=02(01))
+  s3tests_winb     the same fixtures on S3TESTS's window B line: nothing changed PASS, CR6A and CR51
+                   changed FAIL 00A2 (CR6A=02(01)), CR6A bits 7-6 flipped PASS
   validate_bench  VALIDATE's bench observation section alone (#200): the 4F07 display start near
                    the end of memory and the planar 102h pages past 256 KB/plane PASS, and cleanup
-                   still finds the mode 03 baseline; that line may be WARN 01
-                   when it lists S3 extension registers only (CR30 and up, SR9 and up) and the list
-                   is not cut ('+more'), a standard register leftover stays an error
-  validate_nochip  chipfind on PCI devices 8811h, 8813h and 8905h-890Fh (T64-ID-1, VP-ID-1, POST-44,
-                   The PCI ID Repository), through VALIDATE's chip ID and MCLK lines: on 8811h and
+                   still finds the mode 03 baseline of the standard registers (PASS; the S3 ones are
+                   S3TESTS's cleanup since issue #253)
+  s3tests_nochip  chipfind on PCI devices 8811h, 8813h and 8905h-890Fh (T64-ID-1, VP-ID-1, POST-44,
+                   The PCI ID Repository), through S3TESTS's chip ID and MCLK lines: on 8811h and
                    8813h CR2E 10h/11h with CR2F 00h give the Trio32/Trio64 and a judged MCLK, on
                    8811h CR2F 40h, 41h, 54h and 55h (bit 6 set) the Trio64V+, 8905h and 890Fh the
                    Trio64V+ (8900h: nextname); CR2F 80h, CR2F 40h on 8813h, CR2E 12h and device 8910h
@@ -167,12 +179,12 @@ Tests
                    n/a, the phase-2 MCLK test a SKIP and no result (no chip limit is judged); classified:
                    one phase-2 MCLK result and no SKIP. SKIP on a model that
                    is no 8811h chip (the Trio64V2, the Trio64UV+)
-  validate_engine_fill  VALIDATE's engine fill speed lines (#157) alone: two S3 INFO lines with MCLKs a
+  s3tests_engine_fill  S3TESTS's engine fill speed lines (#157) alone: two S3 INFO lines with MCLKs a
                    pixel, the time and the MCLK, and a D:EFL record with ok=1; with the engine stuck
-                   from the first fill both say 'engine did not finish' (D:EFL ok=0) and VALIDATE ends
+                   from the first fill both say 'engine did not finish' (D:EFL ok=0) and S3TESTS ends
                    cleanly; with 4F02h 101h a no-op one SKIP line. The values are not judged (the model
                    has no memory timing)
-  validate_mclk_board  VALIDATE's POST and phase-2 MCLK lines on a Trio64 with CR2F 20h (86C764X): 70 MHz
+  s3tests_mclk_board  S3TESTS's POST and phase-2 MCLK lines on a Trio64 with CR2F 20h (86C764X): 70 MHz
                    is INFO with 'board max 70000' (T64-MEM-7, the owner's decision of 25 November
                    2026), 72.4 MHz and 70 MHz with CR2F 02h (86C764-P) WARN 02, 50 MHz PASS. SKIP on
                    the other chip models
@@ -274,9 +286,9 @@ Tests
                    2Ch before the BIOS clears it returns the ROM bytes C000:0040-0043, not CR81-CR84;
                    after POST (the BIOS copied C0040-C0043 to CR81-CR84 and cleared the bit) 2Ch is
                    CR81-CR84
-  tool_locks       VBESHOW, VGASHOW, EGASHOW and CGASHOW with /V, each on a locked card and with the
-                   S3 keys open: SR08 bits 3-0, CR38 and CR39 after the run as before it (issue #225:
-                   the /V register dump left them unlocked)
+  tool_locks       VBESHOW, VGASHOW, EGASHOW and CGASHOW with /V, and VALIDATE and S3TESTS /V /G post,
+                   each on a locked card and with the S3 keys open: SR08 bits 3-0, CR38 and CR39 after
+                   the run as before it (issue #225: the /V register dump left them unlocked)
   sr8_readback     (emulator only, Trio64 model) T64-REG-1/#237: SR8 bits 7-4 are reserved and do not
                    read back as written on the 86C764X (06h written reads 46h); bits 3-0, the lock
                    key, read back as written
@@ -898,60 +910,75 @@ def validate_subs(c: Ctx, prefix: str, text: str, ok: Callable[[str, str, str], 
     return bad
 
 
-# VALIDATE's test groups (/G, the header of src/tools/validate/validate.asm), in their run order;
-# validate.<tag> runs one of them (src/emu/suite.py runs each in a process of its own)
+# The test groups of VALIDATE and S3TESTS (/G, the headers of src/tools/validate/validate.asm and
+# src/tools/s3tests/s3tests.asm), in their run order; validate.<tag> and s3tests.<tag> run one of
+# them (src/emu/suite.py runs each in a process of its own). S3TESTS has no biosfn: the VGA BIOS
+# functions read no S3 register (issue #253)
 VALIDATE_GROUPS = ('post', 'core', 'vgamodes', 'biosfn', 'vesamodes', 'vesafn', 'bench', 'pass2')
+S3TESTS_GROUPS = ('post', 'core', 'vgamodes', 'vesamodes', 'vesafn', 'bench', 'pass2')
+TOOL_GROUPS = {'validate': VALIDATE_GROUPS, 's3tests': S3TESTS_GROUPS}
 GROUP_SKIP = re.compile(r'^\S+ +Group (\w+): .*  SKIP: not selected \(/G\)\r?$', re.M)
 
 
-def t_validate_group(c: Ctx, group: str, mb: int = 0) -> str:
-    """VALIDATE, test group group alone
+def t_validate_group(c: Ctx, group: str, mb: int = 0, tool: str = 'validate') -> str:
+    """VALIDATE (or S3TESTS, tool), test group group alone
     (/G), on every ROM and chip (a stock BIOS, a clean ROM, ours): every other group is a SKIP line,
-    the ROM checksum line is there in post alone, and every check from a public source passes, one
-    check each (validate.<group>.<category>.<check>); no test tied to one ROM runs here. VALIDATE reads no version text (spec A ROM-8: the identification string is the ROM's own
-    choice). mb: the video memory size for this run (validate.<group>_<mb>mb, VALIDATE_MB), else
+    the ROM checksum line is there in VALIDATE's post alone, and every check from a public source
+    passes, one check each (<tool>.<group>.<category>.<check>); no test tied to one ROM runs here.
+    Neither tool reads a version text (spec A ROM-8: the identification string is the ROM's own
+    choice). mb: the video memory size for this run (<tool>.<group>_<mb>mb, VALIDATE_MB), else
     --vram's."""
     saved = Machine.vram
     if mb:
         Machine.vram = mb
     try:
-        return validate_group_run(c, group, '%s_%dmb' % (group, mb) if mb else group)
+        return validate_group_run(c, group, '%s_%dmb' % (group, mb) if mb else group, tool)
     finally:
         Machine.vram = saved
 
 
-def validate_group_run(c: Ctx, group: str, name: str) -> str:
-    """t_validate_group at the current Machine.vram; name: the test's name after validate."""
-    com = c.tool('VALIDATE.COM')
+def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') -> str:
+    """t_validate_group at the current Machine.vram; name: the test's name after <tool>."""
+    tn = tool.upper()
+    com = c.tool(tn + '.COM')
     m = c.machine()
     r = m.run_com(com, '/S /G %s' % group, max_insn=6_000_000_000)
-    c.save('VALIDATE-%s' % name.upper(), r)
-    check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
+    c.save('%s-%s' % (tn, name.upper()), r)
+    check(r.exit and r.exit[0] == 'exit', '%s did not end: %s' % (tn, r.exit))
     out = r.stdout.decode('latin1')
     check('Passed:' in out, 'no summary line')
-    tl = tagged(out, 'VALIDATE')
+    tl = tagged(out, tn)
     left = GROUP_SKIP.findall(out)
-    check(sorted(left) == sorted(g for g in VALIDATE_GROUPS if g != group),
-          'VALIDATE /G %s: the groups left out are %s' % (group, left))
+    check(sorted(left) == sorted(g for g in TOOL_GROUPS[tool] if g != group),
+          '%s /G %s: the groups left out are %s' % (tn, group, left))
     # every FAIL, with or without a bit mask, is a failed check (WARN is not); a model limit, not
     # the BIOS: a BIOS whose engine clear the model dropped (Machine.engine_strict = False,
     # engine.skipped; engine.py runs only the rectangle fill) fails the 4F02h clear test here
     limit = []
 
     def ok(cat: str, name: str, status: str) -> bool:
-        if m.engine.skipped and name.startswith('4F02 clear / D15 keep memory') and status == 'FAIL 0002':
+        if (tool == 'validate' and m.engine.skipped and name.startswith('4F02 clear / D15 keep memory')
+                and status == 'FAIL 0002'):
             limit.append(name)
             return True
         return not status.startswith('FAIL')
     # the SKIP lines of the groups left out are no checks of this test
-    bad = validate_subs(c, 'validate.' + name, GROUP_SKIP.sub('', out), ok)
+    bad = validate_subs(c, tool + '.' + name, GROUP_SKIP.sub('', out), ok)
     check(r.exit == ('exit', 0) or (r.exit == ('exit', 1) and (bad or limit)),
-          'VALIDATE ended with %s, with %d checks FAIL' % (r.exit, bad))
-    skips = skips_counted(out, 'VALIDATE')
+          '%s ended with %s, with %d checks FAIL' % (tn, r.exit, bad))
+    skips = skips_counted(out, tn)
     cks = [l for cat, l in tl if cat == 'ROM' and 'checksum' in l.lower()]
-    check(len(cks) == (group == 'post'), 'VALIDATE /G %s: ROM checksum lines: %s' % (group, cks))
-    check(not any('ROM version' in l for _, l in tl), 'VALIDATE: a ROM version line (it reads no sign-on)')
-    check(not any('ROM signature' in l for _, l in tl), 'VALIDATE: a ROM signature check ran (it judges no one ROM)')
+    check(len(cks) == (group == 'post' and tool == 'validate'), '%s /G %s: ROM checksum lines: %s' % (tn, group, cks))
+    check(not any('ROM version' in l for _, l in tl), '%s: a ROM version line (it reads no sign-on)' % tn)
+    check(not any('ROM signature' in l for _, l in tl), '%s: a ROM signature check ran (it judges no one ROM)' % tn)
+    if tool == 'validate':
+        # VALIDATE is chip-free (issue #253): no line in the S3 category
+        s3 = [l for cat, l in tl if cat == 'S3'] + [l for l in skips if l.startswith('S3 ')]
+        check(not s3, 'VALIDATE: lines in the S3 category: %s' % s3[:3])
+        # the refresh of every VGA and Mode X line is predicted from the standard registers (fail
+        # bit 40h): 'Hz measured/0.0' is a line the prediction left unjudged
+        nopred = [l for _, l in tl if re.search(r' Hz [\d.]+/0\.0 ', l)]
+        check(not nopred, 'VALIDATE: no refresh prediction on %d lines, first %r' % (len(nopred), nopred[:1]))
     results = [l for cat, l in tl if l.endswith(('PASS', 'FAIL'))]
     check(results, 'no result lines')
     if group == 'pass2':
@@ -961,23 +988,25 @@ def validate_group_run(c: Ctx, group: str, name: str) -> str:
         p2 = out.split('--- Pass 2:', 1)
         after = re.findall(r' after ([0-9A-F]{4})\b', p2[1]) if len(p2) == 2 else []
         unset = sorted({a for a in after if int(a, 16) & 0x1FF not in vesa_supported(c.machine())})
-        c.sub('validate.pass2.after_vesa', 'PASS' if len(p2) == 2 and len(after) >= 20 and not unset else 'FAIL',
+        c.sub(tool + '.pass2.after_vesa', 'PASS' if len(p2) == 2 and len(after) >= 20 and not unset else 'FAIL',
               'no pass 2 section' if len(p2) != 2 else
               'only %d lines name the VESA mode set before' % len(after) if len(after) < 20 else
               'modes 4F01h does not offer: %s' % unset if unset else '%d lines' % len(after))
     return '%d results, %d SKIP%s' % (len(results), len(skips) - len(left), ', 1 model limit' if limit else '')
 
 
-def _group_test(group: str, mb: int = 0) -> TestFn:
-    """validate.<group>: t_validate_group for one group (at mb MB of video memory when not 0)."""
-    return lambda c: t_validate_group(c, group, mb)
+def _group_test(group: str, mb: int = 0, tool: str = 'validate') -> TestFn:
+    """<tool>.<group>: t_validate_group for one group (at mb MB of video memory when not 0)."""
+    return lambda c: t_validate_group(c, group, mb, tool)
 
 
 # the groups whose results depend on the memory size, run again at 1 MB whatever --vram is: the
-# 1 MB cards (the 764-P, the ST775C) fail what the 2 MB default does not show (issue #102)
+# 1 MB cards (the 764-P, the ST775C) fail what the 2 MB default does not show (issue #102); the same
+# three groups of both tools
 VALIDATE_MB = (('vesamodes', 1), ('vesafn', 1), ('bench', 1))
-VALIDATE_TESTS: list[tuple[str, TestFn]] = [('validate.' + g, _group_test(g)) for g in VALIDATE_GROUPS] + [
-    ('validate.%s_%dmb' % (g, mb), _group_test(g, mb)) for g, mb in VALIDATE_MB]
+VALIDATE_TESTS: list[tuple[str, TestFn]] = [
+    ('%s.%s' % (tool, g), _group_test(g, 0, tool)) for tool, groups in TOOL_GROUPS.items() for g in groups] + [
+    ('%s.%s_%dmb' % (tool, g, mb), _group_test(g, mb, tool)) for tool in TOOL_GROUPS for g, mb in VALIDATE_MB]
 
 # the section heading each group prints (validate.asm compat_run); post and core have none
 GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS functions ---',
@@ -1029,13 +1058,13 @@ def t_vbeshow(c: Ctx) -> None:
     rh = c.machine().run_com(com, '/H')
     check(b'VBESHOW' in rh.stdout and b'/L' in rh.stdout, '/H shows no parameter list')
     # the monitor note: in the /H help of VBESHOW and VALIDATE, and once before the /I list
-    for tool, k in (('VBESHOW.COM', 75), ('VALIDATE.COM', 91)):
+    for tool, k in (('VBESHOW.COM', 75), ('VALIDATE.COM', 75), ('S3TESTS.COM', 91)):
         for sw in ('/H', '/?'):
             r = rh if (tool, sw) == ('VBESHOW.COM', '/H') else c.machine().run_com(c.tool(tool), sw)
             helpout = r.stdout.replace(b'\r\n', b' ')
             check(r.exit == ('exit', 0) and b'%d kHz' % k in helpout and b'CRT can be damaged' in helpout,
                   '%s %s: no monitor note in the help' % (tool, sw))
-    for tool, k, arg in (('VALIDATE.COM', 91, ''), ('VBESHOW.COM', 75, '101')):
+    for tool, k, arg in (('VALIDATE.COM', 75, ''), ('S3TESTS.COM', 91, ''), ('VBESHOW.COM', 75, '101')):
         r = c.machine(keys=[0x011B]).run_com(c.tool(tool), arg)
         err = bytes(r.stderr or b'').replace(b'\r\n', b' ')
         check(r.exit == ('exit', 0) and b'%d kHz' % k in err and b'Press any key to continue' in err
@@ -1480,20 +1509,19 @@ def need_nasm() -> str:
     return nasm
 
 
-def build_validate_cut(tmp: str, name: str, cuts: list[tuple[str, str]]) -> bytes:
-    """VALIDATE assembled in tmp as name.asm with each cut (a text found once in validate.asm, its
-    replacement) made: the builds below, each a part of VALIDATE alone."""
+def build_validate_cut(tmp: str, name: str, cuts: list[tuple[str, str]], tool: str = 'validate') -> bytes:
+    """VALIDATE (or S3TESTS, tool) assembled in tmp as name.asm with each cut (a text found once in
+    the tool's source, its replacement) made: the builds below, each a part of the tool alone."""
     nasm = need_nasm()
-    t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
+    t = open(os.path.join(TOOLS, tool, tool + '.asm')).read()
     for a, b in cuts:
-        check(t.count(a) == 1, 'cannot cut validate.asm at %r' % a[:40])
+        check(t.count(a) == 1, 'cannot cut %s.asm at %r' % (tool, a[:40]))
         t = t.replace(a, b)
-    shutil.copy(os.path.join(TOOLS, 'validate', 'vgaref.inc'), tmp)
     src = os.path.join(tmp, name + '.asm')
     open(src, 'w').write(t)
     out = os.path.join(tmp, name.upper() + '.COM')
-    inc = os.path.join(TOOLS, 'common') + os.sep
-    subprocess.run([nasm, '-f', 'bin', '-i' + inc, '-i' + tmp + os.sep, '-o', out, src], check=True, cwd=tmp)
+    inc = [os.path.join(TOOLS, d) + os.sep for d in ('common', 'validate')]
+    subprocess.run([nasm, '-f', 'bin'] + ['-i' + i for i in inc] + ['-o', out, src], check=True, cwd=tmp)
     return open(out, 'rb').read()
 
 
@@ -1501,7 +1529,7 @@ def build_validate_vga(tmp: str) -> bytes:
     """VALIDATE with phase 1 and everything after the VGA BIOS
     functions cut out."""
     cuts = [("        call phase1\n", ""),
-            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
+            ("        call setup\n        mov byte [pass],1\n", "        mov byte [pass],1\n"),
             ("        PS 13,10,'--- VESA BIOS ---',13,10\n",
              "        jmp emu_end\n        PS 13,10,'--- VESA BIOS ---',13,10\n"),
             ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
@@ -1512,8 +1540,7 @@ def build_validate_vbe(tmp: str) -> bytes:
     """VALIDATE with only the VBE function tests of vesa_more (4F00/4F08, 4F04 masks, invalid and
     undefined functions, 4F0A table, 4F10, 4F15), which need no banked or linear video memory."""
     cuts = [("        call phase1\n", ""),
-            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
-            ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call vesa_more\n        jmp emu_end\n"),
+            ("        call setup\n        mov byte [pass],1\n", "        mov byte [pass],1\n        call vesa_more\n        jmp emu_end\n"),
             ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
     return build_validate_cut(tmp, 'valvbe', cuts)
 
@@ -1522,34 +1549,32 @@ def build_validate_vbe(tmp: str) -> bytes:
 def build_validate_winb(tmp: str) -> bytes:
     """VALIDATE with only the 'VBE window B, 4F05-4F07 in std modes' test (vesa_winb)."""
     cuts = [("        call phase1\n", ""),
-            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
-            ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call vesa_winb\n        jmp emu_end\n"),
+            ("        call setup\n        mov byte [pass],1\n", "        mov byte [pass],1\n        call vesa_winb\n        jmp emu_end\n"),
             ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
     return build_validate_cut(tmp, 'valwinb', cuts)
 
 def build_validate_bench(tmp: str) -> bytes:
     """VALIDATE with only the #200 bench observation section (the 4F07 wrap, the planar CR6A pages) and the cleanup around it: setup stays (it sets [banks] and the
-    mode 03 baseline), post_tests and everything from the VGA mode lines on are cut out."""
+    mode 03 baseline), everything from the VGA mode lines on is cut out."""
     cuts = [("        call phase1\n", ""),
-            ("        GCALL G_POST,post_tests\n", ""),
             ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call bench_more\n        jmp emu_end\n"),
             ("        call cleanup\n", "emu_end:\n        call cleanup\n")]
     return build_validate_cut(tmp, 'valbench', cuts)
 
 
-def build_validate_post(tmp: str) -> bytes:
-    """VALIDATE with only the chip ID and POST MCLK lines of phase 1 and the POST tests of phase 2
+def build_s3tests_post(tmp: str) -> bytes:
+    """S3TESTS with only the chip ID and POST MCLK lines of phase 1 and the POST tests of phase 2
     (setup, post_tests, cleanup): the paths that read chipfind's result."""
     cuts = [("        call t_post\n", "        call t_post\n        ret\n"),
             ("        GCALL G_POST,post_tests\n", "        GCALL G_POST,post_tests\n        jmp emu_end\n"),
             ("        call cleanup\n", "emu_end:\n        call cleanup\n")]
-    return build_validate_cut(tmp, 'valpost', cuts)
+    return build_validate_cut(tmp, 's3post', cuts, 's3tests')
 
 
-def t_validate_nochip(c: Ctx) -> str:
+def t_s3tests_nochip(c: Ctx) -> str:
     """chipfind's classification of PCI devices 8811h and 8813h by CR2E and CR2F (T64-ID-1, VP-ID-1)
     and of 8905h-890Fh by the device alone ("Trio 64V+ family" in The PCI ID Repository), seen through
-    VALIDATE's chip ID and MCLK lines: CR2E 10h Trio32 and 11h Trio64 with CR2F bits 7-6 clear on
+    S3TESTS's chip ID and MCLK lines: CR2E 10h Trio32 and 11h Trio64 with CR2F bits 7-6 clear on
     8811h and 8813h; on 8811h every CR2F with bit 6 set the Trio64V+ (spec A POST-44; 40h the data
     book's, 41h and 54h our two boards', 55h one the old nibble test missed); 8905h and 890Fh, the
     ends of the range, the Trio64V+. 8900h is a Trio64V2, whose limits this register model fails:
@@ -1562,7 +1587,7 @@ def t_validate_nochip(c: Ctx) -> str:
     if chip['dev'] != 0x8811:
         raise Skip('the %s model is no PCI device 8811h' % chip['name'])
     with tempfile.TemporaryDirectory() as tmp:
-        com = build_validate_post(tmp)
+        com = build_s3tests_post(tmp)
     ids, old_cr2f = chip['ids'], Machine.cr2f      # Machine.cr2f (a fixture override) wins over ids: set both
     cases = (((0x8811, 0x10, 0x00), 'Trio32'), ((0x8811, 0x11, 0x00), 'Trio64'),
              ((0x8811, 0x11, 0x40), 'Trio64V+'), ((0x8811, 0x11, 0x41), 'Trio64V+'),
@@ -1577,11 +1602,11 @@ def t_validate_nochip(c: Ctx) -> str:
             r = m.run_com(com, '/S')
             chip['dev'], chip['ids'], Machine.cr2f = 0x8811, ids, old_cr2f
             what = 'device %04X CR2E %02X CR2F %02X' % (dev, cr2e, cr2f)
-            c.save('VC%04X%02X%02X' % (dev & 0xFFF, cr2e, cr2f), r)
-            check(r.exit == ('exit', 0), '%s: VALIDATE did not end cleanly: %s' % (what, r.exit))
+            c.save('S3C%04X%02X%02X' % (dev & 0xFFF, cr2e, cr2f), r)
+            check(r.exit == ('exit', 0), '%s: S3TESTS did not end cleanly: %s' % (what, r.exit))
             out = r.stdout.decode('latin1')
-            skips = skips_counted(out, 'VALIDATE')
-            lines = [l.rstrip() for _, l in tagged(out, 'VALIDATE')]
+            skips = skips_counted(out, 'S3TESTS')
+            lines = [l.rstrip() for _, l in tagged(out, 'S3TESTS')]
             cid = [l for l in lines if 'PCI' in l and l.endswith('INFO')]
             mclk = [l for l in lines if 'MCLK SR10 SR11' in l]
             check(len(mclk) == 1, '%s: no POST MCLK line: %s' % (what, lines))
@@ -1606,21 +1631,20 @@ def t_validate_nochip(c: Ctx) -> str:
     return '%d cases' % len(cases)
 
 
-def build_validate_efill(tmp: str) -> bytes:
-    """VALIDATE with only the engine fill speed lines (t_efill, issue #157) of phase 1 and no phase 2."""
-    cuts = [("        call t_vclr\n        call t_font\n        call t_scr13\n        call t_txscr\n"
-             "        call t_ah09\n        call t_plscr\n        call t_time\n", ""),
-            ("        call compat_run                 ; phase 2\n", "")]
-    return build_validate_cut(tmp, 'valefill', cuts)
+def build_s3tests_efill(tmp: str) -> bytes:
+    """S3TESTS with only the engine fill speed lines (t_efill, issue #157) of phase 1 and no phase 2."""
+    cuts = [("        call t_pl6a\n", ""),
+            ("        call compat_run\n", "")]
+    return build_validate_cut(tmp, 's3efill', cuts, 's3tests')
 
 
 EFILL_RE = re.compile(r'^Engine fill: (column, 4 KB apart|row, one run) \.+ (.*)  INFO$')
 
 
 def efill_lines(out: str, what: str) -> dict[str, str]:
-    """VALIDATE's two engine fill lines (category S3, INFO), {kind: the details}."""
+    """S3TESTS's two engine fill lines (category S3, INFO), {kind: the details}."""
     got = {}
-    for cat, l in tagged(out, 'VALIDATE'):
+    for cat, l in tagged(out, 'S3TESTS'):
         mm = EFILL_RE.match(l.rstrip())
         if mm:
             check(cat == 'S3', '%s: engine fill line in category %s' % (what, cat))
@@ -1630,25 +1654,25 @@ def efill_lines(out: str, what: str) -> dict[str, str]:
     return got
 
 
-def t_validate_engine_fill(c: Ctx) -> str:
-    """VALIDATE's engine fill speed lines (t_efill, issue #157): INFO only, never a verdict. On the
+def t_s3tests_engine_fill(c: Ctx) -> str:
+    """S3TESTS's engine fill speed lines (t_efill, issue #157): INFO only, never a verdict. On the
     model both lines give MCLKs a pixel, the time and the MCLK, the /V record D:EFL has the three
     runs of each kind and ok=1; with the engine stuck from the test's first fill both lines say it
-    did not finish and VALIDATE ends cleanly (the 42E8h reset); with 4F02h refused there is one SKIP
+    did not finish and S3TESTS ends cleanly (the 42E8h reset); with 4F02h refused there is one SKIP
     line and no engine fill line. The model has no memory timing (every fill takes its bytes / 128
     PIT counts), so the values are not checked: the card runs give them."""
     with tempfile.TemporaryDirectory() as tmp:
-        com = build_validate_efill(tmp)
+        com = build_s3tests_efill(tmp)
     m = c.machine()
     r = m.run_com(com, '/S /V /G core')
-    c.save('VALEFILL', r)
-    check(r.exit == ('exit', 0), 'VALIDATE did not end cleanly: %s' % (r.exit,))
+    c.save('S3EFILL', r)
+    check(r.exit == ('exit', 0), 'S3TESTS did not end cleanly: %s' % (r.exit,))
     out = r.stdout.decode('latin1')
     lines = efill_lines(out, 'clean')
     for kind, d in lines.items():
         check(re.fullmatch(r'\d+\.\d MCLK/px, \d+\.\d us at \d+ kHz', d) is not None and not d.startswith('0.0'),
               'clean: engine fill %s: %r' % (kind, d))
-    dbg = check_dbg(r.files.get('VALIDATE.DBG'), 'VALIDATE.DBG')
+    dbg = check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG')
     efl = [l for l in dbg if l.startswith('D:EFL ')]
     check(len(efl) == 1 and re.match(r'D:EFL mclk=\d+ col=\d+,\d+,\d+ row=\d+,\d+,\d+ ok=1 cr31=[0-9A-F]{2} '
                                       r'cr50=[0-9A-F]{2} sr01=[0-9A-F]{2} cr68=[0-9A-F]{2}$', efl[0]) is not None,
@@ -1666,12 +1690,12 @@ def t_validate_engine_fill(c: Ctx) -> str:
         write(mm, port, size, val)
     m.engine.write = stick  # type: ignore[method-assign, assignment]
     r = m.run_com(com, '/S /V /G core')
-    c.save('VALEFILL-STUCK', r)
-    check(r.exit == ('exit', 0), 'stuck engine: VALIDATE did not end cleanly: %s' % (r.exit,))
+    c.save('S3EFILL-STUCK', r)
+    check(r.exit == ('exit', 0), 'stuck engine: S3TESTS did not end cleanly: %s' % (r.exit,))
     bad = {k: d for k, d in efill_lines(r.stdout.decode('latin1'), 'stuck engine').items()
            if d != 'engine did not finish'}
     check(not bad, 'stuck engine: lines that do not say so: %s' % bad)
-    efl = [l for l in check_dbg(r.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (stuck)') if l.startswith('D:EFL ')]
+    efl = [l for l in check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG (stuck)') if l.startswith('D:EFL ')]
     check(len(efl) == 1 and ' ok=0 ' in efl[0], 'stuck engine: D:EFL records: %s' % efl)
     old_noop = Machine.noop
     try:
@@ -1681,18 +1705,18 @@ def t_validate_engine_fill(c: Ctx) -> str:
         r = m.run_com(com, '/S /G core')
     finally:
         Machine.noop = old_noop
-    c.save('VALEFILL-NO101', r)
-    check(r.exit == ('exit', 0), '4F02h refused: VALIDATE did not end cleanly: %s' % (r.exit,))
+    c.save('S3EFILL-NO101', r)
+    check(r.exit == ('exit', 0), '4F02h refused: S3TESTS did not end cleanly: %s' % (r.exit,))
     out = r.stdout.decode('latin1')
-    sk = [l for l in skips_counted(out, 'VALIDATE') if 'Engine fill' in l]
+    sk = [l for l in skips_counted(out, 'S3TESTS') if 'Engine fill' in l]
     check(len(sk) == 1 and sk[0].rstrip().endswith('SKIP: 4F02h 101h refused'), '4F02h refused: SKIP lines %s' % sk)
-    check(not [l for _, l in tagged(out, 'VALIDATE') if l.startswith('Engine fill')],
+    check(not [l for _, l in tagged(out, 'S3TESTS') if l.startswith('Engine fill')],
           '4F02h refused: an engine fill result line')
     return ', '.join('%s %s' % (k.split(',')[0], d.split(',')[0]) for k, d in lines.items())
 
 
-def t_validate_mclk_board(c: Ctx) -> str:
-    """VALIDATE's two MCLK lines against the 86C764X board policy (mclkbrd: T64-MEM-7 and the owner's
+def t_s3tests_mclk_board(c: Ctx) -> str:
+    """S3TESTS's two MCLK lines against the 86C764X board policy (mclkbrd: T64-MEM-7 and the owner's
     decision of 25 November 2026): on a Trio64 with CR2F 20h, the 86C764X of the card runs, an MCLK
     above the data book's 60 MHz (MEM-1) up to 70 MHz is INFO with ' board max 70000', not WARN 02;
     above 70 MHz, and with CR2F 02h (the 86C764-P cards) at 70 MHz, it stays WARN 02; 50 MHz is a
@@ -1700,7 +1724,7 @@ def t_validate_mclk_board(c: Ctx) -> str:
     if Machine.chip != 'trio64':
         raise Skip('the board policy is for the Trio64 (--chip 764, 764x or 764p)')
     with tempfile.TemporaryDirectory() as tmp:
-        com = build_validate_post(tmp)
+        com = build_s3tests_post(tmp)
     chip = CHIPS[Machine.chip]
     ids, old_cr2f = chip['ids'], Machine.cr2f
     # CR2F, SR10, SR11 (MCLK kHz), the verdict of both lines
@@ -1715,9 +1739,9 @@ def t_validate_mclk_board(c: Ctx) -> str:
             m.r['seq'][0x10], m.r['seq'][0x11] = sr10, sr11
             r = m.run_com(com, '/S')
             what = 'CR2F %02X SR10/SR11 %02X/%02X' % (cr2f, sr10, sr11)
-            c.save('VALMCLK%02X%02X%02X' % (cr2f, sr10, sr11), r)
-            check(r.exit == ('exit', 0), '%s: VALIDATE did not end cleanly: %s' % (what, r.exit))
-            lines = [l.rstrip() for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE')]
+            c.save('S3MCLK%02X%02X%02X' % (cr2f, sr10, sr11), r)
+            check(r.exit == ('exit', 0), '%s: S3TESTS did not end cleanly: %s' % (what, r.exit))
+            lines = [l.rstrip() for _, l in tagged(r.stdout.decode('latin1'), 'S3TESTS')]
             got = [l for l in lines if 'MCLK SR10 SR11' in l or l.startswith('MCLK PLL (SR10/SR11)')]
             check(len(got) == 2, '%s: not two MCLK lines: %s' % (what, lines))
             for l in got:
@@ -1732,7 +1756,6 @@ def build_validate_pass2(tmp: str) -> bytes:
     """VALIDATE with only setup, pass 2 (every VGA mode and the Mode X family set right after a VESA
     mode) and cleanup."""
     cuts = [("        call phase1\n", ""),
-            ("        call setup\n        GCALL G_POST,post_tests\n", "        call setup\n"),
             ("        mov byte [pass],1\n", "        jmp .emu_p2\n        mov byte [pass],1\n"),
             # a local label: a global one would take compat_run's later .clean as its own
             ("        mov byte [pass],2\n", ".emu_p2:\n        mov byte [pass],2\n")]
@@ -1741,8 +1764,8 @@ def build_validate_pass2(tmp: str) -> bytes:
 
 def pass2_labels() -> list[str]:
     """The labels of VALIDATE's pass-2 lines: the vgaref.inc modes in their order ('Mode 00h', ...)
-    and the Mode X family of validate.asm (mxtab), without the 80x50 text line (no VESA mode)."""
-    t = open(os.path.join(TOOLS, 'validate', 'validate.asm')).read()
+    and the Mode X family of vtshared.inc (mxtab), without the 80x50 text line (no VESA mode)."""
+    t = open(os.path.join(TOOLS, 'validate', 'vtshared.inc')).read()
     mx = re.findall(r"db '(Mode [XY] [^$']+)\$'", t)
     return ['Mode %02Xh' % e[0] for e in read_vgaref()[0]] + mx
 
@@ -1864,8 +1887,8 @@ def t_validate_pass2(c: Ctx) -> str:
 
 
 def t_validate_bench(c: Ctx) -> str:
-    """VALIDATE's bench observation section of #200 alone: the bench lines PASS and cleanup still finds the mode 03 baseline, up to
-    a leftover in the S3 extension registers (WARN 01, see below)."""
+    """VALIDATE's bench observation section of #200 alone: the bench lines PASS and cleanup still finds
+    the mode 03 baseline of the standard registers."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_bench(tmp)
     r = c.machine().run_com(com, '/S')
@@ -1882,28 +1905,9 @@ def t_validate_bench(c: Ctx) -> str:
               'no planar SKIP line at %d MB' % Machine.vram)
     got = [l for l in lines for n in names if l.startswith(n)]
     check(len(got) == len(names), 'only %d of the %d bench lines: %s' % (len(got), len(names), lines))
-    # mode 03 after the tests: a leftover in the S3 extension registers (the extended CRTC registers
-    # CR30 and up, and the extended sequencer registers SR9 and up, REG-4: the data books' extension
-    # sets) is VALIDATE's WARN 01, not a BIOS error by a public rule: IBM's mode set defines the
-    # standard registers, not the extensions. A difference in a standard register stays an error.
-    # The Trio64 model leaves SR15 changed here; before 22 November 2026 only CR30 and up counted
-    raw = text.split('\r\n')
-    ext03 = False                       # the mode 03 WARN 01 lists S3 extended CRTC registers only
-    for i, l in enumerate(raw):
-        if 'Mode 03 after all tests vs baseline' in l and l.rstrip().endswith('WARN 01'):
-            detail = []                 # the indented detail lines that follow the result line
-            for d in raw[i + 1:]:
-                if not d.startswith('      '):
-                    break
-                detail.append(d)
-            regs = re.findall(r'(\w+)=[0-9A-F]+\([0-9A-F]+\)', ' '.join(detail))
-            # VALIDATE shows at most 24 differences, then '+more': the hidden ones may be standard
-            # registers, so a cut list is not extensions only
-            ext03 = (bool(regs) and all(re.fullmatch(r'CR[3-9A-F][0-9A-F]|SR(0?9|0?[A-F]|[1-9A-F][0-9A-F])', g)
-                                        for g in regs)
-                     and '+more' not in ' '.join(detail))
-    bad = [l.strip() for l in got if not l.rstrip().endswith('PASS')
-           and not (ext03 and l.startswith('Mode 03 after all tests'))]
+    # mode 03 after the tests: VALIDATE compares the standard registers only (issue #253), so any
+    # leftover is an error; a leftover in the S3 extensions is S3TESTS's cleanup line
+    bad = [l.strip() for l in got if not l.rstrip().endswith('PASS')]
     check(not bad, '%d bench lines not PASS:\n    ' % len(bad) + '\n    '.join(bad))
     return '%d lines' % len(got)
 
@@ -1911,8 +1915,8 @@ def t_validate_bench(c: Ctx) -> str:
 def t_validate_vbe(c: Ctx) -> str:
     """VALIDATE's VBE function tests alone (vesa_more: 4F00 vs 4F08, 4F04 state masks, invalid
     subfunctions, window B and 4F05h-4F07h in modes 03h and 13h, undefined functions, 4F0A table, 4F10
-    power, 4F14 S3 OEM, 4F15 DDC, the DCLK VCO): each of the ten lines exactly once, each PASS or
-    INFO (4F15 its own check, validate_vbe.4f15); and one
+    power, 4F15 DDC): each of the eight lines exactly once, each PASS or INFO (4F15 its own check,
+    validate_vbe.4f15; 4F14h and the DCLK VCO are S3TESTS's, s3tests_vbe); and one
     'AH=0Eh text in mode xxxx' line for each packed and direct colour mode the ROM offers, every one
     PASS."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -1923,15 +1927,14 @@ def t_validate_vbe(c: Ctx) -> str:
     lines = [l for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE')]
     skips_counted(r.stdout.decode('latin1'), 'VALIDATE')
     names = ('4F00 capabilities', '4F04 state masks', 'VBE invalid', 'VBE window B', 'VBE undefined', '4F0A table',
-             '4F10 power', '4F15 DDC', '4F14 S3 OEM', 'DCLK VCO')
+             '4F10 power', '4F15 DDC')
     tests = [l for l in lines if l.startswith(names) and re.search(r'  (PASS|FAIL [0-9A-F]+|WARN [0-9A-F]+|INFO)$', l)]
-    # each of the ten labels exactly once: a repeated label must not stand in for a missing one
+    # each of the eight labels exactly once: a repeated label must not stand in for a missing one
     count = {n: sum(1 for l in tests if l.startswith(n)) for n in names}
     wrong = ['%s x%d' % (n, k) for n, k in count.items() if k != 1]
     check(not wrong, 'VBE lines not there exactly once: %s; lines %s' % (', '.join(wrong), tests))
     # PASS or INFO: the model has no DDC lines and the ROM's 4F15h BL=00h reports no DDC level
-    # (VBE-84, INFO "DDC2 not offered"), and a BIOS may lack the VBE 2.0 functions or the S3 OEM 4F14h
-    # (INFO); a FAIL or WARN is an error on every ROM. The 4F15 line is its own check (validate_vbe.4f15), so that
+    # (VBE-84, INFO "DDC2 not offered"), and a BIOS may lack the VBE 2.0 functions (INFO); a FAIL or WARN is an error on every ROM. The 4F15 line is its own check (validate_vbe.4f15), so that
     # EXPECTED_FAIL can name it alone
     ddc = [l.strip() for l in tests if l.startswith('4F15 DDC')]
     ok = ('PASS', 'INFO')
@@ -1956,10 +1959,9 @@ def t_validate_winb(c: Ctx) -> str:
       once: WARN 55 (1, 4, 10h, 40h);
     - accepted with a change: 4F05h BL = 1 runs as BL = 0 (it moves window A), 4F06h/4F07h in modes
       03h and 13h return 004Fh with CR13 changed: FAIL 00A2 (2, 20h, 80h), the line showing the bank
-      moved from 1 to 2 as CR6A=02(01).
-    A third run refuses 4F05h BL = 1 but flips CR6A bits 7-6, reserved (T32/64 table A-17), as the
-    DSP-3364P read them (41h before, 81h after, 764x_015): the line passes, the test compares the bank
-    bits 5-0 only."""
+      window A shows (its mark in video memory, issue #253) moved from 1 to 2 as bank=02(01).
+    A third run refuses 4F05h BL = 1 but flips CR6A bits 7-6, an S3 register VALIDATE does not read:
+    the line passes (S3TESTS's line compares the bank bits 5-0 only, s3tests_winb)."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_winb(tmp)
     res = []
@@ -1987,9 +1989,84 @@ def t_validate_winb(c: Ctx) -> str:
         check(r.exit and r.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r.exit,))
         lines = [l.strip() for _, l in tagged(r.stdout.decode('latin1'), 'VALIDATE') if l.startswith('VBE window B')]
         check(len(lines) == 1 and lines[0].endswith('  ' + want), 'expected one line ending %s: %s' % (want, lines))
+        check(('bank=02(01)' in lines[0]) == bool(change), 'bank=02(01) expected on the FAIL line only: %s' % lines)
+        res.append(want)
+    return ', '.join(res)
+
+def build_s3tests_vbe(tmp: str) -> bytes:
+    """S3TESTS with only the VBE function lines of s3_vesa_more (window B and the standard modes in the
+    S3 registers, the DPMS sync in SR0D, 4F14h, the DCLK VCO)."""
+    cuts = [("        call phase1\n", ""),
+            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
+            ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call s3_vesa_more\n        jmp emu_end\n"),
+            ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
+    return build_validate_cut(tmp, 's3vbe', cuts, 's3tests')
+
+
+def t_s3tests_vbe(c: Ctx) -> str:
+    """S3TESTS's VBE function lines alone (s3_vesa_more: window B and 4F05h-4F07h in modes 03h and 13h
+    against the S3 registers, 4F10h DPMS sync control in SR0D, 4F14h S3 OEM functions with the refresh
+    rates measured, the DCLK VCO at every rate): each of the four lines exactly once, each PASS or
+    INFO on any ROM (a BIOS may lack 4F10h or the S3 OEM 4F14h: INFO)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_s3tests_vbe(tmp)
+    r = c.machine().run_com(com, '/S')
+    c.save('S3VBE', r)
+    check(r.exit and r.exit[0] == 'exit', 'S3TESTS did not end: %s' % (r.exit,))
+    out = r.stdout.decode('latin1')
+    lines = [l for _, l in tagged(out, 'S3TESTS')]
+    skips_counted(out, 'S3TESTS')
+    names = ('VBE window B, std modes: S3', '4F10 DPMS sync control', '4F14 S3 OEM', 'DCLK VCO')
+    tests = [l for l in lines if l.startswith(names) and re.search(r'  (PASS|FAIL [0-9A-F]+|WARN [0-9A-F]+|INFO)$', l)]
+    count = {n: sum(1 for l in tests if l.startswith(n)) for n in names}
+    wrong = ['%s x%d' % (n, k) for n, k in count.items() if k != 1]
+    check(not wrong, 'S3 VBE lines not there exactly once: %s; lines %s' % (', '.join(wrong), tests))
+    bad = [l.strip() for l in tests if not l.rstrip().endswith(('PASS', 'INFO'))]
+    check(not bad, '%d tests not PASS or INFO:\n    ' % len(bad) + '\n    '.join(bad))
+    return '%d tests' % len(tests)
+
+
+def t_s3tests_winb(c: Ctx) -> str:
+    """Negative controls of S3TESTS's 'VBE window B, std modes: S3 registers' line (the run with the
+    ROM intact is s3tests_vbe), fixtures on the INT 10h entry:
+    - accepted, nothing changed: 4F05h BL = 1 and 4F06h/4F07h in modes 03h and 13h return 004Fh at
+      once: PASS (the calls not refused are VALIDATE's warn bits);
+    - accepted with a change: 4F05h BL = 1 runs as BL = 0 (it moves window A, CR6A), 4F06h/4F07h in
+      modes 03h and 13h return 004Fh with CR51 changed: FAIL 00A2 (2, 20h, 80h), the line showing the
+      bank moved from 1 to 2 as CR6A=02(01);
+    - 4F05h BL = 1 refused but CR6A bits 7-6 flipped, reserved (T32/64 table A-17), as the DSP-3364P
+      read them (41h before, 81h after, 764x_015): PASS, the bank bits 5-0 only are compared."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_s3tests_vbe(tmp)
+    res = []
+    for change, want in ((False, 'PASS'), (True, 'FAIL 00A2'), (None, 'PASS')):
+        def fix(m: Machine, regs: dict[str, int]) -> dict[str, int] | None:
+            if regs['ax'] == 0x4F05 and regs['bx'] & 0xFF == 1:
+                if change is None:
+                    m.r['crtc'][0x6A] = m.r['crtc'].get(0x6A, 0) ^ 0xC0
+                    return {'ax': 0x014F}
+                if not change:
+                    return {'ax': 0x004F}
+                m.mu.reg_write(UC_X86_REG_BX, regs['bx'] & 0xFF00)
+                return None
+            if change is None:
+                return None
+            if regs['ax'] in (0x4F06, 0x4F07) and bda(m, 0x49) in (0x03, 0x13):
+                if change:
+                    m.r['crtc'][0x51] = 0x30     # the extended offset bits, 0 in modes 03h and 13h
+                return {'ax': 0x004F}
+            return None
+        m = c.machine()
+        vbe_fixture(m, fix)
+        r = m.run_com(com, '/S')
+        c.save('S3WINB-%s-%s' % (want.split()[0], {False: 'N', True: 'C', None: 'F'}[change]), r)
+        check(r.exit and r.exit[0] == 'exit', 'S3TESTS did not end: %s' % (r.exit,))
+        lines = [l.strip() for _, l in tagged(r.stdout.decode('latin1'), 'S3TESTS') if l.startswith('VBE window B')]
+        check(len(lines) == 1 and lines[0].endswith('  ' + want), 'expected one line ending %s: %s' % (want, lines))
         check(('CR6A=02(01)' in lines[0]) == bool(change), 'CR6A=02(01) expected on the FAIL line only: %s' % lines)
         res.append(want)
     return ', '.join(res)
+
 
 def tty_text_lines(lines: list[str], what: str, name: str = 'AH=0Eh text') -> dict[int, str]:
     """VALIDATE's 'AH=0Eh text in mode xxxx' result lines (dtext, issue #77), or those of another name
@@ -2182,9 +2259,10 @@ def vlog_lines(out: str, dl: list[str], what: str) -> None:
     check(not dbl, '%s: D:RES record with a second D:RES in it: %r' % (what, dbl[:1]))
 
 
-def vlog_clean(c: Ctx, out: str, dl: list[str]) -> None:
+def vlog_clean(c: Ctx, out: str, dl: list[str], tool: str = 'validate') -> None:
     """A run without faults: the ROM named, every result a D:RES record, the VESA tests named with
-    their mode, D:VRS with no error and each planar page read back right."""
+    their mode; VALIDATE: no D:PLN and each planar page read back right (D:PPG); S3TESTS: D:VRS with no
+    error and CR6A = bank*4 in each planar page (D:PPG)."""
     size = c.rom[2] * 512 or 0x10000
     env = [l for l in dl if l.startswith('D:ENV SYSBIOS=')]
     check(env and env[0].endswith(' CRC=%08X' % zlib.crc32(c.rom[:size])), 'D:ENV CRC wrong: %r' % env[:1])
@@ -2193,29 +2271,38 @@ def vlog_clean(c: Ctx, out: str, dl: list[str]) -> None:
     vesa = [l for l in dl if l.startswith('D:TEST VESA')]
     check(vesa and all(re.fullmatch(r'D:TEST VESA [0-9A-F]{4}( linear)?', l) for l in vesa),
           'D:TEST VESA without the mode: %r' % [l for l in vesa if not re.fullmatch(r'D:TEST VESA [0-9A-F]{4}.*', l)][:1])
-    vrs = [l for l in dl if l.startswith('D:VRS')]
-    check([l.split()[1] for l in vrs] == ['pat=00000000', 'pat=FFFFFFFF'], 'D:VRS records: %r' % vrs)
-    check(all(' err=0 or=00000000:00000000 lanes=0 0 0 0 0 0 0 0' in l for l in vrs), 'D:VRS errors: %r' % vrs)
+    if tool == 's3tests':
+        vrs = [l for l in dl if l.startswith('D:VRS')]
+        check([l.split()[1] for l in vrs] == ['pat=00000000', 'pat=FFFFFFFF'], 'D:VRS records: %r' % vrs)
+        check(all(' err=0 or=00000000:00000000 lanes=0 0 0 0 0 0 0 0' in l for l in vrs), 'D:VRS errors: %r' % vrs)
+        for l in dl:
+            if l.startswith('D:PPG'):
+                m = re.fullmatch(r'D:PPG bank=([0-9A-F]{2}) CR6A=([0-9A-F]{2})', l)
+                check(m is not None and int(m.group(2), 16) & 0x3F == int(m.group(1), 16) * 4, 'D:PPG %r' % l)
+        return
     check(not [l for l in dl if l.startswith('D:PLN')], 'D:PLN without a planar error')
     for l in dl:
         if l.startswith('D:PPG'):
-            m = re.fullmatch(r'D:PPG bank=([0-9A-F]{2}) exp=([0-9A-F]{8}) got=([0-9A-F]{8}) CR6A=[0-9A-F]{2}', l)
+            m = re.fullmatch(r'D:PPG bank=([0-9A-F]{2}) exp=([0-9A-F]{8}) got=([0-9A-F]{8})', l)
             check(m is not None and m.group(2) == m.group(3) == '5A5A00' + m.group(1), 'D:PPG %r' % l)
 
 
-def vlog_faulty(out: str, dl: list[str]) -> None:
-    """The faulty run: D:VRS names bit 15 of the upper dword in byte lane 5 alone, with the count the
-    VRAM line prints; the planar check logs its wrong bytes (D:PLN) and the planar pages every bank
-    (D:PPG, all showing bank 0's last write), each followed by a register dump in the mode."""
+def vlog_faulty(out: str, dl: list[str], tool: str = 'validate') -> None:
+    """The faulty run. S3TESTS: D:VRS names bit 15 of the upper dword in byte lane 5 alone, with the
+    count the VRAM line prints. VALIDATE: the planar check logs its wrong bytes (D:PLN) and the planar
+    pages every bank (D:PPG, all showing bank 0's last write), each followed by a register dump in the
+    mode."""
     vlog_lines(out, dl, 'faulty run')
-    vr = re.search(r'VRAM all banks.* ([0-9]+) errors, first at', out)
-    check(vr is not None, 'the VRAM test found no error')
-    assert vr is not None
-    vrs = [re.fullmatch(r'D:VRS pat=([0-9A-F]{8}) err=([0-9]+) or=([0-9A-F:]{17}) lanes=0 0 0 0 0 ([0-9]+) 0 0', l)
-           for l in dl if l.startswith('D:VRS')]
-    check(len(vrs) == 2 and all(m and m.group(3) == '00008000:00000000' and m.group(2) == m.group(4) for m in vrs),
-          'D:VRS records do not name bit 15 of the upper dword in lane 5: %r' % [l for l in dl if l.startswith('D:VRS')])
-    check(sum(int(m.group(2)) for m in vrs if m) == int(vr.group(1)), 'D:VRS errors do not add up to the VRAM line')
+    if tool == 's3tests':
+        vr = re.search(r'VRAM all banks.* ([0-9]+) errors, first at', out)
+        check(vr is not None, 'the VRAM test found no error')
+        assert vr is not None
+        vrs = [re.fullmatch(r'D:VRS pat=([0-9A-F]{8}) err=([0-9]+) or=([0-9A-F:]{17}) lanes=0 0 0 0 0 ([0-9]+) 0 0', l)
+               for l in dl if l.startswith('D:VRS')]
+        check(len(vrs) == 2 and all(m and m.group(3) == '00008000:00000000' and m.group(2) == m.group(4) for m in vrs),
+              'D:VRS records do not name bit 15 of the upper dword in lane 5: %r' % [l for l in dl if l.startswith('D:VRS')])
+        check(sum(int(m.group(2)) for m in vrs if m) == int(vr.group(1)), 'D:VRS errors do not add up to the VRAM line')
+        return
     pl = [i for i, l in enumerate(dl) if l.startswith('D:PLN')]
     if re.search(r'VESA 0104 .*plane 00 @00000000 .*FAIL 0020', out):
         check(pl and dl[pl[0] + 1].startswith('D:REG'), 'no D:PLN record or no register dump after the first')
@@ -2227,45 +2314,62 @@ def vlog_faulty(out: str, dl: list[str]) -> None:
         check(dl[pg[-1] + 1].startswith('D:REG'), 'no register dump after the planar pages: %r' % dl[pg[-1] + 1])
 
 
-def t_validate_vlog(c: Ctx) -> str:
-    """VALIDATE /V, the records that diagnose a card run (VLOG_GROUPS): the ROM (D:ENV VROMID=, CRC=),
-    each result line whole in a D:RES record, the VESA tests named with their mode; the VRAM test's
-    D:VRS summary, the planar check's D:PLN and the planar pages' D:PPG records with a register dump
-    in the mode, on a clean model and on one with the faults of the 25 November card runs
-    (vlog_faults), that one also at 1 MB, where only the 104h planar check finds them. The same run with stdout on the console prints the same and logs the same D:RES
-    records (issue #106: the console output is held outside the program's segment)."""
-    com = c.tool('VALIDATE.COM')
-    r0 = c.machine().run_com(com, VLOG_GROUPS)
-    c.save('VALVLOG', r0)
-    check(r0.exit and r0.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r0.exit,))
+def vlog_run(c: Ctx, tool: str, groups: str) -> str:
+    """t_validate_vlog and t_s3tests_vlog: tool (validate or s3tests) /V with groups, clean, on the
+    console, with the faults of vlog_faults and with them at 1 MB."""
+    tn = tool.upper()
+    com = c.tool(tn + '.COM')
+    dbg = tn + '.DBG'
+    r0 = c.machine().run_com(com, groups)
+    c.save(tn[:3] + 'VLOG', r0)
+    check(r0.exit and r0.exit[0] == 'exit', '%s did not end: %s' % (tn, r0.exit))
     out0 = r0.stdout.decode('latin1')
-    d0 = check_dbg(r0.files.get('VALIDATE.DBG'), 'VALIDATE.DBG')
-    vlog_clean(c, out0, d0)
-    r1 = c.machine().run_com(com, VLOG_GROUPS, stdout_is_file=False)
-    check(no_time(r1.stdout) == no_time(r0.stdout), 'VALIDATE on the console prints other text than to a file')
-    d1 = check_dbg(r1.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (console)')
+    d0 = check_dbg(r0.files.get(dbg), dbg)
+    vlog_clean(c, out0, d0, tool)
+    r1 = c.machine().run_com(com, groups, stdout_is_file=False)
+    check(no_time(r1.stdout) == no_time(r0.stdout), '%s on the console prints other text than to a file' % tn)
+    d1 = check_dbg(r1.files.get(dbg), dbg + ' (console)')
     check([l for l in d1 if l.startswith('D:RES')] == [l for l in d0 if l.startswith('D:RES')],
           'the D:RES records differ on the console')
     m = c.machine()
     vlog_faults(m)
-    r2 = m.run_com(com, VLOG_GROUPS)
-    c.save('VALVLOGF', r2)
-    check(r2.exit and r2.exit[0] == 'exit', 'VALIDATE did not end with the faults: %s' % (r2.exit,))
-    vlog_faulty(r2.stdout.decode('latin1'), check_dbg(r2.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (faults)'))
+    r2 = m.run_com(com, groups)
+    c.save(tn[:3] + 'VLOGF', r2)
+    check(r2.exit and r2.exit[0] == 'exit', '%s did not end with the faults: %s' % (tn, r2.exit))
+    vlog_faulty(r2.stdout.decode('latin1'), check_dbg(r2.files.get(dbg), dbg + ' (faults)'), tool)
     saved = Machine.vram                        # the 1 MB cards: no planar pages test
     Machine.vram = 1
     try:
         m = c.machine()
         vlog_faults(m)
-        r3 = m.run_com(com, VLOG_GROUPS)
-        c.save('VALVLOGF1', r3)
-        check(r3.exit and r3.exit[0] == 'exit', 'VALIDATE did not end with the faults at 1 MB: %s' % (r3.exit,))
+        r3 = m.run_com(com, groups)
+        c.save(tn[:3] + 'VLOGF1', r3)
+        check(r3.exit and r3.exit[0] == 'exit', '%s did not end with the faults at 1 MB: %s' % (tn, r3.exit))
         out3 = r3.stdout.decode('latin1')
-        check(re.search(r'VESA 0104 .*plane 00 @00000000 .*FAIL 0020', out3) is not None, '1 MB: 0104 does not fail')
-        vlog_faulty(out3, check_dbg(r3.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (faults, 1 MB)'))
+        if tool == 'validate':
+            check(re.search(r'VESA 0104 .*plane 00 @00000000 .*FAIL 0020', out3) is not None, '1 MB: 0104 does not fail')
+        vlog_faulty(out3, check_dbg(r3.files.get(dbg), dbg + ' (faults, 1 MB)'), tool)
     finally:
         Machine.vram = saved
     return '%d D:RES records' % sum(1 for l in d0 if l.startswith('D:RES'))
+
+
+def t_validate_vlog(c: Ctx) -> str:
+    """VALIDATE /V, the records that diagnose a card run (VLOG_GROUPS): the ROM (D:ENV VROMID=, CRC=),
+    each result line whole in a D:RES record, the VESA tests named with their mode; the planar check's
+    D:PLN and the planar pages' D:PPG records with a register dump in the mode, on a clean model and on
+    one with the faults of the 25 November card runs (vlog_faults), that one also at 1 MB, where only
+    the 104h planar check finds them. The same run with stdout on the console prints the same and logs
+    the same D:RES records (issue #106: the console output is held outside the program's segment)."""
+    return vlog_run(c, 'validate', VLOG_GROUPS)
+
+
+def t_s3tests_vlog(c: Ctx) -> str:
+    """S3TESTS /V /S /G vesamodes,vesafn,bench, the records that diagnose a card run: as validate_vlog
+    (the ROM, D:RES, D:TEST VESA, the console run), and the VRAM test's D:VRS summary, clean (no error)
+    and with the faults of the 25 November card runs (vlog_faults: bit 15 of the upper dword in byte
+    lane 5, also at 1 MB), and the planar pages' D:PPG records with CR6A = bank*4."""
+    return vlog_run(c, 's3tests', VLOG_GROUPS)
 
 
 def vgalog_dump(m: Machine, com: bytes, what: str = 'VGALOG.BIN has no memory-mode header') -> tuple[ComResult, bytes, int, int, int]:
@@ -4118,8 +4222,11 @@ def t_tool_locks(c: Ctx) -> str:
     (common/vdebug.inc vregs) unlocks SR08, CR38 and CR39 for its reads; it puts them back with the
     index registers. Each viewer runs once on the card as POST leaves it (locked) and once with the
     keys open (SR08 = 06h, CR38 = 48h, CR39 = A5h); after it SR08 bits 3-0 (the key; bits 7-4 are
-    not stored on the card, T40 bench run on the 764-P) and CR38, CR39 are as before the run."""
-    runs = (('VBESHOW', '101 /S /V'), ('VGASHOW', '03 /S /V'), ('EGASHOW', '10 /S /V'), ('CGASHOW', '04 /S /V'))
+    not stored on the card, T40 bench run on the 764-P) and CR38, CR39 are as before the run. VALIDATE
+    and S3TESTS (/G post, with /V) too: VALIDATE unlocks nothing, S3TESTS puts the locks back at its
+    end (CONV-8, issue #253)."""
+    runs = (('VBESHOW', '101 /S /V'), ('VGASHOW', '03 /S /V'), ('EGASHOW', '10 /S /V'), ('CGASHOW', '04 /S /V'),
+            ('VALIDATE', '/S /V /G post'), ('S3TESTS', '/S /V /G post'))
     for tool, args in runs:
         for keys in ((None, None, None), (0x06, 0x48, 0xA5)):
             m = c.machine()
@@ -4131,7 +4238,7 @@ def t_tool_locks(c: Ctx) -> str:
             after = (m.r['seq'].get(8, 0) & 0x0F, m.r['crtc'].get(0x38, 0), m.r['crtc'].get(0x39, 0))
             check(after == before, '%s %s: SR08 key, CR38, CR39 %02X %02X %02X after the run, %02X %02X %02X '
                   'before (issue #225)' % ((tool, args) + after + before))
-    return '%d viewers, locked and open: the S3 locks as found' % len(runs)
+    return '%d tools, locked and open: the S3 locks as found' % len(runs)
 
 
 def t_sr8_readback(c: Ctx) -> str:
@@ -5975,7 +6082,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('validate_nochip', t_validate_nochip), ('validate_engine_fill', t_validate_engine_fill), ('validate_mclk_board', t_validate_mclk_board), ('validate_pass2', t_validate_pass2),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -6024,13 +6131,15 @@ TAGS = {
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
-    'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe s3 tools card vram cleanroom clean', 'validate_vbe': 'vbe s3 card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
-    'validate_vesa_text': 'vbe s3 card vram cleanroom clean',
-    'validate_bench': 'vbe s3 tools card vram cleanroom clean',
-    'validate_nochip': 's3 card cleanroom clean',
-    'validate_engine_fill': 's3 card cleanroom clean',
-    'validate_mclk_board': 's3 card cleanroom clean',
+    'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe tools card vram cleanroom clean', 'validate_vbe': 'vbe card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
+    'validate_vesa_text': 'vbe card vram cleanroom clean',
+    'validate_bench': 'vbe tools card vram cleanroom clean',
+    's3tests_nochip': 's3 card cleanroom clean',
+    's3tests_engine_fill': 's3 card cleanroom clean',
+    's3tests_mclk_board': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
+    's3tests_vlog': 'vbe s3 tools card vram cleanroom clean', 's3tests_vbe': 's3 vbe card vram cleanroom clean',
+    's3tests_winb': 's3 vbe card cleanroom clean',
     'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
@@ -6044,16 +6153,20 @@ TAGS = {
     'window_map': 'vga emu cleanroom clean',
 }
 TAGS.update(CALL_TAGS)
-# VALIDATE's groups: the categories of their checks
+# VALIDATE's and S3TESTS's groups: the categories of their checks
 TAGS.update({'validate.' + g: tags + ' card cleanroom clean' for g, tags in (
-    ('post', 'rom s3'), ('core', 'cga ega vga s3'), ('vgamodes', 'mda cga ega vga'), ('biosfn', 'cga ega vga'),
-    ('vesamodes', 'vbe s3 vram'), ('vesafn', 'vbe s3 vram'), ('bench', 'vbe s3 vram'), ('pass2', 'vga vbe'))})
-TAGS.update({'validate.%s_%dmb' % (g, mb): TAGS['validate.' + g] for g, mb in VALIDATE_MB})
+    ('post', 'rom'), ('core', 'cga ega vga'), ('vgamodes', 'mda cga ega vga'), ('biosfn', 'cga ega vga'),
+    ('vesamodes', 'vbe vram'), ('vesafn', 'vbe vram'), ('bench', 'vbe vram'), ('pass2', 'vga vbe'))})
+TAGS.update({'s3tests.' + g: tags + ' card cleanroom clean' for g, tags in (
+    ('post', 's3'), ('core', 's3'), ('vgamodes', 's3 vga'), ('vesamodes', 's3 vbe vram'),
+    ('vesafn', 's3 vbe vram'), ('bench', 's3 vbe vram'), ('pass2', 's3 vga vbe'))})
+TAGS.update({'%s.%s_%dmb' % (tool, g, mb): TAGS['%s.%s' % (tool, g)] for tool in TOOL_GROUPS for g, mb in VALIDATE_MB})
 
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
-            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 'validate_nochip': 30, 'validate_engine_fill': 10, 'validate_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'validate_winb': 10, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
+            'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 's3tests.vesamodes': 50,
+            's3tests.vesafn': 60, 's3tests.pass2': 20, 's3tests.vgamodes': 10, 's3tests_vlog': 30, 's3tests_vbe': 40, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 's3tests_nochip': 30, 's3tests_engine_fill': 10, 's3tests_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'validate_winb': 10, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
             'vgatest': 40}
 
 

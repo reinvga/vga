@@ -1,29 +1,29 @@
-; VALIDATE.COM - the clean compatibility and conformance tests for Trio64-family video BIOSes: 386+
+; VALIDATE.COM - the clean compatibility and conformance tests for VGA and VESA video BIOSes: 386+
 ;
 ; EVERY expectation in this tool comes from a public source or is pure observation: the IBM VGA
 ; standard (VGATEST's published tables, vgaref.inc), the VESA VBE 2.0 specification, VESA DMT, the
-; chip data books (reinvga/docs cleanroom-facts/s3/chip-rules.md), the PCI specification, or zero-error/observation checks.
-; No expected value, tolerance, table or observation comes from a vendor BIOS image. The tolerances
-; are project test choices, since no standard gives one: a measured refresh within 1.5 Hz of the IBM
-; or DMT rate, a measured refresh within 2 % (at least 1 Hz) of the rate the CRTC and clock registers
-; predict, a factor 2 either way a WARN (a doubled or halved scan), and the DAC tolerance per component
-; that each DAC check states. This tool IS
-; allowed for the clean-room implementation team (reinvga/docs cleanroom-facts/s3/cleanroom/allowlist.md). It runs on any ROM - a stock BIOS, a clean ROM
-; or ours - and on every chip of the family.
+; PCI specification, or zero-error/observation checks. No expected value, tolerance, table or
+; observation comes from a vendor BIOS image. The tolerances are project test choices, since no
+; standard gives one: a measured refresh within 1.5 Hz of the IBM rate, a measured refresh within 2 %
+; (at least 1 Hz) of the rate the standard CRTC and clock registers predict, a factor 2 either way a
+; WARN (a doubled or halved scan), and the DAC tolerance per component that each DAC check states.
+; This tool IS allowed for the clean-room implementation team (reinvga/docs
+; cleanroom-facts/s3/cleanroom/allowlist.md). It runs on any ROM - a stock BIOS, a clean ROM or ours.
+;
+; VALIDATE is chip-free (issue #253): it reads only the registers of the IBM VGA (MISC, FEAT, SR00-04,
+; CR00-18, GR00-08, AR00-14, the DAC) and calls only INT 10h, the VESA BIOS and INT 15h AH=87h; it
+; names no chip and unlocks no extension. The checks of a chip family's own registers and data book
+; rules are in that family's tool: S3TESTS.COM for the S3 Trio64 family (src/tools/s3tests/s3tests.asm,
+; its header lists what moved there from VALIDATE on 2 December 2026, with nothing left out).
 ;
 ; What runs (one run, two phases):
-;   Phase 1: the 8-bit checksum of C000:0000-7FFF, the chip ID (INFO), MCLK vs the datasheet PLL rules and the
-;     memory type (INFO; an MCLK above the data book maximum is WARN, not FAIL - stock BIOSes and
-;     cards run higher, see t_post; on the 86C764X, up to 70 MHz is INFO, see mclkbrd; on a chip chipfind does not classify the MCLK line is INFO and
-;     the phase-2 MCLK test a SKIP, no chip limit is judged), the VGA mode-set clear, font load, mode 13h/text/planar
-;     scrolls, AH=09h, the INFO timing lines, and the graphics engine fill speed (two INFO lines,
-;     MCLKs a pixel for a column fill and a row fill, the measurement issue #157 plans for the POST;
-;     t_efill).
-;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh
-;     blocks per mode, the DAC), the BIOS function tests, every listed VESA mode banked and linear,
-;     the VBE 2.0 functions, AH=0Eh text in every packed and direct colour mode (issues #74, #77, dtext: all PASS on
-;     the current ROM, WARN 1 on a BIOS that draws nothing there with D2 = 0) and the other output calls there
-;     (issue #74, doone: all PASS on the current ROM, SKIP where D2 = 0), the datasheet register/clock/memory-mapping rules, the #200 bench
+;   Phase 1: the 8-bit checksum of C000:0000-7FFF, the VGA mode-set clear, font load, mode 13h/text/
+;     planar scrolls, AH=09h and the INFO timing lines.
+;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh blocks per mode,
+;     the DAC), the BIOS function tests, every listed VESA mode banked and linear, the VBE 2.0
+;     functions, AH=0Eh text in every packed and direct colour mode (issues #74, #77, dtext: all PASS
+;     on the current ROM, WARN 1 on a BIOS that draws nothing there with D2 = 0) and the other output
+;     calls there (issue #74, doone: all PASS on the current ROM, SKIP where D2 = 0), the #200 bench
 ;     observation section, and pass 2 (VGA modes right after a VESA mode: the one prevesa asks for
 ;     when 4F01h offers it, else the same mode banked, else 0101h; the line names the mode it set,
 ;     and a 4F02h refusal of a mode 4F01h offered is named on the line and fails with bit 80h, also
@@ -34,12 +34,11 @@
 ;   can be split (the emulator suite runs each group in a process of its own, src/emu/tests.py
 ;   validate.<tag>). Setup (the initial state, the mode 03h baseline, VRAM zeroed) and cleanup
 ;   (mode 03h vs the baseline) run in every run; no group reads what another one leaves behind.
-;     post       ROM checksum, chip ID, POST MCLK and memory type (phase 1), the POST tests (phase 2)
-;     core       phase 1 BIOS checks: mode-set clear, font load, scrolls, AH=09h, INFO timing lines,
-;                the engine fill speed (INFO)
+;     post       the ROM checksum
+;     core       phase 1 BIOS checks: mode-set clear, font load, scrolls, AH=09h, INFO timing lines
 ;     vgamodes   pass 1: every VGA mode and the Mode X family vs the IBM reference tables
 ;     biosfn     the VGA BIOS function tests
-;     vesamodes  4F00h information, every listed VESA mode banked and linear, the S3 SVGA modes
+;     vesamodes  4F00h information, every listed VESA mode banked and linear
 ;     vesafn     the VBE function tests
 ;     bench      the #200 bench observations (4F07 display start near the end, planar 102h pages)
 ;     pass2      pass 2: the VGA modes set right after a VESA mode
@@ -47,43 +46,31 @@
 ;   ...  SKIP: not selected (/G)"), so the summary counts it.
 ;
 ; Usage
-;   VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
+;   VALIDATE [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 ;   /H (or /?) prints the parameters and the monitor note.
 ;   /S  silent: no start notice and monitor warning on stderr, no key press (for batch runs).
-;   /Q  skip the 2 MB VRAM test.  /V  debug log in VALIDATE.DBG (records: src/tools/common/vdebug.inc).
+;   /V  debug log in VALIDATE.DBG (records: src/tools/common/vdebug.inc).
 ;   /G tag[,tag...]  run only these test groups (above); /G may be given more than once, an unknown
 ;   tag is a bad argument.
+;   (The 2 MB VRAM test and its /Q moved to S3TESTS; a /Q given to VALIDATE is ignored.)
 ;   When stdout is a file, every test line is written and committed (INT 21h AH=40h then AH=68h)
 ;   before the next test starts, so after a freeze the last line in the log names the hung test.
 ;   Exit code 0 = no FAIL, 1 = at least one FAIL.
 ;   Every test or step left out prints a line with its name, "SKIP:" and the reason, not counted as
 ;   a result; the summary line counts them ("Skipped: N").
-;   Monitor: the test sets line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh
-;   test) and 75 kHz (1600x1200 at 60 Hz), and the DPMS test stops the syncs for a moment. LCDs
-;   refuse what they cannot show; an old fixed-frequency or low-end CRT can be damaged by a line
-;   frequency above its range. The start notice on stderr says so and waits for a key (Esc
-;   cancels); /S skips both.
+;   Monitor: the test sets every listed VESA mode at its default rate (75 kHz at 1600x1200 at 60 Hz)
+;   and the DPMS test stops the syncs for a moment. LCDs refuse what they cannot show; an old
+;   fixed-frequency or low-end CRT can be damaged by a line frequency above its range. The start
+;   notice on stderr says so and waits for a key (Esc cancels); /S skips both.
 ;
 ; Result lines:  <category column> <test name> ... <details>  PASS | FAIL xxxx | WARN xx | INFO
-;   Categories: ROM (the image), MDA CGA EGA VGA (the IBM BIOS standards), VBE (VESA), S3 (chip).
+;   Categories: ROM (the image), MDA CGA EGA VGA (the IBM BIOS standards), VBE (VESA).
 ;
 bits 16
 org 0x100
 %include "version.inc"
 %include "vdebug.mac"
-%macro PS 1+
-        call ps
-        db %1,0
-%endmacro
-; Test categories, printed in front of every result line and counted for the summary by category:
-; the standard the expected values come from (IBM MDA/CGA/EGA/VGA BIOS, VESA VBE) or the S3 chip.
-; ROM is category 0 (the image itself); NCAT and catnames are in toolbox.inc.
-C_MDA   equ 1
-C_CGA   equ 2
-C_EGA   equ 3
-C_VGA   equ 4
-C_VBE   equ 5
-C_S3    equ 6
+%include "testkit.mac"
 ; Test groups (/G, see the header): a bit each in [groups]
 G_POST  equ 0x01
 G_CORE  equ 0x02
@@ -94,216 +81,30 @@ G_VESAFN equ 0x20
 G_BENCH equ 0x40
 G_PASS2 equ 0x80
 G_VBE   equ G_VESAMODES|G_VESAFN|G_BENCH|G_PASS2   ; the groups that need a VESA BIOS
-%macro TB 2+                            ; category, title
-        mov byte [tcat],%1
-        call tbegin
-        db %2,0
-%endmacro
-%macro SKIPL 3                          ; category, line text, reason: a test or step this card does not get
-        mov byte [tcat],%1
-        call tskip
-        db %2,0
-        db %3,0
-%endmacro
-%macro TBK 1+                           ; title; the category is already in [tcat]
-        call tbegin
-        db %1,0
-%endmacro
-%macro GCALL 2                          ; group bit, routine: call it when /G selects the group
-        test byte [groups],%1
-        jz %%n
-        call %2
-%%n:
-%endmacro
-%macro FAILB 1
-        or word [fails],%1
-%endmacro
-%macro WARNB 1
-        or word [warns],%1
-%endmacro
-%macro RC 1
-        mov ax,(%1<<8)|3
-        call readreg
-%endmacro
-%macro RS 1
-        mov ax,(%1<<8)|2
-        call readreg
-%endmacro
 
+start:  jmp tk_main                     ; toolbox.inc: options, notice, /V, then tool_run
 
-start:  cld
-        call tickrd
-        mov [runt0],eax
-        mov word [bp_],obuf
-        mov word [lst],obuf
-        mov word [vls],obuf
-        mov si,0x81                     ; options
-.op:    lodsb
-        cmp al,13
-        je .opd
-        cmp al,'/'
-        jne .op
-        lodsb
-        cmp al,'?'
-        je .hlp
-        and al,0xDF
-        cmp al,'H'
-        je .hlp
-        cmp al,'S'
-        jne .o2
-        mov byte [silent],1
-.o2:    cmp al,'Q'
-        jne .o3
-        mov byte [quick],1
-.o3:    cmp al,'V'
-        jne .o4
-        mov byte [vreq],1
-        jmp .op
-.o4:    cmp al,'G'
-        jne .op
-.g1:    lodsb                           ; the tags, after any spaces or a colon
-        cmp al,' '
-        je .g1
-        cmp al,':'
-        je .g1
-        dec si
-.g2:    call grpname                    ; AX = the group's bit, 0 = no such tag
-        or ax,ax
-        jz .nbad
-        or [gsel],al
-        lodsb                           ; a comma: another tag follows
-        cmp al,','
-        je .g2
-        dec si
-        jmp .op
-.nbad:  mov dx,s_badarg
-        mov ah,9
-        int 0x21
-        mov ax,0x4C01
-        int 0x21
-.hlp:   mov dx,s_help                   ; /H, /?: the parameters and the monitor note
-        mov ah,9
-        int 0x21
-        mov ax,0x4C00
-        int 0x21
-.opd:   mov al,[gsel]                   ; /G: only the groups named, else all
-        or al,al
-        jz .ga
-        mov [groups],al
-.ga:    mov ax,0x4400                   ; stdout a file? then write + commit after every test step
-        mov bx,1
-        int 0x21
-        jc .nf
-        test dl,0x80
-        jnz .nf
-        mov byte [tofile],1
-.nf:    mov ax,cs                        ; screen save segment cs+2000h; with /V also the 64 KB
-        add ax,0x2000                   ; debug buffer at cs+3000h (cs+4000h when there is room)
-        mov [scrseg],ax
-        add ax,0x1000
-        cmp ax,[2]
-        jbe .mok
-        mov dx,s_nomem
-        mov ah,9
-        int 0x21
-        mov ax,0x4C02
-        int 0x21
-.mok:   mov ax,cs                       ; console: flush holds the output at cs+1000h (toolbox.inc)
-        add ax,0x1000
-        mov [hseg],ax
-        cmp byte [silent],1             ; /S: no notice, no key
-        je .go
-        mov dx,s_start                  ; notice and monitor warning on stderr (not redirected by >)
-        mov cx,s_start_len
-        mov bx,2
-        mov ah,0x40
-        int 0x21
-        xor ah,ah                       ; wait for a key, Esc cancels
-        int 0x16
-        cmp al,27
-        jne .go
-        mov ax,0x4C00
-        int 0x21
-.go:    cmp byte [vreq],1               ; /V: debug log in VALIDATE.DBG
-        jne .gs
-        mov ax,cs
-        add ax,0x4000
-        cmp ax,[2]
-        ja .gm
-        sub ax,0x1000
-        mov dx,s_vname
-        call vinit
-        jmp .gs
-.gm:    mov dx,s_vnomem
-        mov ah,9
-        int 0x21
-.gs:    call save_locks                 ; SR08, CR38, CR39 as found: put back at exit
-        call save_screen
-        call chipfind                   ; the chip and its datasheet limits (src/tools/common/chip.inc)
-        PS 'VALIDATE ',VERSION,' - VGA/SVGA/VESA conformance test for Trio64-family video BIOSes',13,10
-        PS 'Chip: '
-        call chipname
-        call psd
-        PS 13,10
-        PS 'Category column: ROM (image), MDA CGA EGA VGA (IBM BIOS standards), VBE (VESA), S3 (chip).',13,10
+; tool_run: the header, the SKIP lines of the groups left out, then both phases (tk_main).
+tool_run:
+        PS 'VALIDATE ',VERSION,' - VGA/SVGA/VESA conformance test for video BIOSes',13,10
+        PS 'Category column: ROM (image), MDA CGA EGA VGA (IBM BIOS standards), VBE (VESA).',13,10
         PS 'Values in detail lines: REG=actual(expected), masked to the bits under test.',13,10
-        PS 'This tool holds only public-source checks.',13,10
+        PS 'This tool holds only public-source checks; the chip checks are in the chip tool (S3TESTS).',13,10
         call gskips                     ; /G: a SKIP line per group left out
-        ; phase1: the POST and core tests
         call phase1
         call compat_run                 ; phase 2
-        cmp byte [vflag],1              ; /V keeps PIT mode 2 for its call timing (vdone restores)
-        je .pv
-        pushf
-        cli
-        mov al,0x36                     ; PIT ch0 back to mode 3
-        out 0x43,al
-        xor al,al
-        out 0x40,al
-        out 0x40,al
-        popf
-.pv:    mov ax,0x0003
-        int 0x10
-        call restore_locks              ; the S3 locks as the card had them before the run
-        PS 13,10,'Passed: '
-        movzx eax,word [npass]
-        call pdec
-        PS '  Failed: '
-        movzx eax,word [nfail]
-        call pdec
-        PS '  Warnings: '
-        movzx eax,word [nwarn]
-        call pdec
-        PS '  Info: '
-        movzx eax,word [ninfo]
-        call pdec
-        PS '  Skipped: '                ; tests and steps not run on this card (SKIP lines)
-        movzx eax,word [nskip]
-        call pdec
-        PS 13,10
-        call catsum
-        PS 'Time spent: '         ; run time (own line, so logs compare without it)
-        call runtime
-        PS ' s',13,10
-        call restore_screen             ; before the console write, so the summary lands below the old screen
-        call hout                       ; console: the lines held by flush are printed now, in text mode
-        mov byte [tofile],1
-        call flush                      ; writes the rest, commits the log when stdout is a file
-        call vdone
-        mov ah,0x0D                     ; SMARTDRV: the log and VALIDATE.DBG
-        int 0x21
-        mov ax,0x4C00
-        cmp word [nfail],0
-        je .x
-        mov al,1
-.x:     int 0x21
+        ret
+
+; tool_done: nothing of VALIDATE's own to put back (it changes no lock). mset_hook: nothing after a
+; VGA mode set (vtshared.inc vmset).
+tool_done:
+mset_hook:
+        ret
 
 ; Phase 1: the POST and core BIOS tests.
 phase1: test byte [groups],G_POST
         jz .core
         call t_rom
-        call t_chip
-        call t_post
 .core:  test byte [groups],G_CORE
         jz .r
         call t_vclr
@@ -313,7 +114,6 @@ phase1: test byte [groups],G_POST
         call t_ah09
         call t_plscr
         call t_time
-        call t_efill                    ; engine fill speed, INFO (#157)
 .r:     ret
 
 ; Phase 2: the rest of the tests, as one run; each part runs when /G selects its
@@ -321,7 +121,6 @@ phase1: test byte [groups],G_POST
 ; build_validate_*) cut this file at the same call lines.
 compat_run:
         call setup
-        GCALL G_POST,post_tests
         mov byte [pass],1
         test byte [groups],G_VGAMODES
         jz .nv
@@ -344,10 +143,7 @@ compat_run:
         jz .nm
         call vesa_global
         PS 13,10,'--- VESA modes (every listed mode, banked and linear) ---',13,10
-        call rskips                     ; the register rules of other chips, named once
         call vesa_modes                 ; reads the mode list vesa_global copied
-        PS 13,10,'--- S3 SVGA modes via INT 10h AH=00 (same registers as the VESA set) ---',13,10
-        call svga_modes
 .nm:    test byte [groups],G_VESAFN
         jz .nn
         PS 13,10,'--- VESA functions ---',13,10
@@ -387,255 +183,6 @@ t_rom:  push ds
         sete al
         call result
         ret
-
-; ---------------- chip identification (INFO) ----------------
-; CR2D/CR2E = device ID (89h 01h on the V2), CR2F = revision ID (varies with stepping, datasheet
-; section 4.1; equals PCI configuration byte 08h), CR30 = chip ID (E1h), then the PCI device and
-; revision from chipfind and the chip's market name from chipname. Values come from
-; src/tools/common/chip.inc (chipfind already ran chipidregs).
-; Prints one line ending in INFO; it is not a test and not counted.
-t_chip: mov dx,s_chip
-        call puts
-        call chipfind                   ; refreshes PCI + chipidregs (CR2D-30, CR6F)
-        mov al,[chipcr2d]
-        call phex2
-        call sp1
-        mov al,[chipcr2e]
-        call phex2
-        call sp1
-        mov al,[chipcr2f]
-        call phex2
-        call sp1
-        mov al,[chipcr30]
-        call phex2
-        mov dx,s_pci
-        call puts
-        cmp byte [chip],CHIP_NONE
-        je .np
-        mov ax,[chipdev]
-        call phex4
-        mov dx,s_rev
-        call puts
-        mov al,[chiprev]
-        call phex2
-        call sp1
-        call chipname
-        call puts
-        jmp .e
-.np:    mov dx,s_na
-        call puts
-.e:     mov al,2
-        call ccount
-        mov dx,s_info
-        call puts
-        ret
-
-; ---------------- POST state: MCLK vs the datasheet PLL rules, memory type ----------------
-; SR10/SR11 set MCLK from the reference clock and the M, N and R fields (PLL-1, PLL-2).
-; Project test policy: FAIL if the calculated VCO is outside 135 MHz to [mvcomax].
-; WARN 01 for a reserved SR10 bit 7 or an N/M field below the documented range.
-; WARN 02 for MCLK above [mclkmax] for the chip and strapped memory type (MEM-1, V2-MEM-1).
-; INFO instead of WARN 02 for an MCLK above it inside a board policy (mclkbrd: the 86C764X up to
-; 70 MHz); the line shows ' board max 70000'.
-; No chip classified (CHIP_NONE): the values are printed, the limit as n/a, and the line is INFO;
-; no chip limit is judged (chip.inc). Report the memory type as INFO.
-
-; resultw: the result of a phase-1 line that can warn: AL = 1 PASS, 0 FAIL, 2 WARN (AH = the warn
-; bits). PASS/FAIL go through result (a FAIL line keeps ending in "FAIL"); a WARN is counted in
-; [tcat]'s category and printed like tend's WARN, with the same /V line copy as result.
-resultw: cmp al,2
-        jne result
-        push ax
-        push bx
-        movzx bx,byte [tcat]
-        shl bx,3                        ; catcnt: 4 words per category (PASS, FAIL, WARN, INFO)
-        inc word [catcnt+bx+4]
-        inc word [nwarn]
-        pop bx
-        pop ax
-        push ax
-        PS '  WARN '
-        mov al,ah
-        call phex2
-        PS 13,10
-        cmp byte [vflag],1              ; /V: copy the result line, register dump, flush
-        jne .nv
-        call vres
-        call vregs
-        call vflush
-.nv:    pop ax
-        ret
-
-t_post: call unlock
-        mov al,0x59                     ; the real LFB base, as the system BIOS assigned it (PCI BAR0)
-        call rdcr
-        mov [base],ah
-        mov dx,s_mclk
-        call puts
-        mov al,0x10
-        call rdsr
-        mov bl,ah
-        mov al,ah
-        call phex2
-        call sp1
-        mov al,0x11
-        call rdsr
-        mov bh,ah
-        mov al,ah
-        call phex2
-        call sp1
-        movzx eax,bh                    ; VCO kHz = 14318 x (M+2) / (N+2)
-        and al,0x7F
-        add eax,2
-        imul eax,eax,14318
-        movzx ecx,bl
-        and cl,0x1F
-        add ecx,2
-        xor edx,edx
-        div ecx
-        mov [mvco],eax
-        mov cl,bl
-        shr cl,5
-        and cl,3
-        shr eax,cl                      ; f = VCO / 2^R
-        mov [mkhz],eax
-        call pdec
-        mov al,'/'
-        call putc
-        call mclklim                    ; EAX = the limit (kHz), FFFFFFFFh = not assessed
-        mov [mlim],eax
-        cmp eax,0xFFFFFFFF
-        jne .lim
-        mov dx,s_na                     ; no chip limit: 'n/a'
-        call puts
-        jmp .lk
-.lim:   call pdec
-.lk:    mov dx,s_khz
-        call puts
-        mov byte [tcat],C_S3
-        cmp byte [chip],CHIP_NONE       ; no chip classified: no chip limit is judged, the
-        jne .judge                      ; line is INFO (chip.inc)
-        mov al,2
-        call ccount
-        mov dx,s_info
-        call puts
-        jmp .mem
-.judge:
-        xor dx,dx                       ; DH = warn bits, DL = verdict (EAX is used for the limits)
-        mov dl,1                        ; PASS unless the VCO is out of range
-        mov byte [mbrd],0
-        test bl,0x80                    ; SR10 bit 7 reserved (V2-PLL-3): WARN
-        jz .c1
-        or dh,1
-.c1:    test bl,0x1F                    ; N in the data book range 1-31: WARN when 0
-        jnz .c2
-        or dh,1
-.c2:    test bh,0x7F                    ; M in the data book range 1-127: WARN when 0
-        jnz .c3
-        or dh,1
-.c3:    cmp dword [mvco],135000         ; VCO hard range 135 MHz to [mvcomax] (PLL-1, PLL-2):
-        jb .mf                          ; outside it the PLL cannot lock: FAIL
-        mov eax,[mvcomax]
-        cmp [mvco],eax
-        ja .mf
-        mov eax,[mkhz]
-        cmp eax,[mlim]
-        jbe .mr
-        call mclkbrd                    ; inside a board policy (86C764X up to 70 MHz): INFO
-        jnc .mw
-        mov byte [mbrd],1
-        jmp .mr
-.mw:    or dh,2                         ; above the data book maximum (MEM-1/V2-MEM-1): WARN,
-        jmp .mr                         ; stock BIOSes and cards run higher, see the header
-.mf:    xor dl,dl
-.mr:    cmp dl,1                        ; a warning with an otherwise valid PLL is a WARN line,
-        jne .go                         ; not a PASS
-        test dh,dh
-        jz .bi
-        mov dl,2
-        jmp .go
-.bi:    cmp byte [mbrd],1               ; a valid PLL above the chip limit, inside the board policy
-        jne .go
-        mov dx,s_mbrd
-        call puts
-        mov al,2
-        call ccount
-        mov dx,s_info
-        call puts
-        jmp .mem
-.go:    mov ax,dx                       ; resultw: AL = verdict, AH = warn bits
-        call resultw
-.mem:   mov dx,s_edo                    ; memory type: INFO
-        call puts
-        mov al,0x36
-        call rdcr
-        mov al,ah
-        call phex2
-        call sp1
-        shr ah,2
-        and ah,3
-        movzx bx,ah
-        shl bx,1
-        mov dx,[memnames+bx]
-        cmp byte [chip],CHIP_T64        ; Trio32/64: 10b is EDO (one EDO mode), 00b/01b reserved
-        je .t64
-        cmp byte [chip],CHIP_T32
-        jne .mn
-.t64:   mov dx,[memn64+bx]
-.mn:    call puts
-        mov al,2
-        call ccount
-        mov dx,s_info
-        call puts
-        ret
-
-; mclkbrd: CF=1 when an MCLK above the chip's data book maximum is inside a board MCLK policy, and
-; the MCLK lines are INFO instead of WARN 02: a Trio64 (T64-ID-1) with CR2F = 20h, the 86C764X, up
-; to MCLKBRD kHz. T64-MEM-7 allows 70 MHz on the ExpertColor DSP-3364P as a board overclock and keeps
-; the data book's 60 MHz (MEM-1) as the chip limit. The owner decided on 25 November 2026 to accept
-; 70 MHz on every 86C764X, because some 86C764X cards shipped with it. CR2F = 20h is a card observation:
-; the 86C764X card (DSP-3364P) read 20h and both 86C764-P cards read 02h (card runs of 25 November
-; 2026). The question for a rule: return/dirty-side-questions.md Q-2026-11-25-2.
-; In: EAX = MCLK (kHz). Keeps every register.
-MCLKBRD equ 70000                       ; T64-MEM-7: above 70 MHz only as an explicit overclock
-mclkbrd:
-        cmp byte [chip],CHIP_T64
-        jne .no
-        cmp byte [chipcr2f],0x20
-        jne .no
-        cmp eax,MCLKBRD
-        ja .no
-        stc
-        ret
-.no:    clc
-        ret
-
-; mclklim: EAX = the MCLK limit (kHz) for [chip] and the strapped memory type: [mclkmax], on the
-; Trio64V2 60 MHz for 1-cycle EDO (CR36 bits 3-2 = 00b) and 66.67 MHz otherwise (MEM-1, V2-MEM-1).
-; FFFFFFFFh = not assessed: no chip classified (CHIP_NONE) or no row in the chip rules (Trio3D,
-; Trio3D/2X). Keeps every register except EAX and flags.
-mclklim:
-        push bx
-        mov eax,0xFFFFFFFF              ; no chip classified: not assessed (chip.inc)
-        cmp byte [chip],CHIP_NONE
-        je .r
-        mov eax,[mclkmax]
-        cmp byte [chip],CHIP_T64V2      ; Trio64V2: by the memory type (V2-MEM-1)
-        jne .r
-        push eax
-        mov al,0x36
-        call rdcr
-        mov bl,ah
-        pop eax
-        test bl,0x0C
-        jnz .r                          ; SGRAM, 2-cycle EDO, fast page: 66.67 MHz
-        mov eax,60000                   ; 1-cycle EDO
-.r:     pop bx
-        ret
-
-; The video memory CR36 bits 7-5 report (the BIOS writes them at POST after testing the memory;
-; datasheets: 000b 4 MB, 100b 2 MB, 110b 1 MB, 111b 0.5 MB on the Trio32): AL = 1, 2 or 4 (0.5 MB
-; gives 1). Keeps the other registers.
 
 t_vclr: VS 'D:TEST vga clear'
         call vnl
@@ -1177,188 +724,7 @@ t_plscr:
         call vflush
         mov si,plstab
         mov dx,s_pls
-        call plrun
-.s6:    VS 'D:TEST planar scroll 6Ah'
-        call vnl
-        call vflush
-        mov si,plst6a
-        mov dx,s_pl6a
-; SI = table, DX = result text
-
-plrun:  mov byte [tmp],0
-        push dx
-.n:     cmp word [si],0
-        je .e
-        push si
-        mov ax,[si+20]                  ; mode
-        int 0x10
-        push es
-        xor ax,ax
-        mov es,ax
-        mov ax,[es:0x44A]
-        mov [plbpl],ax
-        movzx ax,byte [es:0x485]
-        mov [plchh],ax
-        movzx bx,byte [es:0x484]
-        inc bx
-        mul bx
-        mov [pllines],ax
-        pop es
-        call fillpl
-        mov ax,[si]
-        mov bx,[si+2]
-        mov cx,[si+4]
-        mov dx,[si+6]
-        int 0x10
-        pop si
-        push si
-        call chkpl
-        pop si
-        jz .ok
-        mov al,[si+19]                  ; fail bit (the byte after the 0 at +18)
-        or [tmp],al
-.ok:    add si,22
-        jmp .n
-.e:     mov ax,0x0003
-        int 0x10
-        pop dx
-        jmp bits_result
-
-; Q(p, x, y) into AL: plane [plp], CX = x, DX = y
-
-qpl:    push bx
-        mov ax,cx
-        imul ax,ax,7
-        mov bx,dx
-        imul bx,bx,13
-        add al,bl
-        mov bl,[plp]
-        imul bx,bx,85
-        add al,bl
-        pop bx
-        ret
-
-; Fill the four planes with Q: write mode 0, no set/reset, bit mask FFh, one plane at a time.
-
-fillpl: push es
-        mov ax,0xA000
-        mov es,ax
-        mov dx,0x3CE
-        mov ax,0x0005
-        out dx,ax
-        mov ax,0x0001
-        out dx,ax
-        mov ax,0x0003
-        out dx,ax
-        mov ax,0xFF08
-        out dx,ax
-        mov byte [plp],0
-.p:     mov dx,0x3C4
-        mov ah,1
-        mov cl,[plp]
-        shl ah,cl
-        mov al,0x02
-        out dx,ax
-        xor di,di
-        xor dx,dx                       ; y
-.y:     xor cx,cx                       ; x
-.x:     call qpl
-        stosb
-        inc cx
-        cmp cx,[plbpl]
-        jb .x
-        inc dx
-        cmp dx,[pllines]
-        jb .y
-        inc byte [plp]
-        cmp byte [plp],4
-        jb .p
-        mov dx,0x3C4
-        mov ax,0x0F02
-        out dx,ax
-        pop es
-        ret
-
-; SI = case (as txstab, in character cells; +3 colour). ZF=1 when every byte of every plane is as
-; expected. Uses read map select (GR04) per plane and puts it back to 0.
-
-chkpl:  push es
-        push bp
-        mov ax,0xA000
-        mov es,ax
-        mov byte [plp],0
-.p:     mov dx,0x3CE
-        mov ah,[plp]
-        mov al,0x04
-        out dx,ax
-        xor di,di
-        xor dx,dx                       ; y
-.y:     mov ax,dx                       ; BP = character row of y
-        push dx
-        xor dx,dx
-        div word [plchh]
-        mov bp,ax
-        pop dx
-        xor cx,cx                       ; x
-.x:     push dx                         ; DX = source line for an unchanged byte
-        cmp cx,[si+8]
-        jb .q
-        cmp cx,[si+10]
-        ja .q
-        cmp bp,[si+12]
-        jb .q
-        cmp bp,[si+14]
-        ja .q
-        mov ax,[si+16]
-        or ax,ax
-        js .dn
-        mov bx,[si+14]                  ; up: rows r0..r1-shift come from r+shift, the rest is fill
-        sub bx,ax
-        cmp bp,bx
-        jg .fl
-        imul ax,[plchh]
-        add dx,ax
-        jmp .q
-.dn:    neg ax                          ; down: rows r0+shift..r1 come from r-shift
-        mov bx,[si+12]
-        add bx,ax
-        cmp bp,bx
-        jl .fl
-        imul ax,[plchh]
-        sub dx,ax
-.q:     call qpl
-        jmp .k
-.fl:    mov bl,[si+3]
-        mov al,0
-        push cx
-        mov cl,[plp]
-        shr bl,cl
-        pop cx
-        test bl,1
-        jz .k
-        mov al,0xFF
-.k:     pop dx
-        cmp al,[es:di]
-        jne .x0
-        inc di
-        inc cx
-        cmp cx,[plbpl]
-        jb .x
-        inc dx
-        cmp dx,[pllines]
-        jb .y
-        inc byte [plp]
-        cmp byte [plp],4
-        jb .p
-        xor ax,ax                       ; ZF=1
-.x0:    pushf
-        mov dx,0x3CE
-        mov ax,0x0004
-        out dx,ax
-        popf
-        pop bp
-        pop es
-        ret
+        jmp plrun                       ; vtshared.inc (S3TESTS runs the S3 mode 6Ah cases)
 
 plstab: ;   AX      BX      CX      DX      c0  c1  r0  r1  shift  -   bit  mode
         dw 0x0601, 0x0E00, 0x0000, 0x1D4F, 0,  79, 0,  29, 1
@@ -1386,19 +752,6 @@ plstab: ;   AX      BX      CX      DX      c0  c1  r0  r1  shift  -   bit  mode
         db 0, 0x80
         dw 0x0D
         dw 0
-; S3 mode 6Ah (800x600x4, 100 bytes a line, 16-line characters, all in the first 64 KB of each plane)
-
-plst6a: dw 0x0601, 0x0E00, 0x0000, 0x2463, 0,  99, 0,  36, 1
-        db 0, 1
-        dw 0x6A
-        dw 0x0702, 0x0500, 0x0305, 0x1440, 5,  64, 3,  20, -2
-        db 0, 2
-        dw 0x6A
-        dw 0x0600, 0x0B00, 0x0102, 0x0503, 2,  3,  1,  5,  99
-        db 0, 4
-        dw 0x6A
-        dw 0
-
 t_time: VS 'D:TEST timings'
         call vnl
         call vflush
@@ -1531,708 +884,10 @@ tm_pcl: mov ax,0x0600
         int 0x10
         ret
 
-; ---------------- graphics engine fill speed (INFO, issue #157) ----------------
-; How long the graphics engine takes to write video memory, in MCLKs a pixel: the measurement #157
-; plans for the POST to choose the display FIFO M (CR54 bits 7-3) from. Observation only, two INFO
-; lines, no verdict: the limits of the speed classes are to be set from these card runs (#157 step
-; 6). The engine writes memory inside the chip, so the result does not depend on the CPU or the bus;
-; the PIT (1.193 MHz on every machine) times it.
-;   column  32 fills 1 pixel wide and 256 lines high, side by side (8192 pixels). The engine
-;           lines are 4 KB apart (CR50: 1024 pixels of 2 bytes, CR31 bit 1 = 1 makes 1024 read as
-;           2048; T32/64 CR50, CR31), more than a DRAM page, so every pixel is an entry cycle: 6-9
-;           MCLKs (T32/64 7.4, by the CR68 timing straps).
-;   row     32 fills 256 pixels wide and 1 line high (8192 pixels, the same bytes in runs of 512):
-;           page mode cycles, 2 MCLKs each (T32/64 7.4), several pixels a cycle on the 32 or 64 bit
-;           memory bus. It checks the column result (#157 step 2).
-; Each line: MCLKs a pixel = PIT counts x MCLK / (1193.182 kHz x 8192), then the time of the best
-; of 3 runs (the shortest) and the MCLK from SR10/SR11 (PLL-1, as t_post). The time includes the
-; 32 commands' register writes; the next command goes into the FIFO while one runs (5 slots free,
-; 9AE8h bit 3 = 0, T32/64 18 GP_STAT), so only the first one's and the last idle read are not
-; hidden. The run is in mode 101h with the screen off (SR01 bit 5, T32/64 SR1), so no display
-; fetch takes memory cycles (#157 step 1), and interrupts off.
-; Engine programming as the ROM's engine_clear (src/rom/mode/clear.inc): CR40 bit 0 = 1, 4AE8h =
-; 0001h (the engine draws in enhanced mode, T32/64 11.4.2), BEE8h index D and E written (POST-32,
-; ENG-1), command bit 0 = 1 (T64-ENG-1), the rectangle fill 40B1h (T32/64 13.3.3.3).
-; Not judged, an INFO line saying so: 4F02h 101h refused (a SKIP line), the engine not idle or
-; not finishing within EF_BOUND PIT counts (about 27 ms; the column run should take 1 to 2 ms).
-; CR31, CR40, CR50 and SR01 are put back, then mode 03h.
-; /V: D:EFL mclk= col= row= ok= (the PIT counts of the three runs each, decimal; 1 when all finished)
-; and the registers as found (CR31, CR50, SR01) and CR68 (the DRAM timing straps).
-
-EF_CMDS  equ 32                         ; fills a run
-EF_PX    equ EF_CMDS*256                ; pixels a run
-EF_DEN   equ (1193182*EF_PX+5000)/10000 ; tenths of an MCLK a pixel = counts x kHz / EF_DEN
-EF_BOUND equ 0x8000                     ; PIT counts a run may take (27 ms)
-ENG_CUR_Y   equ 0x82E8                  ; T32/64 section 18
-ENG_CUR_X   equ 0x86E8
-ENG_MAJ     equ 0x96E8
-ENG_CMD     equ 0x9AE8                  ; written: CMD; read: GP_STAT
-ENG_FCOLOR  equ 0xA6E8
-ENG_WMASK   equ 0xAAE8
-ENG_FMIX    equ 0xBAE8
-ENG_MULTI   equ 0xBEE8
-ENG_ADVFN   equ 0x4AE8
-
-t_efill:
-        VS 'D:TEST engine fill'
-        call vnl
-        call vflush
-        call unlock
-        mov ax,0x4F02
-        mov bx,0x0101
-        int 0x10
-        cmp ax,0x004F
-        je .go
-        SKIPL C_S3,'Engine fill: column and row','4F02h 101h refused'
-        jmp .m3
-.go:    call mclkrd
-        mov [efmk],eax
-        mov al,0x31                     ; the registers as found, put back after the runs
-        call rdcr
-        mov [efcr31],ah
-        mov al,0x40
-        call rdcr
-        mov [efcr40],ah
-        mov al,0x50
-        call rdcr
-        mov [efcr50],ah
-        mov al,0x01
-        call rdsr
-        mov [efsr01],ah
-        mov dx,0x3C4                    ; screen off (SR01 bit 5)
-        mov al,0x01
-        or ah,0x20
-        out dx,ax
-        mov dx,0x3D4
-        mov al,0x40                     ; the engine registers open (CR40 bit 0)
-        mov ah,[efcr40]
-        or ah,0x01
-        out dx,ax
-        mov al,0x31                     ; CR31 bit 1: the engine's 1024 reads as 2048
-        mov ah,[efcr31]
-        or ah,0x02
-        out dx,ax
-        mov ax,0x1050                   ; CR50: 1024 (2048) wide, 2 bytes a pixel
-        out dx,ax
-        mov dx,ENG_ADVFN                ; enhanced mode: the engine draws
-        mov ax,0x0001
-        out dx,ax
-        call pit2
-        xor di,di                       ; 65536 status reads at most (a stopped PIT)
-        mov dword [efel],0
-        pushf
-        cli
-        call rdcnt
-        mov [eflast],ax
-        mov ax,0x0200                   ; idle before the setup (ENG-3)
-        call efwait
-        jc .nidle
-        mov si,efregs
-.rg:    mov dx,[si]
-        test dx,dx
-        jz .rgd
-        mov ax,[si+2]
-        out dx,ax
-        add si,4
-        jmp .rg
-.rgd:   mov ax,0x0200                   ; idle again: 10 writes, the Trio32 FIFO has 8 slots
-        call efwait                     ;   (T32/64 9AE8h)
-        jc .nidle
-        popf
-        jmp .runs
-.nidle: popf
-        jmp .fail
-.runs:  mov si,efcnt                    ; 3 column runs, then 3 row runs
-        mov cx,6
-.r1:    push cx
-        cmp cx,3
-        seta al                         ; AL = 1 column (the first three), 0 row
-        call efrun
-        mov [si],eax
-        pop cx
-        jc .fail
-        add si,4
-        loop .r1
-        mov byte [efok],1
-        jmp .back
-.fail:  mov byte [efok],0
-        mov dx,0x42E8                   ; reset the engine (POST-30)
-        mov ax,0x800F
-        out dx,ax
-        mov ax,0x400F
-        out dx,ax
-.back:  mov dx,0x3D4                    ; the registers back
-        mov al,0x50
-        mov ah,[efcr50]
-        out dx,ax
-        mov al,0x31
-        mov ah,[efcr31]
-        out dx,ax
-        mov al,0x40
-        mov ah,[efcr40]
-        out dx,ax
-        mov dx,0x3C4
-        mov al,0x01
-        mov ah,[efsr01]
-        out dx,ax
-        call pit3
-        call efvlog
-        mov dx,s_efcol
-        mov si,efcnt
-        call efline
-        mov dx,s_efrow
-        mov si,efcnt+12
-        call efline
-.m3:    mov ax,0x0003
-        int 0x10
-        ret
-
-; efrun: one timed run of EF_CMDS fills. AL = 1 column (fill k at x = k, 1 x 256), 0 row (fill k at
-; y = k, 256 x 1). Out: EAX = PIT counts from before the first command to idle, CF = 1 when the
-; engine took EF_BOUND counts (or 65536 status reads in the run: a stopped PIT). Interrupts off inside.
-; Clobbers: EBX, CX, DX, DI.
-efrun:  mov bl,al
-        xor di,di
-        mov dword [efel],0
-        pushf
-        cli
-        call rdcnt
-        mov [eflast],ax
-        xor cx,cx                       ; CX = the fill
-.c:     mov ax,0x0008                   ; 5 FIFO slots free (GP_STAT bit 3 = 0)
-        call efwait
-        jc .r
-        xor ax,ax
-        test bl,bl
-        jz .row
-        mov dx,ENG_CUR_X                ; column: x = k, y = 0, 1 wide, 256 high
-        mov ax,cx
-        out dx,ax
-        mov dx,ENG_CUR_Y
-        xor ax,ax
-        out dx,ax
-        mov dx,ENG_MAJ
-        out dx,ax
-        mov ax,255                      ; MIN_AXIS_PCNT, BEE8h index 0
-        jmp .cmd
-.row:   mov dx,ENG_CUR_X                ; row: x = 0, y = k, 256 wide, 1 high
-        out dx,ax
-        mov dx,ENG_CUR_Y
-        mov ax,cx
-        out dx,ax
-        mov dx,ENG_MAJ
-        mov ax,255
-        out dx,ax
-        xor ax,ax
-.cmd:   mov dx,ENG_MULTI
-        out dx,ax
-        mov dx,ENG_CMD                  ; rectangle fill, +X +Y, draw, bit 0 = 1
-        mov ax,0x40B1
-        out dx,ax
-        inc cx
-        cmp cx,EF_CMDS
-        jb .c
-        mov ax,0x0200                   ; idle (GP_STAT bit 9 = 0)
-        call efwait
-.r:     mov eax,[efel]
-        jc .late
-        popf
-        clc
-        ret
-.late:  popf
-        stc
-        ret
-
-; efwait: read GP_STAT until the bits in AX read 0, adding the PIT counts to [efel] ([eflast] =
-; the last count). CF = 1 when [efel] reaches EF_BOUND or DI (the reads left, 0 = 65536) runs out.
-; Clobbers: AX, DX.
-efwait: push bx
-        push cx
-        mov bx,ax
-.p:     mov dx,ENG_CMD
-        in ax,dx
-        mov cx,ax
-        call rdcnt
-        mov dx,[eflast]
-        mov [eflast],ax
-        sub dx,ax                       ; mode 2 counts down
-        movzx edx,dx
-        add [efel],edx
-        test cx,bx                      ; (clears CF)
-        jz .r
-        cmp dword [efel],EF_BOUND
-        jae .late
-        dec di
-        jnz .p
-.late:  stc
-.r:     pop cx
-        pop bx
-        ret
-
-; efline: DX = the line text, SI = the three PIT counts of a run kind. Prints the line with the
-; MCLKs a pixel and the time of the shortest run and the MCLK, or 'engine did not finish', INFO.
-efline: call puts
-        cmp byte [efok],1
-        je .m
-        PS 'engine did not finish'
-        jmp .i
-.m:     mov eax,[si]                    ; the shortest of the three
-        cmp eax,[si+4]
-        jbe .a
-        mov eax,[si+4]
-.a:     cmp eax,[si+8]
-        jbe .b
-        mov eax,[si+8]
-.b:     push eax
-        mul dword [efmk]                ; tenths of an MCLK a pixel
-        mov ecx,EF_DEN
-        div ecx
-        call pdec10
-        PS ' MCLK/px, '
-        pop eax
-        mov ecx,10000000                ; tenths of a us
-        mul ecx
-        mov ecx,1193182
-        div ecx
-        call pdec10
-        PS ' us at '
-        mov eax,[efmk]
-        call pdec
-        PS ' kHz'
-.i:     mov al,2
-        call ccount
-        mov dx,s_tinfo
-        call puts
-        ret
-
-; efvlog: /V record D:EFL mclk= col= row= cr31= cr50= sr01= cr68= (see the routine block above).
-efvlog: cmp byte [vflag],1
-        jne .r
-        VS 'D:EFL mclk='
-        mov eax,[efmk]
-        call vdec
-        VS ' col='
-        mov si,efcnt
-        call .three
-        VS ' row='
-        call .three
-        VS ' ok='
-        movzx eax,byte [efok]
-        call vdec
-        VS ' cr31='
-        mov al,[efcr31]
-        call vhex2
-        VS ' cr50='
-        mov al,[efcr50]
-        call vhex2
-        VS ' sr01='
-        mov al,[efsr01]
-        call vhex2
-        VS ' cr68='
-        mov al,0x68
-        call rdcr
-        mov al,ah
-        call vhex2
-        call vnl
-.r:     ret
-.three: mov cx,3
-.t:     mov eax,[si]
-        call vdec
-        add si,4
-        dec cx
-        jz .tr
-        VS ','
-        jmp .t
-.tr:    ret
-
-; mclkrd: EAX = MCLK (kHz) from SR10/SR11: VCO = 14318 x (M+2) / (N+2), MCLK = VCO / 2^R (PLL-1,
-; PLL-2; as t_post). The S3 registers unlocked. Keeps the other registers.
-mclkrd: push bx
-        push cx
-        push edx
-        mov al,0x10
-        call rdsr
-        mov bl,ah
-        mov al,0x11
-        call rdsr
-        movzx eax,ah
-        and al,0x7F
-        add eax,2
-        imul eax,eax,14318
-        movzx ecx,bl
-        and cl,0x1F
-        add ecx,2
-        xor edx,edx
-        div ecx
-        mov cl,bl
-        shr cl,5
-        and cl,3
-        shr eax,cl
-        pop edx
-        pop cx
-        pop bx
-        ret
-
-; pit2: PIT channel 0 to mode 2 (rate generator, counts down by 1, count 0 = 65536), for the timing.
-pit2:   pushf
-        cli
-        mov al,0x34
-        out 0x43,al
-        xor al,al
-        out 0x40,al
-        out 0x40,al
-        popf
-        ret
-
-; pit3: PIT channel 0 back to mode 3, except with /V, which keeps mode 2 for its call timing
-; (vdone restores it).
-pit3:   cmp byte [vflag],1
-        je .r
-        pushf
-        cli
-        mov al,0x36
-        out 0x43,al
-        xor al,al
-        out 0x40,al
-        out 0x40,al
-        popf
-.r:     ret
-
-; The fill registers (as engine_clear's, src/rom/mode/clear.inc): the scissors 0-4095 (BEE8h index
-; 1-4), PIX_CNTL 0 (index A), both MB fields 0 (index D, E), every plane written, FRGD_MIX: the
-; foreground colour with the mix NEW (0027h), colour 0.
-efregs: dw ENG_MULTI,0x1000, ENG_MULTI,0x2000, ENG_MULTI,0x3FFF, ENG_MULTI,0x4FFF
-        dw ENG_MULTI,0xA000, ENG_MULTI,0xD000, ENG_MULTI,0xE000
-        dw ENG_WMASK,0xFFFF, ENG_FMIX,0x0027, ENG_FCOLOR,0x0000, 0
-
-; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h (T64-REG-1: T32/64 data
-; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-4).
-
-; ======================================================================
-; Phase 2: the routines
-post_tests:
-        call unlock
-; MCLK PLL check: FAIL 01 for a VCO outside [vcodsmin] to [mvcomax] (PLL-1, PLL-2).
-; WARN 01 for SR10 bit 7 set or N/M below the specified field ranges.
-; WARN 02 for MCLK above the chip and memory rating (MEM-1, V2-MEM-1); INFO instead, with
-; ' board max 70000', for an MCLK inside a board policy (mclkbrd) when nothing else warns or fails.
-; No chip classified (CHIP_NONE): a SKIP line, no chip limit is judged (chip.inc).
-        cmp byte [chip],CHIP_NONE       ; no chip classified: no chip limit is judged (chip.inc)
-        jne .mck
-        SKIPL C_S3,'MCLK PLL (SR10/SR11) vs datasheet','no chip classified, MCLK not assessed'
-        jmp .nok
-.mck:   TB C_S3,'MCLK PLL (SR10/SR11) vs datasheet'
-        call tdots
-        RS 0x10
-        mov [pn],al
-        RS 0x11
-        mov [pm],al
-        mov al,[pn]
-        and al,0x7F                     ; SR10 bit 7 is reserved, not an R bit (V2-PLL-3)
-        mov ah,[pm]
-        call pllcalc                    ; -> [vco],[fout] kHz
-        PS 'MCLK '
-        mov eax,[fout]
-        call pkhz
-        PS ' VCO '
-        mov eax,[vco]
-        call pkhz
-        mov eax,[vcodsmin]
-        cmp [vco],eax
-        jb .f1                          ; VCO out of the hard range: FAIL
-        mov eax,[mvcomax]
-        cmp [vco],eax
-        ja .f1
-        jmp .c1
-.f1:    FAILB 1
-.c1:    test byte [pn],0x80             ; reserved bit set: WARN
-        jz .c1b
-        WARNB 1
-.c1b:   test byte [pn],0x1F             ; WARN 01 for N below its documented range
-        jnz .c1c
-        WARNB 1
-.c1c:   test byte [pm],0x7F             ; M below the data book range 1-127: WARN
-        jnz .c2
-        WARNB 1
-.c2:    RC 0x36
-        mov [tmpb],al
-        PS ' CR36='
-        mov al,[tmpb]
-        call phex2
-        call mclklim                    ; the chip's and memory type's maximum (MEM-1, V2-MEM-1)
-        cmp [fout],eax
-        jbe .ok
-        mov eax,[fout]
-        call mclkbrd                    ; inside a board policy (86C764X up to 70 MHz): INFO
-        jc .brd
-        WARNB 2                         ; above the data book maximum (MEM-1/V2-MEM-1): WARN,
-        jmp .ok                         ; not FAIL - stock BIOSes and cards run a higher MCLK
-.brd:   PS ' board max 70000'
-        cmp word [fails],0              ; a FAIL or another WARN keeps its verdict
-        jne .ok
-        cmp word [warns],0
-        jne .ok
-        mov byte [infoflag],1
-.ok:    call tend
-.nok:   cmp byte [chip],CHIP_T64V2      ; SR1A exists on the Trio64V2 only
-        je .s1a
-        SKIPL C_S3,'SR1A bit 4 (FCTD) set at POST','SR1A is a Trio64V2 register'
-        SKIPL C_S3,'PCI subsystem ID: ROM 40h, CR81-84','CR81-CR84 are Trio64V2 registers'
-        jmp .x
-.s1a:   call unlock
-        TB C_S3,'SR1A bit 4 (FCTD) set at POST'
-        call tdots
-        RS 0x1A
-        mov [tmpb],al
-        PS 'SR1A='
-        mov al,[tmpb]
-        call phex2
-        test byte [tmpb],0x10
-        jnz .s1
-        FAILB 1
-.s1:    call tend
-        call unlock
-        TB C_S3,'PCI subsystem ID: ROM 40h, CR81-84'
-        call tdots
-        push es
-        mov ax,0xC000
-        mov es,ax
-        mov eax,[es:0x40]
-        pop es
-        mov [subrom],eax
-        mov si,subcr                    ; CR81-CR84 -> subcr, low byte first
-        mov ah,0x81
-.sc:    mov al,3
-        push ax
-        call readreg
-        mov [si],al
-        pop ax
-        inc si
-        inc ah
-        cmp ah,0x85
-        jb .sc
-        mov ax,0xB10A                   ; PCI configuration dword 2Ch
-        mov bx,[chipbx]
-        mov di,0x2C
-        int 0x1A
-        mov [subpci],ecx
-        RC 0x37
-        mov [tmpb],al
-        PS 'ROM '
-        mov eax,[subrom]
-        call phex8
-        PS ' CR '
-        mov eax,[subcr]
-        call phex8
-        PS ' PCI '
-        mov eax,[subpci]
-        call phex8
-        PS ' CR37='
-        mov al,[tmpb]
-        call phex2
-        test byte [tmpb],0x04
-        jz .p1
-        FAILB 1
-.p1:    mov eax,[subrom]
-        cmp eax,[subcr]
-        je .p2
-        FAILB 2
-.p2:    cmp eax,[subpci]
-        je .p3
-        FAILB 4
-.p3:    call tend
-.x:     ret
-
-phex8:  push eax                        ; print EAX as 8 hex digits
-        shr eax,16
-        call phex4
-        pop eax
-        push eax
-        call phex4
-        pop eax
-        ret
-
-; AL = SR12 (DCLK N and R) -> CF=1 when it holds a reserved R code: on the Trio64V2 ([r3bit]) bit 7 is
-; the third R bit and only 100b (divide by 16) of the codes with bit 7 set is defined (Trio64V2
-; datasheet section 3.6, V2-PLL-3). Keeps every register.
-
-rcheck: cmp byte [r3bit],1
-        jne .ok
-        test al,0x80
-        jz .ok
-        test al,0x60
-        jz .ok
-        stc
-        ret
-.ok:    clc
-        ret
-
-; AL = N byte (SR10/SR12 style), AH = M byte -> [vco], [fout] in kHz
-
-; PLL: f = 14.31818 MHz * (M+2) / ((N+2) * 2^R); R is 2 bits, plus bit 7 of the N byte on the Trio64V2.
-
-pllcalc:
-        push ebx
-        push ecx
-        push edx
-        movzx ecx,al
-        and cl,0x1F
-        add ecx,2
-        movzx ebx,ah
-        and bl,0x7F
-        add ebx,2
-        mov dl,al
-        shr dl,5
-        and dl,3
-        test al,0x80
-        jz .r
-        cmp byte [r3bit],1              ; bit 7 is R bit 2 on the Trio64V2 only
-        jne .r
-        or dl,4
-.r:     mov [prr],dl
-        mov eax,14318
-        imul eax,ebx
-        xor edx,edx
-        div ecx
-        mov [vco],eax
-        mov cl,[prr]
-        shr eax,cl
-        mov [fout],eax
-        pop edx
-        pop ecx
-        pop ebx
-        ret
-
-psd:    push si                         ; print the '$' string at DX to the log
-        push ax
-        mov si,dx
-.l:     lodsb
-        cmp al,'$'
-        je .e
-        call putc
-        jmp .l
-.e:     pop ax
-        pop si
-        ret
-
-pkhz:   push eax                        ; print EAX kHz as MHz with 2 decimals
-        push edx
-        push ebx
-        xor edx,edx
-        mov ebx,1000
-        div ebx
-        push edx
-        call pdec
-        mov al,'.'
-        call putc
-        pop eax
-        xor edx,edx
-        mov ebx,10
-        div ebx
-        cmp eax,10
-        jae .t
-        push eax
-        mov al,'0'
-        call putc
-        pop eax
-.t:     call pdec
-        PS 'MHz'
-        pop ebx
-        pop edx
-        pop eax
-        ret
-
-
-; ======================================================================
-; known starting point and clean exit
-SCRSAVE equ 0x8000                      ; DOS screen copy at scrseg:8000 (state buffers use 0-7FFF)
-
-; Remember the DOS screen (mode, cursor, font height, text pages) so it can be put back at the end.
-
-save_screen:
-        mov ah,0x0F
-        int 0x10
-        and al,0x7F
-        mov [omode],al
-        mov [opage],bh
-        mov ah,3
-        int 0x10
-        mov [ocur],dx
-        mov [oshape],cx
-        push ds
-        push es
-        xor ax,ax
-        mov ds,ax
-        mov al,[0x484]
-        mov ah,[0x485]
-        mov si,[0x44E]
-        pop es
-        pop ds
-        mov [orows],ax
-        mov [ostart],si
-        cmp byte [omode],3
-        ja .x
-        push ds
-        push es
-        mov es,[scrseg]
-        mov di,SCRSAVE
-        mov ax,0xB800
-        mov ds,ax
-        xor si,si
-        mov cx,0x4000                   ; all 32 KB of text pages
-        rep movsw
-        pop es
-        pop ds
-.x:     ret
-
-restore_screen:
-        cmp byte [omode],3
-        jbe .t
-        mov ax,3
-        int 0x10
-        ret
-.t:     movzx ax,byte [omode]
-        int 0x10
-        mov ah,[orows+1]                ; font height the prompt had
-        cmp ah,8
-        jne .f14
-        mov ax,0x1112
-        xor bl,bl
-        int 0x10
-        jmp .c
-.f14:   cmp ah,14
-        jne .c
-        mov ax,0x1111
-        xor bl,bl
-        int 0x10
-.c:     push ds
-        push es
-        mov ax,0xB800
-        mov es,ax
-        xor di,di
-        mov ds,[cs:scrseg]
-        mov si,SCRSAVE
-        mov cx,0x4000
-        rep movsw
-        pop es
-        pop ds
-        mov al,[opage]
-        mov ah,5
-        int 0x10
-        mov ah,1
-        mov cx,[oshape]
-        int 0x10
-        mov ah,2
-        mov bh,[opage]
-        mov dx,[ocur]
-        int 0x10
-        ret
-
 ; Known starting point. INFO: the registers as found. Then mode 03, a baseline snapshot of the
 ; registers in statelist, and all of VRAM zeroed through the 64 KB window (fail bit 1: 4F02 101h failed).
 
 setup:  ; log what the card looked like, then put it into a known state
-        call unlock
         TB C_VGA,'Initial state: mode '
         mov al,[omode]
         call phex2
@@ -2263,7 +918,6 @@ setup:  ; log what the card looked like, then put it into a known state
         call flush
         mov ax,3
         int 0x10
-        call unlock
         mov si,statelist
         mov cx,STATEN
         mov di,basesnap
@@ -2279,7 +933,6 @@ setup:  ; log what the card looked like, then put it into a known state
         mov word [banks],0              ; no memory size from 4F00
         mov ax,3
         int 0x10
-        call unlock
         call tdots
         PS 'VRAM not zeroed: no VESA BIOS (4F00)'
         mov byte [infoflag],1
@@ -2294,7 +947,6 @@ setup:  ; log what the card looked like, then put it into a known state
         FAILB 1
 .z:     mov ax,3
         int 0x10
-        call unlock
         call tdots
         movzx eax,word [banks]
         shl eax,6
@@ -2303,33 +955,10 @@ setup:  ; log what the card looked like, then put it into a known state
         call tend
         ret
 
-zero_vram:                              ; all banks to 0 through the 64K window, CF if 4F02 failed
-        mov ax,0x4F02
-        mov bx,0x0101
-        int 0x10
-        cmp ax,0x004F
-        jne .f
-        xor si,si
-.b:     call setbank
-        push es
-        mov ax,0xA000
-        mov es,ax
-        xor di,di
-        xor eax,eax
-        mov cx,0x4000
-        rep stosd
-        pop es
-        inc si
-        cmp si,[banks]
-        jb .b
-        clc
-        ret
-.f:     stc
-        ret
-
 ; Leave the card in a known state. Mode 03 must give the same registers as the baseline from setup
-; (WARN 01 if not, the differences are printed), the S3 extensions must be off (fail 4), then VRAM is
-; zeroed again (fail 1) and mode 03 set.
+; (WARN 01 if not, the differences are printed), then VRAM is zeroed again (fail 1) and mode 03 set.
+; The standard registers only: the S3 extensions after the tests (the old fail 4 here) and the S3
+; registers against their baseline are S3TESTS's cleanup.
 
 cleanup:
         PS 13,10,'--- Final state ---',13,10
@@ -2337,7 +966,6 @@ cleanup:
         call flush
         mov ax,3
         int 0x10
-        call unlock
         call tdots
         mov si,statelist
         mov cx,STATEN
@@ -2353,10 +981,7 @@ cleanup:
         je .s
         PS 'leftover from the tests'
         WARNB 1
-.s:     mov si,vgaext
-        mov dx,4
-        call extchk
-        call tend
+.s:     call tend
         TB C_VGA,'Cleanup: VRAM zeroed, mode 03'
         call flush
         cmp byte [novesa],1             ; no VESA BIOS: no banked window, VRAM left as it is
@@ -2392,46 +1017,6 @@ novesa_lines:
         SKIPL C_VBE,'VESA modes, functions, bench, pass 2','no VESA BIOS (4F00)'
         ret
 
-; grpname: the /G tag at DS:SI -> AX = its group bit (G_*), 0 = no such tag; SI past the tag when
-; found. Letters are compared without case; a tag ends at any character that is no letter or digit
-; (a comma, a space, the CR of the command line). Keeps BX, CX, DX, DI.
-grpname:
-        push bx
-        push cx
-        push di
-        mov bx,grptab
-.t:     mov ax,[bx]                     ; the group's bit, 0 = the end of the table
-        or ax,ax
-        jz .r
-        mov di,[bx+2]
-        push si
-.c:     mov cl,[di]
-        inc di
-        lodsb
-        or al,0x20                      ; lower case; a comma, space or CR stays no letter
-        or cl,cl
-        jz .e
-        cmp al,cl
-        je .c
-.n:     pop si                          ; not this tag: the next one
-        add bx,4
-        jmp .t
-.e:     dec si                          ; the table tag ended: so must the one given
-        cmp al,'0'
-        jb .ok
-        cmp al,'9'
-        jbe .n
-        cmp al,'a'
-        jb .ok
-        cmp al,'z'
-        jbe .n
-.ok:    add sp,2                        ; drop the saved SI: SI stays past the tag
-        mov ax,[bx]
-.r:     pop di
-        pop cx
-        pop bx
-        ret
-
 ; The /G tags and their bits (the header lists what each group holds); dw 0 ends the table.
 grptab: dw G_POST,gt_post, G_CORE,gt_core, G_VGAMODES,gt_vgamodes, G_BIOSFN,gt_biosfn
         dw G_VESAMODES,gt_vesamodes, G_VESAFN,gt_vesafn, G_BENCH,gt_bench, G_PASS2,gt_pass2
@@ -2449,7 +1034,7 @@ gt_pass2 db 'pass2',0
 ; of most of its tests. Keeps no registers.
 gskips: test byte [groups],G_POST
         jnz .1
-        SKIPL 0,'Group post: ROM checksum, chip ID, POST state','not selected (/G)'
+        SKIPL 0,'Group post: ROM checksum','not selected (/G)'
 .1:     test byte [groups],G_CORE
         jnz .2
         SKIPL C_VGA,'Group core: mode-set clear, font load, scrolls, AH=09h, timing','not selected (/G)'
@@ -2461,75 +1046,36 @@ gskips: test byte [groups],G_POST
         SKIPL C_VGA,'Group biosfn: VGA BIOS functions','not selected (/G)'
 .4:     test byte [groups],G_VESAMODES
         jnz .5
-        SKIPL C_VBE,'Group vesamodes: 4F00h, VESA and S3 SVGA modes','not selected (/G)'
+        SKIPL C_VBE,'Group vesamodes: 4F00h, VESA modes','not selected (/G)'
 .5:     test byte [groups],G_VESAFN
         jnz .6
         SKIPL C_VBE,'Group vesafn: VESA functions','not selected (/G)'
 .6:     test byte [groups],G_BENCH
         jnz .7
-        SKIPL C_S3,'Group bench: #200 bench observations','not selected (/G)'
+        SKIPL C_VBE,'Group bench: #200 bench observations','not selected (/G)'
 .7:     test byte [groups],G_PASS2
         jnz .8
         SKIPL C_VGA,'Group pass2: VGA modes after a VESA mode','not selected (/G)'
 .8:     ret
 
-; The S3 lock registers as the card had them before the run (SR08, CR38, CR39): the tests unlock
-; them, and restore_locks writes them back at the end so the card is left locked as it was. Putting
-; them back as found is the project contract CONV-8, not a data-book rule; writing the old value
-; relocks, as any value without the key does (T64-REG-1).
-save_locks:
-        RS 0x08
-        mov [olock],al
-        RC 0x38
-        mov [olock+1],al
-        RC 0x39
-        mov [olock+2],al
-        ret
-
-restore_locks:                          ; CR39, CR38, then SR08 (T64-REG-1)
-        push ax
-        push dx
-        call crtcport
-        mov al,0x39
-        mov ah,[olock+2]
-        out dx,ax
-        mov al,0x38
-        mov ah,[olock+1]
-        out dx,ax
-        mov dx,0x3C4
-        mov al,0x08
-        mov ah,[olock]
-        out dx,ax
-        pop dx
-        pop ax
-        ret
-
-; registers shown in the initial state line
-
-showlist: db 0,0, 2,0x10, 2,0x11, 2,0x12, 2,0x13, 2,0x15, 2,0x18, 2,0x1A
-        db 3,0x31, 3,0x36, 3,0x3A, 3,0x42, 3,0x50, 3,0x51, 3,0x58, 3,0x59, 3,0x5A
-        db 3,0x5D, 3,0x5E, 3,0x67, 3,0x69, 3,0x6A, 3,0x6D, 3,0x90, 3,0x91
+; registers shown in the initial state line: the standard ones a mode set programs (the S3 registers
+; are in S3TESTS's initial state line)
+showlist: db 0,0, 2,0x01, 2,0x04, 3,0x09, 3,0x13, 3,0x14, 3,0x17, 5,0x05, 5,0x06
         dw 0xFFFF
-; registers compared between the start and the end (mode 03 both times). SR12/SR13 (DCLK PLL) are
-; left out: mode 03 uses clock select 1 (28 MHz), so they only hold whatever the last VESA mode set
+; registers compared between the start and the end (mode 03 both times): MISC, SR01-04, CR00-18,
+; GR05, GR06 and AR10 (the S3 part of the old list is S3TESTS's: s3state)
 
-statelist: db 0,0, 2,1, 2,2, 2,3, 2,4, 2,0x0A, 2,0x0B, 2,0x0D, 2,0x10, 2,0x11
-        db 2,0x15, 2,0x18, 2,0x1A
+statelist: db 0,0, 2,1, 2,2, 2,3, 2,4
 %assign i 0
 %rep 25
         db 3,i
 %assign i i+1
 %endrep
-        db 3,0x31, 3,0x32, 3,0x33, 3,0x35, 3,0x3A, 3,0x3C, 3,0x40, 3,0x42
-        db 3,0x43, 3,0x50, 3,0x51, 3,0x53, 3,0x54, 3,0x58, 3,0x59, 3,0x5A, 3,0x5D
-        db 3,0x5E, 3,0x60, 3,0x65, 3,0x66, 3,0x67, 3,0x69, 3,0x6A, 3,0x6B, 3,0x6C
-        db 3,0x90
         db 5,5, 5,6, 4,0x10
 STATEN  equ ($-statelist)/2
 
 ; ======================================================================
 ; VGA pass
-VENT    equ 114
 
 ; All entries of vgaref: modes 00h-06h, 0Dh, 0Eh, 10h-13h at 400/480 lines, then 07h and 0Fh last (a
 ; mono mode changes the 0065h/0066h the next mode set leaves). VGATEST has no 350-line variants, so
@@ -2549,139 +1095,20 @@ vga_pass:
         jmp .l
 .d:     ret
 
-prevesa dw 0x4101,0x0111,0x0105,0x0103,0x4111,0x0101,0x0112,0x0107,0x4103,0x0131,0x0133,0x0102,0x0120
-        dw 0x0101,0x0101                   ; 07h and 0Fh (the last two entries)
-
-; pvset: pass 2 picks the VESA mode it sets before a VGA mode and prints it. In: AX = the
-; wanted mode (prevesa, or 4101h before Mode X). Out: [pvmode] = the mode to set: the wanted one when
-; 4F01h reports it as supported (ModeAttributes bit 0; with bit 14, a linear request, also bit 7, linear
-; frame buffer available, without it bit 6 clear, windowed access available, VBE 2.0), else the same mode banked, else 0101h, else 0 (none: the VGA mode
-; is then set from the state it is in). Prints " after <mode>", " after <mode> (<wanted> not
-; offered)" or " after no VESA mode (<wanted> not offered)". Earlier, pass 2 set the wanted mode
-; without looking at the 4F02h result, so on a BIOS without a linear frame buffer or the S3 mode
-; numbers (such as a VBE 1.2 BIOS) a line said "after 4101" when 4F02h had refused it. Keeps all
-; registers.
-
-pvset:  pusha
-        mov [pvwant],ax
-        mov cx,ax
-        call pvok
-        jnc .y
-        and cx,0xBFFF                   ; the same mode banked
-        call pvok
-        jnc .y
-        mov cx,0x0101
-        call pvok
-        jnc .y
-        xor cx,cx
-.y:     mov [pvmode],cx
-        PS ' after '
-        jcxz .none
-        mov ax,cx
-        call phex4
-        cmp cx,[pvwant]
-        je .x
-        jmp .nl
-.none:  PS 'no VESA mode'
-.nl:    PS ' ('
-        mov ax,[pvwant]
-        call phex4
-        PS ' not offered) '             ; the space: a long line runs past the dots
-.x:     popa
-        ret
-
-; pvok: CX = mode (bit 14 = linear) -> CF clear when 4F01h returns 004Fh with ModeAttributes bit 0
-; set, and for a linear request bit 7 set too, for a banked request bit 6 clear (D6 = 1: windowed
-; memory mode not available, VBE 2.0 Function 01h; a VBE 1.2 BIOS returns the bit as 0). Keeps all
-; registers. Earlier, a banked request did not look at D6, so the banked fallback could pick a
-; mode that has only a linear frame buffer.
-
-pvok:   pusha
-        mov dx,cx
-        and cx,0x01FF
-        mov di,mibuf
-        mov byte [di],0
-        mov ax,0x4F01
-        int 0x10
-        cmp ax,0x004F
-        jne .no
-        test byte [mibuf],1
-        jz .no
-        test dh,0x40
-        jz .bk
-        test byte [mibuf],0x80
-        jz .no
-        jmp .ok
-.bk:    test byte [mibuf],0x40          ; banked: D6 = 1 is no windowed access
-        jnz .no
-.ok:    popa
-        clc
-        ret
-.no:    popa
-        stc
-        ret
-
-; pvmset: in pass 2, 4F02h with BX = [pvmode], the mode pvset chose (no call when it is 0). Out:
-; [pvax] = the AX of the first refused 4F02h call since pvclr, 004Fh while none was refused: a
-; mode line sets the VESA mode again for the second try of a DAC check (dac_mode), and earlier
-; a refusal there was overwritten or never checked. Keeps all registers.
-
-pvmset: pusha
-        cmp byte [pass],2
-        jne .x
-        mov bx,[pvmode]
-        or bx,bx
-        jz .x
-        mov ax,0x4F02
-        int 0x10
-        cmp ax,0x004F
-        je .x
-        cmp word [pvax],0x004F
-        jne .x                          ; keep the first refusal of the line
-        mov [pvax],ax
-.x:     popa
-        ret
-
-; pvclr: at the start of a VGA or Mode X line: no refusal yet, none reported. Keeps all registers.
-
-pvclr:  mov word [pvax],0x004F
-        mov byte [pvrep],0
-        ret
-
-; pvchk: after pvmset, fail bit 80h when 4F02h refused a mode that 4F01h had reported as supported
-; (pvok: ModeAttributes D0, and D7 for a linear request or D6 clear for a banked one; VBE 2.0
-; functions 01h and 02h, status 004Fh): prints " 4F02h AX=<status>", once per line (pvrep), so it
-; can run again after the DAC check. Keeps all registers.
-
-pvchk:  cmp word [pvax],0x004F
-        je .x
-        cmp byte [pvrep],0
-        jne .x
-        mov byte [pvrep],1
-        push ax
-        PS ' 4F02h AX='
-        mov ax,[pvax]
-        call phex4
-        PS ' '
-        pop ax
-        FAILB 0x80
-.x:     ret
-
 ; One VGA mode against the IBM reference. Fail bits:
 ;   1  MISC, FEAT or CRTC register (CR00-18) differs from IBM: the 27 places vgamask marks, the
 ;      registers VGATEST's tables give (detail lines show which); VGATEST gives no sequencer,
 ;      attribute or graphics controller values, so those are not compared (leak review, 21 Nov 2026)
 ;   2  AH=1Bh state block differs from IBM (bit 4 of +2Dh ignored), or AH=0Fh mode/columns/page wrong
-;   4  an S3 extension is still on (vgaext: clock select, CR31, CR58, CR67, CR51, CR43, CR5D, CR5E,
-;      CR69, SR15, SR18; which of these a mode set clears is the data books' register meaning, not a
-;      per-mode choice of a BIOS)
+;   4  (not used since issue #253: an S3 extension still on is S3TESTS's line of the mode)
 ;   8  measured refresh more than 1.5 Hz from the reference (70 Hz, 60 Hz for 11h/12h)
 ;   10 memory test of the mode's video memory failed
 ;   20 default DAC not loaded as IBM does: 256-colour table (13h), CGA palette (04h-06h, 0Dh, 0Eh),
 ;      EGA palette (all others, also in 350-line text); the same entry wrong on a second read and
 ;      again after the mode set is made a second time (dac_mode). In 07h and 0Fh a palette other
 ;      than the mono formula (dac_mono) is warn bit 1 instead
-;   40 measured refresh does not match the rate predicted from the CRTC and clock registers
+;   40 measured refresh does not match the rate predicted from the standard CRTC and clock
+;      registers (predict: MISC clock select 0 or 1, SR01, CR00, CR06, CR07)
 ;   80 pass 2: 4F02h refused the VESA mode set before, which 4F01h reported as supported (pvchk)
 ; Warn bit 1: mode 10h and 0Fh report 21 rows / 16 lines in AH=1Bh because the 8x14 font is missing
 ;   (known; IBM's MODE-5 text grid of the 350-line graphics modes is 25 rows / 14 lines); in 07h and
@@ -2796,12 +1223,8 @@ vga_one:
         mov bh,[si]
         mov ax,0x0007
         call mm_add
-        ; S3 extensions must be inactive in VGA modes
-.ext:   mov si,vgaext
-        mov dx,4
-        call extchk
         ; refresh
-        call measure
+.ext:   call measure
         mov [hz],ax
         mov si,[ent]
         movzx bx,byte [si+2]
@@ -2824,7 +1247,6 @@ vga_one:
         call putc
         movzx eax,word [phz]
         call pdec10
-        xor ax,ax
         call lineinfo
         ; default DAC loaded by the mode set, as the IBM VGA BIOS does it:
         ; 13h the 256-colour table, 04h-06h/0Dh/0Eh (200 lines) the CGA palette, 07h/0Fh the mono
@@ -2871,26 +1293,6 @@ vga_one:
         mov bl,0x30
         int 0x10
 .e5:    call tend
-        ret
-
-; Mode set of the current entry [ent], as vga_one makes it: in pass 2 first the VESA mode pvset
-; chose ([pvmode], none when 0), for a 350-line entry AH=12h BL=30h AL=01h, then AH=00h, then the
-; S3 unlock. Also the second try of a DAC check (dac_mode). In: [ent], [pass], [pvmode]. Keeps all
-; registers.
-
-vmset:  pusha
-        call pvmset                     ; pass 2: the VESA mode pvset chose, its 4F02h result in [pvax]
-        mov si,[ent]
-        test byte [si+1],0x80
-        jz .s400
-        mov ax,0x1201                   ; 350-line variant: alternate select 350 scan lines
-        mov bl,0x30
-        int 0x10
-        mov si,[ent]
-.s400:  movzx ax,byte [si]
-        int 0x10
-        call unlock
-        popa
         ret
 
 ; DAC 0-63 after the mode set. [cgapal]=0: EGA 64-colour palette, colour bits 5-0 = r g b R G B,
@@ -3314,43 +1716,11 @@ mplan:  push es
         stc
         ret
 
-; ======================================================================
-; Mode X family: misc, hz10, count, regs...
-
-mxtab:  db 0x63
-        dw 701
-        db 2
-        dw 0x0014,0xE317
-        db 'Mode Y 320x200 unchained$'
-        db 0xE3
-        dw 599
-        db 10
-        dw 0x0D06,0x3E07,0x4109,0xEA10,0xAC11,0xDF12,0x0014,0xE715,0x0616,0xE317
-        db 'Mode X 320x240$'
-        db 0x63
-        dw 701
-        db 3
-        dw 0x4009,0x0014,0xE317
-        db 'Mode X 320x400$'
-        db 0xE7
-        dw 602
-        db 17                           ; 17 register writes (the 0 word after them is padding)
-        dw 0x6B00,0x5901,0x5A02,0x8E03,0x5E04,0x8A05,0x0D06,0x3E07,0x4109,0xEA10,0xAC11,0xDF12,0x2D13,0x0014,0xE715,0x0616,0xE317
-        dw 0x0000
-        db 'Mode X 360x240$'
-        db 0xE7
-        dw 602
-        db 17
-        dw 0x6B00,0x5901,0x5A02,0x8E03,0x5E04,0x8A05,0x0D06,0x3E07,0x4009,0xEA10,0xAC11,0xDF12,0x2D13,0x0014,0xE715,0x0616,0xE317
-        dw 0x0000
-        db 'Mode X 360x480$'
-        db 0
-
 ; Mode X family (unchained 256-colour modes made from 13h by register writes, as games do) and
 ; 80x50 text (AX=1112h). Fail bits: 1 font height (CR09) wrong in 80x50, 2 BIOS data rows/height
-; wrong, 4 S3 extension left on, 8 refresh off by more than 1.5 Hz, 10 planar memory test,
-; 40 refresh vs register prediction, 80 pass 2: 4F02h refused the VESA mode set before, which 4F01h
-; reported as supported (pvchk). Expect PASS.
+; wrong, 8 refresh off by more than 1.5 Hz, 10 planar memory test, 40 refresh vs register
+; prediction, 80 pass 2: 4F02h refused the VESA mode set before, which 4F01h reported as supported
+; (pvchk). Expect PASS. Bit 4 (an S3 extension left on) is S3TESTS's since issue #253.
 
 modex_all:
         mov si,mxtab
@@ -3359,13 +1729,7 @@ modex_all:
         mov [ent],si
         call modex_one
         mov si,[ent]
-        movzx cx,byte [si+3]
-        add si,4
-        shl cx,1
-        add si,cx
-.s:     lodsb
-        cmp al,'$'
-        jne .s
+        call mxnext
         jmp .l
 .t:     ; 80x50 text
         TB C_VGA,'Text 80x50 (AX=1112)'
@@ -3378,7 +1742,6 @@ modex_all:
         mov ax,0x1112
         xor bl,bl
         int 0x10
-        call unlock
         call tdots
         push es
         xor ax,ax
@@ -3394,10 +1757,7 @@ modex_all:
         cmp al,7
         je .t3
         FAILB 1
-.t3:    mov si,vgaext
-        mov dx,4
-        call extchk
-        call measure
+.t3:    call measure
         mov [hz],ax
         sub ax,701
         jns .t4
@@ -3416,57 +1776,19 @@ modex_all:
 ; One Mode X variant: mode 13h, then sequencer/misc/CRTC writes from mxtab, measure, memory test.
 
 modex_one:
+        mov byte [tcat],C_VGA           ; Mode X / Mode Y
         call tbeginx
         mov si,[ent]
-        movzx cx,byte [si+3]
-        add si,4
-        shl cx,1
-        add si,cx
-        cmp word [si],0
-        jne .n
-        add si,2
-.n:     mov dx,si
+        call mxname
         call puts
         cmp byte [pass],2
         jne .n2
         mov ax,0x4101
         call pvset                      ; 4101h, or the mode the 4F01 list offers instead
 .n2:    call flush
-        call pvclr
-        call pvmset                     ; pass 2: the VESA mode pvset chose, its 4F02h result in [pvax]
-        mov ax,0x13
-        int 0x10
-        call unlock
-        mov si,[ent]
-        mov dx,0x3C4
-        mov ax,0x0604
-        out dx,ax
-        mov ax,0x0100
-        out dx,ax
-        mov dx,0x3C2
-        mov al,[si]
-        out dx,al
-        mov dx,0x3C4
-        mov ax,0x0300
-        out dx,ax
-        mov dx,0x3D4
-        mov al,0x11
-        out dx,al
-        inc dx
-        in al,dx
-        and al,0x7F
-        out dx,al
-        dec dx
-        movzx cx,byte [si+3]
-        add si,4
-.r:     lodsw
-        out dx,ax
-        loop .r
+        call mxset                      ; vtshared.inc: 13h and the entry's register writes
         call pvchk
         call tdots
-        mov si,vgaext
-        mov dx,4
-        call extchk
         call measure
         mov [hz],ax
         mov si,[ent]
@@ -3488,7 +1810,6 @@ modex_one:
         call putc
         movzx eax,word [phz]
         call pdec10
-        xor ax,ax
         call lineinfo
         call mplan
         jnc .m
@@ -5457,7 +3778,6 @@ saverest:
         mov dh,1
         mov cx,0x0203
         int 0x10
-        call unlock
         mov si,vgalist                  ; the state before the save: what the restore must give back
         mov cx,62
         mov di,snapB
@@ -5478,7 +3798,6 @@ saverest:
         mov cx,7
         int 0x10
         pop es
-        call unlock
         mov si,vgalist
         mov cx,62
         mov di,snapA
@@ -5892,7 +4211,6 @@ dswitch:
         int 0x10
         TB C_VGA,'AH=12 BL=35 display switch'
         call tdots
-        call unlock
         mov si,vgalist                  ; the state before the switch: what AX=1203h must give back
         mov cx,62
         mov di,snapB
@@ -5967,8 +4285,7 @@ dswitch:
         cmp al,1
         jne .r
         WARNB 1
-.r:     call unlock
-        mov si,vgalist
+.r:     mov si,vgalist
         mov cx,62
         mov di,snapA
         call snap
@@ -6285,9 +4602,10 @@ misc_bios:
         call tend
         ret
 
-; Vertical display end from CR12, CR07 bits 1/6 and CR5E bit 1, plus 1.
+; Vertical display end from CR12 and CR07 bits 1/6, plus 1 (the standard bits: the VGA modes these
+; tests set have no S3 overflow bit on, S3TESTS checks it).
 
-getvde: RC 0x12                         ; -> AX = vertical display end + 1 (incl. CR5E)
+getvde: RC 0x12                         ; -> AX = vertical display end + 1
         movzx bx,al
         RC 7
         test al,2
@@ -6296,11 +4614,7 @@ getvde: RC 0x12                         ; -> AX = vertical display end + 1 (incl
 .1:     test al,0x40
         jz .2
         or bh,2
-.2:     RC 0x5E
-        test al,2
-        jz .3
-        or bh,4
-.3:     mov ax,bx
+.2:     mov ax,bx
         inc ax
         ret
 
@@ -6312,9 +4626,11 @@ getvde: RC 0x12                         ; -> AX = vertical display end + 1 (incl
 ;               list inside the caller's buffer
 ;   OEM string  INFO
 ;   4F00 VBE2   fail 1 status/signature or wrote past 512 bytes; vendor/product/revision printed
-;   modes       fail 1 a standard mode 100h-107h or 110h-11Ah missing from the list (Trio64V2; INFO
-;               on the other chips: VBE requires no mode, their BIOS may list fewer)
-;   4F08        fail 1 claims an 8-bit DAC or reports other than 6 bits (the DAC is 6 bit)
+;   modes       INFO, the standard modes 100h-107h and 110h-11Ah missing from the list (VBE requires
+;               no mode; the Trio64V2 rule that its BIOS lists them all is S3TESTS's)
+;   4F08        fail 1 BL=01h (get) does not report the width BL=00h BH=08h set (status 004Fh, BH = the
+;               width), or not 6 bits when that set was refused (the VGA DAC's width). The width is
+;               put back to 6 bits. That the S3 DAC is 6 bits only (no 8-bit claim) is S3TESTS's
 ;   4F04        fail 1 state buffer size call failed
 ;   4F0A        fail 1 no protected mode interface
 ;   4F01 guard  fail 1 4F01 writes past 256 bytes
@@ -6484,16 +4800,12 @@ vesa_global:
 .miss:  mov ax,bx
         call phex4
         call sp1
-        cmp byte [chip],CHIP_T64V2      ; VBE requires no mode: a BIOS lists the modes it implements, so a
-        je .mf                          ; missing one is WARN, not FAIL
-        mov byte [infoflag],1
-        jmp .fnd
-.mf:    WARNB 1
+        mov byte [infoflag],1           ; VBE requires no mode: a BIOS lists the modes it implements
 .fnd:   pop si
         jmp .rq
 .rqd:   call tend
-        ; 4F08: DAC is 6 bit only
-        TB C_VBE,'4F08 DAC width (6 bit hardware)'
+        ; 4F08: the width set is the width read back
+        TB C_VBE,'4F08 DAC width set/get'
         call tdots
         mov ax,0x4F08
         mov bx,0x0800
@@ -6504,19 +4816,21 @@ vesa_global:
         mov bx,0x0001
         int 0x10
         mov [tmpw3],bx
+        mov ax,0x4F08                   ; back to 6 bits
+        mov bx,0x0600
+        int 0x10
         mov ax,[tmpw]
         call phex4
         call sp1
         mov al,[tmpw3+1]
         call phex2
-        cmp byte [tmpw3+1],6
-        jne .f8
+        mov al,6                        ; refused: the VGA DAC's 6 bits
         cmp word [tmpw],0x004F
         jne .o8
-        cmp byte [tmpw2+1],8
-        je .f8
-.o8:    jmp .r8
-.f8:    FAILB 1
+        mov al,[tmpw2+1]                ; set: the width it reported
+.o8:    cmp [tmpw3+1],al
+        je .r8
+        FAILB 1
 .r8:    call tend
         ; 4F04 size
         TB C_VBE,'4F04 state buffer size'
@@ -6603,90 +4917,26 @@ vesa_modes:
         jmp .l
 .d:     ret
 
-getinfo:                                ; [vm] -> mibuf, CF on error
-        mov di,mibuf
-        mov cx,128
-        xor ax,ax
-        rep stosw
-        mov ax,0x4F01
-        mov cx,[vm]
-        and cx,0x3FFF
-        mov di,mibuf
-        int 0x10
-        cmp ax,0x004F
-        je .o
-        stc
-        ret
-.o:     mov dword [vtag],'4F01'         ; /V: the mode info block
-        mov si,mibuf
-        mov cx,256
-        call vblk
-        clc
-        ret
-
-presmode:                               ; print WxHxBPP
-        call sp1
-        movzx eax,word [mibuf+0x12]
-        call pdec
-        mov al,'x'
-        call putc
-        movzx eax,word [mibuf+0x14]
-        call pdec
-        mov al,'x'
-        call putc
-        movzx eax,byte [mibuf+0x19]
-        call pdec
-        ret
-
 ; One VESA mode, banked. Fail bits:
 ;   1  4F01 failed            2  window A not 64 KB granularity/size at A000h, readable+writable
 ;   4  4F01 layout implausible (pitch < width, size > memory, colour masks not 5:5:5, 5:6:5 or 8:8:8)
-;   8  4F02 failed or 4F03 reports another mode     10 refresh outside 56-90 Hz (progressive modes)
+;   8  4F02 failed or 4F03 reports another mode     10 refresh outside 56-90 Hz (an interlaced mode's
+;                                                      field rate is measured)
 ;   20 first/last byte through the window wrong (planar: per plane at every bank, see planchk)
 ;   40 4F06 BL=1 pitch differs from 4F01            80 4F07 start get/set or 4F09 8-bit palette wrong
-;   100 CRTC geometry (pitch, YRes, XRes) vs 4F01   200 datasheet colour mode / clock rules (dschk)
-;   400 refresh vs CRTC/PLL prediction              800 memory mapping rules (mapchk)
-;   1000 datasheet register rules (regchk)
-; Warn bits: 1 refresh prediction off by a factor 2, 2 DCLK above datasheet maximum, 4 CR50 pixel
-; length, 8 DCLK VCO below [vcomin] but inside the datasheet range (dschk), 80 register rule not yet
-; confirmed on a card (regchk), 10 interlace on, 20 LFB on a planar mode, 40 a DMT timing whose
-; horizontal sync or blank is not DMT's where the CRTC can give it (hpdmt; a WARN, since a stock
-; BIOS may shorten them and monitors accept it; our ROM's 113h-117h before 0.1.20 had sync 31 for
-; 32 and 116h/117h blank 63 for 64, #90). A graphics mode's line ends with HS and HB, the sync and
-; blank in character clocks, the expected value in brackets where it differs. The default refresh rate
-; of a mode is the BIOS's choice: VALIDATE measures it but does not judge it. INFO for modes the BIOS marks unsupported.
-; Expect PASS (106h WARN 02).
-
-; tbvesa: start the test line of a VESA mode with the mode number in its name, so the D:TEST record
-; names the mode too. AX = the mode as printed, DL = 0 for 'VESA mmmm', ' ' for 'VESA mmmm linear'.
-
-tbvesa: push si
-        push cx
-        mov si,s_tbv+5
-        mov cx,4
-.d:     rol ax,4
-        push ax
-        and al,0x0F
-        add al,'0'
-        cmp al,'9'
-        jbe .s
-        add al,7
-.s:     mov [si],al
-        inc si
-        pop ax
-        loop .d
-        mov [si],dl
-        mov byte [tcat],C_VBE
-        mov si,s_tbv
-        call tbegins
-        pop cx
-        pop si
-        ret
+; The bits 100 (CRTC geometry), 200 (data book colour mode and clock rules), 400 (refresh against the
+; CRTC and PLL prediction), 800 (memory mapping), 1000 (register rules) and the warn bits (prediction
+; off by a factor 2, DCLK above the data book maximum, CR50, VCO, interlace, LFB on a planar mode,
+; the DMT horizontal pulses, register rules) read the S3 registers: since issue #253 they are on
+; S3TESTS's line of the mode, with the same bit values. The line ends with the measured refresh. The
+; default refresh rate of a mode is the BIOS's choice: VALIDATE measures it but does not judge it
+; against a rate. INFO for modes the BIOS marks unsupported. Expect PASS.
 
 vesa_one:
         mov byte [lfbav],0
         mov ax,[vm]
         mov dl,0                        ; 'VESA mmmm'
+        mov byte [tcat],C_VBE
         call tbvesa
         call getinfo
         jnc .i1
@@ -6735,23 +4985,13 @@ vesa_one:
         je .s2
 .sf:    FAILB 8
         jmp .end
-.s2:    call unlock
-        call measure
+.s2:    call measure
         mov [hz],ax
-        RC 0x42                         ; interlaced (CR42 bit 5, WARN 10 in dschk): the measured rate is
-        test al,0x20                    ; the field rate, outside the 56-90 Hz of progressive modes
-        jnz .k3
-        mov ax,[hz]
-        cmp ax,560
-        jb .hf
+        cmp ax,560                      ; an interlaced mode's field rate (S3TESTS names one, WARN
+        jb .hf                          ; 10 there) is measured, inside 56-90 Hz too
         cmp ax,900
-        jbe .k3
+        jbe .k4
 .hf:    FAILB 0x10
-.k3:    call predict
-        mov [phz],ax
-        call cmphz
-        jnc .k4
-        FAILB 0x400
 .k4:    cmp byte [istext],1
         je .rep
         cmp byte [mibuf+0x1B],3
@@ -6824,27 +5064,10 @@ vesa_one:
         cmp eax,0x00030201
         je .ds
 .f7:    FAILB 0x80
-.ds:    call dschk
+.ds:
 .rep:   PS ' Hz '
         movzx eax,word [hz]
         call pdec10
-        mov al,'/'
-        call putc
-        movzx eax,word [phz]
-        call pdec10
-        cmp byte [csel],3
-        jne .rp
-        PS ' DCLK '
-        mov eax,[dclk]
-        call pkhz
-.rp:    mov ax,[mibuf+0x12]
-        cmp byte [istext],1
-        jne .rq
-        xor ax,ax
-.rq:    call lineinfo
-        cmp byte [istext],1
-        je .end
-        call hpdmt                      ; HS and HB against DMT (WARN 40)
 .end:   call tend
         ret
 
@@ -7012,33 +5235,16 @@ pbank:  ; SI -> offset entry: set bank, DI = offset in window, BL = pattern base
         mov bl,al
         ret
 
-; Printed after the refresh: line frequency in kHz, H = total pixels per line (the 'clock' value an
-; LCD's manual adjustment wants) and V = total lines, from CR00/CR01/CR06/CR07/CR5D/CR5E.
+; Printed after the refresh of a VGA mode line: line frequency in kHz, H = total pixels per line (the
+; 'clock' value an LCD's manual adjustment wants) and V = total lines, from the standard registers
+; CR00/CR06/CR07 and SR01 (8 or 9 dots, dot clock / 2). The S3 overflow bits (CR5D, CR5E) are not
+; read: S3TESTS checks that they are off in the VGA modes, and prints the line of each VESA mode.
 
-lineinfo:                               ; AX = XRes for VESA graphics modes, 0 = VGA dot method
-        mov [li_x],ax
-        RC 0x5D
-        mov [li_5d],al
+lineinfo:
         RC 0
         movzx ecx,al
-        test byte [li_5d],1
-        jz .h1
-        add ecx,256
-.h1:    add ecx,5                       ; character clocks per line
-        cmp word [li_x],0
-        je .vga
-        RC 1
-        movzx ebx,al
-        test byte [li_5d],2
-        jz .h2
-        add ebx,256
-.h2:    inc ebx                         ; displayed character clocks
-        movzx eax,word [li_x]
-        imul eax,ecx
-        xor edx,edx
-        div ebx                         ; total pixels = XRes * total / displayed
-        jmp .h
-.vga:   RS 1
+        add ecx,5                       ; character clocks per line
+        RS 1
         mov bl,9
         test al,1
         jz .c9
@@ -7048,8 +5254,7 @@ lineinfo:                               ; AX = XRes for VESA graphics modes, 0 =
         test al,8
         jz .c1
         shl ecx,1
-.c1:    mov eax,ecx
-.h:     mov [li_h],ax
+.c1:    mov [li_h],cx
         RC 6
         movzx ebx,al
         RC 7
@@ -7059,11 +5264,7 @@ lineinfo:                               ; AX = XRes for VESA graphics modes, 0 =
 .v1:    test al,0x20
         jz .v2
         add bx,0x200
-.v2:    RC 0x5E
-        test al,1
-        jz .v3
-        add bx,0x400
-.v3:    add bx,2
+.v2:    add bx,2
         mov [li_v],bx
         movzx eax,word [hz]             ; kHz*10 = Hz*10 * lines / 1000
         movzx ebx,bx
@@ -7081,252 +5282,16 @@ lineinfo:                               ; AX = XRes for VESA graphics modes, 0 =
         call pdec
         ret
 
-; After lineinfo in a VESA graphics mode: the horizontal sync and blank against VESA DMT (#90).
-; Printed: HS = sync and HB = blank in character clocks, with the expected value in brackets when
-; it differs (WARN 40 of vesa_one). The registers give the pulses: blank from CR02 (bit 8 in CR5D
-; bit 2) to the first character clock after it whose low 6 bits equal End Horizontal Blank (CR03
-; bits 4-0, CR05 bit 7 as bit 5), sync from CR04 (bit 8 in CR5D bit 4) to the first one whose low 5
-; bits equal CR05 bits 4-0 (Ferraro 10.4.4 to 10.4.7; T32/64 CR5D), so at most 64 and 32
-; character clocks. Pixels a character clock = XRes / the displayed character clocks (CR01, bit 8
-; in CR5D bit 1); a mode where that does not divide is not judged. The timing is judged only when
-; it is a DMT timing: XRes, YRes, the total pixels and lines (lineinfo) and, where DMT has more
-; than one timing with those totals, the measured refresh within 1.5 Hz match a dmttab entry. Then
-;   sync  = DMT's sync width, or 32 where that is longer (the most the 5-bit field gives);
-;   blank = DMT's blank (the total less the active pixels: DMT has no border) ends at the line's
-;           end, HT: accepted from HT - 2 to HT (a blank ending at HT - 1 shows a black strip on
-;           the 764-P and 764X, so a BIOS may end it 2 early, issue #50), or exactly 64 where the
-;           blank start is more than 64 character clocks before HT (the most the 6-bit field gives).
-; With CR5D bit 3 or 5 set (the S3 extensions of the blank by 64 and the sync by 32 DCLKs) that
-; pulse is not judged. Interlaced modes are not judged. With /V a D:HPL record.
-
-hpdmt:  RC 0x42
-        test al,0x20                    ; interlaced
-        jnz .r
-        movzx bx,byte [li_5d]
-        RC 0
-        movzx cx,al
-        test bl,1
-        jz .t1
-        inc ch
-.t1:    add cx,5
-        mov [hp_ht],cx
-        RC 1
-        movzx cx,al
-        test bl,2
-        jz .t2
-        inc ch
-.t2:    inc cx                          ; displayed character clocks
-        mov ax,[li_x]
-        xor dx,dx
-        div cx
-        test dx,dx
-        jnz .r                          ; XRes not a whole number of character clocks
-        mov [hp_ppc],ax
-        mov [hp_ha],cx
-        RC 2
-        movzx cx,al
-        test bl,4
-        jz .t3
-        inc ch
-.t3:    mov [hp_hbs],cx
-        RC 4
-        movzx cx,al
-        test bl,0x10
-        jz .t4
-        inc ch
-.t4:    mov [hp_hss],cx
-        RC 5
-        mov dl,al
-        and al,0x1F                     ; sync = ((end - start - 1) and 1Fh) + 1
-        sub al,[hp_hss]
-        dec al
-        and al,0x1F
-        inc al
-        mov [hp_hs],al
-        RC 3
-        and al,0x1F
-        test dl,0x80
-        jz .t5
-        or al,0x20
-.t5:    sub al,[hp_hbs]                 ; blank = ((end - start - 1) and 3Fh) + 1
-        dec al
-        and al,0x3F
-        inc al
-        mov [hp_hb],al
-        ; the DMT timing
-        mov si,dmttab
-        mov byte [hp_dmt],0
-.f:     mov ax,[si]
-        test ax,ax
-        jz .nod
-        cmp ax,[li_x]
-        jne .fn
-        mov ax,[si+2]
-        cmp ax,[mibuf+0x14]
-        jne .fn
-        mov ax,[si+6]
-        cmp ax,[li_v]
-        jne .fn
-        mov ax,[hp_ht]
-        mul word [hp_ppc]
-        cmp ax,[si+4]
-        jne .fn
-        mov ax,[si+10]
-        test ax,ax
-        jz .got
-        sub ax,[hz]
-        jns .f1
-        neg ax
-.f1:    cmp ax,15
-        jbe .got
-.fn:    add si,12
-        inc byte [hp_dmt]
-        jmp .f
-.nod:   mov byte [hp_dmt],0xFF
-        mov byte [hp_es],0
-        mov byte [hp_eb],0
-        jmp .pr
-.got:   mov ax,[si+8]                   ; DMT sync in character clocks, at most 32
-        xor dx,dx
-        div word [hp_ppc]
-        cmp ax,32
-        jbe .g1
-        mov ax,32
-.g1:    test byte [li_5d],0x20
-        jz .g2
-        xor ax,ax                       ; extended by CR5D bit 5: not judged
-.g2:    mov [hp_es],al
-        mov ax,[hp_ht]                  ; the blank: 64 when HT is further away, else its end
-        sub ax,[hp_hbs]
-        cmp ax,64
-        jbe .g3
-        mov al,64
-        jmp .g4
-.g3:    mov al,0xFE                     ; FEh: the end from HT - 2 to HT
-.g4:    test byte [li_5d],0x08
-        jz .g5
-        xor al,al                       ; extended by CR5D bit 3: not judged
-.g5:    mov [hp_eb],al
-.pr:    PS ' HS'
-        movzx eax,byte [hp_hs]
-        call pdec
-        mov al,[hp_es]
-        test al,al
-        jz .p1
-        cmp al,[hp_hs]
-        je .p1
-        WARNB 0x40
-        call .brk
-.p1:    PS ' HB'
-        movzx eax,byte [hp_hb]
-        call pdec
-        mov al,[hp_eb]
-        test al,al
-        jz .p3
-        cmp al,0xFE
-        je .p2
-        cmp al,[hp_hb]
-        je .p3
-        WARNB 0x40
-        call .brk
-        jmp .p3
-.p2:    movzx ax,byte [hp_hb]           ; blank end = start + width, from HT - 2 to HT
-        add ax,[hp_hbs]
-        mov dx,[hp_ht]
-        cmp ax,dx
-        ja .p2f
-        add ax,2
-        cmp ax,dx
-        jae .p3
-.p2f:   WARNB 0x40
-        mov ax,[hp_ht]                  ; expected: the width that ends at HT - 2
-        sub ax,[hp_hbs]
-        sub ax,2
-        call .brk
-.p3:    VS 'D:HPL ppc='
-        movzx eax,word [hp_ppc]
-        call vdec
-        VS ' ht='
-        movzx eax,word [hp_ht]
-        call vdec
-        VS ' ha='
-        movzx eax,word [hp_ha]
-        call vdec
-        VS ' hbs='
-        movzx eax,word [hp_hbs]
-        call vdec
-        VS ' hbe='
-        movzx eax,byte [hp_hb]
-        add ax,[hp_hbs]
-        call vdec
-        VS ' hss='
-        movzx eax,word [hp_hss]
-        call vdec
-        VS ' hse='
-        movzx eax,byte [hp_hs]
-        add ax,[hp_hss]
-        call vdec
-        VS ' dmt='
-        mov al,[hp_dmt]
-        call vhex2
-        call vnl
-.r:     ret
-.brk:   push ax                         ; AL = the expected value, printed in brackets
-        mov al,'('
-        call putc
-        pop ax
-        movzx eax,al
-        call pdec
-        mov al,')'
-        jmp putc
-
-; VESA DMT 1.0 rev. 13 (standards/vesa/VESA-DMT-1.13.pdf) timings of the sizes a VBE mode has:
-; active pixels, lines, total pixels, total lines, sync pixels, refresh in Hz x 10 (0 = the only
-; timing with these totals, any rate)
-%macro DMT 6
-        dw %1,%2,%3,%4,%5,%6
-%endmacro
-dmttab: DMT  640, 350,  832, 445,  64, 0        ; 85 Hz
-        DMT  640, 400,  832, 445,  64, 0        ; 85 Hz
-        DMT  720, 400,  936, 446,  72, 0        ; 85 Hz
-        DMT  640, 480,  800, 525,  96, 0        ; 60 Hz
-        DMT  640, 480,  832, 520,  40, 0        ; 72 Hz
-        DMT  640, 480,  840, 500,  64, 0        ; 75 Hz
-        DMT  640, 480,  832, 509,  56, 0        ; 85 Hz
-        DMT  800, 600, 1024, 625,  72, 0        ; 56 Hz
-        DMT  800, 600, 1056, 628, 128, 0        ; 60 Hz
-        DMT  800, 600, 1040, 666, 120, 0        ; 72 Hz
-        DMT  800, 600, 1056, 625,  80, 0        ; 75 Hz
-        DMT  800, 600, 1048, 631,  64, 0        ; 85 Hz
-        DMT 1024, 768, 1344, 806, 136, 0        ; 60 Hz
-        DMT 1024, 768, 1328, 806, 136, 0        ; 70 Hz
-        DMT 1024, 768, 1312, 800,  96, 0        ; 75 Hz
-        DMT 1024, 768, 1376, 808,  96, 0        ; 85 Hz
-        DMT 1152, 864, 1600, 900, 128, 0        ; 75 Hz
-        DMT 1280, 960, 1800,1000, 112, 0        ; 60 Hz
-        DMT 1280, 960, 1728,1011, 160, 0        ; 85 Hz
-        DMT 1280,1024, 1688,1066, 112, 600      ; 60 Hz
-        DMT 1280,1024, 1688,1066, 144, 750      ; 75 Hz
-        DMT 1280,1024, 1728,1072, 160, 0        ; 85 Hz
-        DMT 1600,1200, 2160,1250, 192, 0        ; 60, 65, 70, 75 and 85 Hz: the same widths
-        dw 0
-
-lastoff:                                ; EBX = offset of last dword of visible area
-        movzx eax,word [mibuf+0x10]
-        movzx edx,word [mibuf+0x14]
-        imul eax,edx
-        sub eax,4
-        mov ebx,eax
-        ret
-
 ; One VESA mode with the linear frame buffer (mode | 4000h). Fail bits: 8 set failed or 4F03 has no
-; linear bit, 20 first/last dword through the LFB (INT 15h AH=87h copies) wrong, 800 mapping rules.
-; Warn 20: INT 15h AH=87h not available (LFB not testable).
+; linear bit, 20 first/last dword through the LFB (INT 15h AH=87h copies) wrong. Warn 20: INT 15h
+; AH=87h not available (LFB not testable). The memory mapping rules (fail 800, warn 20 LFB on a
+; planar mode) are on S3TESTS's 'VESA mmmm linear' line since issue #253.
 
 vesa_lfb:
         mov ax,[vm]
         or ax,0x4000
         mov dl,' '                      ; 'VESA mmmm linear'
+        mov byte [tcat],C_VBE
         call tbvesa
         call flush
         call tdots
@@ -7346,9 +5311,7 @@ vesa_lfb:
         jnz .ok
 .f:     FAILB 8
         jmp .end
-.ok:    call unlock
-        call mapchk
-        xor ebx,ebx
+.ok:    xor ebx,ebx
         call lfbrw
         jc .w
         jnz .mf
@@ -7424,604 +5387,33 @@ pos15   db 5,10,5,5,5,0
 pos16   db 5,11,6,5,5,0
 pos24   db 8,16,8,8,8,0
 
-; Datasheet checks of the registers the BIOS programmed for the current VESA mode:
-; pitch (CR13 + CR51 bits 5-4 / CR43 bit 2, unit from CR31/CR14/CR17, a quarter of the CR31 bit 3
-; dword unit in a planar mode, whose BytesPerScanLine counts one plane) = 4F01 BytesPerScanLine,
-; vertical display end = YRes * character height, horizontal display end a multiple of XRes (fail 100);
-; CR67 colour mode fits the bpp, packed 24 bpp needs SR0B 7xh, clock doubling (CR67 mode 1) needs
-; SR18 bit 7 and SR15 bit 4 or 6 and nothing else may use SR18 bit 7, DCLK VCO in the datasheet range
-; [vcodsmin]-[vcomax] (fail 200): 135-340 MHz on the Trio64V2 (section 3.6 raises the maximum, the
-; minimum stays the Trio64V+ one; PLL-1, V2-PLL-1), 135-270 MHz on the Trio32/64/V+ (section 9.1), the
-; PLL N and M values at least 1 (section 9.1, PLL-2, printed as 'PLL N=0' and 'PLL M=0'), clock
-; doubling never with the Streams Processor active (CLK-4), packed 24 bpp (mode 12, CLK-2) either by
-; CR67 = 0111b or by SRB bits 7-4 = 0111b with SRB bit 3 = 1 and CR67 = 0000b, and not on a Trio64
-; (the Trio32/Trio64 book: Trio32 only) and, on the Trio64V2, no reserved R code
-; in SR12 bits 7-5 (V2-PLL-3, printed as 'PLL R code'). A VCO inside the datasheet range but below
-; [vcomin] is WARN 08; [vcomin] is the datasheet's 135 MHz on every chip (section 9.1 words the range as
-; 'should'; the Trio64V2 book raises only the maximum, V2-PLL-2), so it does not occur. The MCLK check
-; in post_tests uses 135 MHz to [mvcomax].
+; Refresh predicted from the standard registers: the clock of MISC clock select 0 (25.175 MHz) or 1
+; (28.322 MHz), SR01 dot clock divide and 8/9 dots, the horizontal total CR00 and the vertical total
+; CR06/CR07. Clock select 2 or 3 (a chip's own clock) is unknown: AX = 0, the line is not judged.
+; The S3 PLL, SR15 bit 4, the overflow bits CR5D/CR5E and the clocks a pixel of CR67/SR0B are
+; S3TESTS's prediction (the VESA modes); S3TESTS checks that they are off in the VGA modes.
 
-; DCLK above the chip's maximum is WARN 02 (CLK-1; packed 24 by either encoding counts as packed;
-; Trio64V2: 95 MHz, 170 doubled, 75 packed 24, 50 at 32 bpp,
-; 80 single clocked with the Streams Processor on (CR67 bits 3-2 = 11b, V2-CLK-2); Trio32/64/V+: 80,
-; 135 doubled, 75 packed 24, 50 at 32 bpp); CR50 pixel length WARN 04; interlace WARN 10; then the
-; register rules of regchk (FAIL 1000, WARN 80).
-
-dschk:  call rdall
-        ; CRTC pitch (CR13 + CR51 5-4, or CR43 bit 2) in the addressing unit (CR31.3 -> dwords;
-        ; in a planar mode a dword is a byte of each plane, so 4F01 counts a quarter: issue #99)
-        movzx ax,byte [q_r13]
-        mov bl,[q_r51]
-        shr bl,4
-        and bl,3
-        jz .p1
-        mov ah,bl
-        jmp .p2
-.p1:    test byte [q_r43],4
-        jz .p2
-        mov ah,1
-.p2:    mov cx,8
-        test byte [q_r31],8
-        jz .p4
-        cmp byte [mibuf+0x1B],3         ; planar: 8 bytes of memory are 2 of each plane
-        jne .p3
-        mov cx,2
-        jmp .p3
-.p4:    test byte [q_r14],0x40
-        jnz .p3
-        mov cx,4
-        test byte [q_r17],0x40
-        jz .p3
-        mov cx,2
-.p3:    mul cx
-        cmp ax,[mibuf+0x10]
-        je .v
-        FAILB 0x100
-        mov [tmpw],ax
-        PS 'pitch='
-        movzx eax,word [tmpw]
-        call pdec
-        call sp1
-.v:     ; vertical display end vs YRes (interlaced: one field shows half the lines)
-        call getvde
-        test byte [q_r42],0x20
-        jz .v0
-        shl ax,1
-.v0:    mov [tmpw],ax
-        mov al,[q_r09]
-        and ax,0x1F
-        inc ax
-        test byte [q_r09],0x80
-        jz .v1
-        shl ax,1
-.v1:    mul word [mibuf+0x14]
-        cmp ax,[tmpw]
-        je .h
-        FAILB 0x100
-        PS 'vde='
-        movzx eax,word [tmpw]
-        call pdec
-        call sp1
-.h:     ; horizontal display end must be a clean multiple of XRes
-        movzx ax,byte [q_r01]
-        test byte [q_r5d],2
-        jz .h1
-        inc ah
-.h1:    inc ax
-        shl ax,4                        ; *8 *2
-        xor dx,dx
-        div word [mibuf+0x12]
-        or dx,dx
-        jz .cm
-        FAILB 0x100
-        PS 'hde '
-.cm:    ; CR67 colour mode vs BPP (datasheet table 8-1 / CR67 definition)
-        mov al,[q_r67]
-        shr al,4
-        mov [cmode],al
-        mov bl,[mibuf+0x19]
-        mov bh,[mibuf+0x1B]
-        cmp bh,3
-        jne .c1
-        mov si,cm_pl
-        jmp .c9
-.c1:    cmp bl,8
-        jne .c2
-        mov si,cm_8
-        jmp .c9
-.c2:    cmp bl,15
-        je .c15
-        cmp bl,16
-        jne .c3
-        cmp byte [mibuf+0x21],5
-        je .c15
-        mov si,cm_16
-        jmp .c9
-.c15:   mov si,cm_15
-        jmp .c9
-.c3:    mov si,cm_24
-.c9:    lodsb
-        cmp al,0xFF
-        je .cbad
-        cmp al,[cmode]
-        je .cok
-        jmp .c9
-.cbad:  FAILB 0x200
-        mov ax,0x6703
-        mov bl,[q_r67]
-        and bl,0xF0
-        mov bh,0
-        call mm_add
-.cok:   mov byte [pk24],0               ; packed 24 bpp, mode 12 (CLK-2)
-        cmp byte [cmode],7              ; CR67 0111b: mode 12 by the CR67 description
-        je .pk
-        cmp byte [mibuf+0x19],24
-        jne .cok2
-        cmp byte [cmode],0
-        jne .cok2
-        RS 0x0B                         ; mode 12 by section 8: SRB bits 7-4 = 0111b and bit 3 = 1
-        mov [tmpb],al                   ; with CR67 bits 7-4 = 0000b
-        and al,0xF8
-        cmp al,0x78
-        je .pk
-        FAILB 0x200
-        mov bl,[tmpb]
-        and bl,0xF8
-        mov bh,0x78
-        mov ax,0x0B02
-        call mm_add
-.pk:    mov byte [pk24],1
-        cmp byte [chip],CHIP_T64        ; the Trio32/Trio64 book: mode 12 "Trio32 only"
-        jne .cok2
-        FAILB 0x200
-        PS 'packed 24 on a Trio64 '
-.cok2:  ; clock doubling pairing (SR18_7, SR15 bit 4 or 6)
-        mov al,[q_rs18]
-        and al,0x80
-        cmp byte [cmode],1
-        jne .d1
-        or al,al
-        jz .dbad
-        test byte [q_rs15],0x50
-        jnz .d2
-.dbad:  FAILB 0x200
-        mov ax,0x1802
-        mov bl,[q_rs18]
-        mov bh,0x80
-        call mm_add
-        jmp .d2
-.d1:    or al,al
-        jnz .dbad
-.d2:    cmp byte [cmode],1              ; no clock doubling with the Streams Processor active (CLK-4,
-        jne .d3                         ; Trio64V+ SRB/CR67: chips with a Streams Processor)
-        test byte [q_r67],0x0C
-        jz .d3
-        cmp byte [chip],CHIP_T32
-        je .d3
-        cmp byte [chip],CHIP_T64
-        je .d3
-        FAILB 0x200
-        mov ax,0x6703
-        mov bl,[q_r67]
-        and bl,0x0C
-        mov bh,0
-        call mm_add
-.d3:    ; PLL limits
-        cmp byte [csel],3
-        jne .mm
-        mov al,[q_rs12]                 ; Trio64V2: reserved R code (V2-PLL-3)
-        call rcheck
-        jnc .rc
-        FAILB 0x200
-        PS 'PLL R code '
-.rc:    test byte [q_rs12],0x1F         ; datasheet: N at least 1 (PLL-2)
-        jnz .n0
-        FAILB 0x200
-        PS 'PLL N=0 '
-.n0:    test byte [q_rs13],0x7F         ; and M at least 1 (PLL-2)
-        jnz .n1
-        FAILB 0x200
-        PS 'PLL M=0 '
-.n1:    mov eax,[vco]                   ; the datasheet VCO range (src/tools/common/chip.inc, PLL-1, V2-PLL-1)
-        cmp eax,[vcodsmin]
-        jb .vb
-        cmp eax,[vcomax]
-        ja .vb
-        cmp eax,[vcomin]                ; below [vcomin] (135 MHz on every chip): WARN 08
-        jae .lim
-        WARNB 8
-        jmp .vp
-.vb:    FAILB 0x200
-.vp:    PS 'VCO '
-        mov eax,[vco]
-        call pkhz
-        call sp1
-.lim:   mov eax,[dsingle]
-        cmp byte [cmode],1
-        jne .l1
-        mov eax,[ddouble]
-.l1:    cmp byte [pk24],1               ; either encoding of mode 12
-        jne .l2
-        mov eax,[dpack24]
-.l2:    cmp byte [cmode],13
-        jne .l3
-        mov eax,[d32]
-.l3:    mov bl,[q_r67]                  ; Streams Processor on (CR67 bits 3-2 = 11b) and single
-        and bl,0x0C                     ; clocked: at most [dstream] (V2-CLK-2)
-        cmp bl,0x0C
-        jne .l4
-        cmp byte [cmode],1
-        je .l4
-        cmp eax,[dstream]
-        jbe .l4
-        mov eax,[dstream]
-.l4:    cmp [dclk],eax
-        jbe .mm
-        WARNB 2
-.mm:    call mapchk
-        ; CR50 GE pixel length and width (warn only)
-        mov al,[q_r50]
-        shr al,4
-        and al,3
-        mov bl,[mibuf+0x19]
-        mov ah,0
-        cmp bl,8
-        jbe .g1
-        mov ah,1
-        cmp bl,16
-        jbe .g1
-        mov ah,3
-        cmp bl,32
-        je .g1
-        jmp .g2
-.g1:    cmp byte [mibuf+0x1B],3
-        je .g2
-        cmp al,ah
-        je .g2
-        WARNB 4
-.g2:
-.g3:    test byte [q_r42],0x20
-        jz .g6
-        WARNB 0x10
-.g6:    call regchk
-        ret
-
-; Register rules after a VESA mode set (reinvga/docs cleanroom-facts/s3/chip-rules.md), on [q_*] from rdall. Every chip:
-;   FAIL 1000 SR15 bit 5 set ("This register must never be left set to 1", REG-1)
-; Trio64V+, Trio64V2, Trio64UV+ (the chips with a Streams Processor):
-;   FAIL 1000 CR66 bit 3 = 1 with bit 7 = 0: "illegal and causes a system hang" (Trio64UV+ update
-;             ER010-B item 1, about the Trio64V+ data book, REG-2)
-; Trio64UV+:
-;   FAIL 1000 CR83 bits 1-0 = 11b: "illegal and causes on-screen noise" (ER010-B item 3, UV-REG-1)
-;   WARN 80   with DAC power saving on (CR85 bit 3 = 0), CR86 bits 6-0 not at least 1 less than the
-;             End Horizontal Blank value (UV+ CR86, UV-REG-2; the same rule as V2-REG-3 below)
-; Trio64V2:
-;   FAIL 1000 CR32 bit 3 set ("Reserved = 0. This bit should never be set to 1", V2-REG-2)
-;   WARN 80   CR86 bit 7 = 0 (DAC power saving on) and CR86 bits 6-0 not at least 1 less than the End
-;             Horizontal Blank value of CR5D bit 3, CR05 bit 7 and CR03 bits 4-0 (V2-REG-3; the
-;             datasheet compares the two register values, so the test does too)
-;   WARN 80   CR90 bit 7 = 1 (L1 fetch length on) and the 11-bit L1 value (CR90 bits 2-0, CR91) not
-;             [(bytes of displayed pixels per line) / 8] - 1, from 4F01 XRes and BitsPerPixel; text
-;             and planar modes are not judged (V2-REG-4)
-; Report the CR86 and CR90 checks as warnings.
-
-; The register rules regchk leaves out on this chip (registers of other chips), as one SKIP line.
-
-rskips: cmp byte [chip],CHIP_NONE       ; no chip of the family: nothing is judged by chip anyway
-        je .n
-        cmp byte [chip],CHIP_T64VP
-        jae .vp
-        SKIPL C_S3,'VESA lines: rules of other chips','CR66 (V+ and later), CR83/CR86 (UV+), CR32/CR86/CR90 (V2)'
-        ret
-.vp:    cmp byte [chip],CHIP_T64VP
-        jne .v2
-        SKIPL C_S3,'VESA lines: rules of other chips','CR83/CR86 (Trio64UV+), CR32/CR86/CR90 (Trio64V2)'
-        ret
-.v2:    cmp byte [chip],CHIP_T64V2
-        jne .uv
-        SKIPL C_S3,'VESA lines: rules of other chips','CR83/CR86 (Trio64UV+ registers)'
-        ret
-.uv:    SKIPL C_S3,'VESA lines: rules of other chips','CR32/CR86/CR90 (Trio64V2 registers)'
-.n:     ret
-
-regchk: test byte [q_rs15],0x20          ; SR15 bit 5 left set (REG-1)
-        jz .f1
-        FAILB 0x1000
-        mov ax,0x1502
-        mov bl,[q_rs15]
-        and bl,0x20
-        mov bh,0
-        call mm_add
-.f1:    cmp byte [chip],CHIP_T64VP      ; Trio64V+ and later (chip IDs 3-5)
-        jb .x
-        mov al,[q_r66]                  ; CR66 bit 3 = 1 with bit 7 = 0 (REG-2)
-        and al,0x88
-        cmp al,0x08
-        jne .f2
-        FAILB 0x1000
-        mov bl,al
-        mov bh,0x88
-        mov ax,0x6603
-        call mm_add
-.f2:    cmp byte [chip],CHIP_T64UVP
-        jne .v2
-        mov al,[q_r83]                  ; CR83 bits 1-0 = 11b (UV-REG-1)
-        and al,3
-        cmp al,3
-        jne .u1
-        FAILB 0x1000
-        mov bl,al
-        mov bh,0
-        mov ax,0x8303
-        call mm_add
-.u1:    test byte [q_r85],0x08          ; DAC power saving on: the CR86 rule (UV-REG-2)
-        jnz .x
-        jmp .c86e
-.v2:    cmp byte [chip],CHIP_T64V2
-        jne .x
-        test byte [q_r32],0x08
-        jz .c86
-        FAILB 0x1000
-        mov ax,0x3203
-        mov bl,[q_r32]
-        and bl,0x08
-        mov bh,0
-        call mm_add
-.c86:   test byte [q_r86],0x80
-        jnz .c90
-.c86e:  mov al,[q_r03]                  ; End Horizontal Blank, 7 bits
-        and al,0x1F
-        test byte [q_r05],0x80
-        jz .e1
-        or al,0x20
-.e1:    test byte [q_r5d],0x08
-        jz .e2
-        or al,0x40
-.e2:    mov bl,[q_r86]
-        and bl,0x7F
-        cmp bl,al
-        jb .c90
-        WARNB 0x80
-        mov bh,al                       ; shown as expected: the End Horizontal Blank value
-        mov ax,0x8603
-        call mm_add
-.c90:   cmp byte [chip],CHIP_T64V2      ; CR90/CR91 exist on the Trio64V2 only
-        jne .x
-        test byte [q_r90],0x80
-        jz .x
-        cmp byte [istext],1
-        je .x
-        cmp byte [mibuf+0x1B],3         ; planar
-        je .x
-        movzx eax,word [mibuf+0x12]     ; XRes * bytes per pixel / 8 - 1 (15 bpp counts 16)
-        movzx edx,byte [mibuf+0x19]
-        add edx,7
-        and edx,0xF8
-        imul eax,edx
-        shr eax,6
-        dec eax
-        and eax,0x7FF
-        movzx edx,byte [q_r90]
-        and dl,7
-        shl edx,8
-        mov dl,[q_r91]
-        cmp eax,edx
-        je .x
-        WARNB 0x80
-        push ax
-        mov bh,al
-        mov bl,[q_r91]
-        mov ax,0x9103
-        call mm_add
-        pop ax
-        mov bh,ah
-        mov bl,[q_r90]
-        and bl,7
-        mov ax,0x9003
-        call mm_add
-.x:     ret
-cm_pl   db 0,0xFF
-cm_8    db 0,1,0xFF
-cm_15   db 3,0xFF
-cm_16   db 5,0xFF
-cm_24   db 13,7,0,0xFF
-
-; CR31 / CR58 / CR59-5A against the datasheet rules for the mode in use
-
-; Memory mapping rules: linear addressing (CR58 bit 4) needs enhanced mapping (CR31 bit 3); in a
-; banked mode LA on is only allowed as a 64 KB linear window at A0000h (CR59/5A = 000Ah, the data
-; book's 64 KB window size in CR58 bits 1-0) with CR31 bit 0; in an LFB mode the window is 2 MB or more and CR59/5A equals PhysBasePtr; plain banking
-; above 64 KB needs CR31 bit 0. Fail bit 800; LFB offered on a planar mode is WARN 20.
-
-mapchk: call rdall
-        test byte [q_r58],0x10          ; linear addressing needs enhanced mapping first
-        jz .a
-        mov bl,[q_r31]
-        test bl,8
-        jnz .a
-        cmp byte [mibuf+0x1B],3
-        jne .f31
-        WARNB 0x20                      ; BIOS offers LFB on a planar mode
-        PS 'LFB on planar mode '
-        jmp .a
-.f31:   FAILB 0x800
-        mov ax,0x3103
-        mov bh,8
-        call mm_add
-.a:     test byte [q_r58],0x10
-        jz .nola
-        cmp byte [lfbmode],1
-        je .lfb
-        ; LA on in a banked mode: datasheet 64K window at A0000 with CR31 bit 0
-        mov al,[q_r58]
-        and al,3
-        jnz .bb
-        cmp word [q_r59],0x0A00           ; q_r59=00, q_r5a=0A
-        jne .bb
-        test byte [q_r31],1
-        jnz .ok
-.bb:    FAILB 0x800
-        mov ax,0x5803
-        mov bl,[q_r58]
-        mov bh,0x10
-        call mm_add
-        ret
-.lfb:   mov al,[q_r58]
-        and al,3
-        cmp al,2                        ; window >= 2 MB
-        jb .lb
-        movzx eax,byte [q_r59]
-        shl eax,8
-        mov al,[q_r5a]
-        shl eax,16
-        cmp eax,[mibuf+0x28]
-        je .ok
-.lb:    FAILB 0x800
-        mov ax,0x5803
-        mov bl,[q_r58]
-        mov bh,0x12
-        call mm_add
-        ret
-.nola:  cmp byte [lfbmode],1
-        je .lb
-        ; plain banking: more than 64K of window space needs CR31 bit 0
-        movzx eax,word [mibuf+0x10]
-        movzx edx,word [mibuf+0x14]
-        imul eax,edx
-        cmp eax,0x10000
-        jbe .ok
-        test byte [q_r31],1
-        jnz .ok
-        FAILB 0x800
-.ok:    ret
-
-rdall:  mov si,rdlist
-.l:     lodsb
-        cmp al,0xFF
-        je .d
-        mov ah,[si]
-        inc si
-        push ax
-        call readreg
-        pop bx
-        mov di,[si]
-        add si,2
-        mov [di],al
-        jmp .l
-.d:     ret
-
-rdlist: db 3,0x00
-        dw q_r00
-        db 3,0x01
-        dw q_r01
-        db 3,0x09
-        dw q_r09
-        db 3,0x13
-        dw q_r13
-        db 3,0x14
-        dw q_r14
-        db 3,0x17
-        dw q_r17
-        db 3,0x31
-        dw q_r31
-        db 3,0x34
-        dw q_r34
-        db 3,0x3B
-        dw q_r3b
-        db 3,0x42
-        dw q_r42
-        db 3,0x43
-        dw q_r43
-        db 3,0x50
-        dw q_r50
-        db 3,0x51
-        dw q_r51
-        db 3,0x58
-        dw q_r58
-        db 3,0x59
-        dw q_r59
-        db 3,0x5A
-        dw q_r5a
-        db 3,0x5D
-        dw q_r5d
-        db 3,0x67
-        dw q_r67
-        db 3,0x03
-        dw q_r03
-        db 3,0x05
-        dw q_r05
-        db 3,0x32
-        dw q_r32
-        db 3,0x66
-        dw q_r66
-        db 3,0x83
-        dw q_r83
-        db 3,0x85
-        dw q_r85
-        db 3,0x86
-        dw q_r86
-        db 3,0x90
-        dw q_r90
-        db 3,0x91
-        dw q_r91
-        db 2,0x12
-        dw q_rs12
-        db 2,0x13
-        dw q_rs13
-        db 2,0x15
-        dw q_rs15
-        db 2,0x18
-        dw q_rs18
-        db 0xFF
-
-; Refresh predicted from the registers: clock (25.175 / 28.322 MHz or the DCLK PLL), SR01 dot clock
-; divide and 8/9 dots, SR15 bit 4, horizontal and vertical totals incl. the S3 overflow bits, and the
-; clocks per pixel of the colour mode (CR67, SR0B).
-
-predict:                                ; -> AX = Hz*10 (0 = unknown), [csel], [dclk]
+predict:                                ; -> AX = Hz*10 (0 = unknown)
         mov ax,0x0000
         call readreg
         shr al,2
         and al,3
-        mov [csel],al
+        mov bl,al                       ; BL = the clock select
         mov eax,25175
-        cmp byte [csel],0
+        cmp bl,0
         je .c
+        cmp bl,1
+        jne .u
         mov eax,28322
-        cmp byte [csel],1
-        je .c
-        cmp byte [csel],3
-        je .pll
-        xor ax,ax
-        ret
-.pll:   RS 0x12
-        mov [q_rs12],al
-        mov bl,al
-        RS 0x13
-        mov ah,al
-        mov al,bl
-        call pllcalc
-        mov eax,[fout]
-.c:     mov [dclk],eax
-        mov [tmpd],eax
+.c:     mov [tmpd],eax
         RS 1
         mov [tmpb],al
         test al,8
         jz .c1
         shr dword [tmpd],1
-.c1:    cmp byte [csel],3
-        jne .c2
-        RS 0x15
-        test al,0x10
-        jz .c2
-        shr dword [tmpd],1
-.c2:    RC 0
+.c1:    RC 0
         movzx ecx,al
-        RC 0x5D
-        test al,1
-        jz .c3
-        add ecx,256
-.c3:    add ecx,5
+        add ecx,5
         mov ebx,9
         test byte [tmpb],1
         jz .c4
@@ -8037,194 +5429,24 @@ predict:                                ; -> AX = Hz*10 (0 = unknown), [csel], [
 .v1:    test al,0x20
         jz .v2
         add ecx,0x200
-.v2:    RC 0x5E
-        test al,1
-        jz .v3
-        add ecx,0x400
-.v3:    add ecx,2
+.v2:    add ecx,2
         imul ecx,[tmpd2]
         mov eax,[tmpd]
         mov ebx,10000
         mul ebx
         div ecx
-        cmp byte [csel],3
-        jne .r
-        push ax
-        RC 0x67
-        shr al,4
-        mov bl,al
-        RS 0x0B
-        mov bh,al
-        pop ax
-        cmp bl,1
-        je .x2
-        cmp bl,3
-        je .x2
-        cmp bl,5
-        je .x2
-        or bl,bl
-        jnz .r
-        and bh,0xF0
-        cmp bh,0x70
-        jne .r
-        shr ax,1
         ret
-.x2:    shl ax,1
-.r:     ret
-
-; Measured vs predicted refresh within 2 % (at least 1 Hz). A factor 2 either way is WARN 01.
-
-cmphz:  ; [hz] measured vs [phz] predicted: CF=1 fail, factor 2 -> warn
-        movzx eax,word [phz]
-        or eax,eax
-        jz .ok
-        movzx ebx,word [hz]
-        call near_
-        jnc .ok
-        shl eax,1
-        call near_
-        jnc .w
-        shr eax,2
-        call near_
-        jnc .w
-        stc
+.u:     xor ax,ax
         ret
-.w:     WARNB 1
-.ok:    clc
-        ret
-
-near_:  ; |ebx-eax| <= max(eax/50,10) -> CF=0
-        push eax
-        push ecx
-        mov ecx,eax
-        sub ecx,ebx
-        jns .a
-        neg ecx
-.a:     push ecx
-        xor edx,edx
-        mov ecx,50
-        div ecx
-        pop ecx
-        cmp eax,10
-        jae .b
-        mov eax,10
-.b:     cmp ecx,eax
-        pop ecx
-        pop eax
-        ja .f
-        clc
-        ret
-.f:     stc
-        ret
-
-; ======================================================================
-; S3 internal modes via AH=00 compared with the same mode set via 4F02
-
-; S3 internal modes via INT 10h AH=00 (the BIOS's own numbers, used by S3 drivers in games) against
-; the same mode set through 4F02. Only the one pair a public standard defines is tested, VBE 1.2's
-; mode 6Ah = VESA 102h; the rest of a BIOS's VESA->S3 map is vendor-specific (no public source defines
-; it) and stays out of this tool. On a chip other than the Trio64V2 the BIOS has its own S3 mode
-; numbers: INFO.
-
-svga_modes:
-        cmp byte [chip],CHIP_T64V2
-        jne .info
-        mov word [vm],0x102
-        mov byte [im],0x6A
-        call svga_one
-        ret
-.info:  TB C_VBE,'S3 modes via AH=00 skipped (other S3 numbers on this chip)'
-        call tdots
-        mov byte [infoflag],1
-        call tend
-        ret
-
-; Fail bits: 1 AH=0Fh or 40:49 mode number wrong, 2 registers (extlist) differ from the 4F02 set,
-; 4 first/last byte through the window wrong. INFO when 4F01 marks the mode unsupported.
-
-svga_one:
-        TB C_S3,'AH=00 '
-        mov al,[im]
-        call phex2
-        PS 'h = VESA '
-        mov ax,[vm]
-        call phex4
-        call flush
-        call getinfo
-        jc .na
-        test byte [mibuf],1
-        jnz .ok
-.na:    call tdots
-        PS 'not supported'
-        mov byte [infoflag],1
-        jmp .end
-.ok:    call presmode
-        call flush
-        call tdots
-        movzx ax,byte [im]
-        int 0x10
-        call unlock
-        mov ah,0x0F
-        int 0x10
-        and al,0x7F
-        cmp al,[im]
-        je .a
-        FAILB 1
-        mov bl,al
-        mov bh,[im]
-        mov ax,0x0007
-        call mm_add
-.a:     push es
-        xor ax,ax
-        mov es,ax
-        mov al,[es:0x449]
-        pop es
-        and al,0x7F
-        cmp al,[im]
-        je .b
-        FAILB 1
-.b:     mov si,extlist
-        mov cx,EXTN
-        mov di,snapA
-        call snap
-        test byte [mibuf],0x10
-        jz .s
-        xor ebx,ebx
-        call bankrw
-        jc .mf
-        call lastoff
-        call bankrw
-        jnc .s
-.mf:    FAILB 4
-.s:     mov ax,0x4F02
-        mov bx,[vm]
-        int 0x10
-        call unlock
-        mov si,extlist
-        mov cx,EXTN
-        mov di,snapB
-        call snap
-        mov si,extlist
-        mov cx,EXTN
-        mov bx,snapA
-        mov di,snapB
-        mov dx,2
-        call cmpsnap
-.end:   call tend
-        ret
-
-; ======================================================================
-; VESA functions (mostly in 640x480x8, mode 101h)
 
 setm:   mov ax,0x4F02
         int 0x10
-        push ax
-        call unlock
-        pop ax
         ret
 
 ; vesa_winb: the 'VBE window B, 4F05-4F07 in std modes' test of vesa_more (its bits are in the
-; vesa_more block). Ends in 101h, as the tests after it expect.
+; vesa_more block). Ends in 101h, as the tests after it expect. The bank window A shows is read
+; through video memory (wbmark, wbseen: banks 0-3 each hold their number at offset 0), not from a
+; chip register: the S3 bank register CR6A after the same calls is S3TESTS's line (issue #253).
 vesa_winb:
         TB C_VBE,'VBE window B, 4F05-4F07 in std modes'
         call tdots
@@ -8240,12 +5462,13 @@ vesa_winb:
         jmp .wb5
 .wb0:   mov eax,[palbuf2+0x0C]          ; 0Ch: WinFuncPtr
         mov [winfn],eax
+        call wbmark
         mov ax,0x4F05                   ; window A at bank 1
         xor bx,bx
         mov dx,1
         int 0x10
-        call rdbank
-        mov [tmpw],ah                   ; CR6A with bank 1
+        call wbseen
+        mov [tmpw],ah                   ; the bank window A shows: 1
         mov ax,0x4F05
         mov bx,0x0001                   ; set window B to bank 2
         mov dx,2
@@ -8253,12 +5476,11 @@ vesa_winb:
         cmp ax,0x004F
         jne .wb1
         WARNB 1
-.wb1:   call unlock
-        call rdbank
+.wb1:   call wbseen
         cmp ah,[tmpw]
         je .wb2
         FAILB 2
-        call wbcr6a
+        call wbbank
 .wb2:   mov ax,0x4F05
         mov bx,0x0101                   ; get window B
         int 0x10
@@ -8271,18 +5493,16 @@ vesa_winb:
         xor bx,bx
         mov dx,1
         int 0x10
-        call unlock
-        call rdbank
+        call wbseen
         mov [tmpw],ah
         mov bx,0x0001
         mov dx,3
         call far [winfn]
-        call unlock
-        call rdbank
+        call wbseen
         cmp ah,[tmpw]
         je .wb5
         FAILB 8
-        call wbcr6a
+        call wbbank
 .wb5:   mov ax,0x0003
         mov dl,0x10
         call vbestd
@@ -8294,19 +5514,38 @@ vesa_winb:
         call tend
         ret
 
-; rdbank: CR6A bits 5-0, the bank (CPU base address bits 19-14), into AH; bits 7-6 are reserved
-; (T32/64 table A-17) and do not read back the same on the card: 41h before and 81h after the
-; refused window B call on the DSP-3364P (764x_015), with the bank 01 in both. Kept: everything but AX.
-rdbank: mov al,0x6A
-        call rdcr
-        and ah,0x3F
+; wbmark: in 101h, banks 0-3 (window A, 4F05h) get 5742h:bank at offset 0; window A back at bank 0.
+; wbseen: AH = the bank window A shows (its mark), FFh when it shows no mark. Kept: all but AX.
+wbmark: push si
+        push es
+        push word 0xA000
+        pop es
+        xor si,si
+.m:     call setbank
+        mov word [es:0],si
+        mov word [es:2],0x5742
+        inc si
+        cmp si,4
+        jb .m
+        xor si,si
+        call setbank
+        pop es
+        pop si
+        ret
+wbseen: push es
+        push word 0xA000
+        pop es
+        mov ah,0xFF
+        cmp word [es:2],0x5742
+        jne .r
+        mov ah,[es:0]
+.r:     pop es
         ret
 
-; wbcr6a: the detail of FAIL 2 and FAIL 8 of vesa_winb: ' CR6A=' the bank (bits 5-0) read after
-; the window B call, then in brackets the one read before it. In: AH = after, [tmpw] = before.
-; Kept: AX.
-wbcr6a: push ax
-        PS ' CR6A='
+; wbbank: the detail of FAIL 2 and FAIL 8 of vesa_winb: ' bank=' the bank window A shows after the
+; window B call, then in brackets the one before it. In: AH = after, [tmpw] = before. Kept: AX.
+wbbank: push ax
+        PS ' bank='
         mov al,ah
         call phex2
         PS '('
@@ -8318,10 +5557,10 @@ wbcr6a: push ax
 
 ; vbestd: the standard mode part of 'VBE window B, 4F05-4F07 in std modes'. Sets mode AX (AH=00h),
 ; then makes each call of stdvbe: one that returns AX = 004Fh sets warn bit DL, a change of the
-; registers of stdcr (read before and after, S3 registers unlocked) fail bit DL x 2.
-; In: AX = the mode, DL = the warn bit. Out: [warns], [fails]. Kept: DL.
+; standard registers of stdcr (the display start CR0C/CR0D and the offset CR13, read before and
+; after) fail bit DL x 2. The S3 registers after the same calls (CR31, CR35, CR51, CR6A) are
+; S3TESTS's. In: AX = the mode, DL = the warn bit. Out: [warns], [fails]. Kept: DL.
 vbestd: int 0x10
-        call unlock
         mov di,crsnap
         call rdstdcr
         mov si,stdvbe
@@ -8343,8 +5582,7 @@ vbestd: int 0x10
         mov al,dl
         or [warns],ax
         jmp .call
-.cmp:   call unlock
-        mov di,crsnap+STDCRN
+.cmp:   mov di,crsnap+STDCRN
         call rdstdcr
         mov si,crsnap
         mov di,crsnap+STDCRN
@@ -8361,16 +5599,14 @@ vbestd: int 0x10
         or [fails],ax
 .ok:    ret
 
-; rdstdcr: the CRTC registers of stdcr into DI (STDCRN bytes), CR6A as its bank bits 5-0. Kept: DX.
+; rdstdcr: the CRTC registers of stdcr into DI (STDCRN bytes). Kept: DX.
 rdstdcr:
         mov si,stdcr
         mov cx,STDCRN
-.r:     mov al,[si]
-        call rdcr
-        cmp byte [si],0x6A
-        jne .k
-        and ah,0x3F                     ; CR6A: the bank only, bits 7-6 are reserved (rdbank)
-.k:     mov [di],ah
+.r:     mov ah,[si]
+        mov al,3
+        call readreg
+        mov [di],al
         inc si
         inc di
         dec cx
@@ -8378,7 +5614,7 @@ rdstdcr:
         ret
 
 ; More VBE functions, after vesa_func (expected values from the VBE 2.0, VBE/PM 1.0 and VBE/DDC 1.0
-; specifications and the Trio64V+ datasheet section 12.2 for the DPMS sync control). Fail and warn bits:
+; specifications). Fail and warn bits:
 ;   4F00 capabilities vs 4F08   1 capability bit 0 (DAC switchable to 8 bits) disagrees with what 4F08
 ;                               BH=8 does, 2 bit 1 set (controller not VGA compatible)
 ;   4F04 state masks            1 a size query (CX = 1, 2, 4, 8) failed, gave 0 or more than CX = 0Fh,
@@ -8396,23 +5632,25 @@ rdstdcr:
 ;                               not refused is a WARN (VBE 1.2 does not say a BIOS must refuse it;
 ;                               PC Player Benchmark sets window B after window A on every bank, 1 December
 ;                               2026); a change is a FAIL. In 101h: WARN 1 4F05h BX = 0001h (set window
-;                               B) not refused, FAIL 2 it moved the bank (CR6A bits 5-0), WARN 4 4F05h BX = 0101h
-;                               (get window B) not refused, FAIL 8 the window function with BL = 1 moved
-;                               the bank; each of the two prints CR6A=after(before). In modes 03h and
+;                               B) not refused, FAIL 2 it moved window A's bank (the bank's mark seen at
+;                               A000h:0, wbseen), WARN 4 4F05h BX = 0101h (get window B) not refused,
+;                               FAIL 8 the window function with BL = 1 moved it; each of the two prints
+;                               bank=after(before). In modes 03h and
 ;                               13h each of 4F05h BH = 0 and 1, 4F06h BL = 0 and 1, 4F07h BL = 0 and
 ;                               1: WARN 10h (03h) and 40h (13h) one not refused,
-;                               FAIL 20h (03h) and 80h (13h) one changed CR0C, CR0D, CR13, CR31, CR35,
-;                               CR51 or CR6A bits 5-0. With window B offered the 101h part is not run: the
+;                               FAIL 20h (03h) and 80h (13h) one changed CR0C, CR0D or CR13 (the S3
+;                               registers CR31, CR35, CR51 and CR6A: S3TESTS). With window B offered
+;                               the 101h part is not run: the
 ;                               line says "window B offered"
 ;   VBE undefined functions     4F0Bh-4F13h and 4F16h-4F1Fh (not 4F14h, the OEM function): 1 one
 ;                               returned 004Fh, 2 the mode (4F03) changed
 ;   4F0A table layout           1 the three code offsets not inside the table (8 up to CX), 2 the port
 ;                               list or the memory list after it not ended by FFFFh inside the table
 ;   4F10 power management       INFO when not offered. 1 a state the capabilities offer is refused or
-;                               4F10 BL=2 reads back another state, 2 the sync control in SR0D does not
-;                               match (standby: HSYNC off, suspend: VSYNC off, off: both, datasheet bits
-;                               5-4 and 7-6), 4 back on: SR0D sync bits not 00 or state not 0. The
-;                               monitor sees the syncs stop for a moment
+;                               4F10 BL=2 reads back another state, 4 back on: the state not 0. The
+;                               monitor sees the syncs stop for a moment. Bit 2 and the SR0D part of
+;                               bit 4 (the S3 sync control, Trio64V+ datasheet section 12.2) are
+;                               S3TESTS's '4F10 DPMS sync control (SR0D)' since issue #253
 ;   4F15 DDC EDID               INFO when DDC2 is not offered, WARN 2 when 4F15 is not supported at all
 ;                               (AL not 4Fh; VBE/DDC is optional, this BIOS has it). WARN 1 the EDID read failed (can be the
 ;                               monitor or cable), FAIL 2 the 128 bytes read have no EDID header or a
@@ -8749,23 +5987,7 @@ vesa_more:
         cmp bh,cl
         je .pr
 .pf1:   FAILB 1
-.pr:    mov al,0x0D                     ; SR0D sync control, expected from the state
-        call rdsrx
-        mov al,ah
-        and al,0x30
-        setnz bl                        ; HSYNC forced
-        mov al,ah
-        and al,0xC0
-        setnz bh                        ; VSYNC forced
-        test cl,5
-        setnz al
-        cmp al,bl
-        jne .pf2
-        test cl,6
-        setnz al
-        cmp al,bh
-        je .pn
-.pf2:   FAILB 2
+.pr:
 .pn:    shl cl,1
         cmp cl,8
         jb .ps
@@ -8778,10 +6000,6 @@ vesa_more:
         cmp ax,0x004F
         jne .pf4
         or bh,bh
-        jnz .pf4
-        mov al,0x0D
-        call rdsrx
-        test ah,0xF0
         jz .pe
 .pf4:   FAILB 4
 .pe:    mov bx,0x101
@@ -8851,8 +6069,6 @@ vesa_more:
         jmp .de
 .df:    FAILB 2
 .de:    call tend
-        call t4f14
-        call tvco
         call dtext
         ret
 
@@ -9575,431 +6791,6 @@ rdvb:   push edx
         pop edx
         ret
 
-; DCLK VCO at every refresh rate (the mode tests check it at the default rates only). For every mode
-; of 4F00h (text too) and every rate its 4F14h BH=02h list gives: the rate set with 4F14h BH=00h, the
-; mode with 4F02h, then SR12/SR13 read back. Fail bits:
-;   1 VCO outside the datasheet range [vcodsmin]-[vcomax] (135-270 MHz, 135-340 MHz on the Trio64V2;
-;     PLL-1, V2-PLL-1), 2 the refresh registers CR41, CR52, CR6B not as before afterwards (they are
-;     written back directly), 4 PLL code outside the datasheet: N = 0 or M = 0 (PLL-2), or on the
-;     Trio64V2 a reserved R code in SR12 bits 7-5 (only 100b of the codes with bit 7 set is defined,
-;     V2-PLL-3)
-; warn bits: 8 VCO inside the datasheet range but below [vcomin] ([vcomin] = [vcodsmin] = 135 MHz on
-;   every chip, so never; the books word the range as 'should', PLL-1/V2-PLL-2)
-; The first bad or warned rates are listed as mode@Hz.
-;   INFO when the BIOS has no 4F14h (BL=00h returns AL other than 4Fh)
-; The monitor sees every rate of every mode (up to 85 Hz at 1280x1024); an LCD may show out of range.
-
-tvco:   TB C_S3,'DCLK VCO at every refresh rate'
-        call tdots
-        mov ax,0x4F14                   ; the rates come from 4F14h BH=2: INFO without 4F14h (the
-        xor bx,bx                       ; default rates are checked with every VESA mode)
-        int 0x10
-        cmp al,0x4F
-        je .go
-        PS 'no 4F14 rate list'
-        mov byte [infoflag],1
-        jmp tend
-.go:
-        call unlock
-        RC 0x41
-        mov [r41],al
-        RC 0x52
-        mov [r52],al
-        RC 0x6B
-        mov [r6b],al
-        mov di,palbuf2
-        mov dword [di],'VBE2'
-        mov ax,0x4F00
-        int 0x10
-        push ds                         ; the mode list to dsl
-        lds si,[palbuf2+0x0E]
-        push cs
-        pop es
-        mov di,dsl
-        mov cx,120
-.ml:    lodsw
-        stosw
-        cmp ax,0xFFFF
-        je .mle
-        loop .ml
-        mov word [es:di],0xFFFF
-.mle:   pop ds
-        mov word [vi],0                 ; rates checked
-        mov byte [tmpb],0               ; bad ones listed
-        mov si,dsl
-.m:     lodsw
-        cmp ax,0xFFFF
-        je .done
-        mov [vm],ax
-        push si
-        mov cx,ax
-        mov ax,0x4F01
-        mov di,mibuf
-        int 0x10
-        cmp ax,0x004F
-        jne .mn
-        test byte [mibuf],0x01          ; supported (graphics and the 132-column text modes)
-        jz .mn
-        xor dx,dx
-.r:     push dx
-        mov ax,0x4F14                   ; BH=2: rate DX of the mode
-        mov bx,0x0201
-        mov cx,[vm]
-        int 0x10
-        mov [tmpw],di
-        mov [tmpw2],dx
-        pop dx
-        cmp ax,0x004F
-        jne .mn
-        mov ax,0x4F14                   ; set it
-        mov bx,0x0001
-        mov cx,[vm]
-        mov di,[tmpw]
-        int 0x10
-        mov ax,0x4F02
-        mov bx,[vm]
-        int 0x10
-        cmp ax,0x004F
-        jne .rn
-        inc word [vi]
-        mov dx,0x3CC
-        in al,dx
-        and al,0x0C
-        cmp al,0x0C                     ; DCLK from the PLL (clock select 3)
-        jne .rn
-        mov al,0x12
-        call rdsrx
-        push ax
-        mov al,0x13
-        call rdsrx
-        pop bx
-        mov al,bh                       ; AL = SR12 (N, R), AH = SR13 (M)
-        test al,0x1F                    ; N = 0 or M = 0 (PLL-2)
-        jz .pc
-        test ah,0x7F
-        jz .pc
-        call rcheck                     ; reserved R code (V2-PLL-3)
-        jnc .r0
-.pc:    FAILB 4
-        jmp .lst
-.r0:    call pllcalc
-        mov eax,[vco]
-        cmp eax,[vcodsmin]              ; outside the datasheet range: FAIL
-        jb .bad
-        cmp eax,[vcomax]
-        ja .bad
-        cmp eax,[vcomin]                ; inside it, below [vcomin]: WARN (never with 135 MHz)
-        jae .rn
-        WARNB 8
-        jmp .lst
-.bad:   FAILB 1
-.lst:   cmp byte [tmpb],6
-        jae .rn
-        inc byte [tmpb]
-        PS ' '
-        mov ax,[vm]
-        call phex4
-        mov al,'@'
-        call putc
-        movzx eax,word [tmpw]
-        call pdec
-.rn:    mov dx,[tmpw2]
-        or dx,dx
-        jnz .r
-.mn:    pop si
-        jmp .m
-.done:  call unlock                     ; the refresh registers back as found
-        mov dx,0x3D4
-        mov al,0x41
-        mov ah,[r41]
-        out dx,ax
-        mov al,0x52
-        mov ah,[r52]
-        out dx,ax
-        mov al,0x6B
-        mov ah,[r6b]
-        out dx,ax
-        RC 0x41
-        cmp al,[r41]
-        jne .rf
-        RC 0x52
-        cmp al,[r52]
-        jne .rf
-        RC 0x6B
-        cmp al,[r6b]
-        je .re
-.rf:    FAILB 2
-.re:    mov ax,3
-        int 0x10
-        PS ' '
-        movzx eax,word [vi]
-        call pdec
-        PS ' rates'
-        call tend
-        ret
-
-; S3 OEM functions AX=4F14h (no S3 document at hand: each result is checked against an independent
-; source, the PCI configuration, 4F00h, 4F01h and the refresh measured from the retrace).
-;   INFO when BL=00h returns AL other than 4Fh (the BIOS has no 4F14h)
-;   1 BL=00h query: AX=004Fh, DI = the PCI device ID, SI = video memory in 64 KB units as 4F00h says
-;   2 BL=02h BH=02h mode list (DX = index, returns CX = mode, DX = next index, 0 after the last): the
-;     modes of the 4F00h list that 4F01h marks as supported, in its order
-;   4 BL=02h BH=03h for each of them: EDI = XRes << 16 | YRes and SI bits 7-0 = bits per pixel, as
-;     4F01h (graphics modes)
-;   8 BL=01h refresh for 101h, 103h, 105h, 107h (those 4F01h marks as supported: not 107h with 1 MB):
-;     every rate of the BH=02h list (DX index, DI Hz) is accepted by BH=00h (CX mode, DI Hz) and read
-;     back by BH=01h
-;  10 the mode set after BH=00h runs at that rate: measured within 1.5 Hz (interlaced rates below
-;     50 Hz: twice the rate, the field rate)
-;  20 the rates read at the start written back: CR41, CR52 and CR6B as before the test
-; The monitor sees every rate of these modes (up to 85 Hz, 1280x1024 at 43 Hz interlaced); an LCD may
-; show out of range for a moment.
-
-t4f14:  TB C_S3,'4F14 S3 OEM functions'
-        call tdots
-        mov ax,0x4F14
-        xor bx,bx
-        int 0x10
-        cmp al,0x4F                     ; an extension: a BIOS without it (the Trio64V+ BIOS 1.03)
-        je .q0                          ; is INFO
-        PS 'not offered'
-        mov byte [infoflag],1
-        jmp tend
-.q0:    cmp ax,0x004F
-        jne .q1
-        mov [tmpw],di
-        mov [tmpw2],si
-        push di
-        mov ax,0xB102                   ; PCI BIOS: find 5333:DI, the device ID 4F14h reports
-        mov cx,[tmpw]
-        mov dx,0x5333
-        xor si,si
-        int 0x1A
-        pop di
-        jc .q1
-        or ah,ah
-        jnz .q1
-        mov di,palbuf2                  ; 4F00h: memory and mode list
-        mov dword [di],'VBE2'
-        mov ax,0x4F00
-        int 0x10
-        mov ax,[palbuf2+0x12]
-        cmp ax,[tmpw2]
-        je .q2
-.q1:    FAILB 1
-.q2:    push ds                         ; copy the 4F00h mode list to dsl (up to 120 modes)
-        lds si,[palbuf2+0x0E]
-        push cs
-        pop es
-        mov di,dsl
-        mov cx,120
-.ml:    lodsw
-        stosw
-        cmp ax,0xFFFF
-        je .mle
-        loop .ml
-        mov word [es:di],0xFFFF
-.mle:   pop ds
-        mov si,dsl                      ; BH=2 enumerates the same list, BH=3 matches 4F01h
-        xor dx,dx
-.en:    call oemskip                    ; SI past the modes 4F01h marks as not supported
-        push si
-        push dx
-        mov ax,0x4F14
-        mov bx,0x0202
-        int 0x10
-        pop bx                          ; BX = index asked
-        pop si
-        cmp ax,0x004F
-        jne .enf
-        cmp cx,[si]
-        jne .enf
-        add si,2
-        push dx
-        push si
-        call oemres
-        pop si
-        pop dx
-        jz .enn
-        or word [fails],4
-.enn:   or dx,dx
-        jnz .en
-        call oemskip
-        cmp word [si],0xFFFF            ; the list ended where 4F00h's does
-        je .rf
-.enf:   FAILB 2
-.rf:    call unlock                     ; refresh control
-        RC 0x41
-        mov [r41],al
-        RC 0x52
-        mov [r52],al
-        RC 0x6B
-        mov [r6b],al
-        mov si,oemmodes
-.rm:    lodsw
-        or ax,ax
-        jz .rr
-        mov [vm],ax
-        push si
-        mov cx,ax                       ; a mode 4F01h marks as not supported (1 MB: 107h) is skipped:
-        mov di,mibuf                    ; the BIOS refuses its rates, rightly
-        mov ax,0x4F01
-        int 0x10
-        pop si
-        test byte [mibuf],1
-        jz .rm
-        push si
-        mov ax,0x4F14                   ; the rate in use, for the end
-        mov bx,0x0101
-        mov cx,[vm]
-        int 0x10
-        pop si
-        mov [si-2+oemorig-oemmodes],di
-        push si
-        xor dx,dx
-.rl:    push dx
-        mov ax,0x4F14                   ; BH=2: rate DX
-        mov bx,0x0201
-        mov cx,[vm]
-        int 0x10
-        mov [tmpw],di                   ; Hz
-        mov [tmpw2],dx                  ; next index
-        pop dx
-        cmp ax,0x004F
-        jne .rf8
-        mov ax,0x4F14                   ; BH=0: set it
-        xor bh,bh
-        mov bl,1
-        mov cx,[vm]
-        mov di,[tmpw]
-        int 0x10
-        cmp ax,0x004F
-        jne .rf8
-        mov ax,0x4F14                   ; BH=1: read it back
-        mov bx,0x0101
-        mov cx,[vm]
-        int 0x10
-        cmp di,[tmpw]
-        jne .rf8
-        mov ax,0x4F02
-        mov bx,[vm]
-        int 0x10
-        call measure                    ; AX = Hz x 10
-        mov bx,[tmpw]
-        cmp bx,50
-        jae .r1
-        shl bx,1                        ; interlaced: field rate
-.r1:    imul bx,bx,10
-        sub ax,bx
-        jns .r2
-        neg ax
-.r2:    cmp ax,15
-        jbe .rn
-        or word [fails],0x10
-        PS ' '
-        mov ax,[vm]
-        call phex4
-        mov al,'@'
-        call putc
-        movzx eax,word [tmpw]
-        call pdec
-        jmp .rn
-.rf8:   or word [fails],8
-.rn:    mov dx,[tmpw2]
-        or dx,dx
-        jnz .rl
-        pop si
-        jmp .rm
-.rr:    mov si,oemmodes                 ; the rates of the start back
-.rb:    lodsw
-        or ax,ax
-        jz .rc
-        mov cx,ax
-        mov di,[si-2+oemorig-oemmodes]
-        push si
-        mov ax,0x4F14
-        mov bx,0x0001
-        int 0x10
-        pop si
-        jmp .rb
-.rc:    call unlock
-        RC 0x41
-        cmp al,[r41]
-        jne .rf20
-        RC 0x52
-        cmp al,[r52]
-        jne .rf20
-        RC 0x6B
-        cmp al,[r6b]
-        je .re
-.rf20:  FAILB 0x20
-.re:    mov ax,3
-        int 0x10
-        call tend
-        ret
-
-; SI in dsl: skip the modes whose 4F01h ModeAttributes bit 0 is clear (not supported with this
-; memory or monitor); keeps DX
-
-oemskip:
-        push dx
-.l:     mov cx,[si]
-        cmp cx,0xFFFF
-        je .r
-        mov di,mibuf
-        mov ax,0x4F01
-        int 0x10
-        test byte [mibuf],1
-        jnz .r
-        add si,2
-        jmp .l
-.r:     pop dx
-        ret
-
-; CX = mode: 4F14h BL=02h BH=03h against 4F01h; ZF=1 when equal (or a text mode, not compared)
-
-oemres: push cx
-        mov di,mibuf
-        mov ax,0x4F01
-        int 0x10
-        pop cx
-        test byte [mibuf],0x10          ; text mode: XRes/YRes in characters, not compared
-        jz .t
-        mov ax,0x4F14
-        mov bx,0x0302
-        int 0x10
-        cmp ax,0x004F
-        jne .x
-        mov eax,edi
-        shr eax,16
-        cmp ax,[mibuf+0x12]             ; XRes
-        jne .x
-        cmp di,[mibuf+0x14]             ; YRes
-        jne .x
-        mov ax,si
-        cmp al,[mibuf+0x19]             ; BitsPerPixel
-        ret
-.t:     xor ax,ax
-.x:     ret
-
-oemmodes dw 0x101, 0x103, 0x105, 0x107, 0
-oemorig  dw 0, 0, 0, 0
-r41     db 0
-r52     db 0
-r6b     db 0
-dsl     times 122 dw 0
-
-; 4F04 DL (1 save, 2 restore) with mask CX into [scrseg]:0. ZF=1 when it returned 004Fh.
-
-st4f04: push es
-        mov es,[scrseg]
-        xor bx,bx
-        mov ax,0x4F04
-        int 0x10
-        pop es
-        cmp ax,0x004F
-        ret
-
 ; AX = display start address CR0C:CR0D (CRTC at 3D4h)
 
 rdstart:
@@ -10018,50 +6809,10 @@ rdstart:
         pop dx
         ret
 
-; Sequencer register AL -> AH with SR08 = 06h (unlocks SR09-SR18), SR08 and the index put back
-
-rdsrx:  push dx
-        push bx
-        mov bl,al
-        mov dx,0x3C4
-        in al,dx
-        push ax
-        mov al,0x08
-        out dx,al
-        inc dx
-        in al,dx
-        mov bh,al                       ; SR08 as found
-        mov al,0x06
-        out dx,al
-        dec dx
-        mov al,bl
-        out dx,al
-        inc dx
-        in al,dx
-        mov bl,al
-        dec dx
-        mov al,0x08
-        mov ah,bh
-        out dx,ax
-        pop ax
-        out dx,al
-        mov ah,bl
-        pop bx
-        pop dx
-        ret
-
 stdvm:  db 0x03, 0x12, 0x13              ; the standard modes of the 4F02 standard VGA modes test
 STDVMN  equ $ - stdvm
 
-stdvbe: ;   AX      BX      CX: the calls vbestd makes in a standard mode (DX = 1)
-        dw 0x4F05, 0x0000, 0
-        dw 0x4F05, 0x0100, 0
-        dw 0x4F06, 0x0000, 640
-        dw 0x4F06, 0x0001, 0
-        dw 0x4F07, 0x0000, 0
-        dw 0x4F07, 0x0001, 0
-        dw 0
-stdcr:  db 0x0C, 0x0D, 0x13, 0x31, 0x35, 0x51, 0x6A      ; what a refused call must leave (vbestd)
+stdcr:  db 0x0C, 0x0D, 0x13                  ; what a refused call must leave (vbestd)
 STDCRN  equ $ - stdcr
 
 badsub: ;   AX      BX      fail bit
@@ -10094,14 +6845,17 @@ badsub: ;   AX      BX      fail bit
 ;   4F05 + WinFuncPtr   1 get bank, 2 no WinFuncPtr, 4 far call does not switch, 8 get after far call
 ;                       (the gets start with DX = FFFFh and must return AX = 004Fh, so a no-op fails;
 ;                       the same for the 4F07 and 4F10 gets: CX/DX, BH = FFh first)
-;   4F06                1 set 1024 pixels (or CR13/CR51 pitch), 2 set 2048 bytes,
+;   4F06                1 set 1024 pixels, 2 set 2048 bytes,
 ;                       4 BL=3 maximum not min(8184, memory / 480) rounded down to 8 (p8 fix)
-;   4F07                1 start address (CR0C/CR0D/CR69 bits 3-0) or read back, 4 wait-for-retrace set
-;                       (lines 100 and memory / 640 - 480, the last full frame: above 256 KB, CR69,
-;                       from 1 MB up; a line past the memory 4F00 reports is refused, issue #102)
+;   4F07                1 start not accepted or not read back (lines 100 and memory / 640 - 480, the
+;                       last full frame: above 256 KB from 1 MB up; a line past the memory 4F00
+;                       reports is refused, issue #102), 4 wait-for-retrace set
 ;   4F09                1 set, 2 get differs, 4 DAC hardware differs, 8 set during retrace
-;   4F04 round trip     1 save/restore failed, 2 registers differ, 4 DAC entry, 8 mode not 101h
-; Then the 2 MB VRAM test (unless /Q) and the banked/LFB cross check.
+;   4F04 round trip     1 save/restore failed, 2 standard registers differ (statelist), 4 DAC entry,
+;                       8 mode not 101h
+; Then the banked/LFB cross check. Since issue #253 the S3 parts are S3TESTS's: the 4F06 pitch in
+; CR13/CR51/CR43, the 4F07 start in CR0C/CR0D/CR69, the S3 registers after the 4F04 round trip and
+; the 2 MB VRAM test (with its /Q).
 
 vesa_func:
         mov word [vm],0x101
@@ -10169,7 +6923,6 @@ vesa_func:
         mov si,[tmpw3]
         movzx ax,byte [si]
         int 0x10                        ; AH=00h: the reference
-        call unlock
         mov si,vgalist
         mov cx,62
         mov di,snapB
@@ -10296,11 +7049,7 @@ vesa_func:
         movzx eax,word [tmpw]
         call pdec
         call sp1
-        mov word [mibuf+0x10],1024      ; datasheet pitch from CR13/CR51
-        call rdall
-        call pitchreg
-        cmp ax,1024
-        je .f2
+        jmp .f2
 .f1:    FAILB 1
 .f2:    call vbeq                       ; BL=2 and BL=3 are VBE 2.0
         jnc .f2a
@@ -10349,10 +7098,9 @@ vesa_func:
         xor bl,bl
         mov cx,640
         int 0x10
-        mov word [mibuf+0x10],640
         call tend
         ; display start
-        TB C_VBE,'4F07 start incl. CR69 above 256K'
+        TB C_VBE,'4F07 start set/get above 256K'
         call tdots
         mov bx,0x101
         call setm
@@ -10365,8 +7113,7 @@ vesa_func:
         mov ecx,640
         div ecx
         sub eax,480
-        cmp eax,410                     ; line 410: the first above 256 KB, CR69 (start bits 19-16,
-                                        ; T32/64 CR69) not 0 in dword units (CR31 bit 3)
+        cmp eax,410                     ; line 410: the first above 256 KB
         jge .f7
         PS 'no line above 256K in memory '
         jmp .f8
@@ -10483,8 +7230,8 @@ vesa_func:
         mov dh,1
         mov cx,0x0203
         int 0x10
-        mov si,extlist
-        mov cx,EXTN
+        mov si,statelist
+        mov cx,STATEN
         mov di,snapA
         call snap
         RC 0x0C
@@ -10515,13 +7262,12 @@ vesa_func:
         cmp ax,0x004F
         je .r2
         FAILB 1
-.r2:    call unlock
-        mov si,extlist
-        mov cx,EXTN
+.r2:    mov si,statelist
+        mov cx,STATEN
         mov di,snapB
         call snap
-        mov si,extlist
-        mov cx,EXTN
+        mov si,statelist
+        mov cx,STATEN
         mov bx,snapB
         mov di,snapA
         mov dx,2
@@ -10541,36 +7287,13 @@ vesa_func:
         je .r5
         FAILB 8
 .r5:    call tend
-        ; VRAM test
-        cmp byte [quick],1
-        jne .vt
-        SKIPL C_S3,'VRAM test','option /Q'
-        jmp .nv
-.vt:    call vram_test
-.nv:    call lfb_cross
+        call lfb_cross
         mov ax,3
         int 0x10
         ret
 
-pitchreg:                               ; from rdall values -> AX bytes per line
-        movzx ax,byte [q_r13]
-        mov bl,[q_r51]
-        shr bl,4
-        and bl,3
-        jz .1
-        mov ah,bl
-        jmp .2
-.1:     test byte [q_r43],4
-        jz .2
-        mov ah,1
-.2:     mov cx,8
-        test byte [q_r31],8
-        jnz .3
-        mov cx,4
-.3:     mul cx
-        ret
-
-; 4F07 to (x, y): CR0C/CR0D/CR69 must hold (y*640+x)/4 and 4F07 BL=1 must return x and y.
+; 4F07 to (x, y) in 101h: accepted (004Fh), and 4F07 BL=1 must return x and y (fail 1). Where the
+; CRTC holds the start (CR0C/CR0D/CR69, (y*640+x)/4) is S3TESTS's check since issue #253.
 
 startchk:                               ; CX=x DX=y in 101h, pitch 640
         mov [tmpw],cx
@@ -10579,22 +7302,6 @@ startchk:                               ; CX=x DX=y in 101h, pitch 640
         xor bx,bx
         int 0x10
         cmp ax,0x004F
-        jne .f
-        RC 0x0D
-        movzx ebx,al
-        RC 0x0C
-        mov bh,al
-        RC 0x69
-        and eax,0x0F
-        shl eax,16
-        or ebx,eax
-        shl ebx,2                       ; dword units (CR31.3)
-        movzx eax,word [tmpw2]
-        imul eax,eax,640
-        movzx ecx,word [tmpw]
-        add eax,ecx
-        and eax,0xFFFFFFFC
-        cmp eax,ebx
         jne .f
         mov ax,0x4F07
         mov bx,1
@@ -10649,170 +7356,6 @@ markchk:                                ; -> EAX, EDX
         mov es,ax
         mov edx,[es:0xFFFC]
         pop es
-        pop eax
-        ret
-
-; All VRAM through the banks with two patterns (address XOR 5AA5C33Ch, then inverted), written fully
-; before reading: catches MCLK too fast for the RAM and bank aliasing. Fail bit 1, the error count and
-; the first bad address are printed. Expect 0 errors at the MCLK POST set (within the datasheet range
-; for the memory type). /V: the first 16 mismatches (D:MEM) and per pattern a D:VRS summary (vrsum),
-; which shows a bad data line as one bit in one byte lane.
-
-vram_test:
-        cmp word [banks],0              ; no VESA BIOS (4F00): no banked window to walk
-        jne .go
-        SKIPL C_S3,'VRAM all banks, 2 patterns (MCLK)','no VESA BIOS (4F00)'
-        ret
-.go:    mov bx,0x101
-        call setm
-        cmp ax,0x004F
-        je .set
-        SKIPL C_S3,'VRAM all banks, 2 patterns (MCLK)','4F02 101h failed'
-        ret
-.set:   TB C_S3,'VRAM all banks, 2 patterns (MCLK)'
-        call tdots
-        mov dword [vrerr],0
-        mov dword [vpat],0
-        call vrclr
-.pat:   xor si,si                       ; write
-.wb:    call setbank
-        push es
-        mov ax,0xA000
-        mov es,ax
-        xor di,di
-        movzx ebx,si
-        shl ebx,16
-.w:     mov eax,ebx
-        or ax,di
-        xor eax,0x5AA5C33C
-        xor eax,[vpat]
-        mov [es:di],eax
-        add di,4
-        jnz .w
-        pop es
-        inc si
-        cmp si,[banks]
-        jb .wb
-        xor si,si                       ; verify
-.rb:    call setbank
-        push es
-        mov ax,0xA000
-        mov es,ax
-        xor di,di
-        movzx ebx,si
-        shl ebx,16
-.r:     mov eax,ebx
-        or ax,di
-        xor eax,0x5AA5C33C
-        xor eax,[vpat]
-        cmp [es:di],eax
-        je .n
-        cmp dword [vrerr],16            ; /V: the first 16 mismatches
-        jae .v1
-        pushad
-        mov ebx,eax
-        mov ecx,[es:di]
-        movzx eax,si
-        shl eax,16
-        mov ax,di
-        call vmem
-        popad
-.v1:    pushad                          ; the wrong bits by dword and byte lane (vrsum)
-        mov ecx,[es:di]
-        xor ecx,eax
-        mov bx,di
-        and bx,4                        ; address bit 2: the lower or upper dword
-        or [vrx+bx],ecx
-        shl bx,2                        ; lane counters 0-3 or 4-7
-        mov dx,4
-.lc:    test cl,cl
-        jz .ln
-        inc dword [vrl+bx]
-.ln:    add bx,4
-        shr ecx,8
-        dec dx
-        jnz .lc
-        popad
-        cmp dword [vrerr],0
-        jne .n2
-        mov ecx,ebx
-        or cx,di
-        mov [vfirst],ecx
-.n2:    inc dword [vrerr]
-.n:     add di,4
-        jnz .r
-        pop es
-        inc si
-        cmp si,[banks]
-        jb .rb
-        call vrsum
-        cmp dword [vpat],0
-        jne .done
-        mov dword [vpat],0xFFFFFFFF
-        jmp .pat
-.done:  movzx eax,word [banks]
-        shl eax,6
-        call pdec
-        PS 'KB '
-        cmp dword [vrerr],0
-        je .ok
-        FAILB 1
-        mov eax,[vrerr]
-        call pdec
-        PS ' errors, first at '
-        mov eax,[vfirst]
-        shr eax,16
-        call phex4
-        mov eax,[vfirst]
-        call phex4
-.ok:    call tend
-        ret
-
-; /V: D:VRS, the VRAM test's summary of one pattern: its errors, the OR of the wrong bits of the
-; upper:lower dword (address bit 2) and the errors per byte lane (address mod 8, decimal). Then the
-; sums start again for the next pattern (vrclr).
-
-vrsum:  pushad
-        VS 'D:VRS pat='
-        mov eax,[vpat]
-        call vhex8
-        VS ' err='
-        mov eax,[vrerr]
-        sub eax,[vre0]
-        call vdec
-        VS ' or='
-        mov eax,[vrx+4]
-        call vhex8
-        VS ':'
-        mov eax,[vrx]
-        call vhex8
-        VS ' lanes='
-        xor si,si
-.l:     or si,si
-        jz .c
-        call vsp
-.c:     mov eax,[vrl+si]
-        call vdec
-        add si,4
-        cmp si,32
-        jb .l
-        call vnl
-        popad
-vrclr:  push eax                        ; the sums to 0, the next pattern's errors start at [vrerr]
-        push di
-        push cx
-        push es
-        push ds
-        pop es
-        mov eax,[vrerr]
-        mov [vre0],eax
-        xor eax,eax
-        mov di,vrx
-        mov cx,2+8
-        rep stosd
-        pop es
-        pop cx
-        pop di
         pop eax
         ret
 
@@ -10912,8 +7455,8 @@ lfb_cross:
         ret
 
 ; ======================================================================
-; Bench observations for the card questions (#200): the 4F07 wrap and the planar CR6A pages (plain
-; BIOS behaviour, quick).
+; Bench observations for the card questions (#200): the 4F07 wrap and the planar pages (plain BIOS
+; behaviour, quick).
 
 bench_more:
         PS 13,10,'--- Bench observations (#200) ---',13,10
@@ -10925,8 +7468,8 @@ bench_more:
 
 ; The display start near the end of memory (spec-c 11 of #200): 4F07 sets the start at three
 ; offsets at the top of the frame buffer (the last full 640x480 frame, the last bank, the last
-; dword) and the get and CR0C/CR0D/CR69 must hold it again (dword units, CR31 bit 3). Fail bit 1:
-; the get differs, bit 2: the CRTC differs.
+; dword) and the get must return it again. Fail bit 1: the get differs. (Bit 2, the CRTC
+; CR0C/CR0D/CR69 not holding it, is S3TESTS's line since issue #253.)
 
 start_wrap:
         TB C_VBE,'4F07 display start near the end of memory'
@@ -10972,18 +7515,6 @@ start_wrap:
         add eax,edx
         cmp eax,[wrapcur]
         jne .f1
-        RC 0x0D                          ; CR0C/CR0D/CR69 must hold start/4
-        movzx ebx,al
-        RC 0x0C
-        mov bh,al
-        RC 0x69
-        and eax,0x0F
-        shl eax,16
-        or ebx,eax
-        mov eax,[wrapcur]
-        shr eax,2
-        cmp eax,ebx
-        jne .f2
         inc byte [wrapi]
         cmp byte [wrapi],3
         jb .l
@@ -10996,14 +7527,6 @@ start_wrap:
         PS ' not read back'
         call sp1
         jmp .nx
-.f2:    FAILB 2
-        PS 'start '
-        mov eax,[wrapcur]
-        call phex8
-        PS ' CR '
-        mov eax,ebx
-        call phex8
-        call sp1
 .nx:    inc byte [wrapi]
         cmp byte [wrapi],3
         jb .l
@@ -11011,12 +7534,11 @@ start_wrap:
         ret
 
 ; The planar window pages past 256 KB per plane (spec-c 4 of #200): in 102h 4F05 selects the page
-; in all four planes at once and CR6A holds bank*4 (the window's plane page
-; starts at bank x 16 KB). Every bank gets a distinct dword at offset 0, then each is read back:
-; a bank not showing its own dword is an alias (fail 1), CR6A not holding bank*4 is WARN 01 (masked
-; to bits 4-0; the reserved bits 7-6 read 1 on the card). With no page past 256 KB/plane (1 MB or
-; less) a SKIP line. /V: every bank's dword and CR6A (D:PPG; an alias shows the dword of the bank it
-; reached) and, after a fail or warn, a register dump while 102h is still set.
+; in all four planes at once. Every bank gets a distinct dword at offset 0, then each is read back:
+; a bank not showing its own dword is an alias (fail 1). With no page past 256 KB/plane (1 MB or
+; less) a SKIP line. /V: every bank's dword (D:PPG; an alias shows the dword of the bank it reached)
+; and, after a fail, a register dump while 102h is still set. That the S3 bank register CR6A holds
+; bank*4 (the old WARN 01 here) is S3TESTS's line since issue #253.
 
 planar_pages:
         mov ax,[banks]
@@ -11026,16 +7548,11 @@ planar_pages:
         jae .go
         SKIPL C_VBE,'Planar 102h pages past 256 KB/plane','no page past 256 KB/plane (4F00)'
         ret
-.go:    TB C_VBE,'Planar 102h pages past 256 KB/plane (CR6A)'
+.go:    TB C_VBE,'Planar 102h pages past 256 KB/plane'
         call tdots
         mov bx,0x102
         call setm
-        mov byte [ppmask],0x1F         ; the CR6A bank field: 5 bits up to 2 MB, 6 with 4 MB
-        cmp word [ppbanks],8
-        jbe .pm
-        mov byte [ppmask],0x3F
-.pm:    mov dword [pperr],0
-        mov dword [ppcr],0
+        mov dword [pperr],0
         xor si,si
 .w:     call setbank
         push es
@@ -11061,9 +7578,7 @@ planar_pages:
         cmp edx,ebx
         je .cr
         inc dword [pperr]
-.cr:    RC 0x6A
-        VS 'D:PPG bank='
-        push ax
+.cr:    VS 'D:PPG bank='
         mov ax,si
         call vhex2
         VS ' exp='
@@ -11072,19 +7587,8 @@ planar_pages:
         VS ' got='
         mov eax,edx
         call vhex8
-        VS ' CR6A='
-        pop ax
-        call vhex2
         call vnl
-        and al,[ppmask]
-        movzx eax,al
-        mov bx,si
-        shl bx,2
-        movzx ebx,bx
-        cmp eax,ebx
-        je .n
-        inc dword [ppcr]
-.n:     inc si
+        inc si
         cmp si,[ppbanks]
         jb .r
         mov eax,[pperr]
@@ -11095,16 +7599,8 @@ planar_pages:
         call pdec
         PS ' aliased banks'
         call sp1
-.pe:    mov eax,[ppcr]
+.pe:    mov eax,[pperr]
         or eax,eax
-        jz .pc
-        WARNB 1
-        mov eax,[ppcr]
-        call pdec
-        PS ' banks with CR6A not bank*4'
-        call sp1
-.pc:    mov eax,[pperr]
-        or eax,[ppcr]
         jz .pr
         call vregs                      ; /V: the registers while 102h is still set
 .pr:    xor si,si                       ; bank 0 and text mode, as vesa_func leaves it
@@ -11185,599 +7681,20 @@ lfbrw:  ; EBX = offset in LFB: write 4 bytes then read back -> CF xfer error, ZF
         clc
 .r:     ret
 
-bankrw: ; EBX = linear offset: write/read 4 bytes through window A -> CF on error
-        mov esi,ebx
-        shr esi,16
-        call setbank
-        mov di,bx
-        push es
-        mov ax,0xA000
-        mov es,ax
-        mov eax,0xC33C5AA5
-        xor eax,ebx
-        mov [es:di],eax
-        mov edx,[es:di]
-        pop es
-        cmp eax,edx
-        jne .b
-        clc
-        ret
-.b:     pushad                          ; /V: offset, written, read
-        mov ecx,edx
-        xchg eax,ebx
-        call vmem
-        popad
-        stc
-        ret
-
-; ======================================================================
-; register access
-
-; Read a register: AL type (0 MISC, 1 FEAT, 2 SR, 3 CR, 4 AR, 5 GR), AH index -> AL.
-; AR00-0F are read with the palette address source bit clear (the screen blanks for a moment),
-; otherwise the ATC returns the index.
-
-crtcport:                               ; -> DX = CRTC port of the current mode: 3B4h when MISC bit 0 = 0
-        push ax                         ; (mono modes 07h/0Fh), 3D4h otherwise
-        mov dx,0x3CC
-        in al,dx
-        test al,1
-        mov dx,0x3D4
-        jnz .c
-        mov dx,0x3B4
-.c:     pop ax
-        ret
-
-stat1port:                              ; -> DX = input status 1 port of the current mode (3BAh/3DAh)
-        push ax
-        mov dx,0x3CC
-        in al,dx
-        test al,1
-        mov dx,0x3DA
-        jnz .s
-        mov dx,0x3BA
-.s:     pop ax
-        ret
-
-readreg:                                ; AL type AH index -> AL
-        push dx
-        push bx
-        mov bl,al
-        cmp bl,0
-        jne .1
-        mov dx,0x3CC
-        in al,dx
-        jmp .x
-.1:     cmp bl,1
-        jne .2
-        mov dx,0x3CA
-        in al,dx
-        jmp .x
-.2:     cmp bl,2
-        jne .3
-        mov dx,0x3C4
-        jmp .ix
-.3:     cmp bl,3
-        jne .4
-        call crtcport                   ; 3B4h in the mono modes, 3D4h in colour (MISC bit 0)
-        jmp .ix
-.4:     cmp bl,4
-        jne .5
-        call stat1port
-        in al,dx
-        mov dx,0x3C0
-        mov al,ah
-        cmp al,0x10
-        jb .4p                          ; AR00-0F only readable with PAS=0 (screen blanks briefly)
-        or al,0x20
-.4p:    out dx,al
-        inc dx
-        in al,dx
-        mov bl,al
-        call stat1port
-        in al,dx
-        mov dx,0x3C0
-        mov al,0x20
-        out dx,al
-        mov al,bl
-        jmp .x
-.5:     mov dx,0x3CE
-.ix:    mov al,ah
-        out dx,al
-        inc dx
-        in al,dx
-.x:     pop bx
-        pop dx
-        ret
-
-; Register snapshot and comparison helpers (lists of type, index pairs).
-
-snap:   ; SI list (type,idx), CX n, DI dest
-.l:     mov ax,[si]
-        call readreg
-        mov [di],al
-        add si,2
-        inc di
-        loop .l
-        ret
-
-; cmpsnapm: cmpsnap for the places a mask marks. In: SI list, BX actual, DI expected, CX n, DX fail
-; bit, BP the mask (one byte per place, 0 = not compared). Changes AX, BX, CX, SI, DI, BP.
-cmpsnapm:
-.l:     cmp byte [ds:bp],0
-        je .n
-        mov al,[bx]
-        cmp al,[di]
-        je .n
-        push bx
-        mov bl,al
-        mov bh,[di]
-        mov ax,[si]
-        call mm_add
-        pop bx
-        or [fails],dx
-.n:     add si,2
-        inc bx
-        inc di
-        inc bp
-        loop .l
-        ret
-
-cmpsnap:                                ; SI list, BX actual, DI expected, CX n, DX fail bit
-.l:     mov al,[bx]
-        cmp al,[di]
-        je .n
-        push bx
-        mov bl,al
-        mov bh,[di]
-        mov ax,[si]
-        call mm_add
-        pop bx
-        or [fails],dx
-.n:     add si,2
-        inc bx
-        inc di
-        loop .l
-        ret
-
-extchk: ; SI list (type,idx,mask,exp) FF-terminated, DX fail bit.
-.l:     mov al,[si]
-        cmp al,0xFF
-        je .d
-        mov ah,[si+1]
-        call readreg
-        and al,[si+2]
-        cmp al,[si+3]
-        je .n
-        mov bl,al
-        mov bh,[si+3]
-        mov ax,[si]
-        call mm_add
-        or [fails],dx
-.n:     add si,4
-        jmp .l
-.d:     ret
-
-vbeq:   cmp word [vbever],0
-        jne .k
-        pusha
-        mov di,vbe2buf
-        mov dword [di],'VBE2'
-        mov ax,0x4F00
-        int 0x10
-        mov dx,[vbe2buf+4]
-        cmp ax,0x004F
-        je .s
-        mov dx,0x0100                   ; no VBE: treat as 1.x
-.s:     mov [vbever],dx
-        popa
-.k:     cmp word [vbever],0x0200        ; CF = below 2.0
-        ret
-
-; A VBE 2.0 function on a VBE 1.x BIOS: prints 'not in VBE 1.x', makes the result INFO and returns
-; CF=1; CF=0 from VBE 2.0 on. Keeps every register except flags.
-
-vbe1x:  call vbeq
-        jnc .r
-        PS 'not in VBE 1.x'
-        mov byte [infoflag],1
-        stc
-        ret
-.r:     clc
-        ret
-
-setbank:                                ; SI = bank
-        push ax
-        push bx
-        push dx
-        mov ax,0x4F05
-        xor bx,bx
-        mov dx,si
-        int 0x10
-        pop dx
-        pop bx
-        pop ax
-        ret
-
-; refresh: 30 frames timed by summing PIT channel 0 counter differences (no BIOS tick needed)
-; -> AX = Hz*10, 0 = no retrace seen
-
-measure:
-        push bx
-        push cx
-        push dx
-        pushf
-        cli
-        mov al,0x34                     ; ch0 mode 2, full period (same 18.2 Hz tick)
-        out 0x43,al
-        xor al,al
-        out 0x40,al
-        out 0x40,al
-        popf
-        call rdcnt
-        mov [pprev],ax
-        mov dword [pel],0
-        call waitvr
-        jc .z
-        mov eax,[pel]
-        mov [t0],eax
-        push di
-        mov di,vfr                      ; PIT count at every retrace start, for /V
-        mov [di],eax
-        mov cx,30
-.l:     call waitvr
-        jc .zd
-        add di,4
-        mov eax,[pel]
-        mov [di],eax
-        loop .l
-        pop di
-        mov word [vfrn],31
-        call vframes
-        call vmedian                    ; median frame period: robust against one long interrupt
-        or eax,eax
-        jz .z
-        mov ecx,eax
-        mov eax,11931820                ; Hz*10 = 1193182 * 10 / counts per frame
-        xor edx,edx
-        div ecx
-        jmp .x
-.zd:    pop di
-.z:     VS 'D:FRM timeout',13,10
-        xor ax,ax
-.x:     pop dx
-        pop cx
-        pop bx
-        ret
-
-waitvr: ; wait for the start of vertical retrace, CF on timeout (~0.25 s)
-        mov dword [pwt],0
-        call stat1port                  ; 3BAh in the mono modes, 3DAh in colour
-.a:     call pupd
-        cmp dword [pwt],300000
-        ja .t
-        in al,dx
-        test al,8
-        jnz .a
-.b:     call pupd
-        cmp dword [pwt],300000
-        ja .t
-        in al,dx
-        test al,8
-        jz .b
-        clc
-        ret
-.t:     stc
-        ret
-
-; ======================================================================
-; test line framework
-
-; Test line framework: tbegin prints the name and flushes the log, so a freeze leaves the name of
-; the test that hung as the last line; tend prints PASS/FAIL/WARN/INFO with the bit mask and details.
-; /V: the line's D:RES record starts at the category column (tvstart); what a flush writes to stdout
-; before the verdict is kept for it (vkeep, toolbox.inc).
-
-tbegin: push bp                         ; the name follows the call, zero-terminated
-        mov bp,sp
-        push si
-        mov si,[bp+2]
-        call tbegins
-        mov [bp+2],si
-        pop si
-        pop bp
-        ret
-
-tbegins:                                ; the name at DS:SI (built at run time); SI -> past its zero
-        call tvstart
-        push ax
-        VS 'D:TEST '                    ; /V: test name and a flushed debug log
-        call vstrz
-        call vnl
-        call pcat
-.l:     lodsb
-        or al,al
-        jz .e
-        call putc
-        jmp .l
-.e:     pop ax
-        call flush                      ; the test that started last is on disk
-        call vflush
-        ret
-
-tbeginx:
-        call tvstart
-        mov byte [tcat],C_VGA           ; Mode X / Mode Y
-        call pcat
-        VS 'D:TEST (mode X)',13,10
-        call vflush
-        ret
-
-tvstart:                                ; a test starts: no bits, its line (and D:RES) start here
-        mov word [fails],0
-        mov word [warns],0
-        mov byte [mm_n],0
-        mov byte [infoflag],0
-        push ax
-        mov ax,[bp_]
-        mov [vls],ax
-        mov word [vpn],0
-        pop ax
-        ret
-
-; write the buffered text to stdout and commit it, so a freeze loses nothing
-
-; Write the log buffer to stdout and commit it (INT 21h AH=68h) when stdout is a file.
-
-pcat:   push ax
-        push si
-        movzx si,byte [tcat]
-        imul si,si,5
-        add si,catnames
-        mov ah,5
-.c:     lodsb
-        call putc
-        dec ah
-        jnz .c
-        pop si
-        pop ax
-        ret
-
-; AL = VGA BIOS mode -> [tcat]: 07h/0Fh MDA, 00h-06h CGA, 0Dh-10h EGA, others VGA
-
-modecat:
-        push ax
-        and al,0x7F
-        mov ah,C_MDA
-        cmp al,0x07
-        je .s
-        cmp al,0x0F
-        je .s
-        mov ah,C_CGA
-        cmp al,0x06
-        jbe .s
-        mov ah,C_EGA
-        cmp al,0x0D
-        jb .v
-        cmp al,0x10
-        jbe .s
-.v:     mov ah,C_VGA
-.s:     mov [tcat],ah
-        pop ax
-        ret
-
-tdots:  push ax
-.l:     cmp byte [col],43
-        jae .r
-        mov al,' '
-        call putc
-        jmp .l
-.r:     pop ax
-        ret
-
-tend:   push ax
-        push bx
-        movzx bx,byte [tcat]
-        shl bx,3                        ; catcnt: 4 words per category (PASS, FAIL, WARN, INFO)
-        add bx,catcnt
-        cmp word [fails],0
-        jne .f
-        cmp byte [infoflag],0
-        jne .i
-        cmp word [warns],0
-        jne .w
-        inc word [bx]
-        inc word [npass]
-        PS '  PASS',13,10
-        jmp .x
-.f:     inc word [bx+2]
-        inc word [nfail]
-        PS '  FAIL '
-        mov ax,[fails]
-        call phex4
-        PS 13,10
-        jmp .x
-.w:     inc word [bx+4]
-        inc word [nwarn]
-        PS '  WARN '
-        mov al,[warns]
-        call phex2
-        PS 13,10
-        jmp .x
-.i:     inc word [bx+6]
-        inc word [ninfo]
-        PS '  INFO',13,10
-.x:     pop bx
-        call mm_flush
-        cmp byte [vflag],1              ; /V: copy the result line(s), then a register dump
-        jne .nv
-        call vres
-        call vregs
-.nv:    call flush
-        pop ax
-        ret
-
-mm_add: push si
-        movzx si,byte [mm_n]
-        inc byte [mm_n]
-        cmp si,24
-        jae .x
-        shl si,2
-        mov [mmbuf+si],ax
-        mov [mmbuf+si+2],bx
-.x:     pop si
-        ret
-
-mm_flush:
-        movzx cx,byte [mm_n]
-        jcxz .r
-        xor si,si
-        xor dl,dl
-.l:     cmp si,24*4
-        jae .more
-        or dl,dl
-        jnz .s
-        PS '      '
-.s:     mov ax,[mmbuf+si]
-        call pname
-        mov al,'='
-        call putc
-        mov al,[mmbuf+si+2]
-        call phex2
-        mov al,'('
-        call putc
-        mov al,[mmbuf+si+3]
-        call phex2
-        PS ') '
-        inc dl
-        cmp dl,6
-        jb .n
-        PS 13,10
-        xor dl,dl
-.n:     add si,4
-        loop .l
-        jmp .e
-.more:  PS '+more'
-        mov dl,1
-.e:     or dl,dl
-        jz .r
-        PS 13,10
-.r:     ret
-
-pname:  ; AL type, AH idx
-        push ax
-        cmp al,0
-        jne .1
-        PS 'MISC'
-        jmp .x
-.1:     cmp al,1
-        jne .2
-        PS 'FEAT'
-        jmp .x
-.2:     cmp al,6
-        jne .3
-        PS 'DS+'
-        jmp .h
-.3:     cmp al,7
-        jne .4
-        PS 'AH0F'
-        jmp .x
-.4:     movzx bx,al
-        shl bx,1
-        mov dx,[pfx+bx]
-        call puts
-.h:     pop ax
-        push ax
-        mov al,ah
-        call phex2
-.x:     pop ax
-        ret
-pfx     dw 0,0,p_sr,p_cr,p_ar,p_gr
-p_sr    db 'SR$'
-p_cr    db 'CR$'
-p_ar    db 'AR$'
-p_gr    db 'GR$'
-
-; ---- output
-
-tskip:  push bp
-        mov bp,sp
-        push si
-        push ax
-        mov si,[bp+2]
-        VS 'D:SKIP '
-        call vstrz
-        call vnl
-        call pcat
-.l:     lodsb
-        or al,al
-        jz .r
-        call putc
-        jmp .l
-.r:     call tdots
-        PS '  SKIP: '
-.m:     lodsb
-        or al,al
-        jz .e
-        call putc
-        jmp .m
-.e:     PS 13,10
-        mov [bp+2],si
-        inc word [nskip]
-        call flush
-        pop ax
-        pop si
-        pop bp
-        ret
-
-ps:     push bp
-        mov bp,sp
-        push si
-        push ax
-        mov si,[bp+2]
-.l:     lodsb
-        or al,al
-        jz .e
-        call putc
-        jmp .l
-.e:     mov [bp+2],si
-        pop ax
-        pop si
-        pop bp
-        ret
-
 %include "toolbox.inc"
 
 %include "vdebug.inc"
-%include "chip.inc"
+%include "vtshared.inc"
 %include "vgaref.inc"
 
 ; ---- data ----
-        db 'Category column: ROM (image), CGA EGA VGA (IBM BIOS standards), VBE (VESA), S3 (chip).',13,10,13,10,'$'
 s_cks   db 'ROM  ROM checksum (C000:0000-7FFF) = $'
-s_chip  db 'S3   Chip ID CR2D 2E 2F 30, PCI rev ...... $'
-s_pci   db ', PCI $'
-s_rev   db ' rev $'
-s_na    db 'n/a$'
-s_mclk  db 'S3   MCLK SR10 SR11 kHz/chip max ......... $'
-s_khz   db ' kHz$'
-s_mbrd  db ' board max 70000$'
-s_edo   db 'S3   CR36 memory type (strapping) ........ $'
-memnames dw s_m00,s_m01,s_m10,s_m11      ; CR36 bits 3-2: Trio64V+ and Trio64V2 (01b SGRAM on the V2/GX)
-memn64  dw s_mrs,s_mrs,s_medo,s_m11      ; Trio32/Trio64
-s_m00   db '1-cycle EDO$'
-s_m01   db 'SGRAM$'
-s_m10   db '2-cycle EDO$'
-s_m11   db 'fast page$'
-s_medo  db 'EDO$'
-s_mrs   db 'reserved$'
 s_vclr  db 'VGA  VGA mode set clear 13h 12h 03h ..... $'
 s_font  db 'EGA  Font load 8x16 and 8x8 in plane 2 .. $'
 s_scr   db 'VGA  Mode 13h scroll AH=06h/07h/0Eh .... $'
 s_txs   db 'CGA  Text scroll AH=06h/07h cells ....... $'
 s_ah09  db 'CGA  AH=09h text char/attribute count ... $'
 s_pls   db 'EGA  Planar scroll 12h/0Dh AH=06h/07h ... $'
-s_pl6a  db 'S3   Planar scroll S3 6Ah AH=06h/07h .... $'
 s_t03   db 'CGA  Time: mode set 03h (ms) ............ $'
 s_t101  db 'VBE  Time: 4F02 101h with clear (ms) .... $'
 s_t05   db 'VBE  Time: 4F05 set window (us) ......... $'
@@ -11785,146 +7702,42 @@ s_tscr  db 'VGA  Time: mode 13h scroll AH=06h (ms) .. $'
 s_ttcl  db 'CGA  Time: text clear AH=06h AL=0 (ms) .. $'
 s_tpcl  db 'VGA  Time: mode 12h clear AH=06h AL=0 (ms) $'
 s_tinfo db '  INFO',13,10,'$'
-s_efcol db 'S3   Engine fill: column, 4 KB apart ..... $'
-s_efrow db 'S3   Engine fill: row, one run ........... $'
-silent  db 0                            ; /S given
 
-tmp     dw 0
 tmin    dd 0
-plbpl   dw 0                            ; planar scroll test: bytes per line, character height, lines
-plchh   dw 0
-pllines dw 0
-plp     db 0                            ; plane
 tst     dd 0
-base    db 0                    ; CR59 at POST: the real LFB base (bits 31-24)
-mvco    dd 0                    ; MCLK PLL VCO, MCLK and its data book limit at POST (kHz)
-mkhz    dd 0
-mlim    dd 0
-mbrd    db 0                    ; 1: the POST MCLK is above [mlim] inside a board policy (mclkbrd)
-efmk    dd 0                    ; t_efill: the MCLK (kHz)
-efel    dd 0                    ; PIT counts of the run so far
-efcnt   dd 0,0,0,0,0,0          ; PIT counts of the 3 column and 3 row runs
-eflast  dw 0                    ; the last PIT count read
-efok    db 0                    ; 1: every run finished
-efcr31  db 0                    ; CR31, CR40, CR50, SR01 as found
-efcr40  db 0
-efcr50  db 0
-efsr01  db 0
 
-s_nomem db 'Not enough memory (needs 256 KB free).',13,10,'$'
-s_vnomem db '/V: not enough memory for the debug buffer, /V ignored.',13,10,'$'
 s_badarg db 'VALIDATE ',VERSION,': bad argument. VALIDATE /H for help.',13,10,'$'
 s_start db 'VALIDATE ',VERSION,': the test takes about 3 minutes. The screen will change modes',13,10
         db 'constantly. Wait for the DOS prompt to come back.',13,10
-        db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
-        db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10
-        db 'fixed-frequency or low-end CRT can be damaged by a line frequency above its range:',13,10
-        db 'do not use one.',13,10
+        db 'Monitor: line frequencies up to 75 kHz (1600x1200 at 60 Hz). An LCD shows out of',13,10
+        db 'range and takes no harm; an old fixed-frequency or low-end CRT can be damaged by a',13,10
+        db 'line frequency above its range: do not use one.',13,10
         db 'Press any key to continue, Esc to cancel.',13,10
 s_start_len equ $-s_start
-s_help  db 'VALIDATE ',VERSION,' - VGA / SVGA / VESA conformance test for Trio64-family video BIOSes',13,10
-        db '  VALIDATE [/Q] [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG',13,10
-        db '  /Q                  skip the 2 MB VRAM test',13,10
+s_help  db 'VALIDATE ',VERSION,' - VGA / SVGA / VESA conformance test for video BIOSes',13,10
+        db '  VALIDATE [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG',13,10
         db '  /S                  silent: no start notice and monitor warning, no key press',13,10
         db '  /V                  debug log in VALIDATE.DBG (BIOS calls, registers, timing)',13,10
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
         db '                      biosfn vesamodes vesafn bench pass2',13,10
         db '  /H, /?              this help',13,10
         db 'About 3 minutes; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
-        db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
-        db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10
-        db 'fixed-frequency or low-end CRT can be damaged by a line frequency above its range:',13,10
-        db 'do not use one.',13,10,'$'
-
-vgalist: db 0,0, 1,0
-%assign i 0
-%rep 5
-        db 2,i
-%assign i i+1
-%endrep
-%assign i 0
-%rep 25
-        db 3,i
-%assign i i+1
-%endrep
-%assign i 0
-%rep 21
-        db 4,i
-%assign i i+1
-%endrep
-%assign i 0
-%rep 9
-        db 5,i
-%assign i i+1
-%endrep
-
-; S3 extensions that must be off in standard VGA modes: type,idx,mask,expected
-vgaext: db 0,0,0x08,0x00                ; clock select 0/1 (25/28 MHz)
-        db 3,0x31,0x08,0x00             ; enhanced mapping off
-        db 3,0x58,0x10,0x00             ; linear addressing off
-        db 3,0x67,0xFC,0x00             ; colour mode 0, streams off
-        db 3,0x51,0x3F,0x00             ; extended start/pitch bits
-        db 3,0x43,0x04,0x00
-        db 3,0x5D,0xFF,0x00             ; horizontal overflow
-        db 3,0x5E,0x57,0x00             ; vertical overflow
-        db 3,0x69,0x0F,0x00             ; display start bits 19-16
-        db 2,0x15,0x10,0x00             ; DCLK/2 off
-        db 2,0x18,0x80,0x00             ; clock doubling off
-        db 0xFF
-
-; registers compared between AH=00 and 4F02 sets, and in 4F04 round trip
-extlist: db 0,0, 2,1, 2,2, 2,3, 2,4
-%assign i 0
-%rep 25
-        db 3,i
-%assign i i+1
-%endrep
-        db 3,0x31, 3,0x3A, 3,0x3B, 3,0x3C, 3,0x42, 3,0x43, 3,0x50, 3,0x51
-        db 3,0x54, 3,0x5D, 3,0x5E, 3,0x60, 3,0x67, 3,0x69, 3,0x90, 3,0x91
-        db 2,0x12, 2,0x13, 2,0x15, 2,0x18, 5,5, 5,6, 4,0x10
-EXTN    equ ($-extlist)/2
+        db 'The chip checks are in the chip tool (S3TESTS for the S3 Trio64 family).',13,10
+        db 'Monitor: line frequencies up to 75 kHz (1600x1200 at 60 Hz). An LCD shows out of',13,10
+        db 'range and takes no harm; an old fixed-frequency or low-end CRT can be damaged by a',13,10
+        db 'line frequency above its range: do not use one.',13,10,'$'
 
 align 4
-scrseg  dw 0
-segds   dw 0
-omode   db 0
-opage   db 0
-ocur    dw 0
-oshape  dw 0
-orows   dw 0
-ostart  dw 0
-tofile  db 0
-quick   db 0
-vreq    db 0                            ; /V given
-groups  db 0xFF                         ; the test groups that run (G_*): all, or those /G names
-gsel    db 0                            ; the groups /G names
 wrapi   db 0                            ; the 4F07 wrap offset under test
 align 4
 wrapofs times 3 dd 0                    ; the 4F07 wrap start offsets
 wrapcur dd 0                            ; the start under test
 ppbanks dw 0                            ; the planar bank count (window pages per plane)
-ppmask  db 0                            ; the CR6A bank field mask (5 bits up to 2 MB, 6 with 4 MB)
 pperr   dd 0                            ; planar pages: aliased banks
-ppcr    dd 0                            ; planar pages: banks with CR6A not bank*4
-pass    db 0
-fails   dw 0
-warns   dw 0
-infoflag db 0
 novesa  db 0                            ; 1: setup's 4F00 failed, no VESA BIOS
 novax   dw 0                            ; what setup's 4F00 returned in AX
-olock   db 0,0,0                        ; SR08, CR38, CR39 at start (save_locks)
-mm_n    db 0
-ent     dw 0
-vi      dw 0
-pvwant  dw 0                            ; pass 2: the VESA mode prevesa asks for (pvset)
-pvmode  dw 0                            ; pass 2: the VESA mode set before the VGA mode, 0 = none
-pvax    dw 0x004F                       ; pass 2: the AX of the line's first refused 4F02h call (pvmset), 004Fh = none
-pvrep   db 0                            ; pass 2: the refusal of this line is reported (pvchk)
 mi      dw 0
-vm      dw 0
 im      db 0
-hz      dw 0
-phz     dw 0
 mlen    dw 0
 tmpb    db 0
 cgapal  db 0                            ; 1 = expect the CGA palette in dac_ega
@@ -11941,19 +7754,10 @@ u10es   dw 0
 istext  db 0
 lfbav   db 0
 lfbmode db 0
-cmode   db 0
-csel    db 0
-pn      db 0
-pm      db 0
-prr     db 0
-banks   dw 32
-vbever  dw 0                            ; VBE version from 4F00 (0 = not read yet, see vbeq)
 sbsize  dw 0
 align 4
 tmpd    dd 0
-tcat    db C_VGA
 tmpd2   dd 0
-t0      dd 0
 psize   dd 0
 offl    times 40 dd 0
 offend  dw 0
@@ -11961,74 +7765,17 @@ cur     dw 0
 plbad   db 0                            ; planchk: a wrong byte seen
 plcl    db 0                            ; planchk: the first wrong byte's plane
 plcur   dw 0                            ; planchk: and its offl entry
-li_x    dw 0
 li_h    dw 0
 li_v    dw 0
-li_5d   db 0
-hp_ht   dw 0                            ; hpdmt: HT, active, blank and sync start (character clocks)
-hp_ha   dw 0
-hp_hbs  dw 0
-hp_hss  dw 0
-hp_ppc  dw 0                            ; pixels a character clock
-hp_hs   db 0                            ; sync and blank width
-hp_hb   db 0
-hp_es   db 0                            ; expected sync (0 = not judged)
-hp_eb   db 0                            ; expected blank (0 = not judged, FEh = to end at HT - 2 to HT)
-hp_dmt  db 0                            ; dmttab index, FFh none
-vco     dd 0
-fout    dd 0
-dclk    dd 0
 pal     dd 0
 pal2    dd 0
 winfn   dd 0
-vrerr    dd 0
-vfirst  dd 0
-vpat    dd 0
-vre0    dd 0                            ; /V: [vrerr] at the start of this pattern
-vrx     dd 0,0                          ; /V: OR of the wrong bits, lower and upper dword
-vrl     times 8 dd 0                    ; /V: errors per byte lane (address mod 8)
 lfbsrc  dd 0
 lfbpat  dd 0
 f8      dd 0
 f16     dd 0
-q_r00     db 0
-q_r01     db 0
-q_r09     db 0
-q_r13     db 0
-q_r14     db 0
-q_r17     db 0
-q_r31     db 0
-q_r34     db 0
-q_r3b     db 0
-q_r42     db 0
-q_r43     db 0
-q_r50     db 0
-q_r51     db 0
-q_r58     db 0
-q_r59     db 0
-q_r5a     db 0
-q_r5d     db 0
-q_r67     db 0
-subrom    dd 0
-subcr     dd 0
-subpci    dd 0
-q_r03     db 0
-q_r05     db 0
-q_r32     db 0
-q_r86     db 0
-q_r90     db 0
-q_r91     db 0
-q_rs12    db 0
-q_rs13    db 0
-q_r66     db 0
-q_r83     db 0
-q_r85     db 0
-pk24      db 0
-q_rs15    db 0
-q_rs18    db 0
 align 4
 gdt     times 48 db 0
-mmbuf   times 96 db 0
 snapA   times 128 db 0
 basesnap times 128 db 0
 snapB   times 128 db 0
@@ -12042,8 +7789,6 @@ palbuf  times 1024 db 0
 palbuf2 times 1024 db 0
 crsnap  times 2*STDCRN db 0               ; vbestd: stdcr before, then after
 vbeinfo times 768 db 0
-vbe2buf times 768 db 0
-mibuf   times 512 db 0
 mlist   times 256 db 0
 dtlist  times 64 dw 0                   ; dtext: the 4F00h mode list
 dtgran  dd 0                            ; dtext, dtone, dtcell: the window granularity in bytes,
@@ -12073,6 +7818,6 @@ dtbad   db 0
 dtg     db 0
 dtrgb   times 3 db 0
 s_vname db 'VALIDATE.DBG',0
-s_tbv   db 'VESA 0000 linear',0         ; tbvesa's name
 
 obuf:   ; the output buffer: last, so it can grow to the top of the segment
+

@@ -5,7 +5,8 @@ side by side, then one result from all of them.
     python3 src/emu/suite.py --out emu-logs [--at-once N] -- <tests.py arguments>
 
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
-each VALIDATE group (tests.py validate.<tag>, VALIDATE /G <tag>) as "tests.py --tests validate.<tag>";
+each VALIDATE and S3TESTS group (tests.py validate.<tag> and s3tests.<tag>, /G <tag>) as "tests.py
+--tests validate.<tag>" (s3tests.<tag>);
 each part of REST_PARTS (the slow tests outside the groups, the longest alone) as "tests.py --tests <its
 tests>"; each group of CHIP_GROUPS (764, 765), the tests whose result depends on the chip model, as "tests.py
 --tests <its tests> --chip <its chip>"; and "rest", every other test, as "tests.py --skip <all of
@@ -38,8 +39,8 @@ REST_PARTS = {
     'validate_dac_retry': ('validate_dac_retry',),                 # whole VALIDATE runs, one a process
     'validate_pass2': ('validate_pass2',),
     'validate_vga': ('validate_vga',),
-    'validate_runs': ('validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench',
-                      'validate_nochip'),                          # the other VALIDATE runs
+    'validate_runs': ('validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench'),  # the other VALIDATE runs
+    's3tests_runs': ('s3tests_nochip', 's3tests_vlog', 's3tests_vbe', 's3tests_winb'),       # and S3TESTS runs
     'vgatest': ('vgatest',),                                       # IBM's VGATEST
     'vgalog_post': ('vgalog_post',),                               # VGALOG's POST trace
     'vbeshow': ('vbeshow', 'vgalog_trace'),                        # the other long tool runs
@@ -52,12 +53,13 @@ REST_PARTS = {
 # on the --chip model as well. 764: the Trio64-only tests, the SR8 readback of bits 7-4 (T64-REG-1)
 # and the MCLK board policy, which SKIP on another chip. 765: engine_init (its first engine
 # commands are a Trio64V+ family rule, it SKIPs on a Trio64) alone; also the code each tool reports
-# (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool_locks), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of VALIDATE's
-# VESA modes, and the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47).
+# (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool_locks), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of S3TESTS's
+# VESA modes (VALIDATE's VESA modes, chip-free, as a cross-check), and the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47).
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
-    '764': ('764p', ('sr8_readback', 'validate_mclk_board'), ()),
+    '764': ('764p', ('sr8_readback', 's3tests_mclk_board'), ()),
     '765': ('765', ('engine_init',),
-            ('nextname', 'sr8_lock', 'tool_locks', 'vgaregs_pci', 'validate.vesamodes', 'rom.signon', 'rom.memsize')),
+            ('nextname', 'sr8_lock', 'tool_locks', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
+             'rom.signon', 'rom.memsize')),
 }
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
 # runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest
@@ -67,6 +69,7 @@ SECONDS = {'vgatest': 120, '765': 20, '764': 35, 'validate_pass2': 57, 'validate
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
            'validate.post': 1, 'validate.bench': 1, 'validate.bench_1mb': 1}
+SECONDS.update({'s3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
@@ -118,7 +121,7 @@ def main() -> None:
     targs = a.targs[1:] if a.targs[:1] == ['--'] else a.targs
     os.makedirs(a.out, exist_ok=True)
     names = test_names(targs)
-    jobs = [(g, ['--tests', g]) for g in names if g.startswith('validate.')]
+    jobs = [(g, ['--tests', g]) for g in names if g.startswith(('validate.', 's3tests.'))]
     for part, tests in REST_PARTS.items():
         have = [t for t in tests if t in names]
         if have:
