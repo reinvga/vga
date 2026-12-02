@@ -22,7 +22,9 @@
 ;   8814 or 8905-890F (8900, 8813 and 8905-890F from The PCI ID Repository, pci-ids.ucw.cz) through
 ;   ports CF8h/CFCh (CF8h restored). CR45, CR4A and CR4B are not read (a read moves the hardware cursor
 ;   colour stack), nor CRC5, CRCA and CRCB (the same registers on the Trio32/Trio64, which decode CRTC
-;   index bits 6-0 only, #74), and the attribute controller is not touched. The 3C4h, 3CEh and 3D4h
+;   index bits 6-0 only, #74), nor, on a Trio64V+, CR6F and CREF (on the STB Powergraph 64 a CR6F read sets
+;   CR38 = CR39 = 10h until the next POST, which no restore undoes, issue #267), and the attribute
+;   controller is not touched. The 3C4h, 3CEh and 3D4h
 ;   index registers are put back. Watch mode ignores CR46-CR4F (hardware cursor position and pattern
 ;   address, they follow the mouse), their mirrors CRC6-CRCF, and SR17 (the clock synthesizer test
 ;   counter, which runs).
@@ -33,6 +35,7 @@
 ; Build: nasm -f bin -o VGAREGSW.EXE vgaregsw.asm (the PE header is written out below; no linker).
 bits 32
 %include "version.inc"
+%include "vplus.mac"
 
 BASE    equ 0x400000
 TEXTVA  equ 0x401000
@@ -343,7 +346,19 @@ readstate:
         je .cs
         cmp al,0x4B
         je .cs
-        mov al,bl
+        cmp al,0x6F                     ; CR6F (CR2D-2F are read by now): not on a Trio64V+ (#267)
+        jne .crd
+        push eax
+        push edx
+        mov al,[edi+32+0x2D]
+        mov ah,[edi+32+0x2E]
+        mov dl,[edi+32+0x2F]
+        IS_VPLUS
+        setz [vp6f]
+        pop edx
+        pop eax
+        jz .cs
+.crd:   mov al,bl
         call rdcr
 .cs:    mov [edi+32+ebx],ah
         inc ebx
@@ -461,7 +476,11 @@ snapshot:
         je .cd
         cmp al,0x4B
         je .cd
-        mov al,[stateA+32+ebx]
+        cmp al,0x6F                     ; CR6F, CREF: "--" when not read (Trio64V+, #267)
+        jne .cv
+        cmp byte [vp6f],0
+        jne .cd
+.cv:    mov al,[stateA+32+ebx]
         call hex2
         jmp .c2
 .cd:    mov ax,'--'
@@ -688,6 +707,7 @@ cri     db 0
 cr38    db 0
 cr39    db 0
 sr08    db 0
+vp6f    db 0                            ; 1 = a Trio64V+: CR6F and CREF not read (#267)
 label   times 64 db 0
 
 ; imports from KERNEL32.DLL

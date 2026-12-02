@@ -22,8 +22,11 @@
 ;            [chipbx] = the PCI bus/device/function (BX of the PCI BIOS), [chipdev], [chiprev],
 ;            [chipcr2d]-[chipcr30] and the limits below. Keeps every register except flags.
 ; chipidregs reads CR2D-CR30 into [chipcr2d]..[chipcr30] and CR6F into [chipcr6f] (CR6F bit 0 is the
-;            Trio64V2/DX vs /GX strap, data book). CR38 and CR39 are unlocked and restored with the
-;            CRTC index (colour or mono). Used by chipfind and by CHIPID.COM when PCI is absent.
+;            Trio64V2/DX vs /GX strap, data book), CR6F on the Trio64V2 only (PCI 8901h, 8900h;
+;            else [chipcr6f] = 00h). Why: on the STB Powergraph 64 (Trio64V+) a CR6F read sets
+;            CR38 = CR39 = 10h until the next POST, so the tool would not leave the card as found
+;            (issue #267). CR38 and CR39 are unlocked and restored with the CRTC index (colour or
+;            mono). Used by chipfind and by CHIPID.COM when PCI is absent.
 ;            Keeps every register except flags.
 ; chipname   DX -> the '$' string with the chip's market name ([chip]). On CHIP_T64V2, CR6F bit 0
 ;            selects Trio64V2/DX vs Trio64V2/GX.
@@ -141,7 +144,8 @@ chipfind:
         stc
         ret
 
-; CR2D-CR30 -> [chipcr2d]..[chipcr30], CR6F -> [chipcr6f]; CR38/CR39 and the CRTC index restored.
+; CR2D-CR30 -> [chipcr2d]..[chipcr30], CR6F -> [chipcr6f] on the Trio64V2 only (#267); CR38/CR39 and
+; the CRTC index restored.
 chipidregs:
         pusha
         mov dx,0x3CC
@@ -181,13 +185,18 @@ chipidregs:
         inc al
         cmp al,0x31
         jb .rd
-        mov al,0x6F                     ; CR6F bit 0 = Trio64V2/GX (data book)
+        mov byte [chipcr6f],0
+        cmp word [chipdev],0x8901       ; CR6F on the Trio64V2 only (why: see the header)
+        je .v2
+        cmp word [chipdev],0x8900
+        jne .lk
+.v2:    mov al,0x6F                     ; CR6F bit 0 = Trio64V2/GX (data book)
         out dx,al
         inc dx
         in al,dx
         mov [chipcr6f],al
         dec dx
-        mov al,0x39
+.lk:    mov al,0x39
         mov ah,bh
         out dx,ax
         mov al,0x38

@@ -289,6 +289,9 @@ Tests
   tool_locks       VBESHOW, VGASHOW, EGASHOW and CGASHOW with /V, and VALIDATE and S3TESTS /V /G post,
                    each on a locked card and with the S3 keys open: SR08 bits 3-0, CR38 and CR39 after
                    the run as before it (issue #225: the /V register dump left them unlocked)
+  tool_cr6f        no tool reads CR6F on the Trio64V+ (VGAREGS and /V dumps show "--"; issue #267: on the STB
+                   Powergraph 64 a CR6F read leaves CR38 = CR39 = 10h until POST); on other models the dumps
+                   read it, and chipfind (NEXTNAME) on the Trio64V2 only
   sr8_readback     (emulator only, Trio64 model) T64-REG-1/#237: SR8 bits 7-4 are reserved and do not
                    read back as written on the 86C764X (06h written reads 46h); bits 3-0, the lock
                    key, read back as written
@@ -4241,6 +4244,32 @@ def t_tool_locks(c: Ctx) -> str:
     return '%d tools, locked and open: the S3 locks as found' % len(runs)
 
 
+def t_tool_cr6f(c: Ctx) -> str:
+    """Issue #267: on the STB Powergraph 64 (Trio64V+, CR2F 41h) a read of CR6F leaves CR38 = CR39 = 10h
+    until the next POST, whatever is written to them (DEBUG probes T38E and T38F on the card). On the
+    Trio64V+ model no tool reads CR6F: VGAREGS and the /V D:REG dump show it as "--". On the other models
+    the dumps read it (VGAREGS, and VALIDATE, S3TESTS, VBESHOW with /V), and chipfind (NEXTNAME) only on
+    the Trio64V2, for the DX/GX split. The model counts the CR6F reads."""
+    vp, v2 = Machine.chip == 'vplus', Machine.chip == 'v2'
+    runs = (('NEXTNAME', '', v2), ('VGAREGS', 'T', True), ('S3TESTS', '/S /V /G post', True),
+            ('VALIDATE', '/S /V /G post', True), ('VBESHOW', '101 /S /V', True))
+    for tool, args, reads in runs:
+        m = c.machine()
+        m.r['cr6f_reads'] = 0                           # the ROM's POST reads CR6F on a Trio64V+ (is_vplus)
+        r = m.run_com(c.tool(tool + '.COM'), args, name=tool + '.COM')
+        n = m.r.get('cr6f_reads', 0)
+        want = reads and not vp
+        check(r.exit is not None and r.exit[0] == 'exit' and (n > 0) == want,
+              '%s %s: %d CR6F reads, expected %s (exit %s)' % (tool, args, n, 'some' if want else 'none', r.exit))
+        if tool == 'VGAREGS':
+            dump = bytes(r.files.get('VGAREGS.TXT', b'')).decode('latin1')
+            rows = [l.split() for l in dump.splitlines() if l.startswith(('CR60:', 'CRE0:'))]
+            check(len(rows) == 2 and all((row[16] == '--') == vp for row in rows),
+                  'VGAREGS: CR6F and CREF %r, expected "--" only on the Trio64V+' % rows)
+    return '%d tools: CR6F %s' % (len(runs), 'read by none (V+)' if vp else 'read by the dumps'
+                                  + (' and chipfind' if v2 else ''))
+
+
 def t_sr8_readback(c: Ctx) -> str:
     """T64-REG-1 / #237: on the 86C764X, SR8 bits 7-4 are reserved and do not read back as written
     (06h written reads 46h); the lock key, bits 3-0, reads back as written. The Trio64 model returns
@@ -6086,7 +6115,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
-         ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
+         ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
 TESTS[4:4] = VALIDATE_TESTS             # after mode_rules, where the one validate test was
@@ -6149,7 +6178,7 @@ TAGS = {
     'vbe_state': 'vbe s3 emu cleanroom clean',
     '775_writes': 's3 emu vram cleanroom clean', 'engine_init': 's3 emu cleanroom clean',
     'engine_model': 's3 emu vram cleanroom clean', 'engine_clear': 'vbe s3 emu vram cleanroom clean',
-    'csel2': 'vga emu', 'driver_putback': 's3 emu cleanroom clean', 'v2_subsys': 's3 emu', 'tool_locks': 'tools s3 emu cleanroom clean', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
+    'csel2': 'vga emu', 'driver_putback': 's3 emu cleanroom clean', 'v2_subsys': 's3 emu', 'tool_locks': 'tools s3 emu cleanroom clean', 'tool_cr6f': 'tools s3 emu cleanroom clean', 'sr8_readback': '764 emu', 'sr8_lock': 's3 emu',
     'window_map': 'vga emu cleanroom clean',
 }
 TAGS.update(CALL_TAGS)

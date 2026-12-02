@@ -21,7 +21,10 @@
 ;   SR00-SR1F   with SR08 = 06h for the extended ones, SR08 restored
 ;   CR00-CRFF   with CR38 = 48h and CR39 = A5h, both restored; CR45, CR4A and CR4B are not read (a read
 ;               moves the hardware cursor colour stack) and show as "--", as do CRC5, CRCA and CRCB (the
-;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only, #74)
+;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only, #74).
+;               On a Trio64V+ CR6F and CREF are not read either ("--"): on the STB Powergraph 64 a
+;               CR6F read sets CR38 = CR39 = 10h until the next POST, which no restore undoes, and
+;               VGAREGS must leave the card as found (issue #267)
 ;   GR00-GR08
 ;   PCI configuration 00h-3Fh of the card (5333:8901, 8811 or 8814, src/tools/common/chip.inc), read
 ;   through the PCI BIOS (INT 1Ah B10Ah)
@@ -184,6 +187,7 @@ snapshot:
         mov eax,ebx
         call hex8
         call crlf
+        call chipfind                   ; [chip]: CR6F is skipped on the Trio64V+ (#267); PCI below
         ; save the locks
         mov al,0x38
         call rdcr
@@ -251,7 +255,11 @@ snapshot:
         je .skp
         cmp al,0x4B
         je .skp
-        mov al,bl
+        cmp al,0x6F                     ; CR6F on a Trio64V+: a read sets CR38/CR39 = 10h until POST (#267)
+        jne .crd
+        cmp byte [chip],CHIP_T64VP
+        je .skp
+.crd:   mov al,bl
         call rdcr
         mov al,ah
         cmp bl,0x38
@@ -308,8 +316,8 @@ snapshot:
         ; PCI configuration of the card (5333:8901, 8811 or 8814, src/tools/common/chip.inc)
         mov si,s_pci
         call str
-        call chipfind
-        jc .np
+        cmp byte [chip],CHIP_NONE       ; chipfind ran at the start of the snapshot
+        je .np
         mov bx,[chipbx]
         xor si,si
 .pc:    mov al,' '

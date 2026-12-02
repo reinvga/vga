@@ -226,7 +226,7 @@ setm:   mov ax,0x4F02
 ; Prints one line ending in INFO; it is not a test and not counted.
 t_chip: mov dx,s_chip
         call puts
-        call chipfind                   ; refreshes PCI + chipidregs (CR2D-30, CR6F)
+        call chipfind                   ; refreshes PCI + chipidregs (CR2D-30; CR6F on the V2)
         mov al,[chipcr2d]
         call phex2
         call sp1

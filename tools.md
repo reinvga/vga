@@ -256,6 +256,11 @@ VGALOG /U
 ### VGAREGS
 
 Appends one snapshot of the registers (sequencer, CRTC, graphics controller, PCI) to `VGAREGS.TXT`.
+CR45, CR4A and CR4B, and their mirrors from CR80 on, are not read and show as `--`: a read moves the
+hardware cursor colour stack. On a Trio64V+, CR6F and CREF are not read either. On the STB Powergraph 64
+a read of CR6F leaves CR38 = CR39 = 10h until the next POST, which no restore undoes (issue #267). The
+`/V` debug dumps of the other tools skip CR6F on the Trio64V+ too, and the chip lookup reads it only on the
+Trio64V2, the one chip that needs it.
 
 | Option | Meaning |
 | --- | --- |

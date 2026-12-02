@@ -74,6 +74,7 @@
 ;   INT 10h calls made while DOS is active (InDOS set, for example console output) are not logged.
 
 ; The VS macro is in vdebug.mac, which the tool includes near its top.
+%include "vplus.mac"                    ; IS_VPLUS, for vregs (CR6F, #267)
 
 ; ---------------------------------------------------------------- output primitives
 VPEND   equ 0xFC00                      ; the log buffer ends here; VALIDATE keeps the start of a
@@ -743,7 +744,8 @@ vromid: movzx cx,byte [2]
 ; vregs: the D:REG records. The S3 registers are unlocked for the reads (SR08 = 06h, CR38 = 48h,
 ; CR39 = A5h), so the SR08 and CR38/CR39 values in the dump are the unlocked ones; the locks and the
 ; index registers are put back as found at the end (issue #225: the locks used to stay open after a
-; viewer's /V run).
+; viewer's /V run). On a Trio64V+ CR6F is not read ("--"): on the STB Powergraph 64 a read sets
+; CR38 = CR39 = 10h until the next POST, which no restore undoes (issue #267).
 vregs:  cmp byte [cs:vflag],1
         jne .r
         pushad
@@ -792,6 +794,27 @@ vregs:  cmp byte [cs:vflag],1
         out dx,ax
         mov ax,0xA539
         out dx,ax
+        mov al,0x2D                     ; a Trio64V+ by CR2D-2F: CR6F is not read on it (#267)
+        out dx,al
+        inc dx
+        in al,dx
+        mov ch,al
+        dec dx
+        mov al,0x2E
+        out dx,al
+        inc dx
+        in al,dx
+        mov cl,al
+        dec dx
+        mov al,0x2F
+        out dx,al
+        inc dx
+        in al,dx
+        mov dl,al
+        mov ax,cx
+        xchg al,ah                      ; AL = CR2D, AH = CR2E, DL = CR2F
+        IS_VPLUS
+        setz [cs:vvp]
         VS 'D:REG MISC='
         mov al,[cs:vmisc]
         call vhex2
@@ -915,15 +938,26 @@ vregs:  cmp byte [cs:vflag],1
         pop ds
         popad
 .r:     ret
-.idx:   ; DX index port, AH first index, CX count: print ' xx' each, AH advanced
-        mov al,ah
+.idx:   ; DX index port, AH first index, CX count: print ' xx' each, AH advanced; CR6F ' --' on a V+
+        cmp ah,0x6F                     ; CR6F not read on a Trio64V+: it upsets CR38/CR39 (see vregs)
+        jne .ix
+        cmp dx,[cs:vcrt]
+        jne .ix
+        cmp byte [cs:vvp],0
+        je .ix
+        call vsp
+        mov al,'-'
+        call vput
+        call vput
+        jmp .in
+.ix:    mov al,ah
         out dx,al
         inc dx
         in al,dx
         dec dx
         call vsp
         call vhex2
-        inc ah
+.in:    inc ah
         loop .idx
         ret
 
@@ -1159,6 +1193,7 @@ vquiet  db 0
 vdepth  db 0
 vhooked db 0
 vmisc   db 0
+vvp     db 0                            ; 1 = a Trio64V+: CR6F not read (#267)
 vsx     db 0
 vgx     db 0
 vcx     db 0
