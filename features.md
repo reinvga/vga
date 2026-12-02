@@ -33,11 +33,12 @@ chip are noted below.
 - Supports different memory speeds. 
 
 
-No: 
+No support for: 
 
-- Monochrome monitors
-- DDC/EDID
-- Vbe2/Vbe3
+- Monochrome monitors (not planned)
+- DDC/DDC2/EDID  [https://github.com/reinvga/vga/issues/136](#136), [https://github.com/reinvga/vga/issues/208](#208)
+- Vbe2 
+- Vbe3 (not feasible)
 
 
 ### Standard VGA modes
