@@ -1309,3 +1309,46 @@ hold; Q-2026-11-29-2, which asks for the behaviour and points here for the rows.
 **Wanted:** the `V2-` rows of chip-rules.md cleared to cross, V2-ID-1 without its INF parts, and
 CLK-1 with the Trio64V2/DX in its chip column or V2-CLK-1 in its place; or, for any row that may not
 cross, the reason.
+
+## Q-2026-12-02-2
+
+**Milestone:** later
+
+**Rules:** VBE-64, VBE-67, VBE-44
+
+**Question:** After 4F07h BL = 00h sets a display start of 64K units or more (for example in 101h
+CX = 0, DX = 480: start 12C00h), what must a program read in CR69 bits 3-0, CR31 bits 5-4 and CR51
+bits 1-0? VBE-64 gives the start's bits 19-16 in CR69 and 0 in the two old fields. Is that right, or
+should a start that fits the old fields (bits 17-16 in CR31 bits 5-4, bits 19-18 in CR51 bits 1-0)
+be written there, with CR69 = 0, or in both? In particular: (1) as a black-box observation, CR69,
+CR31 and CR51 as a program reads them after 4F07h with DX = 480 and then DX = 0 in 101h, on the
+stock BIOSes of the 86C764X, 86C764-P and 86C765 cards; (2) whether a program that writes CR31 or
+CR51 itself after 4F07h (CR31 bit 3, or the bank bits 3-2 of CR51) may expect the display start to
+stay where 4F07h put it; (3) whether a rule is missing on which of the two fields a BIOS must use
+when both can hold the start.
+
+**Observed:** Clean ROM 0.9.2: after 4F07h DX = 480 in 101h a program reads CR0C/CR0D = 2C00h,
+CR69 = 01h, CR31 bits 5-4 = 0 and CR51 bits 1-0 = 0, as VBE-64 gives; VALIDATE '4F07 start incl.
+CR69 above 256K', which checks these, passed on both 86C764 cards in the card runs of
+reinvga/86Box#4. 86Box (upstream master, S3 Trio64, Trio64V+ and
+Trio64V2/DX) kept CR69 and the two old fields in one field, so a CR31 or CR51 write after CR69
+cleared the start held in CR69: Descent 1.5 at 640x480 (double buffered, 4F07h DX = 480 and DX = 0
+in turn, 4F05h between) showed every other frame from 2C00h instead of 12C00h with the clean ROM.
+86Box pull request 86Box/86Box#9304 keeps CR69 apart, as the data book describes it. The same
+Descent run with every stock BIOS of those three 86Box cards (Trio64: 4, Trio64V+: 6, Trio64V2/DX:
+3) showed the picture right in unchanged 86Box; only the picture was looked at, no register or
+INT 10h call was read. So in that run no stock BIOS set the start in a way that met the model's
+fault, which may mean they leave CR69 at 0 for such starts; the clean side cannot tell which.
+
+**Tried:** the Trio32/64 data book: CR69 (Extended System Control 3, bits 3-0: "When a non-zero
+value is programmed in this field, bits 5-4 of CR31 and 1-0 of CR51 (the old display start address
+bits) are ignored"), CR51 bits 1-0 (OLD-DSAD: "If the upper 4 display start address bits are
+programmed into bits 3-0 of CR69, these bits and bits 5-4 of CR31 are ignored"), CR31 bits 5-4
+("Old display start address bits 17-16 (see CR69_3-0)"), CR0C ("These along with bits 3-0 of CR69
+are the high order start address bits"). None says which field a BIOS should write, or what a
+program reads back. VBE12 6.9: the start only, no registers.
+
+**Wanted:** a rule on where 4F07h puts the start's bits 19-16 (CR69, the old fields, or both) and
+what CR69, CR31 bits 5-4 and CR51 bits 1-0 read afterwards, or that VBE-64 stands; and as a
+black-box observation, those three registers after 4F07h DX = 480 and DX = 0 in 101h on the stock
+BIOSes of the three cards.

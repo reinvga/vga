@@ -405,6 +405,19 @@ Q-2026-12-02-1.
 the data book requires can be built and run in the emulator (`--chip 775`) before the answer; no
 775 card run has been made yet.
 
+### Q-2026-12-02-2: where 4F07h puts the start's bits 19-16 (open, 2 December 2026)
+
+**Background:** issue #266 item 1 and reinvga/86Box#4. 86Box lost a CR69 start after a CR31 or CR51
+write; the fix is 86Box/86Box#9304, which follows the data book and stands whatever the answer. In
+86Box only the clean ROM showed the fault in Descent: every stock BIOS of the Trio64, Trio64V+ and
+Trio64V2/DX cards showed the picture right (picture only, 2 December 2026). The owner asked whether
+that hints at a rule we follow differently from the stock BIOSes, or a missing rule. CR69TEST (the
+register test sent with the 86Box pull request) shows the 86Box fault with any BIOS, so the fault is
+86Box's; the question is only about what the ROM should leave in the registers.
+
+**Plan while open:** nothing changes in the ROM. If the answer gives the old fields (or both), the
+4F07h set and get (VBE-64, VBE-67) change, with VALIDATE's '4F07 start' test.
+
 ### Q-2026-12-02-1: the Trio64V2 chip rows (open, 2 December 2026)
 
 **Background:** issue #260. The cleanroom export of 28 November 2026 (7851ace) has no `V2-` row in
