@@ -17,7 +17,7 @@ clean ROM and to answer the clean side's questions:
 
 It never carries the clean ROM's source code or anything else that shows how the clean ROM is
 built inside. The dirty side judges the clean ROM as a black box, by its behaviour, and answers in
-behaviour ([clean-room-process.md](clean-room-process.md) "The wall"). A dirty-side reader who saw
+behaviour ([clean-room-process.md](../../../cleanroom-process.md) "The wall"). A dirty-side reader who saw
 the clean source could, when replying, steer its implementation towards a vendor BIOS's internals.
 Keeping the source out removes that channel.
 

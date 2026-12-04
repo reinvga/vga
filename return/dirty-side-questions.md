@@ -975,39 +975,9 @@ spec C VBE-2, VBE-3 and VBE-4.
 board the readable and writable bits that carry the DDC lines (or "no DDC path, 4F15h fails with
 AX = 014Fh"); and whether interrupts may be enabled during the read (VBE-4).
 
-## Q-2026-11-28-3
-
-**Milestone:** later
-
-**Rules:** M10F-1, MODE-102 (all modes), VBE-10, MODE-134
-
-**Question:** The owner keeps VESA mode 10Fh (320x200, colour mode 13) as a project decision (28
-November 2026), in place of decision M10F-1. Can MODE-102 (all modes), VBE-10 and the 10Fh row of
-the part B mode table allow 10Fh on the Trio64 again, on the halved 25.175 MHz DCLK (SR15 bit 4)
-and with the FIFO fetch start below? Can MODE-134 say what CR3B must be when CR00 - 5 falls on or
-before the blank start CR02? Can the next findings stop flagging 10Fh in the 4F00h list and
-4F01h/4F02h for 10Fh returning 004Fh?
-
-**Observed:** The two reasons M10F-1 gives no longer hold on our cards. (1) "It needed a fetch start
-outside MODE-134": in 10Fh, CR00 - 5 = 28h equals CR02, the blank start. Clean ROM 0.1.30 and later
-set CR3B = 2Ch (CR00 - 5, but at least CR02 + 4), with CR34 bit 4 = 1. (2) "It failed on a 1 MB
-card": with CR3B = 2Ch, `VBESHOW 10F` shows the whole picture on the ExpertColor DSP-3364P (86C764X,
-2 MB, 27 November 2026) and on the ECS VI-940 (86C764-P, 1 MB, 32-bit memory bus, 28 November 2026).
-Measured on both cards: 69.7 Hz, 31.2 kHz, 449 lines. The registers after 4F02h with 10Fh are those
-of Q-2026-11-27-2 apart from CR3B. VALIDATE runs 764x_010 and 764p_011 (both 28 November 2026) show
-no FAIL or WARN. CR3B = 20h (before the display end) garbled the picture; CR3B = 2Ah, 2Ch, 2Fh and
-CR34 = 00h each showed it whole.
-
-**Tried:** Q-2026-11-27-2 and its answer (M10F-1 in MODE-102 (all modes) and VBE-10, spec C open
-question for 10Dh-10Fh); the Trio32/Trio64 data book 7.4 (the display FIFO), 8.1.5 (colour mode 13)
-and 9.3 (SR15 bit 4); spec B MODE-134.
-
-**Wanted:** M10F-1 withdrawn: 10Fh may be offered on the Trio64 with SR15 bit 4 and CR3B at least
-CR02 + 4, and MODE-134 extended with that bound. If the dirty side still finds 10Fh outside what a
-program may rely on, a statement of what a program would see go wrong, so that the owner can weigh
-it.
-
 ## Q-2026-11-28-4
+
+**Status:** answered (cleanroom export 94d83ea, 4 December 2026) by VBE-100 to VBE-106 and VBE-110 to VBE-115 in [spec-c-vbe.md, "INT 10h AX=4F15h: VBE/DDC (milestone 7)"](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md#int-10h-ax4f15h-vbeddc-milestone-7), with open question 21 of that part, VP-DDC-1 to VP-DDC-3 and VP-GOP-1 in [chip-rules.md](../cleanroom-facts/s3/chip-rules.md#monitor-communication-ddc) and the primary extracts [trio64vplus-serial-port-and-mmio-window.md](../cleanroom-facts/s3/cleanroom/primary-extracts/trio64vplus-serial-port-and-mmio-window.md) and [i2c-bus-standard-mode.md](../cleanroom-facts/s3/cleanroom/primary-extracts/i2c-bus-standard-mode.md): on a Trio64V+ in LPB mode the BIOS tries DDC2 through MMFF20, opening and closing the MMIO window within a single access and leaving CR53, CR58, CR59/CR5A, CR6F and MMFF20 as found (VBE-111 to VBE-113). Both boards gave a 128-byte EDID from the Dell 2001FP; the STB wires pins 205 and 206 straight to the connector, the Hercules through a board switch (VBE-114). Still open: the BL = 00h layout and the CX/DX of BL = 01h beyond 0000h (open questions 22 and 23, the VBE/DDC standard has no extract yet). The ROM does not meet these rows yet (it answers as VBE-84).
 
 **Milestone:** later
 
@@ -1052,6 +1022,8 @@ and whether interrupts may be enabled during the read (VBE-4). If a board has no
 statement that VBE-84's answers hold on it.
 
 ## Q-2026-11-29-1
+
+**Status:** still open after the cleanroom export 94d83ea (4 December 2026): the export names a part E for VBE 2.0 (`spec-e-vbe2.md`) and two primary extracts for it (the VBE 2.0 linear frame buffer, palette and protected-mode interface, and the Trio linear addressing window) in [primary-extracts/README.md](../cleanroom-facts/s3/cleanroom/primary-extracts/README.md), but held all three back, so no VBE 2.0 rule has crossed.
 
 **Milestone:** later
 
@@ -1105,6 +1077,8 @@ others listed), 4F09h and 4F0Ah, and the rows that differ by chip; and the small
 that a program may rely on for a BIOS to report VbeVersion 0200h.
 
 ## Q-2026-11-29-2
+
+**Status:** answered in part (cleanroom export 94d83ea, 4 December 2026) by POST-51 to POST-60 in [spec-a-post.md, "The Trio64V2/DX (86C775): milestone 7"](../cleanroom-facts/s3/cleanroom/spec-a-post.md#the-trio64v2dx-86c775-milestone-7) with ROM-11 to ROM-13 (an image of its own with device ID 8901h; subsystem IDs 5333h:8901h, owner decision SUBSYS-1, open questions 18 and 19 of part A), MODE-154 to MODE-161 in [spec-b-modeset.md, "The Trio64V2/DX (86C775): milestone 7"](../cleanroom-facts/s3/cleanroom/spec-b-modeset.md#the-trio64v2dx-86c775-milestone-7), and VBE-121 to VBE-127 in [spec-c-vbe.md, "INT 10h AX=4F15h on a Trio64V2/DX: milestone 7"](../cleanroom-facts/s3/cleanroom/spec-c-vbe.md#int-10h-ax4f15h-on-a-trio64v2dx-milestone-7). Still open: 4 MB on a Trio64V2/DX (open question 20 of part A) and the BX of 4F15h BL = 00h (open question 23 of part C). The ROM has no 86C775 image yet.
 
 **Milestone:** later
 
@@ -1160,81 +1134,9 @@ spec B (the mode set rows that differ on a Trio64V2/DX) and spec C (4F15h and th
 the ROM-2 and ROM-4 rows for a 775 image of its own; with each row the program-visible behaviour a
 ROM must give.
 
-## Q-2026-12-01-1
-
-**Milestone:** later
-
-**Rules:** VBE-10, VBE-31, VBE-52, B06-5 to B06-8, B08-2 to B08-5, B09-5 to B09-10, B0C-4 to B0C-6,
-B0D-1 to B0D-2, B0E-1 to B0E-10, B13-1 to B13-7
-
-**Question:** In the planar VESA mode 104h (1024x768, 16 colours) on the Trio64 family, what must a
-program see from the standard output functions? In particular: (1) ModeAttributes D2 in the 4F01h
-block of 104h: must it be 0, may it be 1, and does a stock BIOS of these chips report 1 there; (2)
-if D2 = 1: AH=06h/07h, 08h, 09h/0Ah, 0Ch/0Dh, 0Eh and 13h as in the planar mode 12h (B06-7 fill,
-B09-6/B09-7 colour and XOR, B0C-4/B0C-5 pixel and XOR, B08-5 read back), with a plane of 98304
-bytes, so that the cells and pixels below line 512 (offset 64 KB of each plane) lie in the second
-bank of VBE-52: what a program may rely on there, whether the caller's 4F05h bank comes back as it
-was after each call, and whether a cell or a scroll that crosses the 64 KB boundary is drawn whole;
-(3) the BIOS data after 4F02h 104h (0040:004Ah, 0084h, 0085h, 004Ch, 0062h) and the pages AH=05h
-and the BH of AH=02h, 09h, 0Ch and 0Eh select; (4) the display start (4F07h): whether the output
-functions draw from video memory offset 0 or follow it.
-
-**Observed:** Clean ROM 0.8.9 (PR #238) reports D2 = 1 in every listed VESA mode but 104h and draws
-there: in the text modes, in 102h (each plane's 60000 bytes in the window's first 64 KB, bank 0) and,
-since Q-2026-11-25-6, in the packed and direct colour modes. In 104h it reports D2 = 0 and its
-output functions draw nothing (issue #75). The clean side's survey of DOS games (issue #73: Duke
-Nukem 3D, Blood, Descent, The Settlers II, Warcraft II, Quake; and the 496 VGALOG recordings of
-games in 86Box in docs/86box-games-int10.md, whose only VESA mode is 101h) found no program that sets
-104h, so no program is known to need output there.
-
-**Tried:** VBE 1.2 6.3 (D2: "If bit D2 is 1 then the BIOS must support all of the standard output
-functions", no per-mode rule); spec C VBE-10, VBE-31, VBE-52 and open question 16 (the 256-colour
-modes only); bios-rules B06, B08, B09, B0C, B0D, B0E, B13 (the standard planar modes 0Dh-12h, each
-plane inside 64 KB); RBIL INT 10h AH=09h, 0Ch, 0Eh; Ferraro 7.4.10-7.4.14 and 10.5 (planar
-addressing, set/reset, the latches); the Trio32/64 data book CR6A (64 KB pages of display memory).
-
-**Wanted:** a rule for 104h: the D2 value a BIOS of these chips gives, and, if it is 1, the rows for
-each output function in 104h (as the planar rows of bios-rules, with the bank and the BIOS data);
-and as a black-box observation, whether the stock BIOSes of the 86C764X, 86C764-P and 86C765 cards
-report D2 = 1 in 104h and whether AH=0Eh, 09h, 0Ch/0Dh and 06h draw there, also below line 512.
-
-## Q-2026-12-01-3
-
-**Milestone:** later
-
-**Rules:** MODE-127, MODE-146, MQ-8
-
-**Question:** After 4F02h sets a packed or direct colour VESA mode (100h, 101h, 103h, 105h, 107h,
-10Dh-117h) on the Trio64 family, may CR31 bit 2 (VGA 16B, "Enable VGA 16-bit Memory Bus Width") be
-1 together with bit 3 (the enhanced mapping) and bit 0, so CR31 = 0Dh, or must it be 0 as MODE-127
-gives it ("should")? In particular: (1) does a program see anything different through the 64 KB
-window at A0000h with bit 2 = 1 in these modes: the bytes it writes and reads back with 8-, 16- and
-32-bit accesses, across bank changes (4F05h), and the picture; (2) is the bit's effect the same on
-the 86C764-P, the 86C764X and the 86C765, and with 1, 2 and 4 MB of memory; (3) as a black-box
-observation, what value of CR31 a program reads after 4F02h 101h, 103h and 111h on the stock
-BIOSes of these cards.
-
-**Observed:** Clean ROM 0.8.10 with CR31 = 0Dh in every packed and direct colour mode (CR31 bit 2
-was already 1 in the standard modes and in 102h/104h, by MODE-146 and MQ-8), on the DSP-3364P
-(86C764X, 2 MB, 70 MHz MCLK): VALIDATE 160 PASS / 0 FAIL / 0 WARN, VBESHOW showed every mode's
-picture right (100h-117h), and VIDSPEED (bytes per millisecond, CR31 = 09h -> 0Dh): 32-bit writes
-19968 -> 40320 at 640x400x256 (mode 13h on the same card: 40655), 15868 -> 33346 at 1024x768x256,
-14869 -> 31587 at 800x600x16bit; 16-bit writes +33 % to +93 %; 16- and 32-bit reads about +80 %;
-8-bit reads and writes the same. With bit 2 = 0 every packed and direct colour mode stopped near the
-planar modes' 20000 bytes/ms, and 32-bit writes were no faster than 16-bit ones.
-
-**Tried:** the Trio32/64 data book CR31 (bit 2: "0 = 8-bit memory bus operation, 1 = Enable 16-bit
-bus VGA memory read/writes. This is useful in VGA text modes when VGA graphics controller functions
-are typically not used"; bit 3: doubleword addressing and the fixed 64 KB map at A0000h), table 11-3
-and table 11-4 (CR31 = 09); spec B MODE-127, MODE-146 and MQ-8 (answered for the planar and CGA
-modes only); VGADOC S3.TXT CR31.
-
-**Wanted:** a rule for CR31 bit 2 in the packed and direct colour modes: whether a BIOS of these
-chips may (or should) set it there, and any chip, memory size or mode where it must stay 0; and as
-a black-box observation, CR31 after 4F02h 101h, 103h and 111h on the stock BIOSes of the 86C764X,
-86C764-P and 86C765 cards.
-
 ## Q-2026-12-01-4
+
+**Status:** answered (cleanroom export 94d83ea, 4 December 2026) by open question 17 of [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-post.md#open-questions) and POST-23 (owner decisions MCLK-55 and MCLK-SKIP), with T64-MEM-4 in [chip-rules.md](../cleanroom-facts/s3/chip-rules.md#memory): SRA bit 7 is allowed at 57 MHz and above and setting it there is a project design choice (POST-20); most stock BIOSes that load 57 MHz or more leave it 1, none sets SR15 bit 7. The default build loads 54.89 MHz (input 54.9 MHz) and the build refuses an input from 55 to 57 MHz, so the 55-57 MHz clause never arises. [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) flags the ROM (POST-23: the default build loads 55.04 MHz).
 
 **Milestone:** later
 
@@ -1279,6 +1181,8 @@ DSP-3364P (at its 70 MHz) and the other cards.
 
 ## Q-2026-12-02-1
 
+**Status:** answered (cleanroom export 94d83ea, 4 December 2026): the `V2-` rows (V2-ID-1 without its INF parts, V2-CLK-1, V2-CLK-2, V2-PLL-1 to V2-PLL-3, V2-MEM-1 to V2-MEM-4, V2-REG-1 to V2-REG-7, V2-PCI-1, V2-GOP-1, V2-DDC-1) crossed in [chip-rules.md](../cleanroom-facts/s3/chip-rules.md), with the primary extracts [trio64v2-changes-for-the-bios.md](../cleanroom-facts/s3/cleanroom/primary-extracts/trio64v2-changes-for-the-bios.md) and [trio64v2-3.8-pci-subsystem-id.md](../cleanroom-facts/s3/cleanroom/primary-extracts/trio64v2-3.8-pci-subsystem-id.md); CLK-1 names the V2 through V2-CLK-1. The ROM has no 86C775 image yet (Q-2026-11-29-2).
+
 **Milestone:** later
 
 **Rules:** V2-ID-1, V2-CLK-1, V2-PLL-1, V2-REG-6, CLK-1, PLL-1, VP-ID-1
@@ -1309,46 +1213,3 @@ hold; Q-2026-11-29-2, which asks for the behaviour and points here for the rows.
 **Wanted:** the `V2-` rows of chip-rules.md cleared to cross, V2-ID-1 without its INF parts, and
 CLK-1 with the Trio64V2/DX in its chip column or V2-CLK-1 in its place; or, for any row that may not
 cross, the reason.
-
-## Q-2026-12-02-2
-
-**Milestone:** later
-
-**Rules:** VBE-64, VBE-67, VBE-44
-
-**Question:** After 4F07h BL = 00h sets a display start of 64K units or more (for example in 101h
-CX = 0, DX = 480: start 12C00h), what must a program read in CR69 bits 3-0, CR31 bits 5-4 and CR51
-bits 1-0? VBE-64 gives the start's bits 19-16 in CR69 and 0 in the two old fields. Is that right, or
-should a start that fits the old fields (bits 17-16 in CR31 bits 5-4, bits 19-18 in CR51 bits 1-0)
-be written there, with CR69 = 0, or in both? In particular: (1) as a black-box observation, CR69,
-CR31 and CR51 as a program reads them after 4F07h with DX = 480 and then DX = 0 in 101h, on the
-stock BIOSes of the 86C764X, 86C764-P and 86C765 cards; (2) whether a program that writes CR31 or
-CR51 itself after 4F07h (CR31 bit 3, or the bank bits 3-2 of CR51) may expect the display start to
-stay where 4F07h put it; (3) whether a rule is missing on which of the two fields a BIOS must use
-when both can hold the start.
-
-**Observed:** Clean ROM 0.9.2: after 4F07h DX = 480 in 101h a program reads CR0C/CR0D = 2C00h,
-CR69 = 01h, CR31 bits 5-4 = 0 and CR51 bits 1-0 = 0, as VBE-64 gives; VALIDATE '4F07 start incl.
-CR69 above 256K', which checks these, passed on both 86C764 cards in the card runs of
-reinvga/86Box#4. 86Box (upstream master, S3 Trio64, Trio64V+ and
-Trio64V2/DX) kept CR69 and the two old fields in one field, so a CR31 or CR51 write after CR69
-cleared the start held in CR69: Descent 1.5 at 640x480 (double buffered, 4F07h DX = 480 and DX = 0
-in turn, 4F05h between) showed every other frame from 2C00h instead of 12C00h with the clean ROM.
-86Box pull request 86Box/86Box#9304 keeps CR69 apart, as the data book describes it. The same
-Descent run with every stock BIOS of those three 86Box cards (Trio64: 4, Trio64V+: 6, Trio64V2/DX:
-3) showed the picture right in unchanged 86Box; only the picture was looked at, no register or
-INT 10h call was read. So in that run no stock BIOS set the start in a way that met the model's
-fault, which may mean they leave CR69 at 0 for such starts; the clean side cannot tell which.
-
-**Tried:** the Trio32/64 data book: CR69 (Extended System Control 3, bits 3-0: "When a non-zero
-value is programmed in this field, bits 5-4 of CR31 and 1-0 of CR51 (the old display start address
-bits) are ignored"), CR51 bits 1-0 (OLD-DSAD: "If the upper 4 display start address bits are
-programmed into bits 3-0 of CR69, these bits and bits 5-4 of CR31 are ignored"), CR31 bits 5-4
-("Old display start address bits 17-16 (see CR69_3-0)"), CR0C ("These along with bits 3-0 of CR69
-are the high order start address bits"). None says which field a BIOS should write, or what a
-program reads back. VBE12 6.9: the start only, no registers.
-
-**Wanted:** a rule on where 4F07h puts the start's bits 19-16 (CR69, the old fields, or both) and
-what CR69, CR31 bits 5-4 and CR51 bits 1-0 read afterwards, or that VBE-64 stands; and as a
-black-box observation, those three registers after 4F07h DX = 480 and DX = 0 in 101h on the stock
-BIOSes of the three cards.
