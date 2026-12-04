@@ -6,7 +6,7 @@ the copies. VGADOC sits under the VESA standards and under Ralf Brown's Interrup
 
 ## thoegersen/
 
-Nine files from VGADOC 4b by Finn Thøgersen (1991-95), copied unmodified (CRLF line endings, kept
+Ten files from VGADOC 4b by Finn Thøgersen (1991-95), copied unmodified (CRLF line endings, kept
 by `.gitattributes`). The author's original site:
 [Finn Thøgersen's VGADOC](https://web.archive.org/web/20081217030257/http://home.worldonline.dk/finth/)
 (archived at the Wayback Machine).
@@ -25,6 +25,7 @@ under VGADOC's name.
 | VESA.TXT | VBE 1.0-2.0 and 4F10 (VBE/PM) | Quick reference; the VESA standards in [vesa/](vesa/) decide |
 | S3.TXT | S3 chips up to the Trio32/Trio64: IDs, extended CR and SR registers, PLLs, S3 INT 10h functions and mode lists of S3 boards | Cross-check of the data books and of the S3 mode numbers |
 | PCI.TXT | PCI configuration mechanisms and the PCI BIOS (INT 1Ah B1xxh) | What POST uses to find the card |
+| PINOUT.TXT | Monitor connector pinouts, the VESA DDC connector (data on pin 12, clock on pin 15) and the DDC protocols | The DDC connector pins and protocols behind 4F15h (spec C VBE-103, VBE-115) |
 
 Left out: the other vendors' chips, the monitor list, external clock and RAMDAC chips, and the
 WHATVGA programs. The `phatcode.exe` that came in the downloaded archive is not part of VGADOC.

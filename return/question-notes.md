@@ -75,6 +75,33 @@ cycles before the memory test); and the 4F04h-4F07h rows VBE-61 (a CX below XRes
 (the memory refusal), VBE-64 (BH not judged), VBE-65 (a start past the memory accepted), VBE-70 (CX
 bits 15-4) and VBE-74 (CR45-CR4F and 4AE8h in the Super VGA state).
 
+### Answers in the cleanroom export of 4 December 2026 (94d83ea)
+
+The export (dirty-side commit 6e95a41) answered Q-2026-11-28-3, Q-2026-11-28-4, Q-2026-12-01-1,
+Q-2026-12-01-3, Q-2026-12-01-4, Q-2026-12-02-1 and Q-2026-12-02-2, and Q-2026-11-29-2 in part (4 MB
+on a Trio64V2/DX and the BX of 4F15h BL = 00h stay open). Q-2026-11-29-1 (VBE 2.0) stays open: the
+export names a part E (`spec-e-vbe2.md`) and two primary extracts for it, but holds all three back.
+Its [findings.md](../cleanroom-facts/s3/cleanroom/findings.md) is the dirty side's check of the ROM
+of fd847a9a, in the emulator and on the cards (bench run #411). The ROM column is the clean side's
+reading of src/rom at main 24332ad (ROM 0.9.4). The four questions whose rule the ROM meets are
+taken out of [dirty-side-questions.md](dirty-side-questions.md); their text stays in its history.
+
+| Question | Rule | ROM |
+| --- | --- | --- |
+| Q-2026-11-28-3 | MODE-102 (all modes), VBE-10, MODE-134 (owner decision M10F-2) | meets them: 10Fh listed since PR #169, CR3B at least CR02 + 4; question taken out |
+| Q-2026-11-28-4 | VBE-100 to VBE-106, VBE-110 to VBE-115, spec C open question 21; VP-DDC-1 to VP-DDC-3, VP-GOP-1 | to change: 4F15h through MMFF20 on the Trio64V+ in LPB mode (issue #136); the 764 boards keep VBE-84 (VBE-116, VBE-119: none of the project's Trio64 boards wires DDC) |
+| Q-2026-11-29-2 | POST-51 to POST-60, ROM-11 to ROM-13 (SUBSYS-1: 5333h:8901h), MODE-154 to MODE-161, VBE-121 to VBE-127 | to add: the 86C775 image (issue #260) |
+| Q-2026-12-01-1 | spec C open question 19 (VBE-31, VBE-10 stand: D2 = 0 in 104h) | meets it (issue #75); question taken out |
+| Q-2026-12-01-3 | MODE-127 (owner decision CR31-2: bit 2 = 0 or 1) | meets it: CR31 = 0Dh since PR #250; the ROM comments still call it a choice against MODE-127; question taken out |
+| Q-2026-12-01-4 | spec A open question 17, POST-20, POST-23 (MCLK-55, MCLK-SKIP), T64-MEM-4 | SRA bit 7 above 57 MHz is now a free project choice (issue #186); POST-23 to change: the default build loads 55.04 MHz, inside the range the build must skip (findings) |
+| Q-2026-12-02-1 | the 20 `V2-` rows of chip-rules.md, CLK-1 (V2-CLK-1 in its place) | to use for the 86C775 image (issue #260) |
+| Q-2026-12-02-2 | spec C open question 20 (VBE-64 stands) | meets it; question taken out |
+
+The findings rows the ROM does not meet yet: POST-23 (the default MCLK), MODE-137 (all modes) (CR54 =
+10h, M = 2, in 113h and 114h with 1 MB, where the bound gives 18h, M = 3) and VBE-65 (with 1 MB
+4F07h refuses a start past the installed memory; the rule refuses only a start past the 20-bit
+register).
+
 ### 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
 
 **Asked:** the version of VALIDATE's `vgaref.inc` that holds every register of the standard modes,
