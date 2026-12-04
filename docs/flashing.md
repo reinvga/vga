@@ -21,9 +21,11 @@ emulator first" in [README.md](../README.md)); a real card is the step after.
 
 The cards carry a 64 KB (512 Kbit) parallel ROM, an EPROM or an EEPROM ("Image" in
 [bios.md](../bios.md)), on cards of this age often a 28-pin DIP in a socket. Read the marking on
-your card's chip and get a spare of the same size and pinout: a 27C512 type (a UV-erasable EPROM, with a window, or the
-one-time programmable kind) or an electrically erasable part that is pin compatible with it. We have
-not listed the part fitted on each test card, so the marking on your card decides.
+your card's chip and get a spare of the same size and pinout. The common example is the 27C512
+type: a UV-erasable EPROM (with a window), the one-time programmable kind, or an electrically
+erasable part that is pin compatible with it. We use the Winbond W27C512-70 (64 KB, 70 ns,
+electrically erasable, so it can be burnt again without a UV eraser). If your card's chip is of
+another type, its marking decides.
 
 If the chip is soldered to the board, not in a socket, fitting a socket is a soldering job outside
 this guide.
