@@ -35,7 +35,8 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 │   └── s3/                      S3 graphics accelerator data books
 │       ├── pdf/                 the original PDFs
 │       └── markdown/            text conversions of the same documents (two of them as HTML)
-├── docs/                        surveys: the INT 10h calls of DOS games and VESA programs
+├── docs/                        surveys: the INT 10h calls of DOS games and VESA programs;
+│                                flashing.md: burning the ROM to a card's EEPROM
 ├── return/                      the questions to the dirty side and the return export
 └── standards/                   standards and public reference texts (catalogue below)
     ├── vesa/                    VBE 1.2 (vbe12.txt) and VBE 2.0 (vbe20.pdf)
