@@ -64,6 +64,8 @@ of open-source BIOSes and emulators (rules below), and S3's driver source code i
 development kit. Nothing from that driver source is quoted, copied or cited, the leak reviewer does
 not read it, and the dirty side deleted the project's copies on 17 November 2026.
 
+The dirty-side use Mistral.ai as an agent (previously cursor.ai), while the clean-room side uses Claude.ai
+
 ## How the specification was written
 
 The dirty side wrote the specification as rule tables (ID, rule, source, strength, checked by) under
