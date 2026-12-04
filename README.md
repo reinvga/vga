@@ -31,8 +31,8 @@ for the CGA, EGA and VGA functions and tables, 61 for VESA VBE 1.2 and 22 for th
 and its calling conventions. The other 170 (about 30 %) are specific to the S3 chips: the chip
 rules, the power-on setup of the chip and the register setup of the VESA modes.
 
-Developers are welcome to take the clean-room export (the specification, the rules, the test
-tools and the emulator, [cleanroom.md](cleanroom.md)) and build their own software from it,
+Developers are welcome to take the [clean-room export](https://github.com/reinvga/cleanroom-export) (the specification, the rules, the test
+tools and the emulator) and build their own software from it,
 including video BIOSes of their own, for these chips or others.
 
 Our goals:
