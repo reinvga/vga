@@ -6848,8 +6848,9 @@ badsub: ;   AX      BX      fail bit
 ;   4F06                1 set 1024 pixels, 2 set 2048 bytes,
 ;                       4 BL=3 maximum not min(8184, memory / 480) rounded down to 8 (p8 fix)
 ;   4F07                1 start not accepted or not read back (lines 100 and memory / 640 - 480, the
-;                       last full frame: above 256 KB from 1 MB up; a line past the memory 4F00
-;                       reports is refused, issue #102), 4 wait-for-retrace set
+;                       last full frame: above 256 KB from 1 MB up, issue #102; line 3000, past
+;                       1 MB but inside the 20-bit start address, accepted with any memory, spec C
+;                       VBE-65, issue #278), 4 wait-for-retrace set
 ;   4F09                1 set, 2 get differs, 4 DAC hardware differs, 8 set during retrace
 ;   4F04 round trip     1 save/restore failed, 2 standard registers differ (statelist), 4 DAC entry,
 ;                       8 mode not 101h
@@ -7107,9 +7108,9 @@ vesa_func:
         mov cx,8
         mov dx,100
         call startchk
-        movzx eax,word [banks]          ; the top line of the last full frame (issue #102): inside
-        shl eax,16                      ; the memory 4F00 reports, so on 1 MB too (a start past
-        xor edx,edx                     ; the end of memory is refused, VBE12 6.9)
+        movzx eax,word [banks]          ; the top line of the last full frame (issue #102)
+        shl eax,16
+        xor edx,edx
         mov ecx,640
         div ecx
         sub eax,480
@@ -7120,7 +7121,10 @@ vesa_func:
 .f7:    xor cx,cx
         mov dx,ax
         call startchk
-.f8:    call vbeq                       ; BL=80h (set during retrace) is VBE 2.0
+.f8:    xor cx,cx                       ; line 3000, offset 1,920,000: past 1 MB of memory but
+        mov dx,3000                     ; inside the 20-bit start address, so set with any memory
+        call startchk                   ; (spec C VBE-65, issue #278)
+        call vbeq                       ; BL=80h (set during retrace) is VBE 2.0
         jc .g1
         mov ax,0x4F07
         mov bx,0x0080

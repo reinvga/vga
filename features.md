@@ -80,7 +80,7 @@ Any other function returns with every register unchanged.
 | 4F04h | Save and restore state: the AH=1Ch classes and the S3 registers |
 | 4F05h | Window A bank, also through the far window function |
 | 4F06h | Logical scan line length |
-| 4F07h | Display start, in all of video memory |
+| 4F07h | Display start anywhere in the 20-bit start address, past the installed memory too |
 | 4F08h | DAC width, always 6 bits |
 | 4F15h | VBE/DDC: answers as a board with no DDC lines, so no EDID |
 

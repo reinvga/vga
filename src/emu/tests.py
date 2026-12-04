@@ -5217,7 +5217,7 @@ def _vbe_line_start(m: Machine) -> None:
     """4F06h and 4F07h in 101h for t_vbe, what vbe_line_start_check does not cover: the keys and
     the CRTC index come back as found (CONV-8, CONV-9, VBE-5), every register the function does not
     name is kept, a 4F07h get reads the old start bits (CR31 bits 5-4, CR51 bits 1-0) when CR69 is
-    0 and a set clears them, and CR43 bit 2 counts as offset bit 8 while CR51 bits 5-4 are 0 (T32/64 CR13, CR31, CR51,
+    0 and a set clears them, line 3000 is set with any memory (VBE-65, issue #278), and CR43 bit 2 counts as offset bit 8 while CR51 bits 5-4 are 0 (T32/64 CR13, CR31, CR51,
     CR69); offset 0, which a program may write, makes both refuse."""
     m.int10(0x4F02, bx=0x0101)
     cr = m.r['crtc']
@@ -5231,6 +5231,13 @@ def _vbe_line_start(m: Machine) -> None:
         if ax == 0x4F07 and bx == 0:
             check((r['bx'], r['cx'], r['dx']) == (0, 8, 100), '4F07h set changed BX, CX or DX')
     m.int10(0x4F06, bx=0x0000, cx=640)
+    # VBE-65 (issue #278): line 3000, offset 1,920,000, past 1 MB but inside the 20 bits, is set
+    r = m.int10(0x4F07, bx=0x0000, cx=0, dx=3000)
+    g = m.int10(0x4F07, bx=0x0001, cx=0xEEEE, dx=0xEEEE)
+    got = (r['ax'], cr.get(0x0C, 0), cr.get(0x0D, 0), cr.get(0x69, 0) & 0x0F, g['cx'], g['dx'])
+    check(got == (0x004F, 0x53, 0x00, 0x7, 0, 3000),
+          'VBE-65: 4F07h (0, 3000) with %d MB: AX %04X CR0C %02X CR0D %02X CR69 bits 3-0 %X, get (%d, %d); '
+          'expected 004F 53 00 7, (0, 3000)' % ((Machine.vram,) + got))
     cr[0x0C], cr[0x0D], cr[0x69] = 0x00, 0x10, 0
     cr[0x31] = (cr.get(0x31, 0) & ~0x30) | 0x10
     cr[0x51] = (cr.get(0x51, 0) & ~0x03) | 0x01
@@ -5641,7 +5648,8 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
     2 in a planar mode) or, past 10 bits, refuses; widths below the screen and BL = 02h refuse; in
     102h 0040:004Ah follows. 4F07h at pixel 13 of line 3: CR0D, CR0C and CR69 bits 3-0 hold the start
     in 4-byte units (bytes of a plane in a planar mode), the old fields are cleared, the get gives the
-    pixel at or before 13; a start past the memory and BX = 0080h refuse. Then the mode's own line
+    pixel at or before 13; a start inside the 20 bits is set and read back, past the memory too (the
+    last line inside them and the first line past the memory; VBE-65, issue #278), while the first line above them, DX = FFFFh and BX = 0080h refuse. Then the mode's own line
     and start come back, and the next 4F02h of the mode gives the default line again."""
     x, y, model, bpp, _, _ = VBE12_MODES[mode]
     if model == 0:
@@ -5691,8 +5699,20 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
     pix = (addr * start_unit - 3 * pitch) * 8 // bits
     chk((g['ax'], g['bx'], g['cx'], g['dx']) == (0x004F, 0x0001, pix, 3),
         '4F07h get %04X %04X %d %d, expected BX 0001h, pixel %d, line 3' % (g['ax'], g['bx'], g['cx'], g['dx'], pix))
+    # VBE-65 (issue #278): a start inside the 20-bit register is set, past the memory too; the first
+    # line whose start is above FFFFFh is refused
+    top = 0xFFFFF * start_unit // pitch
+    for dx in (top, -(-plane // pitch)):
+        if dx * pitch // start_unit > 0xFFFFF:
+            continue
+        r = m.int10(0x4F07, bx=0x0000, cx=0, dx=dx)
+        g = m.int10(0x4F07, bx=0x0001, cx=0xEEEE, dx=0xEEEE)
+        reg = cr.get(0x0D, 0) | cr.get(0x0C, 0) << 8 | (cr.get(0x69, 0) & 0x0F) << 16
+        chk(r['ax'] == 0x004F and (g['ax'], g['cx'], g['dx']) == (0x004F, 0, dx) and reg == dx * pitch // start_unit,
+            '4F07h (0, %d) with %d MB (VBE-65): AX %04X, start %05X, get %04X (%d, %d)' % (dx, mb, r['ax'], reg, g['ax'], g['cx'], g['dx']))
+    m.int10(0x4F07, bx=0x0000, cx=13, dx=3)
     before = vga_state(m)
-    for bx, dx in ((0x0000, -(-plane // pitch)), (0x0080, 0), (0x0100, 0), (0x0002, 0)):
+    for bx, dx in ((0x0000, -(-(0x100000 * start_unit) // pitch)), (0x0000, 0xFFFF), (0x0080, 0), (0x0100, 0), (0x0002, 0)):
         r = m.int10(0x4F07, bx=bx, cx=0, dx=dx)
         chk(r['ax'] == 0x014F and vga_state(m) == before, '4F07h BX=%04X DX=%d not refused, or the state changed' % (bx, dx))
     m.int10(0x4F06, bx=0x0000, cx=x)
