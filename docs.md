@@ -10,6 +10,7 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 ```
 ./
 ├── docs.md                      this file: contents and the catalogue of the reference texts
+├── getting-started.md           the path for newcomers: emulator, ROM and tools, flashing, first test run
 ├── cleanroom.md                 the clean-room distribution's description of this repository
 ├── cleanroom-process.md         how the clean side, the dirty side and the leak reviewer work
 ├── reinvga-banner.svg           the banner at the top of this file
@@ -35,7 +36,8 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 │   └── s3/                      S3 graphics accelerator data books
 │       ├── pdf/                 the original PDFs
 │       └── markdown/            text conversions of the same documents (two of them as HTML)
-├── docs/                        surveys: the INT 10h calls of DOS games and VESA programs
+├── docs/                        surveys: the INT 10h calls of DOS games and VESA programs;
+│                                flashing.md: burning the ROM to a card's EEPROM
 ├── return/                      the questions to the dirty side and the return export
 └── standards/                   standards and public reference texts (catalogue below)
     ├── vesa/                    VBE 1.2 (vbe12.txt) and VBE 2.0 (vbe20.pdf)

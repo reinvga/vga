@@ -1,5 +1,10 @@
 <p align="center"><img src="reinvga-banner.svg" alt="reinVGA, the open source PCI VGA BIOS" width="100%"></p>
 
+> ## New here? Start with [Getting started](getting-started.md)
+>
+> Try the ROM in 86Box, get the ROM and the tools, flash a card and run the tests:
+> **[getting-started.md](getting-started.md)**.
+
 # What this project does
 
 reinVGA is an open source video BIOS (VGA BIOS) for graphics cards with the S3 Trio64 chips. The

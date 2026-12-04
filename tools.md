@@ -34,6 +34,21 @@ without `TOOLS.ZIP`; `make clean` removes `build/`.
 
 ## Running the tools
 
+### Your first test run
+
+1. Copy the files of the tools zip (`tools-<version>.zip` from
+   [Releases](https://github.com/reinvga/vga/releases), or `build/TOOLS.ZIP`) to one folder on the
+   DOS machine, `C:\TOOLS` for one.
+2. Boot DOS. Use an LCD or a multisync CRT ("Monitor warning" below).
+3. In that folder, type `RUNTESTS` and a label naming the card: `RUNTESTS MY-CARD`.
+4. The results go to a new archive, `RESULTS\<chip>_<nnn>.ZIP` (`RESULTS\764P_001.ZIP` for the
+   first run on a 764-P); RUNTESTS prints its name at the end. `VALIDATE.LOG` and `S3TESTS.LOG` in
+   it have one PASS, FAIL, WARN, INFO or SKIP line per test and end with the counts. A good run on
+   a supported card ends with `Failed: 0  Warnings: 0` in both logs; the bit legend in each log and
+   the sections below say what a FAIL or WARN means.
+
+### Common to every tool
+
 Every tool takes `/H` or `/?` for its help, and prints its version on its first line. Options are
 not case sensitive. A mode number is hex, written `106`, `0x106` or `106h`. The tools that write a
 log write to standard output, so `> FILE.LOG` keeps it.
