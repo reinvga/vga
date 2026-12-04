@@ -4,7 +4,7 @@
 
 reinVGA is an open source video BIOS (VGA BIOS) for graphics cards with the S3 Trio64 chips. The
 [video BIOS](bios.md) is the small program on the card that starts the card when the PC is switched on and
-gives programs the screen modes and text and graphics functions they expect.
+gives programs the screen modes and text and graphics functions they expect. It is developed and tested on a collection of real hardware, and with extensive use of AI agents. The generated code is verified on real hardware and design to be legible for humans. 
 
 We write it from scratch, using only public sources: the chip makers' data books, the VESA and IBM
 standards, and other published references. No code from the original video BIOSes is used, nor modern video BIOSes from emulators and such. A
