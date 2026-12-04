@@ -10,6 +10,7 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 ```
 ./
 ├── docs.md                      this file: contents and the catalogue of the reference texts
+├── getting-started.md           the path for newcomers: emulator, ROM and tools, flashing, first test run
 ├── cleanroom.md                 the clean-room distribution's description of this repository
 ├── cleanroom-process.md         how the clean side, the dirty side and the leak reviewer work
 ├── reinvga-banner.svg           the banner at the top of this file

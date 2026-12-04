@@ -2,7 +2,7 @@
 
 How to put the reinVGA ROM on a real card: burn the image to a spare ROM chip with an EEPROM
 programmer and fit that chip in place of the card's own. Try the ROM in 86Box first ("Try it in an
-emulator first" in [README.md](../README.md)); a real card is the step after.
+emulator first" in [getting-started.md](../getting-started.md)); a real card is the step after.
 
 ## The image
 
