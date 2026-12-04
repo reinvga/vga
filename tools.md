@@ -39,8 +39,7 @@ without `TOOLS.ZIP`; `make clean` removes `build/`.
 1. Copy the files of the tools zip (`tools-<version>.zip` from
    [Releases](https://github.com/reinvga/vga/releases), or `build/TOOLS.ZIP`) to one folder on the
    DOS machine, `C:\TOOLS` for one.
-2. Boot plain DOS. The test machine loads no memory manager such as EMM386, so that is the tested
-   setup. Use an LCD or a multisync CRT ("Monitor warning" below).
+2. Boot DOS. Use an LCD or a multisync CRT ("Monitor warning" below).
 3. In that folder, type `RUNTESTS` and a label naming the card: `RUNTESTS MY-CARD`.
 4. The results go to a new archive, `RESULTS\<chip>_<nnn>.ZIP` (`RESULTS\764P_001.ZIP` for the
    first run on a 764-P); RUNTESTS prints its name at the end. `VALIDATE.LOG` and `S3TESTS.LOG` in
