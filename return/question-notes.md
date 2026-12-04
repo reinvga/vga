@@ -89,7 +89,7 @@ taken out of [dirty-side-questions.md](dirty-side-questions.md); their text stay
 | Question | Rule | ROM |
 | --- | --- | --- |
 | Q-2026-11-28-3 | MODE-102 (all modes), VBE-10, MODE-134 (owner decision M10F-2) | meets them: 10Fh listed since PR #169, CR3B at least CR02 + 4; question taken out |
-| Q-2026-11-28-4 | VBE-100 to VBE-106, VBE-110 to VBE-115, spec C open question 21; VP-DDC-1 to VP-DDC-3, VP-GOP-1 | to change: 4F15h through MMFF20 on the Trio64V+ in LPB mode (issue #136); the 764 boards keep VBE-84 (VBE-116, VBE-119: none of the project's Trio64 boards wires DDC) |
+| Q-2026-11-28-4 | VBE-100 to VBE-106, VBE-110 to VBE-115, spec C open question 21; VP-DDC-1 to VP-DDC-3, VP-GOP-1 | to change: 4F15h through MMFF20 on the Trio64V+ in LPB mode (issue #136, tools #282); the 764 boards keep VBE-84 (VBE-116, VBE-119: none of the project's Trio64 boards wires DDC) |
 | Q-2026-11-29-2 | POST-51 to POST-60, ROM-11 to ROM-13 (SUBSYS-1: 5333h:8901h), MODE-154 to MODE-161, VBE-121 to VBE-127 | to add: the 86C775 image (issue #260) |
 | Q-2026-12-01-1 | spec C open question 19 (VBE-31, VBE-10 stand: D2 = 0 in 104h) | meets it (issue #75); question taken out |
 | Q-2026-12-01-3 | MODE-127 (owner decision CR31-2: bit 2 = 0 or 1) | meets it: CR31 = 0Dh since PR #250; the ROM comments still call it a choice against MODE-127; question taken out |
@@ -97,10 +97,14 @@ taken out of [dirty-side-questions.md](dirty-side-questions.md); their text stay
 | Q-2026-12-02-1 | the 20 `V2-` rows of chip-rules.md, CLK-1 (V2-CLK-1 in its place) | to use for the 86C775 image (issue #260) |
 | Q-2026-12-02-2 | spec C open question 20 (VBE-64 stands) | meets it; question taken out |
 
-The findings rows the ROM does not meet yet: POST-23 (the default MCLK), MODE-137 (all modes) (CR54 =
-10h, M = 2, in 113h and 114h with 1 MB, where the bound gives 18h, M = 3) and VBE-65 (with 1 MB
-4F07h refuses a start past the installed memory; the rule refuses only a start past the 20-bit
-register).
+The findings rows the ROM does not meet yet: POST-23 (the default MCLK, issue #279), MODE-137 (all
+modes) (CR54 = 10h, M = 2, in 113h and 114h with 1 MB, where the bound gives 18h, M = 3; the owner's
+choice of #254, issue #281) and VBE-65 (with 1 MB 4F07h refuses a start past the installed memory;
+the rule refuses only a start past the 20-bit register, issue #278). Besides the findings, the new
+rows S3M-2 and S3M-4 (AH=00h 49h and 4Bh as 101h and 103h, 4F02h with an S3 number) and VBE-42, and
+the older S3M-7 (0201h, 0203h), are not met (issue #280). The tool and emulator changes of the
+export (DDCREAD, the MMFF20 DDC monitor model, the /O overrides and the DDC wiring probe) are
+issue #282.
 
 ### 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
 
