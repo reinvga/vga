@@ -13,8 +13,8 @@ knows a repeated call by the INT 10h vector (s3trio64.asm init).
 64 KB (--pad 64, the default) or 128 KB (--pad 128, four copies) parts are the usual sockets;
 --pad 32 is a 32 KB part, one copy.
 
---mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 55): the
-PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
+--mclk MHz is the memory clock POST loads, 50 to 70 MHz (default 54.9), never 55 to 57 MHz
+(POST-23, MCLK-SKIP): the PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
 NASM as MCLK_SR10/MCLK_SR11 (post/chip.inc post_mclk). The display FIFO M of the VESA modes depends
 on the MCLK too, so vbe/vesaparm.inc is written here for that MCLK (vesaparm.generate) into the
 temporary folder NASM runs in: NASM looks for an include in its current folder before the -i ones
@@ -30,7 +30,7 @@ tables it builds)
 are read from the --fonts folder, build/fonts by default.
 
 Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
-                [--pad 64] [--fonts build/fonts] [--mclk 55]
+                [--pad 64] [--fonts build/fonts] [--mclk 54.9]
        build.py --bump      (the ROM version a.b.c becomes a.b.c+1, see VERSION)
 Out: a --pad KB file: the image in each 32 KB block, each copy with a valid checksum. It prints
 the free space of the image: the bytes between the code and the mode data (NASM's section map).
@@ -54,18 +54,21 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.9.4"
+VERSION = "0.9.5"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
 VERSION_FIELD = 24
 PAD_KB = 64
 # the MCLK a build may ask for, in MHz: 50 to 70, 70 the project's limit for an optional build
-# without an overclock flag (POST-22; the data book limit is 60 MHz, MEM-1). The default is 55 MHz,
-# 55.04 MHz by POST-23 (SR10/SR11 = 46h/79h): the owner's choice of 29 November 2026, in place of
-# the 50 MHz of POST-23; 50 MHz stays a build option (make MCLK=50)
-MCLK_DEFAULT = 55.0
+# without an overclock flag (POST-22; the data book limit is 60 MHz, MEM-1). The default is 54.9 MHz,
+# 54.89 MHz by POST-23 (SR10/SR11 = 41h/2Ch): owner decision MCLK-55, below the 55-57 MHz range in
+# which the data book asks for SR15 bit 7 with SRA bit 7 when linear addressing is used (T64-MEM-4,
+# VP-MEM-2). 50 MHz stays a build option (make MCLK=50). No MCLK from 55 to 57 MHz is ever loaded:
+# an input there is refused and mclk_pll never picks an output there (POST-23, decision MCLK-SKIP)
+MCLK_DEFAULT = 54.9
 MCLK_MIN, MCLK_MAX = 50.0, 70.0
+MCLK_SKIP = (55.0, 57.0)
 FREF = 14.31818                                 # MHz, the PLL reference (PLL-1)
 
 
@@ -117,7 +120,7 @@ def mclk_sra(mhz: float) -> int:
 def mclk_pll(mhz: float) -> tuple[int, int]:
     """(SR10, SR11) for the MCLK nearest to mhz (POST-23): M 1-127, N 1-31, R 0-3 (PLL-2), the
     VCO 14.31818 x (M + 2) / (N + 2) in 135-270 MHz (PLL-1, POST-21), the output not above
-    MCLK_MAX (POST-22); on equal frequencies the smallest N, then the smallest R. SR10 = R x 20h
+    MCLK_MAX (POST-22) and not from 55 to 57 MHz (MCLK_SKIP, POST-23); on equal frequencies the smallest N, then the smallest R. SR10 = R x 20h
     + N, SR11 = M, bits 7 = 0 (POST-21)."""
     best: tuple[tuple[float, int, int], int, int, int] | None = None
     for n in range(1, 32):
@@ -125,7 +128,7 @@ def mclk_pll(mhz: float) -> tuple[int, int]:
             for m in range(1, 128):
                 vco = FREF * (m + 2) / (n + 2)
                 f = pll_mhz(m, n, r)
-                if not 135.0 <= vco <= 270.0 or f > MCLK_MAX:
+                if not 135.0 <= vco <= 270.0 or f > MCLK_MAX or MCLK_SKIP[0] <= f <= MCLK_SKIP[1]:
                     continue
                 key = (round(abs(f - mhz), 9), n, r)
                 if best is None or key < best[0]:
@@ -178,9 +181,9 @@ def main() -> None:
     ap.add_argument("--sha", help="the commit for the sign-on (default: the last commit that"
                     " changed src/rom, 8 digits, with + when src/rom has changes not committed)")
     ap.add_argument("--mclk", type=float, default=MCLK_DEFAULT,
-                    help="the memory clock POST loads, in MHz, %g to %g (default %g); the"
-                         " nearest PLL setting is taken (POST-23), e.g. 60 gives 59.96"
-                         % (MCLK_MIN, MCLK_MAX, MCLK_DEFAULT))
+                    help="the memory clock POST loads, in MHz, %g to %g but not %g to %g"
+                         " (default %g); the nearest PLL setting is taken (POST-23), e.g. 60"
+                         " gives 59.96" % (MCLK_MIN, MCLK_MAX, MCLK_SKIP[0], MCLK_SKIP[1], MCLK_DEFAULT))
     ap.add_argument("--pad", type=int, default=PAD_KB,
                     help="the file size in KB, the image repeated in every 32 KB block"
                          " (ROM-4): 64 for a 64 KB EEPROM (the default), 128 for a"
@@ -197,6 +200,9 @@ def main() -> None:
 
     if not MCLK_MIN <= args.mclk <= MCLK_MAX:
         die("--mclk must be %g to %g MHz (POST-22)" % (MCLK_MIN, MCLK_MAX))
+    if MCLK_SKIP[0] <= args.mclk <= MCLK_SKIP[1]:
+        die("--mclk must not be %g to %g MHz (POST-23, decision MCLK-SKIP: the data book asks for"
+            " SR15 bit 7 there, T64-MEM-4)" % MCLK_SKIP)
     sr10, sr11 = mclk_pll(args.mclk)
     mhz = pll_mhz(sr11, sr10 & 0x1F, sr10 >> 5)
     nasm = os.path.abspath(args.nasm) if os.sep in args.nasm else args.nasm    # NASM runs in td

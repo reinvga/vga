@@ -5,7 +5,7 @@
 #                 32 KB image twice in the 64 KB file, so a board may map either half, ROM-4; one
 #                 image for the Trio64 and the Trio64V+, which share those IDs, POST-43)
 #   make vbios VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
-#   make vbios MCLK=60   (the memory clock in MHz, 50 to 70, default 55; nearest PLL setting)
+#   make vbios MCLK=60   (the memory clock in MHz, 50 to 70 but not 55 to 57, default 54.9; nearest PLL setting)
 #   make vbios-test   (build the ROM, then run the emulator tests in src/emu/rom_test.py on it, with
 #                      the Trio64 model and then with the Trio64V+ model)
 #   make typecheck   (mypy on our Python code, then src/funclen.py: no function over 120 lines;
@@ -45,9 +45,9 @@ ROM_GEN = src/rom/build.py src/rom/vesaparm.py src/rom/vgaparm.py src/tools/vali
 # PAD (the file size in KB, the image in every 32 KB block) is not a prerequisite of $(VBIOS):
 # after changing it, make clean first
 PAD ?= 64
-# the memory clock POST loads, in MHz, 50 to 70 (build.py --mclk; the nearest PLL setting is taken,
-# POST-23: MCLK=60 gives 59.96 MHz); build/mclk.txt builds the ROM again when it changes
-MCLK ?= 55
+# the memory clock POST loads, in MHz, 50 to 70 but not 55 to 57 (build.py --mclk; the nearest PLL
+# setting is taken, POST-23: MCLK=60 gives 59.96 MHz); build/mclk.txt builds the ROM again when it changes
+MCLK ?= 54.9
 # make check: the emulator processes at a time (suite.py --at-once), and the chip the emulator
 # models outside the chip groups (tests.py --chip)
 JOBS ?= $(shell nproc 2>/dev/null || echo 1)
@@ -196,7 +196,7 @@ return-export: $(FONTS) | nasm-check
 	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) \
 	  $(if $(CARDLOGS),--cardlogs "$(CARDLOGS)") $(if $(ALLOW_MODIFIED),--allow-modified) \
 	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
-	  $(if $(filter-out 55,$(MCLK)),--mclk $(MCLK))
+	  $(if $(filter-out 54.9,$(MCLK)),--mclk $(MCLK))
 
 return-export-test:
 	python3 -m unittest return/test_return_export.py

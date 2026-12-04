@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Write src/rom/vbe/vesaparm.inc, the data of the VESA modes, from the public timings and spec B's rules.
 
-    python3 src/rom/vesaparm.py [-o src/rom/vbe/vesaparm.inc] [--mclk 55.04]
+    python3 src/rom/vesaparm.py [-o src/rom/vbe/vesaparm.inc] [--mclk 54.89]
     python3 src/rom/vesaparm.py --check     exit 1 when vesaparm.inc differs from what it generates
 
 The display FIFO M depends on the MCLK the ROM loads (build.py --mclk), so the vesaparm.inc in the
-tree is the one for the default MCLK (55.04 MHz, build.py MCLK_DEFAULT) and build.py writes the one
+tree is the one for the default MCLK (54.89 MHz, build.py MCLK_DEFAULT) and build.py writes the one
 for the MCLK of each build itself (generate()); --mclk takes the PLL's output in MHz.
 
 Every VBE 1.2 mode (VBE12 4, standards/vesa/vbe12.txt) this ROM lists, with its registers derived
@@ -72,8 +72,9 @@ The rules each value follows (spec B unless named):
   the Windows 98 desktop streaking under CPU and engine traffic on every 764 card, worst on the 1 MB
   VI-940. On the cards M at the bound was clean (every mode on the 1 MB VI-940; 114h on the 2 MB
   VI-941B) and M above it streaked (on 2 MB: 101h at 31, 115h at 7, 117h at 10). Video playback
-  writes harder than the desktop: on the 1 MB VI-940, 113h and 114h streaked at the bound's 3 and
-  take M = 2 (FIFO_M1_CARD, issue #254). The fill bandwidth
+  writes harder than the desktop: on the 1 MB VI-940, 113h and 114h streaked at the bound's 3
+  (issue #254); they still take the bound, a "must" of MODE-137 (owner, issue #281), and the
+  streaks are issue #284. The fill bandwidth
   (120 MB/s with 1 MB, 240 MB/s with 2 MB) is checked to exceed the drain.
 - Packed and direct colour modes: the enhanced mapping (MODE-127), MODE-133's sequencer, attribute
   and graphics registers, CR50 (MODE-126: the width code, 1024 where table 11-3 has no code for the
@@ -123,12 +124,8 @@ import vgaparm  # noqa: E402
 
 OUT = os.path.join(HERE, 'vbe', 'vesaparm.inc')
 FREF = 14.31818                         # MHz, PLL-1
-MCLK_DEFAULT = FREF * (0x79 + 2) / ((6 + 2) << 2)   # 55.04 MHz, SR10 46h / SR11 79h (build.py MCLK_DEFAULT)
+MCLK_DEFAULT = FREF * (0x2C + 2) / ((1 + 2) << 2)   # 54.89 MHz, SR10 41h / SR11 2Ch (build.py MCLK_DEFAULT)
 CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mode -> MHz (CLK-1)
-# 1 MB FIFO M below the bound, from the cards: 113h and 114h (80 MB/s, the highest pixel rate a 1 MB
-# board offers) streaked at the bound's M = 3 during video playback in Windows 98 on the VI-940,
-# M = 2 was acceptable (issue #254; owner's choice: these two modes only, the others were clean)
-FIFO_M1_CARD: dict[int, int] = {0x113: 2, 0x114: 2}
 
 # A timing: pixel clock (MHz), the horizontal active, front porch, sync, back porch (pixels) and
 # polarity, the same vertically (lines).
@@ -291,7 +288,7 @@ class Mode:
             bound = {f: min(31, int(f * mclk / self.rate / 9) - 1) for f in (64, 128)}
             assert bound[128] >= 0, hex(number)
             self.fifo_m = bound[128]                        # 2 and 4 MB (CR54 in the CR list)
-            self.fifo_m1 = min(bound[64], FIFO_M1_CARD.get(number, 31)) if self.fits1mb else self.fifo_m
+            self.fifo_m1 = bound[64] if self.fits1mb else self.fifo_m
                                                             # 1 MB (VM_FIFO1)
             assert self.fifo_m1 >= 0, hex(number)
             assert self.rate < (120 if self.fits1mb else 240), 'fill bandwidth (T64-MEM-1)'
@@ -544,8 +541,8 @@ def generate(vgaref: str, mclk: float = MCLK_DEFAULT) -> str:
         out.append('        db 0x%02X, 0, 0, 0, 0x%02X, 0x%02X, %s, %s' % (m.ah00, cga[0], cga[1], m.flags(), m.state()))
         out.append('        dw 0x%04X, ' % m.number + ', '.join(names))
         out.append('        dd %d' % (0 if m.text else m.image))
-        out.append('        db 0x%02X                 ; CR54 with 1 MB: FIFO M = %d (issue %s)'
-                   % (m.fifo_m1 << 3, m.fifo_m1, '#254' if m.number in FIFO_M1_CARD else '#156'))
+        out.append('        db 0x%02X                 ; CR54 with 1 MB: FIFO M = %d (issue #156)'
+                   % (m.fifo_m1 << 3, m.fifo_m1))
         blocks.append((names, (info, parms, cr, sr), m))
     out += ['VESA_MODES equ ($ - vesa_modes) / VM_ROW', '%if ($ - vesa_modes) % VM_ROW', '%error "vesa_modes: rows of VM_ROW bytes"', '%endif']
     done = set()

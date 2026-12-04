@@ -144,8 +144,8 @@ mode_vga_sr:
 ; CR3A, CR54, the clock) every register of the VGA table above is set, so the result does not
 ; depend on the mode before (VBE-47, MODE-144 the other way round).
 ;
-; CR31 bit 2, the 16-bit memory path of the VGA table above, is on here too (project choice
-; against MODE-127's "should" bit 2 = 0, Q-2026-12-01-3; T32/64 CR31: with it 0, "8-bit memory
+; CR31 bit 2, the 16-bit memory path of the VGA table above, is on here too (MODE-127 allows bit 2
+; = 0 or 1, owner decision CR31-2 on Q-2026-12-01-3; T32/64 CR31: with it 0, "8-bit memory
 ; bus operation"). Without it the packed and direct colour modes stopped at the planar modes'
 ; write speed, about 20000 bytes/ms whatever the resolution, and 32-bit writes were no faster than
 ; 16-bit ones. With it, on the DSP-3364P (2 MB, 70 MHz MCLK; VIDSPEED, issue #186): 32-bit writes
