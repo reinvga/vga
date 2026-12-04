@@ -164,7 +164,7 @@ Tests
   int10_cr53   a mode set turns memory-mapped I/O off (CR53 = 00h, as POST leaves it) whatever a
                driver left there, so the font load reaches plane 2 (Windows 98's S3 driver leaves
                CR53 = 10h; project choice, issue #153)
-  int10_sra    a mode set at the default 55 MHz MCLK leaves SRA bit 7 (2-MCLK CPU writes) 1 in every
+  int10_sra    a mode set at the default 54.89 MHz MCLK leaves SRA bit 7 (2-MCLK CPU writes) 1 in every
                standard mode and in twelve VESA modes, also when a driver cleared it (issue #186)
   int10_cr31   every standard mode set leaves CR31 bit 2 = 1 (the 16-bit VGA memory path) and bit 3
                = 0, also right after 101h; 102h and 104h CR31 = 05h; the packed and direct colour
@@ -391,7 +391,7 @@ def t_signon(c: Ctx) -> None:
     # the chip, its memory and its clock, read from the chip (POST-39); the model is a Trio64
     # (CR2E = 11h; CR2F 02h for --chip 764p, 20h for 764x, 00h for 764: signon_name) strapped for
     # PCI, sized 1, 2 or 4 MB (--vram), with the MCLK POST loaded into SR10/SR11: a build input of
-    # 50 to 70 MHz (build.py --mclk, POST-22, POST-23; the default 55.04 MHz), shown to 0.1 MHz (PLL-1)
+    # 50 to 70 MHz but not 55 to 57 (build.py --mclk, POST-22, POST-23; the default 54.89 MHz), shown to 0.1 MHz (PLL-1)
     name = signon_name(chip_ids())
     want = re.compile(r'S3 %s rev ([0-9A-F]{2}), [124]MB( EDO| FPM| 1-cycle EDO)? (\d+\.\d)MHz$'
                       % re.escape(name))
@@ -1867,7 +1867,7 @@ def t_int10_cr45(c: Ctx) -> None:
 
 
 def t_int10_sra(c: Ctx) -> None:
-    """A mode set at the default 55 MHz MCLK leaves SRA bit 7 (2-MCLK CPU writes to video memory,
+    """A mode set at the default 54.89 MHz MCLK leaves SRA bit 7 (2-MCLK CPU writes to video memory,
     T32/64 SRA) 1 in every standard mode and in twelve VESA modes, each set after a driver's
     SRA = 00h (written through the ports); the bit made 16- and 32-bit writes 31-45 % faster in
     every mode on the VI-940 (VIDSPEED, issue #186)."""
@@ -1891,8 +1891,8 @@ def t_int10_cr31(c: Ctx) -> None:
     CR31; MODE-146), with bit 3 = 0 (the IBM mapping), also right after 101h; 102h and 104h leave
     CR31 = 05h. The bit doubled the 16- and 32-bit writes and the reads of the text modes, 04h and
     13h on the VI-940 (VIDSPEED, issue #186). The packed and direct colour VESA modes leave CR31 =
-    0Dh, the bit with the enhanced mapping (project choice against MODE-127's bit 2 = 0,
-    Q-2026-12-01-3): it doubled their 32-bit writes on the DSP-3364P; each is set after mode 03h,
+    0Dh, the bit with the enhanced mapping (MODE-127 allows either value, owner decision CR31-2
+    on Q-2026-12-01-3): it doubled their 32-bit writes on the DSP-3364P; each is set after mode 03h,
     so the test sees the mode set write it."""
     m, _ = c.hooked()
     def vbe(n: int) -> bytes:
@@ -1940,14 +1940,14 @@ def t_int10_cr53(c: Ctx) -> None:
 
 # The display FIFO M after 4F02h (CR54 bits 7-3) by mode, with 1 MB and with 2 or 4 MB: each of M + 1
 # cycles an entry cycle of 9 MCLKs (T32/64 7.4) within the time the 64- or 128-byte FIFO lasts at
-# the default build's 55.04 MHz (MODE-137; issue #156: at the bound the cards were clean, above it
+# the default build's 54.89 MHz (MODE-137; issue #156: at the bound the cards were clean, above it
 # they streaked; MODE-136's old M = 31 streaked); 113h and 114h with 1 MB one below it, M = 2
 # (vesaparm.py FIFO_M1_CARD: video playback streaked at 3 on the VI-940, issue #254). The planar
 # and text modes keep the VGA modes' 31 (MODE-148). None: the mode needs more than 1 MB. Other MCLKs: tests.py mclk_build.
 FIFO_M: dict[int, tuple[int | None, int]] = {0x100: (14, 30), 0x101: (14, 30), 0x102: (31, 31), 0x103: (8, 18), 0x104: (31, 31),
-          0x105: (5, 11), 0x107: (None, 6), 0x108: (31, 31), 0x10D: (14, 30), 0x10E: (14, 30),
+          0x105: (4, 10), 0x107: (None, 6), 0x108: (31, 31), 0x10D: (14, 30), 0x10E: (14, 30),
           0x10F: (6, 14), 0x110: (6, 14), 0x111: (6, 14), 0x112: (None, 6), 0x113: (2, 8),
-          0x114: (2, 8), 0x115: (None, 3), 0x116: (None, 5), 0x117: (None, 5)}
+          0x114: (2, 8), 0x115: (None, 3), 0x116: (None, 4), 0x117: (None, 4)}
 
 
 def t_vbe_fifo_m(c: Ctx) -> None:

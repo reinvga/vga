@@ -6,7 +6,7 @@
 ; A row (VM_*, modes.inc): bytes 0-7 a std_modes row (TM_*), then the VESA number, the
 ; ModeInfoBlock head, the parameter table entry, the CRTC and sequencer lists, and the bytes
 ; of one image (all planes; 0 in a text mode, whose pages are in the head).
-; The display FIFO M for an MCLK of 55.04 MHz (build.py --mclk writes this file for its MCLK).
+; The display FIFO M for an MCLK of 54.89 MHz (build.py --mclk writes this file for its MCLK).
 ;
 ; 100h: 640x400 pixels, 256 colours, packed; AH=00h 41h
 ;   timing IBM: 25.175 MHz, H 640/16/96/48 -, V 400/12/2/35 +
@@ -31,7 +31,7 @@
 ; 105h: 1024x768 pixels, 256 colours, packed; AH=00h 44h
 ;   timing DMT: 65.000 MHz, H 1024/24/136/160 -, V 768/3/6/29 -
 ;   DCLK 65.148 MHz (M 89 N 3 R 2): 48.47 kHz, 60.14 Hz; HT 168, active 128, sync 131-148, blank 128-166 character clocks
-;   memory 786432 bytes (fits 1 MB), refresh 2 a line, FIFO M 11 (1 MB: 5)
+;   memory 786432 bytes (fits 1 MB), refresh 2 a line, FIFO M 10 (1 MB: 4)
 ; 107h: 1280x1024 pixels, 256 colours, packed; AH=00h 45h
 ;   timing DMT: 108.000 MHz, H 1280/48/112/248 +, V 1024/1/3/38 +
 ;   DCLK 108.409 MHz (M 104 N 5 R 1), / 2 by SR15 bit 4: 64.22 kHz, 60.25 Hz; HT 211, active 160, sync 166-180, blank 160-209 character clocks
@@ -95,13 +95,13 @@
 ; 116h: 1024x768 pixels, 15 bpp direct colour; AH=00h 54h
 ;   timing DMT: 65.000 MHz, H 1024/24/136/160 -, V 768/3/6/29 -
 ;   DCLK 65.148 MHz (M 89 N 3 R 2): 48.47 kHz, 60.14 Hz; HT 336, active 256, sync 262-294, blank 256-320 character clocks
-;   memory 1572864 bytes (needs 2 MB), refresh 2 a line, FIFO M 5 (1 MB: 5)
+;   memory 1572864 bytes (needs 2 MB), refresh 2 a line, FIFO M 4 (1 MB: 4)
 ;   blank limited to 64 character clocks (from 78)
 ;   sync limited to 32 character clocks (from 34)
 ; 117h: 1024x768 pixels, 16 bpp direct colour; AH=00h 55h
 ;   timing DMT: 65.000 MHz, H 1024/24/136/160 -, V 768/3/6/29 -
 ;   DCLK 65.148 MHz (M 89 N 3 R 2): 48.47 kHz, 60.14 Hz; HT 336, active 256, sync 262-294, blank 256-320 character clocks
-;   memory 1572864 bytes (needs 2 MB), refresh 2 a line, FIFO M 5 (1 MB: 5)
+;   memory 1572864 bytes (needs 2 MB), refresh 2 a line, FIFO M 4 (1 MB: 4)
 ;   blank limited to 64 character clocks (from 78)
 ;   sync limited to 32 character clocks (from 34)
 
@@ -132,7 +132,7 @@ vesa_modes:
         db 0x44, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_COL256 | ST_480 | ST_PAGES1
         dw 0x0105, vesa_info_5, vesa_parms_5, vesa_cr_3, vesa_sr_4
         dd 786432
-        db 0x28                 ; CR54 with 1 MB: FIFO M = 5 (issue #156)
+        db 0x20                 ; CR54 with 1 MB: FIFO M = 4 (issue #156)
         db 0x45, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_COL256 | ST_480 | ST_PAGES1
         dw 0x0107, vesa_info_6, vesa_parms_6, vesa_cr_4, vesa_sr_5
         dd 1310720
@@ -196,11 +196,11 @@ vesa_modes:
         db 0x54, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_COL32K | ST_480 | ST_PAGES1
         dw 0x0116, vesa_info_21, vesa_parms_18, vesa_cr_15, vesa_sr_4
         dd 1572864
-        db 0x28                 ; CR54 with 1 MB: FIFO M = 5 (issue #156)
+        db 0x20                 ; CR54 with 1 MB: FIFO M = 4 (issue #156)
         db 0x55, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0117, vesa_info_22, vesa_parms_18, vesa_cr_16, vesa_sr_4
         dd 1572864
-        db 0x28                 ; CR54 with 1 MB: FIFO M = 5 (issue #156)
+        db 0x20                 ; CR54 with 1 MB: FIFO M = 4 (issue #156)
 VESA_MODES equ ($ - vesa_modes) / VM_ROW
 %if ($ - vesa_modes) % VM_ROW
 %error "vesa_modes: rows of VM_ROW bytes"
@@ -348,7 +348,7 @@ vesa_cr_3:                ; S3 CRTC registers of 105h
         db 0x5E, 0xFF, 0x40     ; CR5E: vertical bits 10 (MODE-115, MODE-116)
         db 0x3B, 0xFF, 0x9E     ; CR3B: FIFO fetch start, CR00 - 5 (MODE-134)
         db 0x3A, 0xBF, 0x16     ; CR3A: 8-bit path, 2 refreshes a line (MODE-130)
-        db 0x54, 0xFF, 0x58     ; CR54: FIFO M = 11 with 2 or 4 MB (issue #156)
+        db 0x54, 0xFF, 0x50     ; CR54: FIFO M = 10 with 2 or 4 MB (issue #156)
         db 0xFF
 vesa_sr_4:                ; S3 sequencer registers of 105h, 116h, 117h
         db 0x15, 0x51, 0x02     ; SR15: bits 6, 0 = 0, bit 1 = 1, bit 4 = 0 (MODE-121, MODE-122, CLK-7)
@@ -699,7 +699,7 @@ vesa_cr_15:                ; S3 CRTC registers of 116h
         db 0x5E, 0xFF, 0x40     ; CR5E: vertical bits 10 (MODE-115, MODE-116)
         db 0x3B, 0xFF, 0x46     ; CR3B: FIFO fetch start, CR00 - 5 (MODE-134)
         db 0x3A, 0xBF, 0x16     ; CR3A: 8-bit path, 2 refreshes a line (MODE-130)
-        db 0x54, 0xFF, 0x28     ; CR54: FIFO M = 5 with 2 or 4 MB (issue #156)
+        db 0x54, 0xFF, 0x20     ; CR54: FIFO M = 4 with 2 or 4 MB (issue #156)
         db 0xFF
 vesa_info_22:                ; ModeInfoBlock 00h-27h of 117h
         dw 0x001F
@@ -718,5 +718,5 @@ vesa_cr_16:                ; S3 CRTC registers of 117h
         db 0x5E, 0xFF, 0x40     ; CR5E: vertical bits 10 (MODE-115, MODE-116)
         db 0x3B, 0xFF, 0x46     ; CR3B: FIFO fetch start, CR00 - 5 (MODE-134)
         db 0x3A, 0xBF, 0x16     ; CR3A: 8-bit path, 2 refreshes a line (MODE-130)
-        db 0x54, 0xFF, 0x28     ; CR54: FIFO M = 5 with 2 or 4 MB (issue #156)
+        db 0x54, 0xFF, 0x20     ; CR54: FIFO M = 4 with 2 or 4 MB (issue #156)
         db 0xFF

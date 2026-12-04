@@ -127,9 +127,11 @@ post_linear:
 ; Synthesis", 9.2 "Clock Reprogramming", SR10, SR11, SR15).
 ; MCLK = 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1). The MCLK is a build input (POST-23):
 ; build.py --mclk (make MCLK=, 50 to 70 MHz) computes the nearest PLL setting and passes it as
-; MCLK_SR10/MCLK_SR11. The default, 46h/79h (N = 6, R = 2, M = 121), gives 55.04 MHz (55 MHz asked,
-; the owner's choice of 29 November 2026; POST-23's default was 50 MHz, 41h/28h), under the data
-; book's 60 MHz maximum; above 60 MHz is the project's optional board overclock (POST-22).
+; MCLK_SR10/MCLK_SR11. The default, 41h/2Ch (N = 1, R = 2, M = 44), gives 54.89 MHz (54.9 MHz asked,
+; owner decision MCLK-55), under the data book's 60 MHz maximum and below the 55-57 MHz range that
+; no build loads (POST-23, decision MCLK-SKIP: the data book asks for SR15 bit 7 there with SRA
+; bit 7 and linear addressing, T64-MEM-4); above 60 MHz is the project's optional board overclock
+; (POST-22).
 ;   1. a fixed VGA pixel clock is selected first (MISC bit 3 = 0: 25.175 or 28.322 MHz), so
 ;      the pixel clock stays above half the PCI clock while the MCLK changes (POST-26);
 ;   2. SR15 = 02h (POST-25);
@@ -144,8 +146,8 @@ post_linear:
 ; ---------------------------------------------------------------------------
 MCLK_PAUSE equ 600              ; PIT counts: at least 250 us in mode 3, 500 us in mode 2
 %ifndef MCLK_SR10
-%define MCLK_SR10 0x46          ; 55.04 MHz (POST-23, the build.py default)
-%define MCLK_SR11 0x79
+%define MCLK_SR10 0x41          ; 54.89 MHz (POST-23, the build.py default)
+%define MCLK_SR11 0x2C
 %endif
 %ifndef MCLK_SRA
 %define MCLK_SRA 0x80           ; SRA bit 7, 2-MCLK CPU writes below 57 MHz (build.py mclk_sra;

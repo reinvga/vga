@@ -84,6 +84,8 @@ PASS / 0 FAIL / 0 WARN, every picture right.
 | 640x480x256 | 29069 | 40127 | 57838 (+99 %) |
 | 640x480x16bit | 23995 | 35993 | 51137 (+113 %) |
 
-Whether a build may set the bit at 57 MHz and above (60 MHz builds too) is a question to the
-dirty side, Q-2026-12-01-4 ([return/dirty-side-questions.md](return/dirty-side-questions.md)).
-Until it is answered the ROM sets the bit only below 57 MHz. At the default 55 MHz the bit is on.
+The dirty side answered Q-2026-12-01-4 in the cleanroom export of 4 December 2026: the bit at
+57 MHz and above is a free project choice (issue #186). The ROM still sets the bit only below
+57 MHz. At the default 54.89 MHz the bit is on. No build loads an MCLK from 55 to 57 MHz (POST-23,
+decision MCLK-SKIP), where the data book asks for SR15 bit 7 with the bit when linear addressing
+is used.

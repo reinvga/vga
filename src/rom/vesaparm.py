@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Write src/rom/vbe/vesaparm.inc, the data of the VESA modes, from the public timings and spec B's rules.
 
-    python3 src/rom/vesaparm.py [-o src/rom/vbe/vesaparm.inc] [--mclk 55.04]
+    python3 src/rom/vesaparm.py [-o src/rom/vbe/vesaparm.inc] [--mclk 54.89]
     python3 src/rom/vesaparm.py --check     exit 1 when vesaparm.inc differs from what it generates
 
 The display FIFO M depends on the MCLK the ROM loads (build.py --mclk), so the vesaparm.inc in the
-tree is the one for the default MCLK (55.04 MHz, build.py MCLK_DEFAULT) and build.py writes the one
+tree is the one for the default MCLK (54.89 MHz, build.py MCLK_DEFAULT) and build.py writes the one
 for the MCLK of each build itself (generate()); --mclk takes the PLL's output in MHz.
 
 Every VBE 1.2 mode (VBE12 4, standards/vesa/vbe12.txt) this ROM lists, with its registers derived
@@ -123,7 +123,7 @@ import vgaparm  # noqa: E402
 
 OUT = os.path.join(HERE, 'vbe', 'vesaparm.inc')
 FREF = 14.31818                         # MHz, PLL-1
-MCLK_DEFAULT = FREF * (0x79 + 2) / ((6 + 2) << 2)   # 55.04 MHz, SR10 46h / SR11 79h (build.py MCLK_DEFAULT)
+MCLK_DEFAULT = FREF * (0x2C + 2) / ((1 + 2) << 2)   # 54.89 MHz, SR10 41h / SR11 2Ch (build.py MCLK_DEFAULT)
 CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mode -> MHz (CLK-1)
 # 1 MB FIFO M below the bound, from the cards: 113h and 114h (80 MB/s, the highest pixel rate a 1 MB
 # board offers) streaked at the bound's M = 3 during video playback in Windows 98 on the VI-940,
