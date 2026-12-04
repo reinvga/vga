@@ -25,20 +25,22 @@ The path from first look to a tested card. [README.md](README.md) says what the 
 
 ## Try it in an emulator first
 
-86Box runs the ROM with no risk to a card. Use our fork,
-[reinvga/86Box](https://github.com/reinvga/86Box): it has video cards that load our ROM under a name
-of their own, so no other video ROM is loaded in its place. The fork has no prebuilt releases; build
-it from source as upstream 86Box is built ([86Box documentation](https://86box.readthedocs.io/)).
+86Box runs the ROM with no risk to a card. A released 86Box
+([86Box documentation](https://86box.readthedocs.io/)) is enough: nothing has to be built. Our ROM
+takes the place of the Phoenix BIOS that 86Box has for its S3 Trio64 and S3 Trio64V+ PCI cards.
 
 1. Set up 86Box's ROM set ([86Box/roms](https://github.com/86Box/roms)) next to the binary, as
-   for any 86Box build.
-2. Put `86c764_or_765.vbi` from `rom-<version>.zip` in the ROM set as
-   `roms/video/rein/86c764_or_765.vbi`.
-3. Make a PCI machine. Under Display, pick the "S3 Trio64V+ PCI" card and, in its settings, the BIOS
-   "reinVGA Trio64V+" (or the "S3 Trio64 PCI" card with "reinVGA Trio64").
+   for any 86Box install.
+2. Copy `86c764_or_765.vbi` from `rom-<version>.zip` over the two Phoenix BIOS files of the ROM set,
+   keeping their names: `roms/video/s3/86c764x1.bin` (Trio64) and `roms/video/s3/octekmirage64.VBI`
+   (Trio64V+). One image serves both chips. Keep a copy of the two original files if you want the
+   Phoenix BIOS back.
+3. Make a PCI machine. Under Display, pick the "S3 Trio64V+ PCI" card (or the "S3 Trio64 PCI" card)
+   and, in its settings, the BIOS "Phoenix", the default.
 4. Start it. The ROM's sign-on shows for about 2 seconds, in two lines: the ROM name, version and
    commit (`reinVGA-0.9.4-0f743488`), then the chip, its revision, the memory size and type and the
-   memory clock. The system BIOS then goes on in 80x25 text (mode 03h).
+   memory clock. The system BIOS then goes on in 80x25 text (mode 03h). If the Phoenix sign-on shows
+   instead, the file was not replaced.
 
 86Box models the chip, but not every detail of it: a few VALIDATE and S3TESTS results differ in
 86Box from the real cards, and the cause is the model, not the ROM. The real cards decide.
