@@ -7,8 +7,15 @@ then [bios.md](bios.md) (the VBIOS) and [tools.md](tools.md) (the tools and thei
 We are doing a cleanroom implementation. You are on the cleanroom side. 
 You receive cleanroom-exports from the dirty side. 
 You can pass on questions and your rom to the dirty-side for their (filtered) feedback.
-The MANIFEST.txt is made by the dirty side. You don't modify it. 
+The MANIFEST.txt and the crossing allowlist ([cleanroom-facts/s3/cleanroom/allowlist.md](cleanroom-facts/s3/cleanroom/allowlist.md))
+are made by the dirty side. You don't modify them, and a pull request never asks for a new file to be
+added there: the dirty side decides what crosses.
 You are restricted in what information you can use in your code.
+Third-party test programs are black boxes: the CGA Compatibility Tester
+(`../CGACompatibilityTester`), CT770R and X-VESA (`../X-VESA`) are run
+in 86Box on our ROM and judged by what they show. Their readme and documentation may be read; their
+source code never, not even to look up an option. Explain their results from the ROM, the
+specification and our emulator.
 
 ## Project context
 
