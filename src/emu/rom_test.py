@@ -1952,23 +1952,23 @@ def t_int10_cr53(c: Ctx) -> None:
 # The display FIFO M after 4F02h (CR54 bits 7-3) by mode, with 1 MB and with 2 or 4 MB: each of M + 1
 # cycles an entry cycle of 9 MCLKs (T32/64 7.4) within the time the 64- or 128-byte FIFO lasts at
 # the default build's 54.89 MHz (MODE-137; issue #156: at the bound the cards were clean, above it
-# they streaked; MODE-136's old M = 31 streaked); 111h and 114h with 1 MB one below it, M = 5 and 2
-# (vesaparm.py FIFO_M1_CARD: they streaked at 6 and 3 on the VI-940, issues #305, #254 and #284;
+# they streaked; MODE-136's old M = 31 streaked); 111h and 114h with 1 MB below it, M = 4 and 2
+# (vesaparm.py FIFO_M1_CARD: they streaked at 6 and 5, and at 3, on the VI-940, issues #305, #254 and #284;
 # below MODE-137's bound by project decision, #284 and #305). The planar
 # and text modes keep the VGA modes' 31 (MODE-148). None: the mode needs more than 1 MB. Other MCLKs: tests.py mclk_build.
 FIFO_M: dict[int, tuple[int | None, int]] = {0x100: (14, 30), 0x101: (14, 30), 0x102: (31, 31), 0x103: (8, 18), 0x104: (31, 31),
           0x105: (4, 10), 0x107: (None, 6), 0x108: (31, 31), 0x10D: (14, 30), 0x10E: (14, 30),
-          0x10F: (6, 14), 0x110: (6, 14), 0x111: (5, 14), 0x112: (None, 6), 0x113: (3, 8),
+          0x10F: (6, 14), 0x110: (6, 14), 0x111: (4, 14), 0x112: (None, 6), 0x113: (3, 8),
           0x114: (2, 8), 0x115: (None, 3), 0x116: (None, 4), 0x117: (None, 4)}
 # The same on the Trio64V+ (86c765.vbi, issue #293): M counted in MCLKs, CR54 bits 2 and 7-3 (db018
 # CR54, 7.5), M and one more 9-MCLK entry cycle within the time the FIFO lasts, at most 63: M =
-# floor(FIFO bytes x 54.89 / MB/s) - 9. 111h and 114h with 1 MB the time of the Trio64's 5 and 2,
-# 9 x 5 = 45 and 9 x 2 = 18 (#305, #284);
+# floor(FIFO bytes x 54.89 / MB/s) - 9. 111h and 114h with 1 MB the time of the Trio64's 4 and 2,
+# 9 x 4 = 36 and 9 x 2 = 18 (#305, #284);
 # the planar and text modes 31 as on the Trio64 (MODE-148).
 FIFO_M_VPLUS: dict[int, tuple[int | None, int]] = {
     0x100: (63, 63), 0x101: (63, 63), 0x102: (31, 31), 0x103: (63, 63), 0x104: (31, 31), 0x105: (44, 63),
     0x107: (None, 55), 0x108: (31, 31), 0x10D: (63, 63), 0x10E: (63, 63), 0x10F: (61, 63), 0x110: (61, 63),
-    0x111: (45, 63), 0x112: (None, 61), 0x113: (34, 63), 0x114: (18, 63), 0x115: (None, 34),
+    0x111: (36, 63), 0x112: (None, 61), 0x113: (34, 63), 0x114: (18, 63), 0x115: (None, 34),
     0x116: (None, 44), 0x117: (None, 44)}
 
 
