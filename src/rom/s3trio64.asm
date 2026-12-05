@@ -32,6 +32,13 @@
 ;                                 "Open questions"; cleanroom/milestone-calls.md)
 ;   T32/64 n.n, T32/64 CRnn       S3 Trio32/Trio64 data book, March 1995, section or register
 ;                                 (datasheets/s3/pdf/trio32-trio64-graphics-accelerators-mar1995.pdf)
+;   V+ n.n, V+ CRnn, V+ MMFFnn    S3 Trio64V+ data book DB018-A, July 1995, section or register
+;                                 (datasheets/s3/pdf/db018-a-trio64v-integrated-graphics-video-
+;                                 accelerator-jul95.pdf; extract cleanroom-facts/s3/cleanroom/
+;                                 primary-extracts/trio64vplus-serial-port-and-mmio-window.md)
+;   I2C n.n                       NXP UM10204, the I2C-bus specification, section or table
+;                                 (extract cleanroom-facts/s3/cleanroom/primary-extracts/
+;                                 i2c-bus-standard-mode.md)
 ;   PCI 2.3 n.n                   PCI Local Bus Specification 2.3 (standards/pci/pci23.pdf;
 ;                                 extract cleanroom-facts/s3/cleanroom/primary-extracts/)
 ;   Ferraro n.n                   R. F. Ferraro, Programmer's Guide to the EGA, VGA, and Super
@@ -133,7 +140,10 @@
 ;     state.inc         the function, the buffer, the BIOS data and DAC classes
 ;     hwstate.inc       the hardware class and the latches
 ;     svga.inc          the S3 class of 4F04h
-;   vbe/vbe.inc         AH=4Fh: the VESA BIOS Extension 1.2
+;   vbe/                AH=4Fh: the VESA BIOS Extension 1.2
+;     vbe.inc           the functions 4F00h-4F08h and the dispatch
+;     ddc.inc           4F15h, VBE/DDC: the monitor's EDID through the Trio64V+ serial port
+;                       (86c765.vbi only: build.py --chip 765 defines CHIP_765)
 ; and at the end of the image, below 8000h:
 ;   the mode data  std_modes (mode/modes.inc) and the VESA modes (vbe/vesaparm.inc, written by
 ;                  vesaparm.py from DMT and IBM timings), the S3 registers of a VGA mode and
@@ -394,6 +404,9 @@ set_vector:
 %include "state/hwstate.inc"
 %include "state/svga.inc"
 %include "vbe/vbe.inc"
+%ifdef CHIP_765
+%include "vbe/ddc.inc"
+%endif
 section modedata
 %include "tables/tables.inc"
 section .text

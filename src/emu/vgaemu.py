@@ -90,7 +90,7 @@ What is not emulated (results that depend on it are meaningless here)
   - Equipment-dependent BIOS state (AH=1Bh +26h alternate display, +2Dh flags).
 
 Usage (see tests.py and rom_test.py for complete examples)
-  m = Machine(open('build/video/rein/86c764_or_765.vbi','rb').read())
+  m = Machine(open('build/video/rein/86c764.vbi','rb').read())
   m.post()
   m.int10(0x0003); print(m.snapshot())         # registers after a mode set
   r = m.run_com(open('build/VALIDATE.COM','rb').read(), '/V /S')
@@ -324,11 +324,17 @@ class DdcMonitor:
 class DdcLines:
     """The state of Machine.attach_ddc: mmff20 (the bits written, 13h mask), writes (each value
     written), the monitor (or None) and gate (the board connects the lines only while CR5C bits 1-0
-    = 11b)."""
+    = 11b). For the tests of VBE-105, VBE-112 and VBE-131 (t_vbe_ddc): sr0d (SR0D at each write),
+    access_if (the interrupt flag at each access, read or write), and at every port access made with
+    the interrupt flag set: if_ports (their number) and if_regs (the (CR39, CR53) pairs they saw)."""
 
     def __init__(self, monitor: DdcMonitor | None, gate: bool) -> None:
         self.mmff20 = 0
         self.writes: list[int] = []
+        self.sr0d: list[int] = []
+        self.access_if: list[bool] = []
+        self.if_ports = 0
+        self.if_regs: set[tuple[int, int]] = set()
         self.monitor = monitor
         self.gate = gate
 
@@ -473,10 +479,24 @@ class Machine:
         d = self.ddc
         return d is not None and d.monitor is not None and (not d.gate or self.r['crtc'].get(0x5C, 0) & 3 == 3)
 
+    def _ddc_if(self) -> bool:
+        """The interrupt flag now (EFLAGS bit 9)."""
+        return bool(self._reg(UC_X86_REG_EFLAGS) & 0x200)
+
+    def _ddc_port_if(self) -> None:
+        """A port access with attach_ddc: with the interrupt flag set, count it and note CR39 and CR53."""
+        d = self.ddc
+        assert d is not None
+        if self._ddc_if():
+            d.if_ports += 1
+            cr = self.r['crtc']
+            d.if_regs.add((cr.get(0x39, 0), cr.get(0x53, 0)))
+
     def _ddc_read(self) -> int:
         """MMFF20's low byte as read: the bits written (4, 1-0) and the pin levels (3-2)."""
         d = self.ddc
         assert d is not None
+        d.access_if.append(self._ddc_if())
         v = d.mmff20
         scl = 1 if not v & 0x10 else v & 1
         sda = 1 if not v & 0x10 else v >> 1 & 1
@@ -490,6 +510,8 @@ class Machine:
         assert d is not None
         d.mmff20 = v & 0x13
         d.writes.append(d.mmff20)
+        d.sr0d.append(self.r['seq'].get(0x0D, 0))
+        d.access_if.append(self._ddc_if())
         if self._ddc_wired():
             assert d.monitor is not None
             en = v & 0x10
@@ -592,6 +614,8 @@ class Machine:
         """An IN from the CPU: the value the port model reads."""
         r = self.r
         self.t += 3                                     # about one ISA I/O cycle
+        if self.ddc is not None:
+            self._ddc_port_if()
         if self.ddc is not None and port == self._ddc_port():
             v = self._ddc_read()
             return v | (v & 0x1F) << 8 if size > 1 else v
@@ -741,6 +765,8 @@ class Machine:
         driver put-back at 4AE8h, the video subsystem enable (3C3h or 46E8h), and the VGA ports while
         the card sleeps. True when the write ends there."""
         r = self.r
+        if self.ddc is not None:
+            self._ddc_port_if()
         if self.ddc is not None and port == self._ddc_port():
             self.t += 2
             self._ddc_write(val & 0xFF)

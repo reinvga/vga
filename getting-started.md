@@ -31,9 +31,9 @@ takes the place of the Phoenix BIOS that 86Box has for its S3 Trio64 and S3 Trio
 
 1. Set up 86Box's ROM set ([86Box/roms](https://github.com/86Box/roms)) next to the binary, as
    for any 86Box install.
-2. Copy `86c764_or_765.vbi` from the latest release of reinVGA, `rom-<version>.zip`, over the two Phoenix BIOS files of the ROM set,
-   keeping their names: `roms/video/s3/86c764x1.bin` (Trio64) and `roms/video/s3/octekmirage64.VBI`
-   (Trio64V+). One image serves both chips. Keep a copy of the two original files if you want the
+2. Copy the images from the latest release of reinVGA, `rom-<version>.zip`, over the two Phoenix BIOS
+   files of the ROM set, keeping their names: `86c764.vbi` over `roms/video/s3/86c764x1.bin` (Trio64)
+   and `86c765.vbi` over `roms/video/s3/octekmirage64.VBI` (Trio64V+). Keep a copy of the two original files if you want the
    Phoenix BIOS back.
 3. Make a PCI machine. Under Display, pick the "S3 Trio64V+ PCI" card (or the "S3 Trio64 PCI" card)
    and, in its settings, the BIOS "Phoenix", the default.

@@ -63,8 +63,19 @@ post_wake:
 ; every CR2F with bit 6 set is a Trio64V+, the two boards read 41h and 54h), then CR6F bit 0 = 0
 ; (strapped: 0 LPB mode; 1 the Trio64-compatible mode, which takes the Trio64 rows, VP-SYS-1).
 ; In: the S3 registers unlocked (CR39 = A5h also opens CR6F, POST-45). Clobbers: AX.
+; vplus_id: the same without the CR6F test, ZF = 1 on any Trio64V+ (CR38 = 48h is enough). 4F15h
+; uses it: on both of our V+ boards a CR6F read leaves CR38 = CR39 = 10h until the next POST
+; (issue #267), which VBE-113 forbids (vbe/ddc.inc).
 ; ---------------------------------------------------------------------------
 is_vplus:
+        call vplus_id
+        jnz .done
+        mov al, 0x6F
+        call cr_get
+        test ah, 0x01           ; ZF = 1: LPB mode
+.done:  ret
+
+vplus_id:
         mov al, 0x30
         call cr_get
         cmp ah, 0xE1
@@ -77,10 +88,7 @@ is_vplus:
         call cr_get
         not ah                  ; bit 6 = 0 on a Trio64V+
         test ah, 0x40
-        jnz .done               ; a Trio64: ZF = 0
-        mov al, 0x6F
-        call cr_get
-        test ah, 0x01           ; ZF = 1: LPB mode
+        jnz .done               ; a Trio64: ZF = 0, else ZF = 1
 .done:  ret
 
 ; ---------------------------------------------------------------------------

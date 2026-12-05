@@ -6,8 +6,9 @@ tools do. For details, see [bios.md](bios.md) and [tools.md](tools.md).
 
 ## Chips
 
-One ROM image, `86c764_or_765.vbi`, serves every supported chip. The chips share the PCI IDs
-5333:8811, and the ROM tells them apart by their revision register (CR2F).
+Two ROM images, one source: `86c764.vbi` for the Trio64 cards (86C764-P, 86C764X) and `86c765.vbi`
+for the Trio64V+ cards (86C765). The chips share the PCI IDs 5333:8811, so either image runs on any
+of them, and the ROM tells them apart by their revision register (CR2F). The 765 image adds VBE/DDC.
 
 | Chip | ROM | Tools | Test cards |
 | --- | --- | --- | --- |
@@ -17,7 +18,8 @@ One ROM image, `86c764_or_765.vbi`, serves every supported chip. The chips share
 | 86C775, Trio64V2/DX (86C785 GX) | No | Yes | Gainward GW503A, ST775C |
 | 86C732 Trio32, 86C767 Trio64UV+ | No, no card to test on | Found and named | none |
 
-All three supported chips get the same features. The few places where the ROM acts differently by
+All three supported chips get the same features, apart from VBE/DDC (4F15h), which only the 765
+image has. The few places where the ROM acts differently by
 chip are noted below.
 
 ## The ROM (the bios)
@@ -36,7 +38,7 @@ chip are noted below.
 No support for: 
 
 - Monochrome monitors (not planned)
-- DDC/DDC2/EDID  [https://github.com/reinvga/vga/issues/136](#136), [https://github.com/reinvga/vga/issues/208](#208)
+- DDC/EDID on the Trio64 (86C764) boards: none of them wires the DDC lines; DDC1 on any chip  [https://github.com/reinvga/vga/issues/136](#136)
 - Vbe2 
 - Vbe3 (not feasible)
 
@@ -82,7 +84,7 @@ Any other function returns with every register unchanged.
 | 4F06h | Logical scan line length |
 | 4F07h | Display start anywhere in the 20-bit start address, past the installed memory too |
 | 4F08h | DAC width, always 6 bits |
-| 4F15h | VBE/DDC: answers as a board with no DDC lines, so no EDID |
+| 4F15h | VBE/DDC: with `86c765.vbi` on a Trio64V+, the monitor's EDID over DDC2B (BL=00h reports DDC2, BL=01h reads block 0); on a Trio64, whose boards have no DDC lines, answers as a board without them |
 
 Not supported: VBE 2.0 and later (no linear frame buffer, no 4F09h or 4F0Ah), and VBE/PM (4F10h).
 

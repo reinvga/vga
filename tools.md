@@ -440,7 +440,8 @@ VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS 
 result per check) against the ROM, with the tools built in `build/` (`--build`).
 DDCREAD and the 4F15h test `vbe_ddc` run on the model's DDC lines (`Machine.attach_ddc` with a
 `DdcMonitor` in [src/emu/vgaemu.py](src/emu/vgaemu.py), on the Trio64V+, V2 and UV+ models only);
-`vbe_ddc` is an expected failure until the ROM reads the EDID (#136).
+`vbe_ddc` passes on the Trio64V+ model and is an expected failure on the V2 and UV+ models, which this
+image does not serve (`CHIP_EXPECTED_FAIL`).
 
 VALIDATE's tests are divided into eight groups, each with a tag (the header of
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm)): `post` (ROM checksum), `core`

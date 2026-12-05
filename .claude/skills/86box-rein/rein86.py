@@ -43,9 +43,10 @@ VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
 TOOLS = BIOS  # the tools are in this repository (src/tools); make tools builds them in build/
 ROMS = BIOS / "build"  # the ROM path given with -R: make builds the clean ROM in it
-# the clean ROM's file name under a ROM path, by card: make builds one image, 86c764_or_765.vbi, for
-# the Trio64 and the Trio64V+; our fork's reinVGA Trio64 and reinVGA Trio64V+ entries both load it
-CARD_ROMS = {"764": "video/rein/86c764_or_765.vbi", "765": "video/rein/86c764_or_765.vbi"}
+# the clean ROM's file name under a ROM path, by card: make builds one image per chip, 86c764.vbi for
+# the Trio64 and 86c765.vbi (with VBE/DDC) for the Trio64V+; our fork's reinVGA Trio64 entry loads the
+# first, its reinVGA Trio64V+ entry the second
+CARD_ROMS = {"764": "video/rein/86c764.vbi", "765": "video/rein/86c765.vbi"}
 DEFAULT_CARD = "765"  # the Trio64V+ (owner, 30 November 2026)
 CARD_NAMES = {"764": "764", "trio64": "764", "765": "765", "trio64v+": "765",
               "trio64vplus": "765"}
@@ -131,9 +132,10 @@ def rom_paths() -> list[Path]:
 
 
 def ours(path: str | Path) -> bool:
-    """True if the file is the clean ROM, byte for byte."""
+    """True if the file is one of the clean ROMs make built (86c764.vbi, 86c765.vbi), byte for byte."""
     try:
-        return ROM.is_file() and Path(path).read_bytes() == ROM.read_bytes()
+        data = Path(path).read_bytes()
+        return any((ROMS / r).is_file() and data == (ROMS / r).read_bytes() for r in set(CARD_ROMS.values()))
     except OSError:
         return False
 

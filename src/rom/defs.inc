@@ -226,6 +226,8 @@ CALLER_CL       equ CALLER_CX
 CALLER_CH       equ CALLER_CX + 1
 CALLER_DL       equ CALLER_DX
 CALLER_DH       equ CALLER_DX + 1
+CALLER_FLAGS    equ 44          ; the caller's FLAGS, pushed by the INT itself below CS:IP (after FS, GS)
+CALLER_IF       equ 0x0200      ;   its bit 9, IF: the caller had interrupts enabled
 
 ; ---------------------------------------------------------------------------
 ; Register access macros, for constant indexes and values (the routines are in hw/regs.inc).
