@@ -1,0 +1,86 @@
+---
+name: refactor-video-rom
+description: Use when asked to refactor, clean up, reorganize or shrink the video ROM source (src/rom). Sets the aim (short, easy-to-change code), keeps the documentation, and gives the trade-off between free ROM space, speed and legibility, with rules for when repeated code becomes a shared routine and how many calls a path may take.
+---
+
+# Refactoring the video ROM
+
+The rules in [AGENTS.md](../../../AGENTS.md), [src/rom/CLAUDE.md](../../../src/rom/CLAUDE.md) and
+[src/assembly.md](../../../src/assembly.md) apply as always: citations, one topic per file, the
+image layout, shared routines, the hot paths, the speed rules, and the emulator comparison with
+the image before. This skill adds the owner's aims for a refactor and how to weigh them.
+
+## Aim
+
+1. **Easy to change.** A reader sees which part does what, how it follows the project's rules,
+   and where to change it. Aim for short code: fewer lines that say the same thing, not dense lines.
+2. **Reorganize when needed, not only tidy.** As modes and features grow, ask whether the
+   folders, files and routine boundaries still fit the topics. Moving a routine to the file of
+   its topic, or splitting a function into steps, is part of the job.
+3. **Keep every bit of documentation.** No comment, citation, reader note or source pointer is
+   lost. Comments move with their code; a comment on two merged copies goes into the shared
+   routine, with both callers' reasons if they differ. Rewrite a comment only when the code it
+   describes changed.
+
+## The trade-off: free space, speed, legibility
+
+The owner wants free space back, balanced against speed and legibility. In order of weight:
+
+- **Legibility everywhere but the hot paths.** A shared routine that names one task ("set the
+  CRTC from a table", "wait for vertical retrace") reads better than the same eight lines twice.
+  Reuse is the normal way to both save space and improve legibility.
+- **Speed on the hot paths** (src/assembly.md lists them). They may stay more complicated than
+  the rest of the code, as now. Space is saved there only where it costs no speed.
+- **Space** is what we look for, actively: search for repeated and nearly repeated code, not
+  only what turns up while reading.
+
+### When repeated code becomes a shared routine
+
+A near CALL is 3 bytes, the RET 1, and register setup for parameters adds more. On a 486 the
+CALL/RET pair costs about 8 clocks (i486 PRM: CALL near 3, RET near 5), and a reader has to
+jump away and back. So a routine must buy more than a few bytes:
+
+- **Body length:** at least about 12 bytes of instructions (four or more instructions) per copy.
+  Shorter sequences stay inline, or become a macro if the repetition itself hurts reading (a
+  macro saves no space; use it for legibility only).
+- **Net saving:** at least about 16 bytes over the image after the calls, the RET and any
+  parameter setup, counted from the build's free space before and after. Below that, merge only
+  if it clearly reads better.
+- **Near-copies:** two pieces that differ in a constant, a port or a table pointer become one
+  routine with the difference in a register. If merging needs a flag that switches between two
+  different behaviours inside the routine, keep them apart: that reads worse.
+- **One task per routine,** named after what it does, with the in/out/kept registers in its
+  comment (src/assembly.md). If it cannot be named without "and", it is two routines or none.
+
+### How many calls a path may take
+
+- **Depth:** an INT 10h function calls shared helpers at most two levels deep (function ->
+  helper -> helper). A reader should follow a function without a stack of jumps. A deeper
+  chain is flattened by inlining the shortest level.
+- **Hot paths:** a shared routine is called once per call or per block, never per character,
+  pixel, line or register inside a loop. A helper that would be called per line is inlined into
+  the loop, or the loop goes into the helper.
+- **Mode set:** its port writes cost 16+ clocks each plus the bus cycle, so a call per register
+  group (the CRTC, the sequencer, the S3 extensions) costs nothing that matters; a call per
+  single register write in a loop does.
+- **Cold code** (POST, the information functions, error paths, AH=1Bh/1Ch, VBE 4F00h/4F01h):
+  calls are free; reuse as much as reads well.
+
+### Choices to avoid
+
+- Saving bytes with tricks that need a comment to be understood (reusing flags across a call,
+  jumping into the middle of another routine, shared tails by fall-through between functions),
+  outside the hot paths.
+- A new routine with one short caller: it saves no space and adds a jump (a long step of a
+  function, such as a POST step, may stand alone for structure).
+- Splitting a hot loop over routines to save space.
+
+## Doing it
+
+- Record the free space build.py prints before starting; build after each step and keep a
+  step only if it saves space or reads better (ideally both).
+- Do the work by topic, one commit each, so each step can be compared in the emulator on its own
+  (AGENTS.md, "Verifying a change").
+- In the PR body: free space before and after, the coverage numbers of the coverage run, and the
+  shared routines added or removed with their callers.
+- Add what the refactor taught about the rules to src/rom/CLAUDE.md or this skill, in the same PR.
