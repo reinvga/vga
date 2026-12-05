@@ -5044,10 +5044,10 @@ def _vbe_refused(m: Machine, winfunc: tuple[int, int]) -> None:
         check(m.mem(0x9000, 0x80) == b'\xEE' * 0x80, 'VBE-84: 4F15h BX=%04X wrote the EDID buffer' % bx)
     check(vga_state(m) == before, 'VBE-84: 4F15h changed the video state')
     # VBE-41, VBE-2: refused numbers change nothing
-    # (0083h, 00E9h: BL bit 7, open question 5; 0008h, 000Ch: no AH=00h mode; 0014h, 0040h, 006Ah: not
-    # standard VGA modes, 40h and 6Ah the ROM's own AH=00h numbers of 101h and 108h, VBE-45)
+    # (0083h, 00E9h: BL bit 7, open question 5; 0008h, 000Ch: no AH=00h mode; 0014h, 0057h, 007Fh: no
+    # mode of this ROM has the number, S3M-6; the ROM's own numbers are set, S3M-4, t_vbe_s3_numbers)
     for bx in (0x0106, 0x8106, 0x0118, 0x011A, 0x017F, 0x01FF, 0x0200, 0x4101, 0x4100, 0x0083, 0x00E9, 0x8083,
-               0x0008, 0x000C, 0x0014, 0x0040, 0x006A, 0x00FF):
+               0x0008, 0x000C, 0x0014, 0x0057, 0x007F, 0x00FF):
         r = m.int10(0x4F02, bx=bx, cx=0x1234, dx=0x5678)
         check((r['ax'], r['bx'], r['cx'], r['dx']) == (0x014F, bx, 0x1234, 0x5678), 'VBE-41: 4F02h BX=%04X: AX %04X' % (bx, r['ax']))
         check(vga_state(m) == before, 'VBE-2: refused 4F02h BX=%04X changed the video state' % bx)
@@ -5474,6 +5474,109 @@ def t_vbe_modes(c: Ctx) -> str:
     for name, err in bad.items():
         c.sub('vbe_modes.' + name, 'FAIL' if err else 'PASS', '; '.join(err[:4]))
     return '%d modes with 1, 2 and 4 MB' % len(VBE12_LISTED)
+
+
+def mode_state(m: Machine) -> tuple[Any, ...]:
+    """vga_state and the S3 registers (CR30 up but the locks CR38/CR39, the extended sequencer
+    registers): what a mode set leaves, to compare two ways of setting one mode."""
+    s3cr = tuple(sorted((k, v) for k, v in m.r['crtc'].items() if k >= 0x30 and k not in (0x38, 0x39)))
+    s3sr = tuple(sorted((k, v) for k, v in m.r['seq'].items() if k >= 0x08))
+    return vga_state(m), s3cr, s3sr
+
+
+def _s3_numbers_ah00(c: Ctx, chk: Callable[[str, object, str], None]) -> None:
+    """t_vbe_s3_numbers, the 7-bit numbers: with 4 MB every listed mode's AH=0Fh number (S3M-1),
+    then with 1, 2 and 4 MB that number through AH=00h and 4F02h with BH = 0 against the VESA number
+    (S3M-4, S3M-3), and the S3 numbers 49h and 4Bh (S3M-2)."""
+    saved = Machine.vram
+    try:
+        Machine.vram = 4
+        m = c.machine()
+        num = {}
+        for mode in VBE12_LISTED:
+            m.int10(0x4F02, bx=mode)
+            num[mode] = m.int10(0x0F00)['ax'] & 0x7F
+        nums = list(num.values())
+        chk('numbers', len(set(nums)) == len(nums) and all(0x14 <= n <= 0x7F for n in nums)
+            and not set(nums) & {0x14, 0x15, 0x16, 0x17, 0x18, 0x1B, 0x1F, 0x20, 0x60, 0x7F},
+            'S3M-1/S3M-6: AH=0Fh numbers %s' % ' '.join('%03X=%02X' % kv for kv in num.items()))
+        chk('numbers', (num[0x101], num[0x102], num[0x103]) == (0x40, 0x6A, 0x4B),
+            'VBE-45/S3M-2: 101h 102h 103h have %02Xh %02Xh %02Xh' % (num[0x101], num[0x102], num[0x103]))
+        for mb in (1, 2, 4):
+            Machine.vram = mb
+            m = c.machine()
+            for mode, n in sorted(num.items()) + [(0x101, 0x49), (0x103, 0x4B)]:
+                name = 's3m2' if n in (0x49, 0x4B) else 'ah00'
+                m.int10(0x0003)
+                r = m.int10(0x4F02, bx=mode)
+                fits = r['ax'] == 0x004F
+                want = mode_state(m) if fits else None
+                cur = m.int10(0x4F03)['bx'] if fits else None
+                for how in ('AH=00h', '4F02h'):
+                    m.int10(0x0003)
+                    before = mode_state(m)
+                    r = m.int10(n) if how == 'AH=00h' else m.int10(0x4F02, bx=n)
+                    got = mode_state(m)
+                    what = '%d MB: %s %02Xh against 4F02h %03Xh' % (mb, how, n, mode)
+                    if not fits:
+                        chk('s3m3', got == before and (how == 'AH=00h' or r['ax'] == 0x014F), what + ': not refused')
+                        continue
+                    chk(name if how == 'AH=00h' else 's3m4', (how == 'AH=00h' or r['ax'] == 0x004F) and got == want
+                        and m.int10(0x4F03)['bx'] == cur, what + ': another state or 4F03h')
+    finally:
+        Machine.vram = saved
+
+
+def _s3_numbers_2xx(m: Machine, chk: Callable[[str, object, str], None]) -> None:
+    """t_vbe_s3_numbers, S3M-7: 0201h and 0203h are 0101h and 0103h through 4F01h and 4F02h, bit
+    15 keeps memory; 4F03h then returns the number set; every other 02xxh is refused."""
+    for s3, mode in ((0x0201, 0x0101), (0x0203, 0x0103)):
+        m.mu.mem_write(0x8000, b'\xEE' * 0x200)
+        r1 = m.int10(0x4F01, cx=mode, es=0x0800, di=0)
+        r2 = m.int10(0x4F01, cx=s3, es=0x0800, di=0x100)
+        chk('s3m7', (r1['ax'], r2['ax']) == (0x004F, 0x004F) and m.mem(0x8000, 0x100) == m.mem(0x8100, 0x100),
+            '4F01h %04X: AX %04X, not the block of %04X' % (s3, r2['ax'], mode))
+        m.int10(0x0003)
+        m.int10(0x4F02, bx=mode)
+        want = mode_state(m)
+        m.int10(0x0003)
+        r = m.int10(0x4F02, bx=s3)
+        chk('s3m7', r['ax'] == 0x004F and mode_state(m) == want, '4F02h %04X: AX %04X or not the state of %04X' % (s3, r['ax'], mode))
+        cur = m.int10(0x4F03)
+        chk('s3m7_4f03', cur['bx'] == s3, '4F03h after 4F02h %04X: BX %04X' % (s3, cur['bx']))
+        m.mu.mem_write(0xA0000, b'\x77' * 16)
+        m.sync()
+        r = m.int10(0x4F02, bx=s3 | 0x8000)
+        m.sync()
+        chk('s3m7', r['ax'] == 0x004F and m.vram[:16] == b'\x77' * 16 and m.int10(0x0F00)['ax'] & 0xFF == 0x80 | (bda(m, 0x49) & 0x7F),
+            '4F02h %04X: memory not kept or AH=0Fh bit 7 clear' % (s3 | 0x8000))
+    before = mode_state(m)
+    for bx in (0x0200, 0x0202, 0x0204, 0x0211, 0x02FF, 0x8202):
+        m.mu.mem_write(0x8000, b'\xEE' * 0x100)
+        r1 = m.int10(0x4F02, bx=bx)
+        r2 = m.int10(0x4F01, cx=bx, es=0x0800, di=0)
+        chk('s3m7_refused', (r1['ax'], r2['ax']) == (0x014F, 0x014F) and mode_state(m) == before and m.mem(0x8000, 0x100) == b'\xEE' * 0x100,
+            '%04X: 4F02h AX %04X, 4F01h AX %04X, or something changed' % (bx, r1['ax'], r2['ax']))
+
+
+def t_vbe_s3_numbers(c: Ctx) -> str:
+    """The S3 mode numbers (spec C "S3 mode numbers through INT 10h AH=00h", issue #280), one check
+    each: every listed mode has its own AH=0Fh number in 14h-7Fh outside the numbers t_errors
+    refuses, 40h 101h, 6Ah 102h and 4Bh 103h (numbers; S3M-1, S3M-6, VBE-45, VBE12 4); AH=00h with
+    that number sets the state 4F02h with the VESA number sets, the registers, the S3 registers,
+    video memory, the DAC and the BIOS data (ah00; S3M-1), and so does 4F02h with BH = 0 and the
+    number in BL (s3m4; S3M-4, VBE-42), with 1, 2 and 4 MB; a mode that does not fit is refused both
+    ways and nothing changes (s3m3; S3M-3); 49h and 4Bh set 101h and 103h (s3m2; S3M-2, 49h a second
+    number of 101h, S3M-5); 4F01h and 4F02h take 0201h and 0203h as 0101h and 0103h, 8201h keeps
+    memory (s3m7; S3M-7), and 0200h, 0202h and the other 02xxh are refused (s3m7_refused). After
+    0201h 4F03h returns 0101h by the owner's decision of 5 December 2026 (issue #280), not the 0201h
+    S3M-7 asks for: s3m7_4f03 is in EXPECTED_FAIL."""
+    chk, report = c.checks('vbe_s3_numbers')
+    _s3_numbers_ah00(c, chk)
+    m = c.machine()
+    _s3_numbers_2xx(m, chk)
+    report()
+    return 'S3M-1 to S3M-7'
 
 
 def hpulse(start: int, field: int, mask: int) -> int:
@@ -6159,10 +6262,10 @@ CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn i
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13),
                ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.gfx_page0', t_int10_gfx_page0), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
-               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes), ('vbe_s3_numbers', t_vbe_s3_numbers)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
-                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
@@ -6196,8 +6299,11 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules
 # file), which do not cross, and no test here is tagged both.
 # The tests and checks (Ctx.sub) that are expected to fail on the current ROM level, as fnmatch
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
-# like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. None now.
+# like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. One now: S3M-7's 4F03h.
 EXPECTED_FAIL = {
+    'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, the owner\'s decision of 5 December '
+                                '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
+                                'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
 }
 
 # The fail bits an EXPECTED_FAIL entry of a VALIDATE result line covers: such a line that fails

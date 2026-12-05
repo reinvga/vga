@@ -91,23 +91,34 @@ differ.
 | Mode | Picture | Colours | Timing | Memory | AH=00h |
 | --- | --- | --- | --- | --- | --- |
 | 100h | 640x400 | 256 | IBM 400 lines, 70 Hz | 1 MB | 41h |
-| 101h | 640x480 | 256 | DMT 60 Hz | 1 MB | 40h |
+| 101h | 640x480 | 256 | DMT 60 Hz | 1 MB | 40h, 49h |
 | 102h | 800x600 | 16, planar | DMT 60 Hz | 1 MB | 6Ah |
-| 103h | 800x600 | 256 | DMT 60 Hz | 1 MB | 42h |
+| 103h | 800x600 | 256 | DMT 60 Hz | 1 MB | 4Bh |
 | 104h | 1024x768 | 16, planar | DMT 60 Hz | 1 MB | 43h |
 | 105h | 1024x768 | 256 | DMT 60 Hz | 1 MB | 44h |
 | 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
 | 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
 | 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 47h |
 | 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 350 lines, 70.7 Hz | 1 MB | 48h |
-| 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 49h |
+| 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 56h |
 | 10Ch | 132x60 text, 8x8 | 16 | 132-column line, 480 lines, 60.5 Hz | 1 MB | 4Ah |
-| 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 4Bh-4Dh |
+| 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 42h, 4Ch, 4Dh |
 | 110h, 111h | 640x480 | 32K, 64K | DMT 60 Hz | 1 MB | 4Eh, 4Fh |
 | 112h | 640x480 | 16.8M | DMT 60 Hz | 2 MB | 50h |
 | 113h, 114h | 800x600 | 32K, 64K | DMT 60 Hz | 1 MB | 51h, 52h |
 | 115h | 800x600 | 16.8M | DMT 60 Hz | 2 MB | 53h |
 | 116h, 117h | 1024x768 | 32K, 64K | DMT 60 Hz | 2 MB | 54h, 55h |
+
+The AH=00h numbers are this ROM's own (VBE12 3), but for 40h (101h, spec C VBE-45), 6Ah (102h,
+VBE12 4) and the S3 numbers 49h and 4Bh, which Pinball Illusions' S3 driver sets 640x480 and
+800x600 in 256 colours with (S3M-2, issue #280). 49h is a second number of 101h: it sets 101h as
+40h does and leaves 40h in 0040:0049h, so AH=0Fh returns 40h (S3M-5). 4F02h with BH = 00h takes
+these numbers as AH=00h does, with the memory check (S3M-3, S3M-4). 4F01h and 4F02h take the S3
+numbers 0201h and 0203h (8201h, 8203h keep memory) as 0101h and 0103h (S3M-7, for the Windows 98
+S3 driver, which asks for 8201h before 8101h); 4F03h then returns 0101h or 0103h, not the number
+set as S3M-7 asks: no register or BIOS data may tell the two sets apart, and MODE-150 keeps the BIOS
+flag registers out of a mode set (the owner's decision of 5 December 2026; asked back as
+Q-2026-12-05-1 in [return/dirty-side-questions.md](return/dirty-side-questions.md)).
 
 Not listed: 106h (1280x1024x16 needs 108 MHz, and a planar mode runs in colour mode 0, 80 MHz at
 most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz, above 80 MHz in

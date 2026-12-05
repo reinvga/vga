@@ -59,7 +59,7 @@ questions 15 and 16 of [spec-a-post.md](../cleanroom-facts/s3/cleanroom/spec-a-p
 | Q-2026-11-25-4 | POST-45 to POST-50, the VP- chip rules | to change: 3C3h = 01h (POST-46), 1-cycle EDO in the sign-on (POST-47), 4 MB with EDO on the V+ (POST-48), CR65 bits 4-3 and CR66 bit 3 = 0 (POST-50 d, e) |
 | Q-2026-11-25-5 | MODE-153 | meets it |
 | Q-2026-11-25-6 | spec C open question 16 (D2 = 0 in the 256-colour modes) | meets it |
-| Q-2026-11-25-7 | S3M-7 | to change: 0201h and 0203h are refused |
+| Q-2026-11-25-7 | S3M-7 | meets it but for 4F03h, which returns 0101h or 0103h after 0201h or 0203h (owner decision of 5 December 2026, issue #280) |
 | Q-2026-11-26-1 | MODE-115 (CR16 at Vtotal - 2) | meets it; the comments in [vesaparm.py](../src/rom/vesaparm.py) still call it a choice against MODE-115 |
 | Q-2026-11-26-2 | MODE-136, MODE-137 (all modes), MODE-148 | meets them at the default MCLK; a build with another MCLK keeps the values of 50.11 MHz (lower M, safe) |
 | Q-2026-11-27-1 | MODE-152 | meets it (findings: bench run #391) |
@@ -102,7 +102,10 @@ modes) (CR54 = 10h, M = 2, in 113h and 114h with 1 MB, where the bound gives 18h
 choice of #254, issue #281) and VBE-65 (with 1 MB 4F07h refuses a start past the installed memory;
 the rule refuses only a start past the 20-bit register, issue #278). Besides the findings, the new
 rows S3M-2 and S3M-4 (AH=00h 49h and 4Bh as 101h and 103h, 4F02h with an S3 number) and VBE-42, and
-the older S3M-7 (0201h, 0203h), are not met (issue #280). The tool and emulator changes of the
+the older S3M-7 (0201h, 0203h), were not met (issue #280); they are met now but for S3M-7's 4F03h,
+which returns 0101h or 0103h after 0201h or 0203h by the owner's decision of 5 December 2026 (the
+row asks for registers and BIOS data equal to a 0101h set, so nothing records the number set, and
+MODE-150 keeps the BIOS flag registers out of a mode set; asked back as Q-2026-12-05-1). The tool and emulator changes of the
 export (DDCREAD, the MMFF20 DDC monitor model, the /O overrides and the DDC wiring probe) are
 issue #282.
 

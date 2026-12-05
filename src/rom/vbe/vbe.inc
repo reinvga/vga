@@ -27,7 +27,8 @@
 ;   4F01h  the ModeInfoBlock of a listed mode (VBE-30 to VBE-37); D0 = 0 for a mode whose picture
 ;          does not fit the memory (VBE-11, VBE-12)
 ;   4F02h  set a listed mode that fits (VBE-40 to VBE-47); its AH=00h number sets the same mode
-;          (VBE-45)
+;          (VBE-45, S3M-1), through 4F02h with BH = 00h too (S3M-4); 0201h and 0203h set 0101h and
+;          0103h (S3M-7)
 ;   4F03h  the current mode in BX: its VESA number in a VESA mode, else its standard number (VBE12
 ;          6.5; added by the owner's decision of 24 November 2026, past VBE-3's milestone set:
 ;          FreeDOS MODE asks for it, issue #81)
@@ -128,7 +129,8 @@ vbe_info:
 
 ; ---------------------------------------------------------------------------
 ; 4F01h (VBE 1.2 6.3): the ModeInfoBlock of mode CX, 256 bytes at ES:DI. CX a listed mode, bit 15
-; accepted too (VBE-30, project extension); any other number, or reserved bits 9-14 set: AX =
+; accepted too (VBE-30, project extension), or 0201h or 0203h, the blocks of 0101h and 0103h
+; (S3M-7, mode/modes.inc vesa_row); any other number, or reserved bits 9-14 set: AX =
 ; 014Fh and the buffer untouched. The block is the mode's head (vbe/vesaparm.inc, bytes 00h-27h),
 ; then 00h. A graphics mode's head has D0 = 1 and no pages; here D0 stays 1 when one picture fits
 ; the memory (VBE-11, VBE-31) and NumberOfImagePages is the complete pictures in video memory
@@ -164,31 +166,35 @@ vbe_mode_info:
 
 ; ---------------------------------------------------------------------------
 ; 4F02h (VBE 1.2 6.4): set mode BX bits 8-0; bit 15 = 1 keeps video memory; bits 14-9 reserved.
-; A listed mode that fits sets the mode (VBE-41). A standard VGA mode, BH = 00h (bit 15 apart) and
-; BL = 00h-13h, is set as AH=00h sets it: VBE12 4 lets "regular VGA modes" be set "by placing the
-; mode number in BL and clearing the upper byte (BH)", and VBE12 7 step 6 puts back the mode found,
-; a standard one too, through this function (issue #223). Anything else, a listed mode too large
-; for the memory (VBE-12), BL bit 7 with BH = 00h (open question 5), a number AH=00h does not set
-; (08h-0Ch) and the ROM's own AH=00h numbers of the VESA modes (40h-55h, 6Ah; VBE-45) among it:
-; AX = 014Fh, nothing changed (VBE-2). The mode set is the AH=00h one of the mode's own number
-; (mode/modeset.inc), which also keeps or clears the memory and sets 0040:0087h bit 7 as the bit
-; 15 says (VBE-43).
+; A listed mode that fits sets the mode (VBE-41), and so do the S3 numbers 0201h and 0203h, as
+; 0101h and 0103h (S3M-7, mode/modes.inc vesa_row). BH = 00h (bit 15 apart) sets mode BL as AH=00h
+; sets it (VBE-42): VBE12 4 lets "regular VGA modes" be set "by placing the mode number in BL and
+; clearing the upper byte (BH)", and "OEM-defined modes may be initialized in the same way", so a
+; standard mode 00h-13h (VBE12 7 step 6 puts back the mode found, a standard one too, through this
+; function; issue #223) and the ROM's own AH=00h numbers of the VESA modes (S3M-4, issue #280),
+; with their memory check (S3M-3). Anything else, a listed mode too large for the memory (VBE-12),
+; BL bit 7 with BH = 00h (open question 5), a number AH=00h does not set (08h-0Ch, 14h-7Fh but the
+; ROM's own): AX = 014Fh, nothing changed (VBE-2). The mode set is the AH=00h one of the mode's own
+; number (mode/modeset.inc), which also keeps or clears the memory and sets 0040:0087h bit 7 as the
+; bit 15 says (VBE-43).
 ; ---------------------------------------------------------------------------
 vbe_set_mode:
         mov bx, [bp+CALLER_BX]
         test bh, 0x7F
         jnz .vesa
-        cmp bl, TM_LAST
-        ja vbe_fail             ; BL bit 7, 14h-FFh (mode/modes.inc: 13h)
+        test bl, 0x80
+        jnz vbe_fail            ; BL bit 7 (open question 5)
         mov al, bl
-        call mode_row           ; 08h-0Ch: CF = 1 (mode/modes.inc)
+        call mode_row           ; 08h-0Ch, 14h-7Fh not this ROM's: CF = 1 (mode/modes.inc)
         jc vbe_fail
-        jmp .keep
+        test byte [cs:di+TM_FLAGS], TM_VESA
+        jz .keep
+        jmp .fits
 .vesa:  call vesa_row
         jc vbe_fail
-        call vesa_fits
-        jc vbe_fail
         mov al, [cs:di+TM_MODE]
+.fits:  call vesa_fits
+        jc vbe_fail
 .keep:  test bh, 0x80
         jz .set
         or al, VIDEO_CTL_KEEP_MEM       ; AL bit 7: keep memory, as AH=00h takes it (B00-4)
@@ -198,7 +204,8 @@ vbe_set_mode:
 ; ---------------------------------------------------------------------------
 ; 4F03h (VBE 1.2 6.5): BX = the current mode, the mode in 0040:0049h (spec C "Current mode": the
 ; last successful AH=00h or 4F02h). A VESA mode is kept there as its AH=00h number (VBE-45), so
-; its row gives BX the VESA number (40h gives 101h); a standard mode is its own number. Bit 15,
+; its row gives BX the VESA number (40h gives 101h; after 0201h or 0203h 0101h or 0103h, vesa_row);
+; a standard mode is its own number. Bit 15,
 ; the memory clear bit, is never set: VBE12 6.5 leaves it to AH=0Fh. A number in 0040:0049h this
 ; ROM does not set (a program wrote it): AX = 014Fh and BX as it came (VBE-2).
 ; ---------------------------------------------------------------------------

@@ -52,7 +52,8 @@
 ;     core       engine fill speed (INFO), planar scroll in S3 mode 6Ah
 ;     vgamodes   every VGA mode (vgaref.inc), the Mode X family and 80x50 text: S3 extensions off
 ;     vesamodes  the Trio64V2 mode list rule, every listed VESA mode banked and linear against the
-;                data book rules, the S3 mode 6Ah via AH=00h
+;                data book rules, the S3 mode 6Ah via AH=00h on the Trio64V2, 49h and 4Bh on the
+;                other chips (issue #280)
 ;     vesafn     4F08 6 bits, 4F06 pitch, 4F07 start, 4F04 S3 registers, the VRAM test (unless /Q),
 ;                window B and 4F05h-4F07h in standard modes, DPMS sync, 4F14h, the DCLK VCO
 ;     bench      the 4F07 start near the end of memory in the CRTC, the planar 102h pages in CR6A
@@ -2017,26 +2018,37 @@ getvde: RC 0x12
 ; S3 internal modes via AH=00 compared with the same mode set via 4F02
 
 ; S3 internal modes via INT 10h AH=00 (the BIOS's own numbers, used by S3 drivers in games) against
-; the same mode set through 4F02. Only the one pair a public standard defines is tested, VBE 1.2's
-; mode 6Ah = VESA 102h; the rest of a BIOS's VESA->S3 map is vendor-specific (no public source defines
-; it) and stays out of this tool. On a chip other than the Trio64V2 the BIOS has its own S3 mode
-; numbers: INFO.
+; the same mode set through 4F02. Only pairs a public source gives are tested: on the Trio64V2 VBE
+; 1.2's mode 6Ah = VESA 102h; on the other chips 49h = 101h and 4Bh = 103h, the numbers Pinball
+; Illusions' S3 driver sets 640x480 and 800x600 in 256 colours with (a black-box observation of the
+; game, spec C S3M-2; RBIL table 00010 gives 49h 640x480 and 4Bh 800x600 for an S3 board). The rest
+; of a BIOS's VESA->S3 map is vendor-specific (no public source defines it) and stays out of this
+; tool. A BIOS may give 49h or 4Bh as a second number of its mode and return its own first number
+; in AH=0Fh (S3M-5): then 4F03h must return the VESA number. No public source says a stock BIOS of
+; these chips has the two numbers, so on them a fault is a WARN with the same bits (stock behaviour
+; that is acceptable; our ROM has them, issue #280).
 
 svga_modes:
+        mov byte [imwarn],0
         cmp byte [chip],CHIP_T64V2
-        jne .info
+        jne .s3m2
         mov word [vm],0x102
         mov byte [im],0x6A
         call svga_one
         ret
-.info:  TB C_VBE,'S3 modes via AH=00 skipped (other S3 numbers on this chip)'
-        call tdots
-        mov byte [infoflag],1
-        call tend
+.s3m2:  mov byte [imwarn],1
+        mov word [vm],0x101
+        mov byte [im],0x49
+        call svga_one
+        mov word [vm],0x103
+        mov byte [im],0x4B
+        call svga_one
         ret
 
-; Fail bits: 1 AH=0Fh or 40:49 mode number wrong, 2 registers (extlist) differ from the 4F02 set,
-; 4 first/last byte through the window wrong. INFO when 4F01 marks the mode unsupported.
+; Fail bits: 1 AH=0Fh and 40:49 differ, or their number is neither the one set nor one whose 4F03h
+; is the VESA number (S3M-5), 2 registers (extlist) differ from the 4F02 set, 4 first/last byte
+; through the window wrong. INFO when 4F01 marks the mode unsupported. With imwarn (49h, 4Bh) the
+; same bits are a WARN.
 
 svga_one:
         TB C_S3,'AH=00 '
@@ -2063,10 +2075,18 @@ svga_one:
         mov ah,0x0F
         int 0x10
         and al,0x7F
+        mov [imgot],al
         cmp al,[im]
         je .a
-        FAILB 1
-        mov bl,al
+        mov ax,0x4F03                   ; another number: 49h or 4Bh as a second number (S3M-5)
+        int 0x10
+        cmp ax,0x004F
+        jne .a1
+        and bh,0x7F
+        cmp bx,[vm]
+        je .a
+.a1:    FAILB 1
+        mov bl,[imgot]
         mov bh,[im]
         mov ax,0x0007
         call mm_add
@@ -2076,7 +2096,7 @@ svga_one:
         mov al,[es:0x449]
         pop es
         and al,0x7F
-        cmp al,[im]
+        cmp al,[imgot]
         je .b
         FAILB 1
 .b:     mov si,extlist
@@ -2106,6 +2126,11 @@ svga_one:
         mov di,snapB
         mov dx,2
         call cmpsnap
+        cmp byte [imwarn],0
+        je .end
+        mov ax,[fails]                  ; 49h, 4Bh: a WARN (svga_modes)
+        or [warns],al
+        mov word [fails],0
 .end:   call tend
         ret
 
@@ -3792,6 +3817,8 @@ novesa  db 0                            ; 1: setup's 4F00 failed, no VESA BIOS
 olock   db 0,0,0                        ; SR08, CR38, CR39 at start (save_locks)
 mi      dw 0
 im      db 0
+imgot   db 0                            ; svga_one: the number AH=0Fh returned
+imwarn  db 0                            ; svga_one: a fault is a WARN (49h, 4Bh)
 tmpb    db 0
 tmpw    dw 0
 tmpw2   dw 0
