@@ -64,9 +64,11 @@ needs depends on how many copies there are:
 
 ### How many calls a path may take
 
-- **Depth:** an INT 10h function calls shared helpers at most two levels deep (function ->
-  helper -> helper). A reader should follow a function without a stack of jumps. A deeper
-  chain is flattened by inlining the shortest level.
+- **Depth:** an INT 10h function calls shared helpers at most three levels deep (function ->
+  helper -> helper -> helper). The register access helpers do not count as a level, and extra
+  entry points into one body count as one level with it. A reader should follow a function
+  without a stack of jumps. A deeper chain is flattened at its cheapest level: first a helper
+  with one caller, folded into it.
 - **Hot paths:** a shared routine is called once per call or per block, never per character,
   pixel, line or register inside a loop. A helper that would be called per line is inlined into
   the loop, or the loop goes into the helper.
@@ -94,3 +96,11 @@ needs depends on how many copies there are:
 - In the PR body: free space before and after, the coverage numbers of the coverage run, and the
   shared routines added or removed with their callers.
 - Add what the refactor taught about the rules to src/rom/CLAUDE.md or this skill, in the same PR.
+- A refactor needs a card run afterwards: the emulator models neither timing nor the display
+  FIFO, and moved code changes the hot paths' alignment. As the last step, once the PR is open,
+  open a GitHub issue for the card run (REST API), labelled with the chip codes of the ROM
+  (`764`, `765`). It names the PR and the ROM version, asks for RUNTESTS on every 764 and 765
+  test card (AGENTS.md, "Project context"), and says what to compare: VALIDATE and S3TESTS
+  counts and lines against each card's previous run on the share (`<chip>_<counter>.zip`), all
+  of which should be equal apart from the version and the sign-on. Link the issue in the PR
+  body; it is closed when every card's run is explained.
