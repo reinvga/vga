@@ -69,7 +69,18 @@ needs depends on how many copies there are:
   everything in `hw/` (the register access helpers, the graphics engine, the timer), and the
   mode lookup (`current_mode_row`, `mode_row`). Extra entry points into one body count as one
   level with it. A routine moves into `hw/` only when its topic is the hardware itself (an engine
-  operation such as a BitBLT), never just to leave the count. A reader should follow a function
+  operation such as a BitBLT), never just to leave the count.
+- **The exempt layer keeps its own limits,** because readers skip it: inside `hw/`, a routine
+  calls at most two levels deep, and every `hw/` routine says in its comment what goes in, what
+  comes out and which registers it keeps, so its name and comment are enough to use it.
+- **Look up the mode once per call:** an INT 10h function that needs the mode row looks it up
+  once and passes it on (DI) to its helpers, where that costs no more than a register, rather
+  than letting each helper call `current_mode_row` again.
+- **The real depth is measured, not counted:** the exemptions shorten the count, not the
+  calls, and the ROM runs on the caller's stack. The emulator test `int10_stack` (src/emu)
+  holds the deepest stack each INT 10h and VBE function uses under its limit; a refactor that
+  moves code keeps it passing, and a new level that needs a higher limit is a decision for the
+  owner. A reader should follow a function
   without a stack of jumps. A deeper chain is flattened at its cheapest level: first a helper
   with one caller, folded into it.
 - **Hot paths:** a shared routine is called once per call or per block, never per character,
