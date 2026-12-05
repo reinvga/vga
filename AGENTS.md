@@ -11,9 +11,10 @@ The MANIFEST.txt and the crossing allowlist ([cleanroom-facts/s3/cleanroom/allow
 are made by the dirty side. You don't modify them, and a pull request never asks for a new file to be
 added there: the dirty side decides what crosses.
 You are restricted in what information you can use in your code.
-Everything in [standards/vesa/](standards/vesa/) is a clean source (owner's decision): the VESA standards
-(VBE 1.0 to 3.0, DMT 1.13, GTF, DDC, E-DDC, E-EDID, VBE/AF, VBE/SCI, DPMS) and the articles about
-them. Some of these files are not tracked in git; read them from the main checkout.
+Everything in [standards/](standards/) and [datasheets/](datasheets/) is a clean source (owner's decision):
+the public standards (VESA, PCI, RBIL, VGADOC, VGATEST, the IBM reference, Ferraro and the articles
+about them) and the data books (the S3 chips, the card's DRAM). Some of these files are not tracked
+in git; read them from the main checkout.
 Third-party test programs are black boxes: the CGA Compatibility Tester
 (`../CGACompatibilityTester`), CT770R and X-VESA (`../X-VESA`) are run
 in 86Box on our ROM and judged by what they show. Their readme and documentation may be read; their
