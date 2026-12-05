@@ -31,8 +31,7 @@ The release has one image for each chip: `86c764.vbi` for the Trio64 (86C764) ca
 A Trio64V+ can be strapped on the board (CR6F bit 0) to run as a Trio64. Such a card needs our
 Trio64 image, `86c764.vbi`. This does not appear to be common. If your card calls itself a Trio64
 at boot but the chip on the board is labeled Trio64V+ (86C765), this may be your card: use the
-Trio64 image. Check this with the card's original BIOS: our sign-on names the chip by its ID alone
-and may still show a Trio64V+ on such a card.
+Trio64 image. Check this with the card's original BIOS.
 
 ## Try it in an emulator first
 
