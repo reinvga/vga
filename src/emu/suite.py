@@ -13,8 +13,10 @@ tests>"; each group of CHIP_GROUPS (764, 765), the tests whose result depends on
 those>", so a test that is new or renamed still runs there. There is one image per chip, 86c764.vbi
 (--rom) and 86c765.vbi (--rom765, the same source with VBE/DDC, build.py --chip 765); every other
 test runs once, with --rom on the model --chip names (764p, the default), the Trio64-only tests in
-the 764 group, and only the 765 group runs on the Trio64V+ model, with the --rom765 image when given
-(else --rom). At most --at-once processes run at a time (default: the number of cores +
+the 764 group, and only the 765 groups run on the Trio64V+ model, with the --rom765 image when given
+(else --rom): 765, the tests whose result depends on the chip; 765_rom and 765_tools, the tests that
+run the ROM's code (POST, INT 10h, VBE, the modes) alone and through VALIDATE and S3TESTS, since the
+86c765.vbi code is at other addresses than 86c764.vbi's. At most --at-once processes run at a time (default: the number of cores +
 1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
 at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
 the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
@@ -61,11 +63,28 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
     '765': ('765', ('engine_init',),
             ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'ddcread', 'vbe_ddc', 's3tests_ddcprobe', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
              'rom.signon', 'rom.memsize')),
+    # The 86c765.vbi image's own build: its data (the fonts, the mode and parameter tables, the
+    # last 13 KB) is where 86c764.vbi has it, but the CHIP_765 code early in POST (post/chip.inc)
+    # moves nearly every routine after it, so the tests that run the ROM's code run once more on
+    # this image (POST, INT 10h, VBE, the modes and the tables as INT 10h returns them).
+    # 765_rom: the emulator tests of the ROM alone (a name ending in a dot takes every test it
+    # starts); 765_tools: the VALIDATE and S3TESTS groups of the standard modes and BIOS functions,
+    # the same code reached through the DOS tools. A test an earlier group on the chip has runs once.
+    '765_rom': ('765', (),
+                ('post', 'vga_registers', 'vga_palettes', 'mode_rules', 'mono', 'lines200', 'display_switch',
+                 'video_state', 'vbe_state', 'engine_model', 'engine_clear', 'driver_putback', 'window_map',
+                 'vbe', 'vbe_modes', 'vbe_s3_numbers', 'rom.', 'mode.', 'dac.', 'int10.')),
+    '765_tools': ('765', (),
+                  ('validate.post', 'validate.core', 'validate.vgamodes', 'validate.biosfn', 'validate.vesafn',
+                   's3tests.post', 's3tests.core', 's3tests.vgamodes', 's3tests.vesafn')),
 }
+# tests of the other chips' groups that a 765 group leaves out: rom.signon_chips runs every chip
+# model on the one image (its own loop), so a second run on 86c765.vbi adds nothing
+CHIP_SKIP = ('rom.signon_chips',)
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
 # runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest
 # (not measured yet). Refresh from the "ended" lines of a CI run when they shift.
-SECONDS = {'vgatest': 120, '765': 20, '764': 35, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
+SECONDS = {'vgatest': 120, '765': 20, '765_rom': 70, '765_tools': 25, '764': 35, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
            'vgalog_post': 32, 'validate_vga': 29, 'vbe_rom': 27, 'vbeshow': 26,
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
@@ -86,6 +105,19 @@ def test_names(targs: list[str]) -> list[str]:
     """The tests that tests.py --list names, in its order."""
     out = subprocess.run([sys.executable, TESTS_PY, '--list'] + targs, capture_output=True, text=True, check=True).stdout
     return [l.split()[0] for l in out.splitlines() if l and not l.startswith(' ')]
+
+
+def pick(wanted: tuple[str, ...], names: list[str]) -> list[str]:
+    """The tests of names that wanted lists, in the order of wanted: a name as it is, a name ending in
+    a dot every test it starts (in tests.py's order) but those of CHIP_SKIP; each test once."""
+    out: list[str] = []
+    for w in wanted:
+        if w.endswith('.'):
+            got = [t for t in names if t.startswith(w) and t not in CHIP_SKIP]
+        else:
+            got = [w] if w in names else []
+        out += [t for t in got if t not in out]
+    return out
 
 
 def run(name: str, extra: list[str], targs: list[str], out: str) -> tuple[str, int, float]:
@@ -129,10 +161,12 @@ def main() -> None:
         if have:
             jobs.append((part, ['--tests', ','.join(have)]))
     named = [t for _, e in jobs for t in e[1].split(',')]
+    taken: dict[str, list[str]] = {}            # chip: the tests its groups run
     for group, (chip, only, also) in CHIP_GROUPS.items():
-        have = [t for t in only + also if t in names]
+        have = [t for t in pick(only + also, names) if t not in taken.setdefault(chip, [])]
+        taken[chip] += have
         if have:
-            rom = ['--rom', a.rom765] if group == '765' and a.rom765 else []
+            rom = ['--rom', a.rom765] if chip == '765' and a.rom765 else []
             jobs.append((group, ['--tests', ','.join(have), '--chip', chip] + rom))
         named += [t for t in only if t in names]
     jobs.append(('rest', ['--skip', ','.join(named)]))
