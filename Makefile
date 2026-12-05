@@ -14,7 +14,7 @@
 #   make check   (build the tools and the ROM, then run the emulator suite on it as CI does,
 #                 src/emu/suite.py with tests.py -t clean: every test on the Trio64 model, the tests
 #                 that depend on the chip again on the Trio64V+ model with 86c765.vbi (the 765
-#                 group); ROM=<image> and ROM765=<image> run it on other images, CHIP=764x another
+#                 group), and the tests of the ROM's code on that image (765_rom, 765_tools); ROM=<image> and ROM765=<image> run it on other images, CHIP=764x another
 #                 Trio64 model for the other tests)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
 #   make return-export DIR=../out ROM=build/video/rein/86c765.vbi [CARDLOGS=folder] [QUESTIONS=file]
@@ -217,7 +217,7 @@ typecheck:
 
 # the emulator suite: every test of src/emu/tests.py tagged clean, on the ROM built here or ROM=<image>,
 # split by src/emu/suite.py as CI runs it (the VALIDATE groups and the slow tests in processes of their
-# own; the 765 group on the Trio64V+ model, the 764 group on the Trio64, suite.py CHIP_GROUPS), each
+# own; the 765 groups on the Trio64V+ model, the 764 group on the Trio64, suite.py CHIP_GROUPS), each
 # process's output and logs in src/emu/logs/; a test or check listed in tests.py EXPECTED_FAIL reports
 # XFAIL, so only a new failure fails (exit code 1); first, the generated tables must be what their
 # generators write from the public sources
