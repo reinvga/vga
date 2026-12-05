@@ -58,7 +58,7 @@ REST_PARTS = {
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
     '764': ('764p', ('sr8_readback', 's3tests_mclk_board'), ()),
     '765': ('765', ('engine_init',),
-            ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
+            ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'ddcread', 'vbe_ddc', 's3tests_ddcprobe', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
              'rom.signon', 'rom.memsize')),
 }
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core

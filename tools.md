@@ -24,8 +24,10 @@ in [cleanroom-facts/s3/](cleanroom-facts/s3/) (`bios-rules.md`,
 - `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
 - `NEXTNAME.COM`: the name of the next results archive, from the chip on the card
   (`RESULTS\764P_004.ZIP`), for RUNTESTS.BAT;
+- `DDCREAD.COM`: reads a DDC2 monitor's EDID through the serial port register MMFF20 (Trio64V+,
+  Trio64V2, Trio64UV+), without a BIOS call;
 - `RUNTESTS.BAT`: runs VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and CGASHOW /R under VGALOG,
-  with VGAREGS snapshots, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
+  with VGAREGS snapshots, then DDCREAD, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `ZIP.EXE`: Info-ZIP for DOS, which `RUNTESTS.BAT` packs the results with;
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
 
@@ -128,18 +130,32 @@ that moved here and its new line; the fail and warn bits keep their values. The 
 (SR08, CR38, CR39) are put back as found at the end (CONV-8).
 
 ```
-S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] > S3TESTS.LOG
+S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
-| `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run |
+| `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
 | `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode) |
+| `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
 | `/H`, `/?` | the help |
 
 Example, the run RUNTESTS.BAT makes: `S3TESTS /V /S > S3TESTS.LOG`
+
+DDC wiring probe (`/V` only, Trio32, Trio64 and Trio64V+; issue #282, from cleanroom export
+94d83ea): which General Output Port (CR5C) bits a board wires to the DDC lines of the VGA connector
+and which General Input Port bits (3C8h read with CR55 bit 2 = 1) read them back. It toggles one GOP
+bit at a time, reads the GIP at once, after about 20 us, 1 ms and 10 ms, and after the restore, and
+logs the raw bytes as `D:DDC` and `D:DDCGOP` records ([src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).
+Nothing on stdout, no verdict; CR55, CR5C, the DAC write index and the locks are left as found. A
+board without the GIP buffer can echo the GOP value on the floating data lines, so a bit that follows
+at every read time still needs a continuity check. CR6F is not read (issue #267). On the other chips
+one `D:DDC skip` record.
+
+The `/O` switch and the probe came to S3TESTS, not VALIDATE as in the export, because VALIDATE
+touches no S3 register (issue #253).
 
 Graphics engine fill speed (issue #157): two INFO lines in the `core` group, `Engine fill: column,
 4 KB apart` and `Engine fill: row, one run`, each with the MCLKs a pixel, the time of the best of
@@ -179,6 +195,7 @@ VBESHOW /R [/L]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 | `/R` | robot: every mode for about 0.5 s, for logs of every mode switch |
 | `/L` | a 1-pixel vertical line pattern instead of the colour bars (LCD clock and phase adjustment) |
 | `/O reg=val` | override a register after each mode set, before the picture and the measurement: `SRxx`, `CRxx`, `GRxx` or `ARxx`, index and value in hex with 1-2 digits, up to 8 (repeat `/O`). The S3 extended registers are unlocked for the write and the locks put back. CR00-CR07 are locked by CR11 bit 7, which every mode sets: VBESHOW clears that bit for the write and puts CR11 back as found, so an `/O CR11` given before stays as given (the overrides are applied in order; issue #52) |
+| `/O reg+val`, `/O reg-val` | the same, but read, modify, write: `+` sets the value's bits and keeps the others, `-` clears them (`/O CR31+04`, `/O SR15-80`), for a bit whose register differs by ROM (issue #282). SR, CR and GR only: reading AR needs the palette address source bit cleared, which blanks the screen |
 | `/V` | debug log in `VBESHOW.DBG`: the ROM version, the BIOS calls, registers and timing |
 | `/S` | silent: no monitor warning, no key press before the modes |
 | `/H`, `/?`, `/HELP` | the help |
@@ -237,6 +254,39 @@ from 3C9h. Exit code 0 always.
 | `/H`, `/?` | the help |
 
 Example: `DACDUMP > DAC.TXT`
+
+### DDCREAD
+
+Reads a DDC2 monitor's EDID block 0 through the serial port register MMFF20 of a Trio64V+, Trio64V2
+or Trio64UV+, driving the I2C transfer itself (START, A0h, offset 00h, repeated START, A1h, 128
+bytes, STOP), with no BIOS call. It tells whether a board's DDC lines reach the connector, and what a
+BIOS's 4F15h BL=01h should return, whatever ROM is on the card (#136). Ported from cleanroom export
+94d83ea (issue #282). It judges only the EDID header and checksum.
+
+| Option | Meaning |
+| --- | --- |
+| (none) | the passes below, into the log |
+| `/H`, `/?` | the help |
+
+The first lines name the chip and CR2E, CR2F, CR6F, CR53, CR5C, SR0D and SR1C as found. Passes 1 to
+8 use the MMIO window (A000:FF20, CR53 bits 5-3 = 010b for the pass): 1 as found, 2 with SR0D bits
+1-0 cleared and CR5C bits 1-0 set (the DDC setup), 3 with SR0D and SR1C bits 1-0 cleared, 4 and 5
+with one SR0D bit cleared, 6 to 8 with CR5C bits 1-0 = 01b, 10b and 00b (which SR0D bit and which
+GOP pins a board needs). Passes 9 and 10 use the I/O port E8h or E2h, only on the Trio64V2 with
+CR6F bit 2 = 0. On the Trio64V+ and UV+ CR6F is not read (issue #267: on the Trio64V+ a read sets
+CR38 and CR39 to 10h until the next POST; the UV+ book makes bits 2-1 reserved), so one SKIP line
+stands for passes 9 and 10; both of our Trio64V+ boards read CR6F = 1Eh, which has no I/O port
+anyway. Each pass prints the raw MMFF20 values (as found, after the enable, idle, with SCL and SDA
+driven low), the acknowledge of A0h, 00h and A1h, the 128 bytes and their sum and header, and a
+result line. The last line counts the passes that read a valid EDID (sum 00, header
+`00 FF FF FF FF FF FF 00`). Everything is put back. On a Trio32 or Trio64 (no MMFF20; their boards
+wire DDC, if at all, through the General Output and Input Ports, S3TESTS `/V`) it probes nothing and
+exits with 1; else exit code 0.
+
+Run it with and without the monitor attached: a pass that reads an EDID only with the monitor is
+the board's DDC wiring. RUNTESTS.BAT runs it once, last, into `DDCREAD.LOG`.
+
+Example: `DDCREAD > DDCREAD.LOG`
 
 ### VGALOG
 
@@ -330,7 +380,8 @@ does when the file cannot be written; else exit code 0. It does not make `RESULT
 ### RUNTESTS.BAT
 
 The test run for a real card. It runs VALIDATE, S3TESTS, `VBESHOW /R`, `VGASHOW /R`, `EGASHOW /R`
-and `CGASHOW /R`, each with `/V /S` and under `VGALOG /M /XL`, takes a VGAREGS snapshot before each tool and at the end,
+and `CGASHOW /R`, each with `/V /S` and under `VGALOG /M /XL`, then DDCREAD (no BIOS call, so not
+under VGALOG), takes a VGAREGS snapshot before each tool and at the end,
 and packs the logs with `ZIP.EXE` (Info-ZIP for DOS) into a new archive in the `RESULTS` folder,
 which it makes if needed. Copy `TOOLS.ZIP`'s files to one folder on the DOS machine and run it there,
 optionally with a label naming the card (up to nine words):
@@ -347,8 +398,8 @@ run goes on. RUNTESTS stops before any test when NEXTNAME finds no name (999 rea
 The archive holds `VALIDATE.LOG`, `S3TESTS.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, `EGASHOW.LOG`,
 `CGASHOW.LOG`, their `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE),
 `VGALOG2.BIN` (VBESHOW), `VGALOG3.BIN` (VGASHOW), `VGALOG4.BIN` (EGASHOW), `VGALOG5.BIN` (CGASHOW),
-`VGALOG6.BIN` (S3TESTS, which runs right after VALIDATE; the number is the next free one) and
-`CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
+`VGALOG6.BIN` (S3TESTS, which runs right after VALIDATE; the number is the next free one),
+`DDCREAD.LOG` and `CARD.TXT`. Which ROM ran is in the `.DBG` files (`D:ENV VROMID=` and the
 `CRC=` of the `D:ENV ... VROM=` record, [src/tools/common/vdebug.inc](src/tools/common/vdebug.inc)).
 
 ## Requirements
@@ -364,9 +415,12 @@ that wrote it, as the ROM's sign-on (`reinVGA-0.1.0-<sha>`) names the ROM.
 
 ## Tests
 
-The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, NEXTNAME, VGAREGS, VGAREGSW,
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, DDCREAD, NEXTNAME, VGAREGS, VGAREGSW,
 VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
 result per check) against the ROM, with the tools built in `build/` (`--build`).
+DDCREAD and the 4F15h test `vbe_ddc` run on the model's DDC lines (`Machine.attach_ddc` with a
+`DdcMonitor` in [src/emu/vgaemu.py](src/emu/vgaemu.py), on the Trio64V+, V2 and UV+ models only);
+`vbe_ddc` is an expected failure until the ROM reads the EDID (#136).
 
 VALIDATE's tests are divided into eight groups, each with a tag (the header of
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm)): `post` (ROM checksum), `core`

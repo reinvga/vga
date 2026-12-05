@@ -133,13 +133,14 @@ every chip in "Chips", and names the chip it finds. Details and options: [tools.
 | Tool | What it does |
 | --- | --- |
 | VALIDATE | Tests a video BIOS against public sources, using only the standard VGA registers, INT 10h and VBE: every VGA mode against the IBM reference, the BIOS functions, every VESA mode and VBE function, and the BIOS text and pixel calls in VESA modes. One PASS, FAIL, WARN, INFO or SKIP line per test |
-| S3TESTS | Tests an S3 Trio64-family BIOS against the chip data books: chip ID, memory clock and type, the S3 registers in every VGA and VESA mode, clocks and memory mapping, the S3 side of the VBE functions, a video memory test and the graphics engine fill speed |
+| S3TESTS | Tests an S3 Trio64-family BIOS against the chip data books: chip ID, memory clock and type, the S3 registers in every VGA and VESA mode, clocks and memory mapping, the S3 side of the VBE functions, a video memory test and the graphics engine fill speed; with `/V` a probe of the board's DDC wiring, and register overrides for bench runs (`/O`) |
 | VBESHOW | Shows each VESA mode the BIOS lists with a frame and a pattern, and measures its refresh, line frequency and total lines. One mode, every mode in turn, or interactive; register overrides (`/O`) and an LCD phase pattern (`/L`) |
 | VGASHOW, EGASHOW, CGASHOW | The same for the standard modes 00h-13h, grouped by adapter: 400-line text and 11h-13h, 350-line text and 0Dh-10h, 200-line text and 04h-06h |
 | DACDUMP | Prints the miscellaneous output register and the 256 DAC entries |
 | VGALOG | Resident INT 10h logger: mode sets and VBE calls, to a file or a RAM ring, with optional port traces of mode sets and window function calls |
 | VGAREGS | Appends a snapshot of the sequencer, CRTC, graphics controller and PCI registers to `VGAREGS.TXT` |
 | VGAREGSW | The same snapshot from a Windows 9x console, and a watch of register changes over time |
+| DDCREAD | Reads a DDC2 monitor's EDID through the serial port register MMFF20 of a Trio64V+, V2 or UV+, without a BIOS call |
 | NEXTNAME | Names the next results archive by the chip on the card (`764P`, `764X`, `765`, ...) and a run number |
-| RUNTESTS.BAT | The full card run: VALIDATE, S3TESTS and every viewer under VGALOG, with VGAREGS snapshots, packed into a numbered archive in `RESULTS` |
+| RUNTESTS.BAT | The full card run: VALIDATE, S3TESTS and every viewer under VGALOG, then DDCREAD, with VGAREGS snapshots, packed into a numbered archive in `RESULTS` |
 

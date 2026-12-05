@@ -84,7 +84,9 @@ What is not emulated (results that depend on it are meaningless here)
     (ge_cmds). A word written to 4AE8h (advanced function control) while CR40 bit 0 is 1 is kept in
     advfunc; a read is not modelled.
   - Real timing: CPU speed and bus waits. Durations come from the virtual clock.
-  - The monitor: neither its SENSE line (3C2h bit 4) nor its DDC lines.
+  - The monitor's SENSE line (3C2h bit 4). Its DDC lines only after Machine.attach_ddc() (the
+    serial port register MMFF20 of the Trio64V+, Trio64V2 and Trio64UV+, and a DdcMonitor on the
+    lines); without the call MMFF20 and its I/O port are not decoded.
   - Equipment-dependent BIOS state (AH=1Bh +26h alternate display, +2Dh flags).
 
 Usage (see tests.py and rom_test.py for complete examples)
@@ -128,13 +130,16 @@ PCI_ADDR = 0x0048                   # the card: bus 0 (AH), device 9 function 0 
 # (CR2F = PCI revision) and CR30, and the DCLK PLL post divider: 2 bits (SR12 bits 6-5) on the
 # Trio32/64/V+, 3 bits with SR12 bit 7 on the Trio64V2. Datasheets: device 8811 for the Trio32 and
 # Trio64 (CR2E 10h / 11h) and the Trio64V+ (CR2E 11h, CR2F 4xh); 8901 is the Trio64V2/DX/GX; 8814 the
-# Trio64UV+ (CR2E 14h, revision "xxH": 00h here; CR30 unchanged from the Trio64V+, E1h).
+# Trio64UV+ (CR2E 14h, revision "xxH": 00h here; CR30 unchanged from the Trio64V+, E1h). mmff20: the
+# chip has the serial port register MMFF20 for the DDC lines (Trio64V+ data book 12.6 and MMFF20,
+# inherited by the Trio64V2; the Trio64UV+ data book's SPCLK and SPD pins; the Trio32/Trio64 data book
+# has neither: cleanroom-facts/s3/chip-rules.md VP-DDC-1, V2-DDC-1, UV-DDC-1, T64-DDC-1).
 CHIPS: dict[str, dict[str, Any]] = {
-    'v2':     dict(name='Trio64V2/DX', dev=0x8901, ids=(0x89, 0x01, 0x06, 0xE1), r3=True),
-    'vplus':  dict(name='Trio64V+', dev=0x8811, ids=(0x88, 0x11, 0x40, 0xE1), r3=False),
-    'trio64': dict(name='Trio64', dev=0x8811, ids=(0x88, 0x11, 0x00, 0xE1), r3=False),
-    'trio32': dict(name='Trio32', dev=0x8811, ids=(0x88, 0x10, 0x00, 0xE1), r3=False),
-    'uvplus': dict(name='Trio64UV+', dev=0x8814, ids=(0x88, 0x14, 0x00, 0xE1), r3=False),
+    'v2':     dict(name='Trio64V2/DX', dev=0x8901, ids=(0x89, 0x01, 0x06, 0xE1), r3=True, mmff20=True),
+    'vplus':  dict(name='Trio64V+', dev=0x8811, ids=(0x88, 0x11, 0x40, 0xE1), r3=False, mmff20=True),
+    'trio64': dict(name='Trio64', dev=0x8811, ids=(0x88, 0x11, 0x00, 0xE1), r3=False, mmff20=False),
+    'trio32': dict(name='Trio32', dev=0x8811, ids=(0x88, 0x10, 0x00, 0xE1), r3=False, mmff20=False),
+    'uvplus': dict(name='Trio64UV+', dev=0x8814, ids=(0x88, 0x14, 0x00, 0xE1), r3=False, mmff20=True),
 }
 # The chip codes the command lines take (--chip, CHIP=): the S3 part numbers, mapped to the CHIPS keys.
 # The command-line aliases for the Trio64 select the same register model (T64-ID-1).
@@ -234,6 +239,100 @@ _REP_SCAN: tuple[bytes | None, dict[int, tuple[bytes, int]]] = (None, {})       
 _BYTES = [bytes((v,)) for v in range(256)]                                                     # one-byte objects, made once (_vread)
 
 
+class DdcMonitor:
+    """A DDC2B monitor on the two DDC lines: an I2C slave at the address pair A0h/A1h that holds a
+    128-byte EDID (DDC2B and its EDID read: spec C VBE-103; the bus conditions: the I2C-bus
+    specification, cleanroom-facts/s3/cleanroom/primary-extracts/i2c-bus-standard-mode.md). A write
+    sets the word offset; a read, after a repeated START, sends the bytes from that offset on, the
+    master's ACK asks for the next byte and its NACK ends the transfer. No clock stretching. step()
+    takes the master's line levels after each write to the port (1 = released) and returns the
+    monitor's own SDA output (0 = it drives the line low). acks lists the address bytes it
+    acknowledged, for the tests. From cleanroom export 94d83ea (issue #282)."""
+
+    def __init__(self, edid: bytes) -> None:
+        self.data = bytes(edid)
+        assert len(self.data) == 128
+        self.state, self.sda_out, self.scl, self.sda = 'idle', 1, 1, 1
+        self.ptr = 0
+        self.acks: list[int] = []
+        self.bit = self.sh = self.cur = 0
+        self.addr = self.rd = self.mack = False
+
+    def _next_byte(self) -> None:
+        """Start sending the byte at the word offset: its bit 7 on SDA."""
+        self.state, self.bit, self.cur = 'tx', 0, self.data[self.ptr & 0x7F]
+        self.sda_out = self.cur >> 7 & 1
+
+    def _rx_byte(self) -> None:
+        """The eighth bit of a received byte has been clocked in: an address or the word offset."""
+        b = self.sh
+        if self.addr:
+            if b >> 1 != 0x50:
+                self.state = 'idle'                    # another address: no ACK
+                return
+            self.rd, self.addr = bool(b & 1), False
+            self.acks.append(b)
+        else:
+            self.ptr = b                               # the word offset
+        self.state, self.sda_out = 'rxack', 0
+
+    def _scl_fell(self) -> None:
+        """SCL falls: the next bit may change SDA."""
+        if self.state == 'rx' and self.bit == 8:
+            self._rx_byte()
+        elif self.state == 'rxack':
+            self.sda_out = 1
+            if self.rd:
+                self._next_byte()
+            else:
+                self.state, self.bit, self.sh = 'rx', 0, 0
+        elif self.state == 'tx':
+            self.bit += 1
+            if self.bit == 8:
+                self.state, self.sda_out = 'txack', 1
+            else:
+                self.sda_out = self.cur >> (7 - self.bit) & 1
+        elif self.state == 'txack':
+            if self.mack:
+                self.ptr += 1
+                self._next_byte()
+            else:
+                self.state, self.sda_out = 'idle', 1
+
+    def step(self, scl_m: int, sda_m: int) -> int:
+        """The master's SCL and SDA after a write (1 = released) -> the monitor's SDA output."""
+        scl = scl_m
+        sda = sda_m & self.sda_out
+        if scl and self.scl and sda != self.sda:       # SDA changes while SCL is high: START or STOP
+            if not sda:
+                self.state, self.bit, self.sh, self.addr = 'rx', 0, 0, True
+            else:
+                self.state = 'idle'
+            self.sda_out = 1
+        elif scl and not self.scl:                     # SCL rises: the bit is valid
+            if self.state == 'rx':
+                self.sh, self.bit = (self.sh << 1) | sda, self.bit + 1
+            elif self.state == 'txack':
+                self.mack = sda == 0
+        elif not scl and self.scl:
+            self._scl_fell()
+        self.scl = scl
+        self.sda = sda_m & self.sda_out
+        return self.sda_out
+
+
+class DdcLines:
+    """The state of Machine.attach_ddc: mmff20 (the bits written, 13h mask), writes (each value
+    written), the monitor (or None) and gate (the board connects the lines only while CR5C bits 1-0
+    = 11b)."""
+
+    def __init__(self, monitor: DdcMonitor | None, gate: bool) -> None:
+        self.mmff20 = 0
+        self.writes: list[int] = []
+        self.monitor = monitor
+        self.gate = gate
+
+
 class Machine:
     """The emulated PC: unicorn CPU and memory, the card's register model, video memory, the PIT,
     PCI BIOS and a minimal DOS."""
@@ -319,6 +418,87 @@ class Machine:
         self.latch = [0, 0, 0, 0]
         self._wcfg_cache: Any = None                         # decoded GC/SR state of _vwrite, None when stale
         self._frame_cache: Any = None                        # frame() of _retrace, None when registers changed
+        self.ddc: DdcLines | None = None                     # the DDC lines, None until attach_ddc()
+
+    def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
+        """Model the serial port register MMFF20 and the board's DDC lines (off by default: a Machine
+        without this call has neither, as before). Only on a chip with MMFF20 (CHIPS 'mmff20'); else
+        ValueError. monitor: a DdcMonitor on the lines, or None for no monitor. gate: a board that
+        connects the chip's SPCLK/SPD pins to the connector only while CR5C bits 1-0 = 11b (a test
+        fixture, project design choice: the data books leave the board's wiring of the General Output
+        Port bits to the board, cleanroom-facts/s3/cleanroom/primary-extracts/trio-general-io-ports-ddc.md);
+        else the pins are always connected.
+        MMFF20 (cleanroom-facts/s3/cleanroom/primary-extracts/trio64vplus-serial-port-and-mmio-window.md):
+        bit 0 SCW and bit 1 SDW drive the clock and data pins low when 0 and release them when 1, but
+        only with bit 4 SPE = 1 (with SPE = 0 both are released); bit 2 SCR and bit 3 SDR read the pins;
+        a released pin with nothing driving it reads 1 (the pull-up of a DDC line). The byte at FF21h
+        reads bits 4-0 again (B0M-B4M). Reachable at A0000h + FF20h while CR53 bits 4-3 = 10b (B0000h +
+        FF20h when bit 5 is also 1) or 11b, and at the I/O port E8h (CR6F bit 1 = 0) or E2h (bit 1 = 1)
+        while CR6F bit 2 = 0. Only this register of the Trio64-type MMIO window is modelled: in a planar
+        window the video memory hooks see A8000h-AFFFFh as video memory, as without the window, but a
+        read of MMFF20 itself returns the register (_vread leaves it alone). From cleanroom export
+        94d83ea (issue #282)."""
+        if not CHIPS[Machine.chip]['mmff20']:
+            raise ValueError('%s has no MMFF20' % CHIPS[Machine.chip]['name'])
+        d = self.ddc = DdcLines(monitor, gate)
+
+        def rd(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+            if self._ddc_mmio() == addr & ~0xFFFF | 0xFF20:
+                v = self._ddc_read()
+                uc.mem_write(addr & ~0xFFFF | 0xFF20, bytes((v, v & 0x1F, 0, 0)))
+
+        def wr(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+            a = addr & ~0xFFFF | 0xFF20
+            if self._ddc_mmio() == a and addr <= a < addr + size:
+                self._ddc_write(val >> 8 * (a - addr) & 0xFF)
+        for base in (0xAFF20, 0xBFF20):
+            self.mu.hook_add(UC_HOOK_MEM_READ, rd, None, base - 3, base + 3)
+            self.mu.hook_add(UC_HOOK_MEM_WRITE, wr, None, base - 3, base)
+        return d
+
+    def _ddc_mmio(self) -> int | None:
+        """The linear address of MMFF20 in the Trio64-type MMIO window (CR53), None while it is off."""
+        c53 = self.r['crtc'].get(0x53, 0)
+        sel = c53 >> 3 & 3
+        if sel == 2:
+            return 0xBFF20 if c53 & 0x20 else 0xAFF20
+        return 0xAFF20 if sel == 3 else None
+
+    def _ddc_hit(self, addr: int, size: int) -> bool:
+        """A read of addr..addr+size-1 touches MMFF20 (or FF21h-FF23h) in the open MMIO window."""
+        a = self._ddc_mmio() if self.ddc is not None else None
+        return a is not None and addr < a + 4 and a <= addr + size - 1
+
+    def _ddc_wired(self) -> bool:
+        d = self.ddc
+        return d is not None and d.monitor is not None and (not d.gate or self.r['crtc'].get(0x5C, 0) & 3 == 3)
+
+    def _ddc_read(self) -> int:
+        """MMFF20's low byte as read: the bits written (4, 1-0) and the pin levels (3-2)."""
+        d = self.ddc
+        assert d is not None
+        v = d.mmff20
+        scl = 1 if not v & 0x10 else v & 1
+        sda = 1 if not v & 0x10 else v >> 1 & 1
+        if self._ddc_wired():
+            assert d.monitor is not None
+            sda &= d.monitor.sda_out
+        return v | scl << 2 | sda << 3
+
+    def _ddc_write(self, v: int) -> None:
+        d = self.ddc
+        assert d is not None
+        d.mmff20 = v & 0x13
+        d.writes.append(d.mmff20)
+        if self._ddc_wired():
+            assert d.monitor is not None
+            en = v & 0x10
+            d.monitor.step(1 if not en else v & 1, 1 if not en else v >> 1 & 1)
+
+    def _ddc_port(self) -> int | None:
+        """The I/O port of MMFF20 (E8h or E2h), None while CR6F bit 2 = 1 (MMIO only)."""
+        c6f = self.r['crtc'].get(0x6F, 0)
+        return None if c6f & 4 else (0xE2 if c6f & 2 else 0xE8)
 
     def _romwrite(self, uc: Any, access: int, address: int, size: int, value: int, user: Any) -> bool:
         """A CPU write to the ROM window C0000h: on a card the option ROM is read-only there, the
@@ -412,6 +592,9 @@ class Machine:
         """An IN from the CPU: the value the port model reads."""
         r = self.r
         self.t += 3                                     # about one ISA I/O cycle
+        if self.ddc is not None and port == self._ddc_port():
+            v = self._ddc_read()
+            return v | (v & 0x1F) << 8 if size > 1 else v
         if port == 0x9AE8 and r.get('putback'):
             self._putback()
         if r.get('asleep') and 0x3B0 <= port <= 0x3DF:
@@ -553,18 +736,29 @@ class Machine:
             if not v & 1:
                 self.r['dclk_dead'] = False
 
-    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
-        """An OUT from the CPU: the port model takes the value."""
+    def _out_first(self, port: int, size: int, val: int) -> bool:
+        """The OUTs _out takes before the card's registers: MMFF20's I/O port (attach_ddc), the
+        driver put-back at 4AE8h, the video subsystem enable (3C3h or 46E8h), and the VGA ports while
+        the card sleeps. True when the write ends there."""
         r = self.r
+        if self.ddc is not None and port == self._ddc_port():
+            self.t += 2
+            self._ddc_write(val & 0xFF)
+            return True
         if port == 0x4AE8 and r.get('putback'):
             self._putback()
         if r.get('setup_3c3') and port == 0x3C3 and size == 1:
             r['asleep'] = not val & 1                   # 3C3h bit 0: video subsystem enabled
-            return
+            return True
         if not r.get('setup_3c3') and port == 0x46E8 and size == 1:
             r['asleep'] = not val & 0x08 or bool(val & 0x10)    # bit 3 the decoders on, bit 4 setup mode:
-            return                                      # then only 102h answers (T32/64 14.6, issue #143)
-        if r.get('asleep') and 0x3B0 <= port <= 0x3DF:
+            return True                                 # then only 102h answers (T32/64 14.6, issue #143)
+        return bool(r.get('asleep')) and 0x3B0 <= port <= 0x3DF
+
+    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+        """An OUT from the CPU: the port model takes the value."""
+        r = self.r
+        if self._out_first(port, size, val):
             return
         if port == 0x9AE8:                              # a graphics engine command: not modelled (a BIOS
             if self.ge_cmds == 0:                       # that clears memory with it leaves it as it was)
@@ -942,6 +1136,8 @@ class Machine:
         (read mode 0) or the colour compare result (read mode 1: GR02 colour, GR07 colour don't care)
         into RAM, so the read returns them."""
         win = self.win
+        if self.ddc is not None and self._ddc_hit(addr, size):
+            return                                      # MMFF20 in the MMIO window (attach_ddc)
         if win[0] != 'planar':
             if win[0] == 'off':
                 uc.mem_write(addr, b'\xff' * size)

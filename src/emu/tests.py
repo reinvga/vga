@@ -116,7 +116,9 @@ Tests
                    unsupported), its results list has one line per listing of a mode, with a
                    parsed timing or the reason the mode was skipped, and every measured line (Hz, kHz,
                    lines total) must match the model's frame() for that mode; /O CR54 and SR18 show
-                   in the register dump, and /O CR03=83 too, with CR11 bit 7 back (issue #52)
+                   in the register dump, and /O CR03=83 too, with CR11 bit 7 back (issue #52); '+'
+                   sets bits and keeps the others (CR31+04 = CR31 without /O, bit 2 set), '-' clears
+                   them (SR15-FF = 00h), '+' on an AR register is refused (exit code 1; issue #282)
   vbeshow_text     VBESHOW in each VESA text mode 108h-10Ch, one check each (vbeshow_text.<mode>h): exit
                    code 0, the result line (columns x rows x 4 text, the rate within 0.5 % of VBE12_MODES,
                    the total lines), three D:INF lines and, while VBESHOW waits for its key, the white
@@ -155,6 +157,16 @@ Tests
                    functions refused, 4F0A table layout, 4F10 DPMS states, 4F15 DDC): each of the
                    eight labels exactly once, and each result may be PASS or INFO on any ROM; one
                    AH=0Eh text line for each packed and direct colour mode, all PASS
+  s3tests_ddcprobe S3TESTS /V's DDC wiring probe (issue #282): on the Trio32, Trio64 and Trio64V+ models
+                   one D:DDC record (no CR6F, #267), eight D:DDCGOP records (GOP bit n toggled in the
+                   CR5C found) and a D:DDC end record with CR55, CR5C and the DAC write index as
+                   found; one D:DDC skip record on the other chips; CR55 and CR5C as found after the
+                   run and the same log as without /V
+  s3tests_override S3TESTS /O (issue #282) with /G vesamodes: the overrides (CR54=A7, CR31+04, SR15-80)
+                   after every VESA mode set that returns 004Fh and every S3 mode set through AH=00h,
+                   once per outermost call (not inside a nested mode set), never after a standard or
+                   refused one; the override line, the INT 10h vector back at the end; '+' on AR
+                   refused
   s3tests_vbe      S3TESTS's VBE function lines alone (window B and the standard modes in CR31, CR35,
                    CR51 and CR6A, 4F10h SR0D sync control, 4F14 S3 OEM functions with the refresh rates
                    measured, the DCLK VCO): each of the four once, PASS or INFO
@@ -227,6 +239,18 @@ Tests
   vgaregs_plain    VGAREGS and VGAREGSW without a Trio64-family PCI device (#269): no SR or CR data
                    register written (no S3 lock touched), SR00-04, CR00-18 and GR00-08 read as the
                    model holds them, "--" for the rest, the same snapshot from both
+  ddcread          DDCREAD.COM (issue #282) with the emulator's MMFF20 and DDC2 monitor model (vgaemu
+                   attach_ddc, DdcMonitor) on the Trio64V+, V2 and UV+: every pass reads the monitor's
+                   128 bytes (sum 00, header ok); with no monitor NACK at A0h in every pass; on a board
+                   gating the lines with CR5C bits 1-0 only passes 2, 4 and 5 (and 9 on the V2); passes
+                   9 and 10 (I/O port) only on the V2, a SKIP line on the V+ and UV+ (CR6F not read,
+                   #267); CR38/39/53/5C, SR0D/1C, the 3D4h index and MMFF20 left as found. On the
+                   Trio32 and Trio64: nothing probed, exit 1
+  vbe_ddc          (emulator only, Trio64V+/V2/UV+ models) 4F15h with the same model: with a monitor BL=00h
+                   reports DDC2 and BL=01h returns the monitor's 128 bytes (A0h, then A1h); without one
+                   no DDC level and no EDID; registers that are not outputs, MMFF20's lines, CR53 and
+                   CR6F as found (part C VBE-100 to VBE-113, VBE-121 to VBE-127); SKIP on the Trio32
+                   and Trio64 models and on a BIOS without VBE/DDC. Expected to fail until #136
   nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
                    modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
                    ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
@@ -329,7 +353,7 @@ import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, tim
 from typing import Any, Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vgaemu import ComResult, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
+from vgaemu import ComResult, DdcMonitor, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_INSN, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_EBP, UC_X86_REG_IP, UC_X86_REG_SI, UC_X86_REG_DI, UC_X86_REG_BP,
@@ -1052,7 +1076,9 @@ def t_vbeshow(c: Ctx) -> None:
     cancels; /R /S runs every mode of the 4F00h list without keys, one results line per listing
     (a parsed timing or the reason it was skipped), each measured line equal to the model's frame()
     within 1 Hz and 1 kHz; /O CR54=1F SR18=40 show in the register dump, and /O CR03=83 with CR11
-    bit 7 lifted for the write and put back (issue #52)."""
+    bit 7 lifted for the write and put back (issue #52); /O CR31+04 sets bit 2 and keeps the others
+    (CR31 without /O, bit 2 set), /O SR15-FF clears them (00h), '+' on an AR register is refused
+    (exit code 1; issue #282)."""
     com = c.tool('VBESHOW.COM')
     v = ' /V' if has_verbose() else ''
     r1 = c.machine().run_com(com, '101' + v)
@@ -1135,6 +1161,21 @@ def t_vbeshow(c: Ctx) -> None:
     check(rp.exit == ('exit', 0) and l00 and l00[-1][5] == '83',
           'VBESHOW /O CR03=83: CR03 not overridden in the register dump (CR11 bit 7 not lifted)')
     check(l00 and int(l00[-1][2 + 0x11], 16) & 0x80, 'VBESHOW /O CR03=83: CR11 bit 7 not put back')
+    # '+' sets bits and keeps the others, '-' clears them (issue #282: CR31 bit 2 on any ROM's CR31);
+    # '+' on an AR register is refused (reading AR needs the palette address source bit cleared)
+    rpm = c.machine().run_com(com, '101 /O CR31+04 /O SR15-FF /S /V')
+    rq = c.machine().run_com(com, '101 /S /V')
+    lpm = check_dbg(rpm.files.get('VBESHOW.DBG'), 'VBESHOW.DBG /O +-')
+    lq = check_dbg(rq.files.get('VBESHOW.DBG'), 'VBESHOW.DBG')
+
+    def reg(lpm: list[str], row: str, i: int) -> int:
+        return int([l for l in lpm if l.startswith('D:REG %s:' % row)][-1].split()[2 + i], 16)
+    check(rpm.exit == ('exit', 0) and b'override CR31+04 SR15-FF' in rpm.stdout,
+          'VBESHOW /O +-: no override line %r' % bytes(rpm.stdout)[:80])
+    check(reg(lpm, 'CR30', 1) == reg(lq, 'CR30', 1) | 0x04 and reg(lpm, 'SR00', 0x15) == 0,
+          'VBESHOW /O +-: CR31 %02X (without /O %02X), SR15 %02X'
+          % (reg(lpm, 'CR30', 1), reg(lq, 'CR30', 1), reg(lpm, 'SR00', 0x15)))
+    check(c.machine().run_com(com, '101 /O AR10+01 /S').exit == ('exit', 1), "VBESHOW /O AR10+01: '+' on AR not refused")
     if v:
         r0 = c.machine().run_com(com, '101 /S')
         check(no_time(r1.stdout) == no_time(r0.stdout), 'output differs without /V')
@@ -2132,13 +2173,21 @@ def t_validate_vga(c: Ctx) -> str:
     line in the category of its mode, at least 21 mode and 35 function lines, every line PASS but
     the known WARN 01 lines (mode 10h and AX=1130h BH=2, AX=1120h-1124h: no 8x14 font; modes 07h and
     0Fh: the mono palette), one check each (validate_vga.<category>.<check>); with /V the same output
-    as /S and VALIDATE.DBG with a D:TEST record per test."""
+    as /S and VALIDATE.DBG with a D:TEST record per test. The INT 1Fh vector is the same before and
+    after the run (#288: the AX=1120h test left it pointing into VALIDATE)."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_vga(tmp)
     v = '/V' if has_verbose() else ''
-    r0 = c.machine().run_com(com, v)
+    m0 = c.machine()
+    i1f = bytes(m0.mem(0x7C, 4))
+    r0 = m0.run_com(com, v)
     c.save('VALVGA', r0)
     check(r0.exit and r0.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r0.exit,))
+    # the machine as found (src/tools/CLAUDE.md): the AX=1120h test points INT 1Fh at a font inside
+    # VALIDATE and a mode set does not reset it, so the test puts it back (#288)
+    after1f = bytes(m0.mem(0x7C, 4))
+    check(after1f == i1f, 'VALIDATE left INT 1Fh at %04X:%04X, found %04X:%04X (#288)'
+          % (struct.unpack('<HH', after1f)[::-1] + struct.unpack('<HH', i1f)[::-1]))
     tl = tagged(r0.stdout.decode('latin1'), 'VALIDATE')
     skips_counted(r0.stdout.decode('latin1'), 'VALIDATE')
     tests = [l for _, l in tl]
@@ -2651,6 +2700,296 @@ def t_vgaregs_plain(c: Ctx) -> str:
         check(got == want_rows, '%s snapshot:\n%s\nexpected:\n%s' % (tool, '\n'.join(got), '\n'.join(want_rows)))
         check('PCI00: n/a' in lines, '%s: PCI line %s' % (tool, [l for l in lines if l.startswith('PCI')]))
     return 'no lock written, SR00-04 CR00-18 GR00-08 read, the rest "--", DOS and Win32 equal'
+
+
+def ddc_edid() -> bytes:
+    """A test EDID block 0 for the DdcMonitor: the header 00 FF FF FF FF FF FF 00, 119 bytes that differ
+    from one another in a fixed pattern, and the last byte making the sum of the 128 bytes 00h (VESA
+    EDID, RBIL table 00127). Not a real monitor's EDID: the tests only follow the bytes through."""
+    edid = bytearray([0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00] + [(i * 37 + 11) & 0xFF for i in range(8, 127)])
+    edid.append(-sum(edid) & 0xFF)
+    return bytes(edid)
+
+
+def ddcread_board(c: Ctx, com: bytes, name: str, mon: bool, gate: bool, edids: tuple[int, ...]) -> str:
+    """One DDCREAD run of t_ddcread on a fresh machine with attach_ddc(monitor if mon, gate): the passes
+    in edids read the 128 bytes, every other pass gets NACK at A0h, and the registers are left as
+    found."""
+    edid = ddc_edid()
+    want = ''.join('  EDID %02X: %s\r\n' % (o, ' '.join('%02X' % b for b in edid[o:o + 16])) for o in range(0, 128, 16))
+    v2 = Machine.chip == 'v2'
+    m = c.machine()
+    d = m.attach_ddc(DdcMonitor(edid) if mon else None, gate)
+    cr, sq = m.r['crtc'], m.r['seq']
+    if gate:                        # the board's lines start disconnected (whatever POST left in CR5C)
+        cr[0x5C] = cr.get(0x5C, 0) & ~3
+    before = {k: cr.get(k, 0) for k in (0x38, 0x39, 0x53, 0x5C)}
+    sbefore = {k: sq.get(k, 0) for k in (0x0D, 0x1C)}
+    idx = m.r.get('ci')
+    r = m.run_com(com, '', name='DDCREAD.COM')
+    c.save('DDCREAD-' + name, r)
+    out = bytes(r.stdout).decode('latin1')
+    check(r.exit == ('exit', 0), '%s: exit %s' % (name, r.exit))
+    check(out.startswith('DDCREAD '), '%s: first line %r, expected the version line' % (name, out[:60]))
+    hdr = 'CR6F=%s CR53=%02X CR5C=%02X SR0D=%02X SR1C=%02X\r\n' % (
+        '%02X' % cr.get(0x6F, 0) if v2 else '--', before[0x53], before[0x5C], sbefore[0x0D], sbefore[0x1C])
+    check(hdr in out, '%s: chip line without %r: %r' % (name, hdr, out[:200]))
+    n = 10 if v2 else 8
+    blocks = out.split('Pass ')[1:]
+    check(len(blocks) == n, '%s: %d passes, expected %d' % (name, len(blocks), n))
+    check(v2 or 'Passes 9 and 10 (I/O port) SKIP: CR6F is not read' in out,
+          '%s: no SKIP line for passes 9 and 10 (CR6F not read, #267)' % name)
+    for k, b in enumerate(blocks, 1):
+        if k in edids:
+            check('A0h=ACK 00h=ACK A1h=ACK' in b and want in b and 'EDID sum=00 header=ok' in b,
+                  '%s pass %d: no EDID read:\n%s' % (name, k, b))
+        else:
+            check('A0h=NACK' in b and 'EDID 00:' not in b and 'no answer at A0h' in b,
+                  '%s pass %d: expected NACK at A0h:\n%s' % (name, k, b))
+    check('Summary: %d of %d passes read an EDID' % (len(edids), n) in out, '%s: summary: %r' % (name, out[-80:]))
+    if d.monitor is not None:
+        acks = d.monitor.acks
+        check(acks.count(0xA0) == len(edids) and acks.count(0xA1) == len(edids),
+              '%s: the monitor acknowledged %s, expected A0h and A1h %d times'
+              % (name, ' '.join('%02X' % a for a in acks), len(edids)))
+    after = {k: cr.get(k, 0) for k in before}
+    safter = {k: sq.get(k, 0) for k in sbefore}
+    check(after == before and safter == sbefore and d.mmff20 == 0 and m.r.get('ci') == idx,
+          '%s: left CR38/39/53/5C %s (found %s), SR0D/1C %s (found %s), MMFF20 %02X, 3D4h index %s (found %s)'
+          % (name, after, before, safter, sbefore, d.mmff20, m.r.get('ci'), idx))
+    return '%s %d EDID' % (name, len(edids))
+
+
+def t_ddcread(c: Ctx) -> str:
+    """DDCREAD.COM (issue #282) on a model with the serial port register MMFF20 (Machine.attach_ddc) and
+    a DDC2 monitor on its lines (DdcMonitor, ddc_edid): on the Trio64V+, V2 and UV+ models every pass
+    gets ACK at A0h, 00h and A1h and prints the 128 bytes, the sum 00 and the header ok (MMIO: 1 as
+    found, 2 SR0D bits 1-0 cleared and CR5C bits 1-0 set, 3 SR0D and SR1C bits 1-0 cleared, 4 and 5 one
+    SR0D bit, 6 to 8 CR5C bits 1-0 = 01b, 10b, 00b; on the Trio64V2 also the I/O port E8h: 9 as 2, 10
+    as 3; on the Trio64V+ and UV+ CR6F is not read (#267), so passes 9 and 10 are one SKIP line; the
+    model does not hold the clock with SR0D, so every pass reads); with no monitor every pass prints
+    NACK at A0h and no EDID; on a board that connects the lines only while CR5C bits 1-0 = 11b (a test
+    fixture, which starts with them clear) only passes 2, 4, 5 (and 9) read it. DDCREAD leaves CR53,
+    CR5C, SR0D, SR1C, CR38, CR39, the 3D4h index and MMFF20 as found. On the Trio32 and Trio64 models
+    (no MMFF20, the data books) it probes nothing and exits 1. Every expectation is the EDID the
+    fixture holds, the EDID header and checksum (VESA) and MMFF20 as the data book defines it."""
+    com = c.tool('DDCREAD.COM')
+    h = c.machine().run_com(com, '/H', name='DDCREAD.COM')
+    check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'DDCREAD '),
+          '/H ended with %s, %r' % (h.exit, bytes(h.stdout)[:60]))
+    if not CHIPS[Machine.chip]['mmff20']:
+        r = c.machine().run_com(com, '', name='DDCREAD.COM')
+        c.save('DDCREAD', r)
+        out = bytes(r.stdout).decode('latin1')
+        check(r.exit == ('exit', 1) and 'no serial port register MMFF20' in out,
+              'on %s: exit %s, output %r' % (Machine.chip, r.exit, out[-200:]))
+        check(out.startswith('DDCREAD '), 'first line %r, expected the version line' % out[:60])
+        return 'no MMFF20 on the %s: nothing probed, exit 1' % CHIPS[Machine.chip]['name']
+    v2 = Machine.chip == 'v2'
+    every = tuple(range(1, 11 if v2 else 9))
+    gated = (2, 4, 5, 9) if v2 else (2, 4, 5)
+    return ', '.join(ddcread_board(c, com, name, mon, gate, edids) for name, mon, gate, edids in (
+        ('monitor', True, False, every), ('none', False, False, ()), ('gated', True, True, gated)))
+
+
+def vbe_ddc_call(m: Machine, d: Any, name: str, found: dict[int, int], bl: int, cx: int, dx: int) -> tuple[dict[str, int], bytes]:
+    """One 4F15h call of t_vbe_ddc with a buffer of 55h around the 128 bytes at ES:DI; the registers
+    that are not outputs, MMFF20's lines, CR53/CR6F and the bytes around the buffer checked. Returns the
+    registers and the 128 bytes."""
+    buf, pad = 0x30000, 0x10
+    m.mu.mem_write(buf, b'\x55' * (128 + 2 * pad))
+    regs = int10x(m, 0x4F15, bx=bl, cx=cx, dx=dx, si=0x2222, di=pad, bp=0x3333, es=buf >> 4)
+    want = dict(cx=cx, dx=dx, si=0x2222, di=pad, bp=0x3333, es=buf >> 4)
+    bad = ['%s=%04X' % (k.upper(), regs[k]) for k in want if regs[k] != want[k]]
+    check(not bad, '%s, BL=%02Xh: %s changed (given %s)' % (
+        name, bl, ' '.join(bad), ' '.join('%s=%04X' % (k.upper(), v) for k, v in want.items())))
+    check(not d.mmff20 & 0x10 or d.mmff20 & 3 == 3,
+          '%s, BL=%02Xh: MMFF20 left at %02Xh, a line still driven low' % (name, bl, d.mmff20))
+    cr = m.r['crtc']
+    now = {k: cr.get(k, 0) for k in found}
+    check(now == found, '%s, BL=%02Xh: CR53/CR6F %s, found %s' % (
+        name, bl, ' '.join('%02X' % v for v in now.values()), ' '.join('%02X' % v for v in found.values())))
+    mem = bytes(m.mu.mem_read(buf, 128 + 2 * pad))
+    check(mem[:pad] == b'\x55' * pad and mem[-pad:] == b'\x55' * pad,
+          '%s, BL=%02Xh: bytes written outside the 128 at ES:DI' % (name, bl))
+    return regs, mem[pad:pad + 128]
+
+
+def t_vbe_ddc(c: Ctx) -> str:
+    """(emulator only) VBE/DDC 4F15h with the emulator's MMFF20 and DDC2 monitor model (attach_ddc,
+    DdcMonitor holding ddc_edid) on the Trio64V+, V2 and UV+ models: part C VBE-100 to VBE-103 and
+    VBE-110 to VBE-113 (Trio64V+), VBE-121 to VBE-125 and VBE-127 (Trio64V2), the rows the emulator can
+    judge (issue #282, for #136). With the monitor attached, BL = 00h returns AX = 004Fh with BL bit 1
+    = 1 (DDC2; a BIOS whose BL = 00h does not return 004Fh offers no VBE/DDC: SKIP); BL = 01h with CX
+    = DX = 0000h returns AX = 004Fh and the monitor's 128 bytes at ES:DI unchanged, nothing written
+    before or after them, the monitor addressed as A0h and then A1h (VBE-103); without a monitor BL =
+    00h reports no DDC level (AX other than 004Fh, or BL bits 1-0 = 00b) and BL = 01h returns an AX
+    other than 004Fh with the buffer as it was; after every call CX, DX, SI, DI, BP and ES (not
+    outputs) as given, MMFF20's lines released (bits 1-0 = 11b, or bit 4 = 0; I2C: a free bus has both
+    lines HIGH), CR53 and CR6F as found (an MMIO window left open would hide video memory, V+ 15.3.1).
+    Not judged here (project design choices of part C, reported in the result only): the answer of
+    VBE-84 without a monitor (AX = 004Fh, BX = 0000h) and the 3D4h index after the call. The Trio32 and
+    Trio64 models have no MMFF20 (their boards' DDC lines through the General Output and Input Ports
+    are not modelled): SKIP."""
+    if not CHIPS[Machine.chip]['mmff20']:
+        raise Skip('no serial port register MMFF20 on the %s model (DDC through the General Output and '
+                   'Input Ports is not modelled)' % CHIPS[Machine.chip]['name'])
+    edid = ddc_edid()
+    res = []
+    for mon in (True, False):
+        m = c.machine()
+        d = m.attach_ddc(DdcMonitor(edid) if mon else None)
+        found = {k: m.r['crtc'].get(k, 0) for k in (0x53, 0x6F)}
+        ci = m.r['ci']
+        name = 'monitor' if mon else 'none'
+        r0, b0 = vbe_ddc_call(m, d, name, found, 0, 0x1234, 0x5678)
+        check(b0 == b'\x55' * 128, '%s, BL=00h: wrote to ES:DI' % name)
+        if d.monitor is not None:
+            if r0['ax'] != 0x004F:
+                raise Skip('4F15h BL=00h returns AX=%04Xh with a DDC2 monitor attached: the BIOS offers '
+                           'no VBE/DDC' % r0['ax'])
+            check(r0['bx'] & 2, 'monitor, BL=00h: AX=004Fh BX=%04Xh, DDC2 (BL bit 1) not reported '
+                  'although the monitor answers at A0h' % r0['bx'])
+            d.monitor.acks.clear()
+            r1, b1 = vbe_ddc_call(m, d, name, found, 1, 0, 0)
+            check(r1['ax'] == 0x004F, 'monitor, BL=01h: AX=%04Xh, expected 004Fh' % r1['ax'])
+            check(b1 == edid, 'monitor, BL=01h: the 128 bytes at ES:DI differ from the monitor\'s, first at '
+                  'offset %02Xh' % next((i for i in range(128) if b1[i] != edid[i]), 0))
+            check(d.monitor.acks[:2] == [0xA0, 0xA1], 'monitor, BL=01h: the monitor was addressed as %s, '
+                  'expected A0h, then A1h' % ' '.join('%02Xh' % a for a in d.monitor.acks))
+        else:
+            check(r0['ax'] != 0x004F or not r0['bx'] & 3,
+                  'no monitor, BL=00h: AX=004Fh BX=%04Xh reports a DDC level with nothing on the lines' % r0['bx'])
+            r1, b1 = vbe_ddc_call(m, d, name, found, 1, 0, 0)
+            check(r1['ax'] != 0x004F, 'no monitor, BL=01h: AX=004Fh with nothing on the lines')
+            check(b1 == b'\x55' * 128, 'no monitor, BL=01h: the buffer at ES:DI was changed')
+        res.append('%s: BL=00h AX=%04X BX=%04X, BL=01h AX=%04X, 3D4h index %02Xh (found %02Xh)'
+                   % (name, r0['ax'], r0['bx'], r1['ax'], m.r['ci'], ci))
+    return '; '.join(res)
+
+
+def check_ddcprobe(dl: list[str]) -> str:
+    """S3TESTS /V's DDC wiring probe (ddcprobe, issue #282): on a Trio32, Trio64 or Trio64V+ model one
+    D:DDC record with the values found (no CR6F: #267), eight D:DDCGOP records (bit n toggled in the
+    value found, the GIP read at once, after about 20 us, 1 ms and 10 ms and after the restore) and a
+    D:DDC end record whose CR55, CR5C and DAC write index equal the values found (the probe leaves
+    them as found); on the other chips one D:DDC skip record and nothing else."""
+    rec = [l.split() for l in dl if l.startswith('D:DDC')]
+    if Machine.chip not in ('trio32', 'trio64', 'vplus'):
+        check(len(rec) == 1 and rec[0][1] == 'skip', 'D:DDC: expected one skip record, got %r' % rec)
+        return 'skip record'
+
+    def kv(r: list[str]) -> dict[str, str]:
+        return dict(f.split('=', 1) for f in r if '=' in f)
+    first = [kv(r) for r in rec if r[0] == 'D:DDC' and r[1].startswith('chip=')]
+    end = [kv(r) for r in rec if r[0] == 'D:DDC' and r[1] == 'end']
+    gop = [kv(r) for r in rec if r[0] == 'D:DDCGOP']
+    check(len(first) == 1 and len(end) == 1 and len(gop) == 8, 'D:DDC records: %r' % rec)
+    f, e = first[0], end[0]
+    check('cr6f' not in f, 'D:DDC reads CR6F (#267): %r' % f)
+    for k in ('cr55', 'cr5c', 'idx'):
+        check(f[k] == e[k], 'D:DDC end %s=%s, found %s' % (k, e[k], f[k]))
+    for n, g in enumerate(gop):
+        check(int(g['b'], 16) == n and int(g['gop'], 16) == int(f['cr5c'], 16) ^ (1 << n),
+              'D:DDCGOP %d: %r' % (n, g))
+        check(all(k in g for k in ('g0', 'gip', 'g1m', 'g10m', 'back')),
+              'D:DDCGOP %d: the GIP read times g0, gip, g1m, g10m, back: %r' % (n, g))
+    return '%d D:DDCGOP records' % len(gop)
+
+
+def t_s3tests_ddcprobe(c: Ctx) -> str:
+    """S3TESTS /V's DDC wiring probe (issue #282, from VALIDATE of cleanroom export 94d83ea): the D:DDC
+    records of check_ddcprobe, CR55, CR5C and the 3D4h index as found after the run, and the same
+    output as without /V (the probe writes nothing to the log)."""
+    com = c.tool('S3TESTS.COM')
+    m = c.machine()
+    cr = m.r['crtc']
+    before = {k: cr.get(k, 0) for k in (0x55, 0x5C)}
+    r = m.run_com(com, '/S /V /G post')
+    c.save('S3DDC', r)
+    check(r.exit is not None and r.exit[0] == 'exit', 'S3TESTS /V did not end: %s' % (r.exit,))
+    res = check_ddcprobe(check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG'))
+    after = {k: cr.get(k, 0) for k in before}
+    check(after == before, 'S3TESTS /V left CR55/CR5C %s, found %s' % (after, before))
+    r0 = c.machine().run_com(com, '/S /G post')
+    check(no_time(r0.stdout) == no_time(r.stdout), 'S3TESTS output differs with /V (the DDC probe)')
+    return res
+
+
+def build_s3tests_map(tmp: str) -> tuple[bytes, dict[str, int]]:
+    """S3TESTS as built, with a NASM symbol map, for t_s3tests_override. Returns the program and
+    {symbol: offset in its segment}."""
+    com = build_validate_cut(tmp, 's3over', [('bits 16\norg 0x100\n', '[map symbols s3over.map]\nbits 16\norg 0x100\n')],
+                             's3tests')
+    syms = {}
+    for l in open(os.path.join(tmp, 's3over.map')):
+        f = l.split()
+        if len(f) == 3 and re.fullmatch('[0-9A-F]+', f[0]) and re.fullmatch('[0-9A-F]+', f[1]):
+            syms[f[2]] = int(f[1], 16)
+    return com, syms
+
+
+def t_s3tests_override(c: Ctx) -> str:
+    """S3TESTS /O (issue #282, from VALIDATE of cleanroom export 94d83ea), with /G vesamodes (its VESA
+    mode sets and the S3 modes through AH=00h): the overrides are applied after every VESA mode set
+    that returns 004Fh and every S3 mode set through AH=00h (AL bits 6-0 above 13h), when the outermost
+    mode set returns, and never after a standard mode set, a refused 4F02h or a mode set the BIOS makes
+    inside another one. Code hooks on the hook's own labels (from a NASM map): at ovi10.go the call
+    must be one of those mode sets; at ovi10.na ovapply must have run exactly when the depth is 0 and
+    the call succeeded, and then CR54 = A7h (=), CR31 bit 2 = 1 (+) and SR15 bit 7 = 0 (-). The run
+    ends cleanly with the INT 10h vector the BIOS had, the log names the overrides once, and at least
+    one S3 mode set went through AH=00h (6Ah on the Trio64V2, 49h and 4Bh on the others, #280)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com, syms = build_s3tests_map(tmp)
+    m = c.machine()
+    seg = 0x2000
+    ivt10 = bytes(m.mem(0x40, 4))
+    go, na, ap, dep = (seg * 16 + syms[k] for k in ('ovi10.go', 'ovi10.na', 'ovapply', 'ovdepth'))
+    ev: dict[str, Any] = {'go': [], 'na': [], 'applied': 0}
+
+    def at_go(uc: Any, addr: int, size: int, ud: Any) -> None:
+        ev['go'].append((uc.reg_read(UC_X86_REG_AX), uc.reg_read(UC_X86_REG_BX)))
+
+    def at_ap(uc: Any, addr: int, size: int, ud: Any) -> None:
+        ev['applied'] += 1
+
+    def at_na(uc: Any, addr: int, size: int, ud: Any) -> None:
+        ss, bp = uc.reg_read(UC_X86_REG_SS), uc.reg_read(UC_X86_REG_BP)
+        fn = struct.unpack('<H', uc.mem_read(ss * 16 + ((bp + 2) & 0xFFFF), 2))[0]
+        cr, sr = m.r['crtc'], m.r['seq']
+        ev['na'].append((fn, uc.reg_read(UC_X86_REG_AX), uc.mem_read(dep, 1)[0], ev['applied'],
+                         cr.get(0x54, 0), cr.get(0x31, 0), sr.get(0x15, 0)))
+        ev['applied'] = 0
+    for a, f in ((go, at_go), (na, at_na), (ap, at_ap)):
+        m.mu.hook_add(UC_HOOK_CODE, f, None, a, a)
+    r = m.run_com(com, '/O CR54=A7 /O CR31+04 /O SR15-80 /V /S /G vesamodes', seg=seg)
+    c.save('S3OVER', r)
+    check(r.exit is not None and r.exit[0] == 'exit', 'S3TESTS /O did not end: %s' % (r.exit,))
+    lines = [l for l in r.stdout.decode('latin1').split('\r\n') if l.startswith('Register overrides')]
+    check(lines == ['Register overrides after every VESA and S3 mode set (/O): CR54=A7 CR31+04 SR15-80'],
+          '/O log line: %r' % lines)
+    check(bytes(m.mem(0x40, 4)) == ivt10, 'INT 10h vector after the run %s, the BIOS had %s'
+          % (bytes(m.mem(0x40, 4)).hex(), ivt10.hex()))
+    for ax, bx in ev['go']:
+        ok = (ax == 0x4F02 and (bx & 0x1FF) >= 0x100) or (ax >> 8 == 0 and (ax & 0x7F) > 0x13)
+        check(ok, 'ovi10 took AX=%04X BX=%04X as a mode set to override' % (ax, bx))
+    check(len(ev['na']) == len(ev['go']), '%d mode sets entered, %d left' % (len(ev['go']), len(ev['na'])))
+    done = 0
+    for fn, ax, depth, applied, cr54, cr31, sr15 in ev['na']:
+        want = depth == 0 and (fn != 0x4F02 or ax == 0x004F)
+        check(applied == (1 if want else 0), 'function %04X returned AX=%04X at depth %d: ovapply ran %d times'
+              % (fn, ax, depth, applied))
+        if want:
+            done += 1
+            check(cr54 == 0xA7 and cr31 & 0x04 and not sr15 & 0x80,
+                  'after function %04X: CR54=%02X CR31=%02X SR15=%02X, expected A7, bit 2 set, bit 7 clear'
+                  % (fn, cr54, cr31, sr15))
+    check(done > 0, 'no mode set was overridden')
+    s3 = sum(1 for fn, *_ in ev['na'] if fn >> 8 == 0)
+    check(s3 > 0, 'no S3 mode set through AH=00h (6Ah, 49h, 4Bh)')
+    bad = c.machine().run_com(com, '/O AR10+01 /S /G post')
+    check(bad.exit == ('exit', 1), "S3TESTS /O AR10+01: '+' on AR not refused (%s)" % (bad.exit,))
+    return '%d mode sets overridden (%d through AH=00h), %d not' % (done, s3, len(ev['na']) - done)
 
 
 def t_dos_exe(c: Ctx) -> str:
@@ -4284,10 +4623,10 @@ def t_tool_cr6f(c: Ctx) -> str:
     """Issue #267: on the STB Powergraph 64 (Trio64V+, CR2F 41h) a read of CR6F leaves CR38 = CR39 = 10h
     until the next POST, whatever is written to them (DEBUG probes T38E and T38F on the card). On the
     Trio64V+ model no tool reads CR6F: VGAREGS and the /V D:REG dump show it as "--". On the other models
-    the dumps read it (VGAREGS, and VALIDATE, S3TESTS, VBESHOW with /V), and chipfind (NEXTNAME) only on
-    the Trio64V2, for the DX/GX split. The model counts the CR6F reads."""
+    the dumps read it (VGAREGS, and VALIDATE, S3TESTS, VBESHOW with /V), and chipfind (NEXTNAME, DDCREAD)
+    only on the Trio64V2, for the DX/GX split. The model counts the CR6F reads."""
     vp, v2 = Machine.chip == 'vplus', Machine.chip == 'v2'
-    runs = (('NEXTNAME', '', v2), ('VGAREGS', 'T', True), ('S3TESTS', '/S /V /G post', True),
+    runs = (('NEXTNAME', '', v2), ('DDCREAD', '', v2), ('VGAREGS', 'T', True), ('S3TESTS', '/S /V /G post', True),
             ('VALIDATE', '/S /V /G post', True), ('VBESHOW', '101 /S /V', True))
     for tool, args, reads in runs:
         m = c.machine()
@@ -6270,9 +6609,9 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('dacdump', t_dacdump), ('nextname', t_nextname), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -6301,6 +6640,8 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
 # like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. One now: S3M-7's 4F03h.
 EXPECTED_FAIL = {
+    'vbe_ddc': 'VBE/DDC 4F15h through MMFF20 (issue #136, the Trio64V+ first): the ROM answers BL=00h with no DDC level '
+               '(VBE-84) and reads no EDID',
     'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, the owner\'s decision of 5 December '
                                 '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
                                 'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
@@ -6326,6 +6667,8 @@ TAGS = {
     'validate_pass2': 'vga vbe card cleanroom clean',
     's3tests_vlog': 'vbe s3 tools card vram cleanroom clean', 's3tests_vbe': 's3 vbe card vram cleanroom clean',
     's3tests_winb': 's3 vbe card cleanroom clean',
+    's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
+    'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
     'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
