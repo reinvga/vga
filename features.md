@@ -113,6 +113,10 @@ Not offered: 106h and 118h-11Bh, whose pixel clocks are above the chip's limit. 
 2 MB is listed on a 1 MB card, marked as not supported, and cannot be set. The display FIFO is set
 for each mode and the build's memory clock.
 
+Each mode also has an AH=00h number of its own; 49h and 4Bh set 101h and 103h, as some games' S3
+drivers expect. 4F02h takes these numbers too, and the S3 numbers 0201h and 0203h as 0101h and
+0103h.
+
 ### Output in VESA modes and the graphics engine
 
 - The BIOS text and pixel calls (AH=06h-0Eh, 13h) work in every VESA mode except 104h: the text

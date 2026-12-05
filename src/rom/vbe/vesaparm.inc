@@ -20,7 +20,7 @@
 ;   timing DMT: 40.000 MHz, H 800/40/128/88 +, V 600/1/4/23 +
 ;   DCLK 40.091 MHz (M 54 N 3 R 2): 37.96 kHz, 60.45 Hz; HT 132, active 100, sync 105-121, blank 100-130 character clocks
 ;   memory 240000 bytes (fits 1 MB), refresh 2 a line, FIFO M 31 (1 MB: 31)
-; 103h: 800x600 pixels, 256 colours, packed; AH=00h 42h
+; 103h: 800x600 pixels, 256 colours, packed; AH=00h 4Bh
 ;   timing DMT: 40.000 MHz, H 800/40/128/88 +, V 600/1/4/23 +
 ;   DCLK 40.091 MHz (M 54 N 3 R 2): 37.96 kHz, 60.45 Hz; HT 132, active 100, sync 105-121, blank 100-130 character clocks
 ;   memory 480000 bytes (fits 1 MB), refresh 2 a line, FIFO M 18 (1 MB: 8)
@@ -48,7 +48,7 @@
 ;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 +, V 350/37/2/60 -
 ;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 70.72 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 11352 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
-; 10Bh: 132x50 chars, 8x8 cells, text; AH=00h 49h
+; 10Bh: 132x50 chars, 8x8 cells, text; AH=00h 56h
 ;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 400/12/2/35 +
 ;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 70.72 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 13200 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
@@ -56,7 +56,7 @@
 ;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 480/10/2/33 -
 ;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 60.48 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 15840 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
-; 10Dh: 320x200 pixels, 15 bpp direct colour; AH=00h 4Bh
+; 10Dh: 320x200 pixels, 15 bpp direct colour; AH=00h 42h
 ;   timing IBM 400 lines / 2: 12.588 MHz, H 320/8/48/24 -, V 400/12/2/35 +, double-scanned
 ;   DCLK 25.057 MHz (M 40 N 1 R 3), / 2 by SR15 bit 4: 31.32 kHz, 69.76 Hz; HT 100, active 80, sync 82-94, blank 80-98 character clocks
 ;   memory 128000 bytes (fits 1 MB), refresh 3 a line, FIFO M 30 (1 MB: 14)
@@ -121,7 +121,7 @@ vesa_modes:
         dw 0x0102, vesa_info_2, vesa_parms_2, vesa_cr_1, vesa_sr_1
         dd 240000
         db 0xF8                 ; CR54 with 1 MB: FIFO M = 31 (issue #156)
-        db 0x42, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_COL256 | ST_480 | ST_PAGES1
+        db 0x4B, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_COL256 | ST_480 | ST_PAGES1
         dw 0x0103, vesa_info_3, vesa_parms_3, vesa_cr_2, vesa_sr_2
         dd 480000
         db 0x40                 ; CR54 with 1 MB: FIFO M = 8 (issue #156)
@@ -149,7 +149,7 @@ vesa_modes:
         dw 0x010A, vesa_info_9, vesa_parms_9, vesa_cr_5, vesa_sr_7
         dd 0
         db 0xF8                 ; CR54 with 1 MB: FIFO M = 31 (issue #156)
-        db 0x49, 0, 0, 0, 0x29, 0x30, TM_VESA, ST_COL16 | ST_400 | ST_PAGES2
+        db 0x56, 0, 0, 0, 0x29, 0x30, TM_VESA, ST_COL16 | ST_400 | ST_PAGES2
         dw 0x010B, vesa_info_10, vesa_parms_10, vesa_cr_5, vesa_sr_7
         dd 0
         db 0xF8                 ; CR54 with 1 MB: FIFO M = 31 (issue #156)
@@ -157,7 +157,7 @@ vesa_modes:
         dw 0x010C, vesa_info_11, vesa_parms_11, vesa_cr_5, vesa_sr_7
         dd 0
         db 0xF8                 ; CR54 with 1 MB: FIFO M = 31 (issue #156)
-        db 0x4B, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_COL32K | ST_400 | ST_PAGES1
+        db 0x42, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_COL32K | ST_400 | ST_PAGES1
         dw 0x010D, vesa_info_12, vesa_parms_12, vesa_cr_6, vesa_sr_8
         dd 128000
         db 0x70                 ; CR54 with 1 MB: FIFO M = 14 (issue #156)

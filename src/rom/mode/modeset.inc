@@ -44,7 +44,8 @@
 ; written plainly.
 
 ; ---------------------------------------------------------------------------
-; AH=00h: set mode AL (bits 6-0); AL bit 7 = 1 keeps video memory (B00-1, B00-4).
+; AH=00h: set mode AL (bits 6-0); AL bit 7 = 1 keeps video memory (B00-1, B00-4). 49h sets 101h
+; as 40h does (mode_row, S3M-2).
 ; ---------------------------------------------------------------------------
 i10_set_mode:
         mov al, [bp+CALLER_AL]
@@ -55,7 +56,9 @@ i10_set_mode:
         jz .set
         call vesa_fits          ; a VESA mode whose picture does not fit: returns as it came, as
         jc int10_return         ;   4F02h refuses it (spec C VBE-12; project choice for AH=00h)
-.set:   mov al, [bp+CALLER_AL]
+.set:   mov ah, [bp+CALLER_AL]
+        and ah, VIDEO_CTL_KEEP_MEM
+        or al, ah               ; AL = the mode's own number (mode_row), the caller's bit 7
         call set_mode
         jmp int10_return
 

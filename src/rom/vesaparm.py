@@ -112,7 +112,10 @@ The rules each value follows (spec B unless named):
   The rule stays in the code for any text mode above 40 MHz, but none is defined.
 
 The ROM's own AH=00h numbers (VBE12 3: "it is up to the OEM to define this number"): 40h for 101h
-(spec C VBE-45), 6Ah for 102h (VBE12 4: VESA's 7-bit number), the others 41h-55h in list order.
+(spec C VBE-45), 6Ah for 102h (VBE12 4: VESA's 7-bit number), 4Bh for 103h (spec C S3M-2: Pinball
+Illusions' S3 driver sets 800x600x256 with it), the others 41h-56h in list order but for 49h, which
+is 101h's second number (S3M-2, S3M-5; mode/modes.inc mode_row), and 4Bh: 10Bh has 56h, 10Dh the
+42h 103h had before (issue #280).
 """
 import argparse
 import os
@@ -168,16 +171,16 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
         (0x100, 0x41, 'packed', 640, 400, 8, ibm_640_400, {}),
         (0x101, 0x40, 'packed', 640, 480, 8, DMT_640_480, {}),
         (0x102, 0x6A, 'planar', 800, 600, 4, DMT_800_600, {}),
-        (0x103, 0x42, 'packed', 800, 600, 8, DMT_800_600, {}),
+        (0x103, 0x4B, 'packed', 800, 600, 8, DMT_800_600, {}),
         (0x104, 0x43, 'planar', 1024, 768, 4, DMT_1024_768, {}),
         (0x105, 0x44, 'packed', 1024, 768, 8, DMT_1024_768, {}),
         (0x107, 0x45, 'packed', 1280, 1024, 8, DMT_1280_1024, {'cmode': 1}),
         (0x108, 0x46, 'text', 80, 60, 8, DMT_640_480, {'vgaclock': True}),
         (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v400, v400pol), {}),
         (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h350pol, v350, v350pol), {}),
-        (0x10B, 0x49, 'text', 132, 50, 8, (p132, h132, h400pol, v400, v400pol), {}),
+        (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v400, v400pol), {}),
         (0x10C, 0x4A, 'text', 132, 60, 8, (p132, h132) + DMT_640_480[2:], {}),
-        (0x10D, 0x4B, 'direct', 320, 200, 15, t320, {'double': True}),
+        (0x10D, 0x42, 'direct', 320, 200, 15, t320, {'double': True}),
         (0x10E, 0x4C, 'direct', 320, 200, 16, t320, {'double': True}),
         (0x10F, 0x4D, 'direct', 320, 200, 32, t320, {'double': True}),
         (0x110, 0x4E, 'direct', 640, 480, 15, DMT_640_480, {}),
@@ -495,6 +498,10 @@ def generate(vgaref: str, mclk: float = MCLK_DEFAULT) -> str:
         m.source = ('DMT' if t in (DMT_640_480, DMT_800_600, DMT_1024_768, DMT_1280_1024) else
                     'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
         ms.append(m)
+    # one AH=00h number a mode, in 14h-7Fh (S3M-1, S3M-6); 49h is 101h's second number (modes.inc
+    # AH00_101_S3, S3M-2), so no row has it
+    ah00 = [m.ah00 for m in ms]
+    assert len(set(ah00)) == len(ah00) and all(0x14 <= n <= 0x7F for n in ah00) and 0x49 not in ah00, ah00
     # the card-checked 101h stays as it was (spec B MODE-104 to MODE-136, issue #50), the blank end CR16
     # at VT - 2 (issue #152: on the DSP-3364P 101h showed the whole picture with 0Ch and 0Bh) and the FIFO M
     # (issue #156) apart
