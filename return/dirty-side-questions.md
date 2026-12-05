@@ -1213,3 +1213,42 @@ hold; Q-2026-11-29-2, which asks for the behaviour and points here for the rows.
 **Wanted:** the `V2-` rows of chip-rules.md cleared to cross, V2-ID-1 without its INF parts, and
 CLK-1 with the Trio64V2/DX in its chip column or V2-CLK-1 in its place; or, for any row that may not
 cross, the reason.
+
+## Q-2026-12-05-1
+
+**Milestone:** later
+
+**Rules:** S3M-7, VBE-48, VBE-43 to VBE-45, MODE-150, CONV-10
+
+**Question:** S3M-7 asks two things of 4F02h with BX = 0201h (and 0203h) that a program cannot see
+together. After the call, 4F03h must return BX = 0201h. Yet the registers, video memory, DAC and
+BIOS data must be those of 4F02h with 0101h (VBE-43 to VBE-45), and AH=0Fh must return what it
+returns after 0101h. With everything a program can read the same after the two calls, 4F03h has
+nothing that tells them apart. The only registers the data book gives the BIOS for its own use, CR41,
+CR52, CR6B and CR6C ("BIOS flag"), are among those MODE-150 says a mode set never writes.
+1. Must 4F03h return 0201h after 4F02h 0201h (and 0203h after 0203h), or may it return 0101h
+   (0103h), the mode's VESA number?
+2. If it must return 0201h: what may differ between the state after 0201h and after 0101h, as a
+   program reads it? For example, may a mode set write one bit of a BIOS flag register (an exception
+   to MODE-150), or may one BIOS data byte or bit differ from the 0101h set (which one)?
+3. What must 4F03h return after 0201h followed by a call that changes the mode without a mode set
+   through 4F02h, such as AH=00h 40h, or a program writing 0040:0049h?
+
+**Observed:** The clean ROM (0.9.7, issue #280, owner decision of 5 December 2026) takes 0201h and
+0203h in 4F01h and 4F02h as 0101h and 0103h, and 8201h and 8203h keep video memory. Every other
+02xxh is refused. After 4F02h 0201h the registers, video memory, DAC, BIOS data and AH=0Fh equal the
+state after 4F02h 0101h, and 4F03h returns 0101h (0103h after 0203h). The emulator check of
+S3M-7's 4F03h sentence is an expected failure. No program is known to the clean side that reads
+4F03h after setting 0201h or 0203h.
+
+**Tried:** S3M-7 and its sources: RBIL INTERRUP.A table 00084 (the S3 OEM mode numbers, no 4F03h
+behaviour) and the owner decision S3-2XX (4F03h returns the number set, project design choice);
+VBE12 6.5 ("current video mode"; the memory clear bit not returned) and 7 step 4; VBE-48 (the VESA
+number after a listed mode, 00xxh after a standard one); MODE-150; CONV-10 (own state storage where
+the public register descriptions permit it, which MODE-150 rules out during a mode set); the
+Trio32/64 data book CR41, CR52, CR6B and CR6C ("used by the video BIOS", "reserved for use by the
+S3 BIOS").
+
+**Wanted:** S3M-7 with 4F03h returning the VESA number (0101h or 0103h) after 0201h or 0203h; or,
+if 4F03h must return the number set, the state a program may see differ from the 0101h set, as a
+rule, and an exception to MODE-150 if that state is a BIOS flag register.

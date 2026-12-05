@@ -105,7 +105,7 @@ rows S3M-2 and S3M-4 (AH=00h 49h and 4Bh as 101h and 103h, 4F02h with an S3 numb
 the older S3M-7 (0201h, 0203h), were not met (issue #280); they are met now but for S3M-7's 4F03h,
 which returns 0101h or 0103h after 0201h or 0203h by the owner's decision of 5 December 2026 (the
 row asks for registers and BIOS data equal to a 0101h set, so nothing records the number set, and
-MODE-150 keeps the BIOS flag registers out of a mode set). The tool and emulator changes of the
+MODE-150 keeps the BIOS flag registers out of a mode set; asked back as Q-2026-12-05-1). The tool and emulator changes of the
 export (DDCREAD, the MMFF20 DDC monitor model, the /O overrides and the DDC wiring probe) are
 issue #282.
 

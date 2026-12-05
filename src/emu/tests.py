@@ -6303,7 +6303,7 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules
 EXPECTED_FAIL = {
     'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, the owner\'s decision of 5 December '
                                 '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
-                                'keeps the BIOS flag registers out of a mode set',
+                                'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
 }
 
 # The fail bits an EXPECTED_FAIL entry of a VALIDATE result line covers: such a line that fails

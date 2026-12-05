@@ -117,7 +117,8 @@ these numbers as AH=00h does, with the memory check (S3M-3, S3M-4). 4F01h and 4F
 numbers 0201h and 0203h (8201h, 8203h keep memory) as 0101h and 0103h (S3M-7, for the Windows 98
 S3 driver, which asks for 8201h before 8101h); 4F03h then returns 0101h or 0103h, not the number
 set as S3M-7 asks: no register or BIOS data may tell the two sets apart, and MODE-150 keeps the BIOS
-flag registers out of a mode set (the owner's decision of 5 December 2026).
+flag registers out of a mode set (the owner's decision of 5 December 2026; asked back as
+Q-2026-12-05-1 in [return/dirty-side-questions.md](return/dirty-side-questions.md)).
 
 Not listed: 106h (1280x1024x16 needs 108 MHz, and a planar mode runs in colour mode 0, 80 MHz at
 most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz, above 80 MHz in
