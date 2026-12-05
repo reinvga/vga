@@ -36,7 +36,7 @@ chip are noted below.
 No support for: 
 
 - Monochrome monitors (not planned)
-- DDC/DDC2/EDID  [https://github.com/reinvga/vga/issues/136](#136), [https://github.com/reinvga/vga/issues/208](#208)
+- DDC/EDID on the Trio64 (86C764) boards: none of them wires the DDC lines; DDC1 on any chip  [https://github.com/reinvga/vga/issues/136](#136)
 - Vbe2 
 - Vbe3 (not feasible)
 
@@ -82,7 +82,7 @@ Any other function returns with every register unchanged.
 | 4F06h | Logical scan line length |
 | 4F07h | Display start anywhere in the 20-bit start address, past the installed memory too |
 | 4F08h | DAC width, always 6 bits |
-| 4F15h | VBE/DDC: answers as a board with no DDC lines, so no EDID |
+| 4F15h | VBE/DDC: on a Trio64V+ the monitor's EDID over DDC2B (BL=00h reports DDC2, BL=01h reads block 0); on a Trio64, whose boards have no DDC lines, answers as a board without them |
 
 Not supported: VBE 2.0 and later (no linear frame buffer, no 4F09h or 4F0Ah), and VBE/PM (4F10h).
 

@@ -175,6 +175,34 @@ VBE/PM (4F10h, monitor power management) is held off, for the free space of the 
 ([src/rom/vbe/vbe.inc](src/rom/vbe/vbe.inc)), and X-VESA reports "VBE/PM standard not supported".
 
 
+### VBE/DDC (4F15h)
+
+On a Trio64V+ 4F15h reads the monitor's EDID over DDC2B (issue #136, spec C VBE-100 to VBE-115 and
+VBE-131): BL=00h answers BX = 0102h (DDC2, one second a block) when a device acknowledges A0h, and
+BL=01h reads block 0 into ES:DI, three tries, AX = 004Fh when the 128 bytes sum to 00h. Without a
+monitor, and on the Trio64 (none of our 764 boards wires the DDC lines, VBE-119), the answers are
+those of a board without DDC lines (VBE-84): BL=00h BX = 0000h, BL=01h AX = 014Fh. The code is
+[src/rom/vbe/ddc.inc](src/rom/vbe/ddc.inc); why each choice was made is in its header:
+
+- The lines are the V+ serial port register MMFF20, reached through the CR53 MMIO window at
+  A000:FF20h: both of our V+ boards strap CR6F = 1Eh, so the register has no I/O port there. The
+  window and the CR39 key are opened and closed inside each single access, with interrupts off for
+  that access only.
+- 4F15h is the one ROM function that enables interrupts: with the caller's IF set they are on
+  between the accesses, so the BIOS clock and serial input keep running (owner decision M7-DDC).
+- Every bus wait is at least 12 counts of PIT channel 0 (5 us or more), so the clock stays under
+  100 kHz on any CPU. A clock held low ends the transfer after 2 ms or more; a data line held low
+  gets up to nine clock pulses before the START.
+- The feature connector is off for the transfer (SR0D bits 1-0 = 0, VBE-131), and SR0D comes back
+  as found. CR5C and SR1C are not touched: DDCREAD read the EDID on both V+ boards with CR5C at
+  every value (issue #208).
+- CR6F is not read: on both V+ boards a CR6F read leaves CR38 = CR39 = 10h until the next POST
+  (issue #267). So 4F15h takes any Trio64V+ as being in LPB mode; asked as Q-2026-12-05-2.
+
+The emulator test `vbe_ddc` (`src/emu/tests.py`) reads the EDID of a model monitor and checks the
+registers left as found, the interrupt flag at each access and SR0D during the transfer. The bus
+times are not judged there: the model's port accesses take longer than a clock phase.
+
 ### Image
 
 - A 32 KB PCI option ROM, stored twice in a 64 KB file, so a board may map either half of its

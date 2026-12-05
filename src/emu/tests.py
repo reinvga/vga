@@ -256,7 +256,8 @@ Tests
                    reports DDC2 and BL=01h returns the monitor's 128 bytes (A0h, then A1h); without one
                    no DDC level and no EDID; registers that are not outputs, MMFF20's lines, CR53 and
                    CR6F as found (part C VBE-100 to VBE-113, VBE-121 to VBE-127); SKIP on the Trio32
-                   and Trio64 models and on a BIOS without VBE/DDC. Expected to fail until #136
+                   and Trio64 models and on a BIOS without VBE/DDC. Expected to fail on the V2 and UV+
+                   models, which this image does not serve (CHIP_EXPECTED_FAIL)
   nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
                    modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
                    ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
@@ -2878,79 +2879,152 @@ def t_ddcread(c: Ctx) -> str:
         ('monitor', True, False, every), ('none', False, False, ()), ('gated', True, True, gated)))
 
 
-def vbe_ddc_call(m: Machine, d: Any, name: str, found: dict[int, int], bl: int, cx: int, dx: int) -> tuple[dict[str, int], bytes]:
-    """One 4F15h call of t_vbe_ddc with a buffer of 55h around the 128 bytes at ES:DI; the registers
-    that are not outputs, MMFF20's lines, CR53/CR6F and the bytes around the buffer checked. Returns the
-    registers and the 128 bytes."""
+# The registers a 4F15h call leaves as found (VBE-113): CRTC and sequencer registers by index.
+DDC_FOUND_CR = (0x38, 0x39, 0x53, 0x5C, 0x6F)
+DDC_FOUND_SR = (0x08, 0x0D, 0x1C)
+
+
+def ddc_found(m: Machine) -> dict[str, int]:
+    """The registers of DDC_FOUND_CR and DDC_FOUND_SR and the two index registers, by name."""
+    r = m.r
+    v = {'CR%02X' % i: r['crtc'].get(i, 0) for i in DDC_FOUND_CR}
+    v.update({'SR%02X' % i: r['seq'].get(i, 0) for i in DDC_FOUND_SR})
+    v.update({'3D4h index': r['ci'], '3C4h index': r['si']})
+    return v
+
+
+def vbe_ddc_call(m: Machine, d: Any, name: str, found: dict[str, int], bl: int, cx: int, dx: int,
+                 cli: bool = False) -> tuple[dict[str, int], bytes]:
+    """One 4F15h call of t_vbe_ddc with a buffer of 55h around the 128 bytes at ES:DI, IF set (or clear
+    with cli) by the caller. Checked: the registers that are not outputs, MMFF20's lines and the
+    registers of ddc_found as found (VBE-113), the bytes around the buffer; every access to MMFF20 with
+    interrupts off; every port access made with interrupts on with CR39 and CR53 as found (the MMIO
+    window closed, VBE-105, VBE-112), and some such accesses when the caller had IF set, none when not;
+    SR0D bits 1-0 = 0 at every write to MMFF20 (VBE-131). Not the bus times of VBE-104: in the model one
+    access to MMFF20 with its CR39 and CR53 writes already takes longer than a Standard-mode clock phase,
+    so no check of them could fail here. Returns the registers and the 128 bytes."""
     buf, pad = 0x30000, 0x10
     m.mu.mem_write(buf, b'\x55' * (128 + 2 * pad))
-    regs = int10x(m, 0x4F15, bx=bl, cx=cx, dx=dx, si=0x2222, di=pad, bp=0x3333, es=buf >> 4)
+    d.writes, d.sr0d, d.access_if, d.if_ports, d.if_regs = [], [], [], 0, set()
+    regs = int10x(m, 0x4F15, bx=bl, cx=cx, dx=dx, si=0x2222, di=pad, bp=0x3333, es=buf >> 4, cli=cli)
+    call = '%s, BL=%02Xh%s' % (name, bl, ', IF = 0' if cli else '')
     want = dict(cx=cx, dx=dx, si=0x2222, di=pad, bp=0x3333, es=buf >> 4)
     bad = ['%s=%04X' % (k.upper(), regs[k]) for k in want if regs[k] != want[k]]
-    check(not bad, '%s, BL=%02Xh: %s changed (given %s)' % (
-        name, bl, ' '.join(bad), ' '.join('%s=%04X' % (k.upper(), v) for k, v in want.items())))
+    check(not bad, '%s: %s changed (given %s)' % (
+        call, ' '.join(bad), ' '.join('%s=%04X' % (k.upper(), v) for k, v in want.items())))
     check(not d.mmff20 & 0x10 or d.mmff20 & 3 == 3,
-          '%s, BL=%02Xh: MMFF20 left at %02Xh, a line still driven low' % (name, bl, d.mmff20))
-    cr = m.r['crtc']
-    now = {k: cr.get(k, 0) for k in found}
-    check(now == found, '%s, BL=%02Xh: CR53/CR6F %s, found %s' % (
-        name, bl, ' '.join('%02X' % v for v in now.values()), ' '.join('%02X' % v for v in found.values())))
+          '%s: MMFF20 left at %02Xh, a line still driven low' % (call, d.mmff20))
+    now = ddc_found(m)
+    check(now == found, '%s: %s, found %s' % (call, ' '.join('%s %02X' % kv for kv in now.items() if found[kv[0]] != kv[1]),
+                                              ' '.join('%s %02X' % kv for kv in found.items() if now[kv[0]] != kv[1])))
+    check(not any(d.access_if), '%s: %d of %d MMFF20 accesses with interrupts on' % (call, sum(d.access_if), len(d.access_if)))
+    check(d.if_regs <= {(found['CR39'], found['CR53'])}, '%s: port accesses with interrupts on saw (CR39, CR53) %s, '
+          'found %02X %02X' % (call, sorted(d.if_regs), found['CR39'], found['CR53']))
+    check((d.if_ports > 0) == (not cli and bool(d.writes)), '%s: %d port accesses with interrupts on, %d MMFF20 writes'
+          % (call, d.if_ports, len(d.writes)))
+    check(not any(v & 3 for v in d.sr0d), '%s: SR0D %s at the MMFF20 writes, bits 1-0 not 0'
+          % (call, ' '.join(sorted({'%02X' % v for v in d.sr0d}))))
     mem = bytes(m.mu.mem_read(buf, 128 + 2 * pad))
-    check(mem[:pad] == b'\x55' * pad and mem[-pad:] == b'\x55' * pad,
-          '%s, BL=%02Xh: bytes written outside the 128 at ES:DI' % (name, bl))
+    check(mem[:pad] == b'\x55' * pad and mem[-pad:] == b'\x55' * pad, '%s: bytes written outside the 128 at ES:DI' % call)
     return regs, mem[pad:pad + 128]
+
+
+class HeldSda(DdcMonitor):
+    """A device that holds SDA LOW for its first `held` clock pulses (a bus left mid-byte), then answers
+    as DdcMonitor; held < 0: it never lets go."""
+
+    def __init__(self, edid: bytes, held: int) -> None:
+        super().__init__(edid)
+        self.held, self.sda_out = held, 0
+
+    def step(self, scl_m: int, sda_m: int) -> int:
+        if not self.held:
+            return super().step(scl_m, sda_m)
+        if self.scl and not scl_m:
+            self.held -= self.held > 0
+        self.scl, self.sda_out = scl_m, 0 if self.held else 1
+        self.sda = sda_m & self.sda_out
+        return self.sda_out
+
+
+def vbe_ddc_read(m: Machine, d: Any, name: str, found: dict[str, int], edid: bytes, reads: int) -> int:
+    """t_vbe_ddc with a device that answers at A0h: BL = 01h with the caller's IF set and clear. reads > 0:
+    the 128 bytes come back with AX = 004Fh, the device addressed as A0h, then A1h, once; reads = 0 (a
+    bad sum): AX = 014Fh after three reads (VBE-102). Then BL = 01h with DX = 0001h and BL = 02h: AX =
+    014Fh, nothing written, MMFF20 not touched. Returns the AX of the first BL = 01h."""
+    mon = d.monitor
+    ax = []
+    for cli in (False, True):
+        mon.acks.clear()
+        r1, b1 = vbe_ddc_call(m, d, name, found, 1, 0, 0, cli)
+        ax.append(r1['ax'])
+        if reads:
+            check(r1['ax'] == 0x004F, '%s, BL=01h: AX=%04Xh, expected 004Fh' % (name, r1['ax']))
+            check(b1 == edid, '%s, BL=01h: the 128 bytes at ES:DI differ from the device\'s, first at offset '
+                  '%02Xh' % (name, next((i for i in range(128) if b1[i] != edid[i]), 0)))
+        else:
+            check(r1['ax'] == 0x014F, '%s, BL=01h: AX=%04Xh with a bad sum, expected 014Fh' % (name, r1['ax']))
+        want = [0xA0, 0xA1] * (reads or 3)
+        check(mon.acks == want, '%s, BL=01h: the device was addressed as %s, expected %s' % (
+            name, ' '.join('%02Xh' % a for a in mon.acks), ' '.join('%02Xh' % a for a in want)))
+    for bl, dx in ((1, 1), (2, 0)):
+        rx, bx_ = vbe_ddc_call(m, d, name, found, bl, 0, dx)
+        check(rx['ax'] == 0x014F and bx_ == b'\x55' * 128 and not d.writes,
+              '%s, BL=%02Xh DX=%04Xh: AX=%04Xh, %d MMFF20 writes, expected 014Fh and none'
+              % (name, bl, dx, rx['ax'], len(d.writes)))
+    return ax[0]
 
 
 def t_vbe_ddc(c: Ctx) -> str:
     """(emulator only) VBE/DDC 4F15h with the emulator's MMFF20 and DDC2 monitor model (attach_ddc,
-    DdcMonitor holding ddc_edid) on the Trio64V+, V2 and UV+ models: part C VBE-100 to VBE-103 and
-    VBE-110 to VBE-113 (Trio64V+), VBE-121 to VBE-125 and VBE-127 (Trio64V2), the rows the emulator can
-    judge (issue #282, for #136). With the monitor attached, BL = 00h returns AX = 004Fh with BL bit 1
-    = 1 (DDC2; a BIOS whose BL = 00h does not return 004Fh offers no VBE/DDC: SKIP); BL = 01h with CX
-    = DX = 0000h returns AX = 004Fh and the monitor's 128 bytes at ES:DI unchanged, nothing written
-    before or after them, the monitor addressed as A0h and then A1h (VBE-103); without a monitor BL =
-    00h reports no DDC level (AX other than 004Fh, or BL bits 1-0 = 00b) and BL = 01h returns an AX
-    other than 004Fh with the buffer as it was; after every call CX, DX, SI, DI, BP and ES (not
-    outputs) as given, MMFF20's lines released (bits 1-0 = 11b, or bit 4 = 0; I2C: a free bus has both
-    lines HIGH), CR53 and CR6F as found (an MMIO window left open would hide video memory, V+ 15.3.1).
-    Not judged here (project design choices of part C, reported in the result only): the answer of
-    VBE-84 without a monitor (AX = 004Fh, BX = 0000h) and the 3D4h index after the call. The Trio32 and
-    Trio64 models have no MMFF20 (their boards' DDC lines through the General Output and Input Ports
-    are not modelled): SKIP."""
+    DdcMonitor holding ddc_edid) on the Trio64V+, V2 and UV+ models: part C VBE-100 to VBE-106 and
+    VBE-110 to VBE-113, VBE-131 (Trio64V+), VBE-121 to VBE-127 (Trio64V2), the rows the emulator can
+    judge (issue #282, for #136). The devices on the lines: the monitor; one that holds SDA LOW for
+    three clock pulses first (the bus clear of VBE-104 frees it); one whose EDID has a bad sum; none;
+    and one that holds SDA LOW for good (the bus clear fails). With a device that answers, BL = 00h
+    returns AX = 004Fh with BL bit 1 = 1 (DDC2; a BIOS whose BL = 00h does not return 004Fh with the
+    monitor offers no VBE/DDC: SKIP), and vbe_ddc_read's checks of BL = 01h (the 128 bytes, the
+    retries after a bad sum, the caller's IF clear too, the refused CX/DX and BL). With none, BL = 00h
+    reports no DDC level (AX other than 004Fh, or BL bits 1-0 = 00b) and BL = 01h returns an AX other
+    than 004Fh with the buffer as it was. After every call vbe_ddc_call's checks: the registers that
+    are not outputs, MMFF20's lines released, CR38, CR39, CR53, CR5C, CR6F, SR08, SR0D, SR1C and the
+    index registers as found (SR0D set to 03h first, so that its restore is seen), interrupts off at
+    each MMFF20 access and on between them with the MMIO window closed, SR0D bits 1-0 = 0 during the
+    transfer. Not judged here (project design choices of part C, reported in the result only): the
+    answer of VBE-84 without a device (AX = 004Fh, BX = 0000h), and the bus times of VBE-104
+    (vbe_ddc_call). The Trio32 and Trio64 models have no MMFF20 (their boards' DDC lines through the
+    General Output and Input Ports are not modelled): SKIP."""
     if not CHIPS[Machine.chip]['mmff20']:
         raise Skip('no serial port register MMFF20 on the %s model (DDC through the General Output and '
                    'Input Ports is not modelled)' % CHIPS[Machine.chip]['name'])
     edid = ddc_edid()
+    bad = edid[:0x7F] + bytes(((edid[0x7F] + 1) & 0xFF,))
     res = []
-    for mon in (True, False):
+    devices: tuple[tuple[str, DdcMonitor | None, bytes, int], ...] = (
+        ('monitor', DdcMonitor(edid), edid, 1), ('SDA held', HeldSda(edid, 3), edid, 1),
+        ('bad sum', DdcMonitor(bad), bad, 0), ('none', None, edid, -1), ('SDA stuck', HeldSda(edid, -1), edid, -1))
+    for name, mon, data, reads in devices:
         m = c.machine()
-        d = m.attach_ddc(DdcMonitor(edid) if mon else None)
-        found = {k: m.r['crtc'].get(k, 0) for k in (0x53, 0x6F)}
-        ci = m.r['ci']
-        name = 'monitor' if mon else 'none'
+        d = m.attach_ddc(mon)
+        m.r['seq'][0x0D] = 0x03                         # the feature connector on: VBE-131 turns it off
+        found = ddc_found(m)
         r0, b0 = vbe_ddc_call(m, d, name, found, 0, 0x1234, 0x5678)
         check(b0 == b'\x55' * 128, '%s, BL=00h: wrote to ES:DI' % name)
-        if d.monitor is not None:
-            if r0['ax'] != 0x004F:
+        if reads >= 0:
+            if r0['ax'] != 0x004F and name == 'monitor':
                 raise Skip('4F15h BL=00h returns AX=%04Xh with a DDC2 monitor attached: the BIOS offers '
                            'no VBE/DDC' % r0['ax'])
-            check(r0['bx'] & 2, 'monitor, BL=00h: AX=004Fh BX=%04Xh, DDC2 (BL bit 1) not reported '
-                  'although the monitor answers at A0h' % r0['bx'])
-            d.monitor.acks.clear()
-            r1, b1 = vbe_ddc_call(m, d, name, found, 1, 0, 0)
-            check(r1['ax'] == 0x004F, 'monitor, BL=01h: AX=%04Xh, expected 004Fh' % r1['ax'])
-            check(b1 == edid, 'monitor, BL=01h: the 128 bytes at ES:DI differ from the monitor\'s, first at '
-                  'offset %02Xh' % next((i for i in range(128) if b1[i] != edid[i]), 0))
-            check(d.monitor.acks[:2] == [0xA0, 0xA1], 'monitor, BL=01h: the monitor was addressed as %s, '
-                  'expected A0h, then A1h' % ' '.join('%02Xh' % a for a in d.monitor.acks))
+            check(r0['ax'] == 0x004F and r0['bx'] & 2, '%s, BL=00h: AX=%04Xh BX=%04Xh, DDC2 (BL bit 1) not '
+                  'reported although the device answers at A0h' % (name, r0['ax'], r0['bx']))
+            ax1 = vbe_ddc_read(m, d, name, found, data, reads)
         else:
             check(r0['ax'] != 0x004F or not r0['bx'] & 3,
-                  'no monitor, BL=00h: AX=004Fh BX=%04Xh reports a DDC level with nothing on the lines' % r0['bx'])
+                  '%s, BL=00h: AX=004Fh BX=%04Xh reports a DDC level with no device answering' % (name, r0['bx']))
             r1, b1 = vbe_ddc_call(m, d, name, found, 1, 0, 0)
-            check(r1['ax'] != 0x004F, 'no monitor, BL=01h: AX=004Fh with nothing on the lines')
-            check(b1 == b'\x55' * 128, 'no monitor, BL=01h: the buffer at ES:DI was changed')
-        res.append('%s: BL=00h AX=%04X BX=%04X, BL=01h AX=%04X, 3D4h index %02Xh (found %02Xh)'
-                   % (name, r0['ax'], r0['bx'], r1['ax'], m.r['ci'], ci))
+            check(r1['ax'] != 0x004F, '%s, BL=01h: AX=004Fh with no device answering' % name)
+            check(b1 == b'\x55' * 128, '%s, BL=01h: the buffer at ES:DI was changed' % name)
+            ax1 = r1['ax']
+        res.append('%s: BL=00h AX=%04X BX=%04X, BL=01h AX=%04X' % (name, r0['ax'], r0['bx'], ax1))
     return '; '.join(res)
 
 
@@ -3707,15 +3781,16 @@ def vbe_version(m: Machine) -> int:
 
 
 def int10x(m: Machine, ax: int, bx: int = 0, cx: int = 0, dx: int = 0, si: int = 0, di: int = 0, bp: int = 0, es: int = 0,
-           std: bool = False) -> dict[str, int]:
-    """INT 10h like Machine.int10, optionally with DF set by the caller; returns all 16-bit registers."""
+           std: bool = False, cli: bool = False) -> dict[str, int]:
+    """INT 10h like Machine.int10, optionally with DF set or IF clear by the caller; returns all 16-bit
+    registers."""
     mu = m.mu
     mu.mem_write(0x7D00, (b'\xFD' if std else b'\xFC') + b'\xCD\x10\xF4')
     for reg, v in ((UC_X86_REG_AX, ax), (UC_X86_REG_BX, bx), (UC_X86_REG_CX, cx), (UC_X86_REG_DX, dx),
                    (UC_X86_REG_SI, si), (UC_X86_REG_DI, di), (UC_X86_REG_BP, bp)):
         mu.reg_write(reg, v)
     for reg, v in ((UC_X86_REG_CS, 0), (UC_X86_REG_SS, 0), (UC_X86_REG_SP, 0x7000), (UC_X86_REG_DS, 0),
-                   (UC_X86_REG_ES, es), (UC_X86_REG_EFLAGS, 0x202)):
+                   (UC_X86_REG_ES, es), (UC_X86_REG_EFLAGS, 0x002 if cli else 0x202)):
         mu.reg_write(reg, v)
     mu.emu_start(0x7D00, 0x7D03, count=Machine.call_limit)
     if mu.reg_read(UC_X86_REG_IP) != 0x7D03:
@@ -6726,11 +6801,17 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
 # like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. One now: S3M-7's 4F03h.
 EXPECTED_FAIL = {
-    'vbe_ddc': 'VBE/DDC 4F15h through MMFF20 (issue #136, the Trio64V+ first): the ROM answers BL=00h with no DDC level '
-               '(VBE-84) and reads no EDID',
     'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, owner decision S3-2XX-2 of 5 December '
                                 '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
                                 'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
+}
+
+# EXPECTED_FAIL entries for one chip model only (Machine.chip), merged in by main.
+CHIP_EXPECTED_FAIL: dict[str, dict[str, str]] = {
+    chip: {'vbe_ddc': 'VBE/DDC 4F15h on the %s model: the image serves the Trio64 and the Trio64V+, and on any other '
+                      'chip answers as a board without DDC lines (VBE-84, vbe/ddc.inc); the Trio64V2 gets its own '
+                      'image (POST-51, issue #260)' % name}
+    for chip, name in (('v2', 'Trio64V2'), ('uvplus', 'Trio64UV+'))
 }
 
 # The fail bits an EXPECTED_FAIL entry of a VALIDATE result line covers: such a line that fails
@@ -7071,6 +7152,7 @@ def main() -> None:
     Machine.vram = a.vram
     Machine.chip = CHIP_CODES[a.chip]
     Machine.cr2f = CHIP_CR2F.get(a.chip)
+    EXPECTED_FAIL.update(CHIP_EXPECTED_FAIL.get(Machine.chip, {}))
     assert set(TAGS) == {n for n, _ in TESTS}, 'TAGS and TESTS differ'
     if a.list:
         for n, _ in TESTS:

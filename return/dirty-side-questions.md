@@ -1252,3 +1252,37 @@ S3 BIOS").
 **Wanted:** S3M-7 with 4F03h returning the VESA number (0101h or 0103h) after 0201h or 0203h; or,
 if 4F03h must return the number set, the state a program may see differ from the 0101h set, as a
 rule, and an exception to MODE-150 if that state is a BIOS flag register.
+
+## Q-2026-12-05-2
+
+**Milestone:** 7
+
+**Rules:** VBE-110, VBE-113, VBE-114, VBE-119, VP-SYS-1, POST-44
+
+**Question:** VBE-110 makes 4F15h's DDC path on the Trio64V+ depend on LPB mode, "CR6F bit 0 = 0,
+read after CR39 = A5h", and VBE-113 asks that 4F15h leave the S3 locks (CR38, CR39) as found. On
+both of our Trio64V+ boards a read of CR6F sets CR38 = CR39 = 10h, and no write clears them until
+the next POST (issue #267, DEBUG probes T38E-T38G on the STB Powergraph 64 and the Hercules
+Terminator 64). So a 4F15h that reads CR6F breaks VBE-113 on these boards.
+1. May 4F15h take a Trio64V+ (CR30 = E1h, CR2E = 11h, CR2F bit 6 = 1, POST-44) as in LPB mode
+   without reading CR6F, given VBE-119 (no project Trio64V+ runs in Trio64-compatible mode) and that
+   in that mode MMFF20 does not exist, so no device acknowledges and the answers are VBE-84's anyway?
+   Or may POST keep the CR6F bit 0 it read for 4F15h, and where (CONV-10, MODE-150)?
+2. VBE-114: on the Hercules Terminator 64 the switch setting is "a board input we do not have yet".
+   DDCREAD read the Dell 2001FP's EDID there with CR5C bits 1-0 at every value and with SR1C as POST
+   leaves it (runs 765_003 and 765_004). May the BIOS take "no setting needed" as that board's input,
+   and leave CR5C and SR1C untouched for 4F15h?
+
+**Observed:** The clean ROM 0.9.8 (issue #136) implements 4F15h BL = 00h and 01h on the Trio64V+
+through MMFF20 in the CR53 window, with vplus_id (CR30, CR2E, CR2F bit 6) and no CR6F read, and
+does not touch CR5C or SR1C. In the emulator (`vbe_ddc`) BL = 00h reports DDC2 and BL = 01h reads the
+128 bytes, with CR38, CR39, CR53, CR5C, CR6F, SR08, SR0D, SR1C and the indexes as found. Card runs
+are pending.
+
+**Tried:** VBE-110 to VBE-119, VBE-84, VP-SYS-1, POST-44, POST-45 (CR6F never written); issue #267
+and its probes; the V+ data book CR6F (bit 0 strapped from PD24); DDCREAD's passes 1, 6, 7 and 8
+on both boards.
+
+**Wanted:** VBE-110 with the LPB-mode test the BIOS may use at 4F15h time without a CR6F read (or
+the place POST may keep it), and VBE-114's board input for the Hercules Terminator 64 and the STB
+Powergraph 64.
