@@ -75,7 +75,7 @@
 ; 111h: 640x480 pixels, 16 bpp direct colour; AH=00h 4Fh
 ;   timing DMT: 25.175 MHz, H 640/16/96/48 -, V 480/10/2/33 -
 ;   DCLK 25.057 MHz (M 40 N 1 R 3): 31.32 kHz, 59.66 Hz; HT 200, active 160, sync 164-188, blank 160-198 character clocks
-;   memory 614400 bytes (fits 1 MB), refresh 3 a line, FIFO M 14 (1 MB: 6)
+;   memory 614400 bytes (fits 1 MB), refresh 3 a line, FIFO M 14 (1 MB: 5)
 ; 112h: 640x480 pixels, 32 bpp direct colour; AH=00h 50h
 ;   timing DMT: 25.175 MHz, H 640/16/96/48 -, V 480/10/2/33 -
 ;   DCLK 25.057 MHz (M 40 N 1 R 3): 31.32 kHz, 59.66 Hz; HT 100, active 80, sync 82-94, blank 80-98 character clocks
@@ -176,7 +176,7 @@ vesa_modes:
         db 0x4F, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0111, vesa_info_16, vesa_parms_14, vesa_cr_10, vesa_sr_0
         dd 614400
-        db 0x30                 ; CR54 with 1 MB: FIFO M = 6 (issue #156)
+        db 0x28                 ; CR54 with 1 MB: FIFO M = 5 (issue #305)
         db 0x50, 0, 0, 0, 0x1E, 0x3F, TM_256 | TM_VESA | TM_BANKED, ST_MONO | ST_480 | ST_PAGES1
         dw 0x0112, vesa_info_17, vesa_parms_15, vesa_cr_11, vesa_sr_0
         dd 1228800

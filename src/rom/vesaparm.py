@@ -77,7 +77,9 @@ The rules each value follows (spec B unless named):
   writes harder than the desktop: on the 1 MB VI-940, 113h and 114h streaked at the bound's 3
   (issues #254, #284); 114h (16 bpp) takes M = 2 (FIFO_M1_CARD), one below MODE-137's bound: a
   project decision (owner, 5 December 2026, issue #284) that gives up CPU write speed in that mode
-  for a clean picture. 113h (15 bpp) keeps the bound. The fill bandwidth
+  for a clean picture. 113h (15 bpp) keeps the bound. 111h (640x480x16) streaked on the 1 MB VI-940
+  at the bound's M = 6 and takes 5, the same project decision (owner, 5 December 2026, issue #305);
+  110h (15 bpp) keeps the bound. The fill bandwidth
   (120 MB/s with 1 MB, 240 MB/s with 2 MB) is checked to exceed the drain.
   The 86c765.vbi image (the Trio64V+ in LPB mode, the only mode db018 describes and the strapping
   of both our V+ boards, #208) writes M in the V+'s units (issue #293): db018 CR54 and 7.5 make
@@ -87,8 +89,8 @@ The rules each value follows (spec B unless named):
   last of them within the time the FIFO lasts, so M = that time - 9, at most 63. The FIFO depths
   stay the Trio64's (T32/64 7.4: 16 positions of 4 bytes with 1 MB, 8 bytes with 2 or 4 MB): db018
   gives none for the display path with the Streams Processor off, which the ROM keeps (MODE-153).
-  114h with 1 MB keeps FIFO_M1_CARD's time, 9 x 2 MCLKs. The planar and text modes keep M = 31
-  (MODE-148): 31 MCLKs on the V+, inside the 71 that MODE-148 allows. N (CR60) stays FFh in every
+  111h and 114h with 1 MB keep FIFO_M1_CARD's time, 9 x 5 and 9 x 2 MCLKs. The planar and text
+  modes keep M = 31 (MODE-148): 31 MCLKs on the V+, inside the 71 that MODE-148 allows. N (CR60) stays FFh in every
   mode on both chips (MODE-135, MODE-148): on the V+ it is the MCLKs of FIFO filling before the
   memory is given up, and filling stops when the FIFO is full (db018 7.5), so the largest N never
   holds the memory past a full FIFO and a smaller one could only stop a fill short. The entry
@@ -148,8 +150,10 @@ MCLK_DEFAULT = FREF * (0x2C + 2) / ((1 + 2) << 2)   # 54.89 MHz, SR10 41h / SR11
 CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mode -> MHz (CLK-1)
 # 1 MB FIFO M below the bound, from the cards: 114h (80 MB/s, the highest pixel rate a 1 MB board
 # offers) streaked at the bound's M = 3 during video playback in Windows 98 on the VI-940, M = 2 was
-# acceptable (issue #254). Below MODE-137's bound: a project decision (owner, issue #284), 114h only
-FIFO_M1_CARD: dict[int, int] = {0x114: 2}
+# acceptable (issue #254); 111h (50 MB/s) streaked at the bound's M = 6 there, so 5 (issue #305).
+# Below MODE-137's bound: project decisions (owner, issues #284 and #305), these modes only
+FIFO_M1_CARD: dict[int, int] = {0x111: 5, 0x114: 2}
+FIFO_M1_ISSUE: dict[int, int] = {0x111: 305, 0x114: 284}            # the decision of each, for vesaparm.inc
 ENTRY = 9                               # MCLKs of an entry cycle, the slowest of T32/64 7.4 ("6-9 MCLKs")
 VPLUS_M_MAX = 63                        # CR54 bits 2, 7-3 on the Trio64V+ (db018 CR54)
 
@@ -322,7 +326,7 @@ class Mode:
             bound = {f: min(VPLUS_M_MAX, int(f * mclk / self.rate) - ENTRY) for f in (64, 128)}
             assert bound[128] >= 0, hex(number)
             self.fifo_m = bound[128]
-            card = FIFO_M1_CARD.get(number)                 # the time of the Trio64 card value (#284)
+            card = FIFO_M1_CARD.get(number)                 # the time of the Trio64 card value (#284, #305)
             self.fifo_m1 = (min(bound[64], VPLUS_M_MAX if card is None else ENTRY * card)
                             if self.fits1mb else self.fifo_m)
             assert self.fifo_m1 >= 0, hex(number)
@@ -593,7 +597,8 @@ def generate(vgaref: str, mclk: float = MCLK_DEFAULT, chip: str = '764') -> str:
         out.append('        dw 0x%04X, ' % m.number + ', '.join(names))
         out.append('        dd %d' % (0 if m.text else m.image))
         out.append('        db 0x%02X                 ; CR54 with 1 MB: FIFO M = %d (issue %s)'
-                   % (cr54(m.fifo_m1), m.fifo_m1, '#284' if m.number in FIFO_M1_CARD else
+                   % (cr54(m.fifo_m1), m.fifo_m1,
+                      '#%d' % FIFO_M1_ISSUE[m.number] if m.number in FIFO_M1_CARD else
                       '#293' if chip == '765' else '#156'))
         blocks.append((names, (info, parms, cr, sr), m))
     out += ['VESA_MODES equ ($ - vesa_modes) / VM_ROW', '%if ($ - vesa_modes) % VM_ROW', '%error "vesa_modes: rows of VM_ROW bytes"', '%endif']

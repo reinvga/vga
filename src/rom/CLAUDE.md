@@ -213,6 +213,8 @@ What the cards showed that the data book and the emulators do not; each comes wi
   #254); the 2 MB cards and the other modes were clean. 114h (16 bpp) takes M = 2 with 1 MB
   (`FIFO_M1_CARD` in [vesaparm.py](vesaparm.py)), one below MODE-137's bound: a project decision
   (owner, issue #284) that trades CPU write speed in that mode for a clean picture; 113h keeps 3.
+  111h (640x480x16) streaked on the 1 MB VI-940 at the bound's M = 6 and takes 5 with 1 MB, the
+  same project decision (owner, issue #305); 110h keeps 6.
   The 86c765.vbi image writes M in the Trio64V+'s own units, MCLKs with CR54 bit 2 as the sixth
   bit (db018 CR54, 7.5; issue #293): the same time bound, M + 9 MCLKs within the FIFO's time, at
   most 63 (vesaparm.py --chip, from build.py --chip). The Windows 98 test of #209 on the V+ boards
