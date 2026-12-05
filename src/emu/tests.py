@@ -5627,9 +5627,11 @@ def _vbe_set_101(c: Ctx, m: Machine) -> None:
     left = sum(1 for x in m.vram if x)
     check(not left, 'VBE-43: %d of %d bytes of video memory not cleared' % (left, len(m.vram)))
     cr, sr = m.r['crtc'], m.r['seq']
-    # CR54: MODE-136's D8h (M = 27) is for 50.11 MHz; by MODE-137 the default build's 54.89 MHz gives M = 30
+    # CR54: MODE-136's D8h (M = 27) is for 50.11 MHz; by MODE-137 the default build's 54.89 MHz gives M = 30;
+    # the Trio64V+ image counts M in MCLKs (rom_test.FIFO_M_VPLUS, issue #293): 63 with 1 or 2 MB, CR54 FCh
+    cr54 = rom_test.fifo_cr54(rom_test.FIFO_M_VPLUS[0x101][1]) if Machine.chip == 'vplus' else 0xF0
     # CR31: MODE-127's 09h with bit 2, the 16-bit path (decision CR31-2, Q-2026-12-01-3, issue #186)
-    want = {0x31: 0x0D, 0x32: 0x00, 0x13: 0x50, 0x0C: 0, 0x0D: 0, 0x69: 0, 0x6A: 0, 0x50: 0x40, 0x43: 0, 0x67: 0, 0x54: 0xF0,
+    want = {0x31: 0x0D, 0x32: 0x00, 0x13: 0x50, 0x0C: 0, 0x0D: 0, 0x69: 0, 0x6A: 0, 0x50: 0x40, 0x43: 0, 0x67: 0, 0x54: cr54,
             0x60: 0xFF, 0x42: 0, 0x5D: 0, 0x5E: 0x40, 0x3B: 0x5A, 0x18: 0xFF}
     bad = ['CR%02X %02X (%02X)' % (k, cr.get(k, 0), v) for k, v in want.items() if cr.get(k, 0) != v]
     bad += ['CR35 bits 3-0 %X' % (cr.get(0x35, 0) & 15)] if cr.get(0x35, 0) & 15 else []
