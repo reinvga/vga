@@ -60,6 +60,10 @@
 ;     vesafn     4F08 6 bits, 4F06 pitch, 4F07 start, 4F04 S3 registers, the VRAM test (unless /Q),
 ;                window B and 4F05h-4F07h in standard modes, DPMS sync, 4F14h, the DCLK VCO
 ;     bench      the 4F07 start near the end of memory in the CRTC, the planar 102h pages in CR6A
+;     764, 765   the chip groups (issue #293): the display FIFO M (CR54) of every packed and direct
+;                colour VESA mode against the most the FIFO allows, in the Trio64's units (764, on a
+;                Trio64) or the Trio64V+'s (765, on a Trio64V+, the LPB mode taken); on any other
+;                chip one SKIP line each. Expected on the current ROM: PASS (s3_fifo)
 ;     pass2      the VGA modes set right after a VESA mode: S3 extensions off
 ;   Setup (the initial S3 state, the mode 03h S3 baseline, VRAM zeroed) and cleanup (mode 03h S3
 ;   registers vs the baseline, the S3 extensions off) run in every run. Every line but the INFO
@@ -106,7 +110,9 @@ G_VESAMODES equ 0x10
 G_VESAFN equ 0x20
 G_BENCH equ 0x40
 G_PASS2 equ 0x80
-G_VBE   equ G_VESAMODES|G_VESAFN|G_BENCH|G_PASS2   ; the groups that need a VESA BIOS
+G_764   equ 0x100                       ; the chip groups: a chip's own rules, SKIP on the other chips
+G_765   equ 0x200
+G_VBE   equ G_VESAMODES|G_VESAFN|G_BENCH|G_PASS2|G_764|G_765   ; the groups that need a VESA BIOS
 
 start:  jmp tk_main                     ; toolbox.inc: options, notice, /V, then tool_run
 
@@ -735,12 +741,12 @@ compat_run:
         jz .nv
         PS 13,10,'--- VGA BIOS modes: S3 extensions off ---',13,10
         call s3_vga_pass
-.nv:    test byte [groups],G_VBE        ; none of the VESA groups: no VESA section
+.nv:    test word [groups],G_VBE        ; none of the VESA groups: no VESA section
         jz .clean
         PS 13,10,'--- VESA BIOS ---',13,10
         cmp byte [novesa],1             ; no VESA BIOS (setup's 4F00): one SKIP for the VBE groups
         jne .vesa
-        SKIPL C_VBE,'VESA modes, functions, bench, pass 2','no VESA BIOS (4F00)'
+        SKIPL C_VBE,'VESA modes, functions, bench, pass 2, FIFO M','no VESA BIOS (4F00)'
         jmp .clean
 .vesa:  test byte [groups],G_VESAMODES
         jz .nm
@@ -756,6 +762,7 @@ compat_run:
         call s3_vesa_func
         call s3_vesa_more
 .nn:    GCALL G_BENCH,s3_bench          ; the bench observations
+        call s3_fifo                    ; groups 764 and 765: the display FIFO M of each chip
         test byte [groups],G_PASS2
         jz .clean
         mov byte [pass],2
@@ -1757,6 +1764,7 @@ cleanup:
 ; The /G tags and their bits (the header lists what each group holds); dw 0 ends the table.
 grptab: dw G_POST,gt_post, G_CORE,gt_core, G_VGAMODES,gt_vgamodes
         dw G_VESAMODES,gt_vesamodes, G_VESAFN,gt_vesafn, G_BENCH,gt_bench, G_PASS2,gt_pass2
+        dw G_764,gt_764, G_765,gt_765
         dw 0
 gt_post db 'post',0
 gt_core db 'core',0
@@ -1765,6 +1773,8 @@ gt_vesamodes db 'vesamodes',0
 gt_vesafn db 'vesafn',0
 gt_bench db 'bench',0
 gt_pass2 db 'pass2',0
+gt_764  db '764',0
+gt_765  db '765',0
 
 ; gskips: one SKIP line for each group /G leaves out. Keeps no registers.
 gskips: test byte [groups],G_POST
@@ -1788,7 +1798,13 @@ gskips: test byte [groups],G_POST
 .6:     test byte [groups],G_PASS2
         jnz .7
         SKIPL C_S3,'Group pass2: S3 extensions off after a VESA mode','not selected (/G)'
-.7:     ret
+.7:     test word [groups],G_764
+        jnz .8
+        SKIPL C_S3,'Group 764: the Trio64 display FIFO M','not selected (/G)'
+.8:     test word [groups],G_765
+        jnz .9
+        SKIPL C_S3,'Group 765: the Trio64V+ display FIFO M','not selected (/G)'
+.9:     ret
 
 ; ======================================================================
 ; VGA modes: the S3 extensions off after the mode set (VALIDATE's fail 4 until issue #253). One line
@@ -2979,10 +2995,291 @@ svga_one:
 .end:   call tend
         ret
 
+; ======================================================================
+; The display FIFO M (CR54) of every packed and direct colour VESA mode, against the most the FIFO
+; allows (issue #293; the Trio64 rule of #156). Groups 764 (on the Trio64) and 765 (on the Trio64V+):
+; each is one SKIP line on another chip, as the units of M differ.
+;   764: T32/64 7.4 and CR54: bits 7-3 = the 8-byte cycles other processes get, less one; bits
+;        2-0 reserved. The FIFO is 16 positions of 4 bytes with 1 MB, 8 bytes with 2 or 4 MB, and
+;        each cycle may take an entry cycle of up to 9 MCLKs ("6-9 MCLKs"), so the M + 1 cycles must
+;        end within the time the FIFO lasts: (M + 1) x 9 <= B, B = FIFO bytes x MCLK / the bytes a
+;        second the mode reads; the bound is floor(B / 9) - 1, at most 31.
+;   765: db018 CR54 and 7.5: bits 2 and 7-3 are one 6-bit M (bit 2 the high bit), the MCLKs the LPB,
+;        CPU and Graphics Engine may use; bits 1-0 swap the bytes of CPU accesses (big endian). M
+;        MCLKs and one more 9-MCLK cycle begun on the last of them within the same B: the bound is
+;        floor(B) - 9, at most 63. The FIFO depths are the Trio64's: db018 gives none for the
+;        display path with the Streams Processor off. db018 describes only the LPB mode, and a tool
+;        may not read CR6F to tell (#267), so the LPB mode is taken.
+; The bytes a second: the pixel clock (the predicted refresh, from the CRTC and clock registers, x
+; the total pixels and lines, linecalc) x the bytes a pixel (BitsPerPixel rounded up to bytes). The
+; memory size: 4F00h's TotalMemory (64 KB blocks), 1 MB or less the 4-byte FIFO. The MCLK: SR10/SR11
+; (mclkrd). The entry cycle is the slowest the data book gives, not one measured (#157).
+; Printed: M, its bound, the FIFO, the memory, the bytes a second, the MCLK and N (CR60).
+;   warn 01  M is above the bound: the FIFO may run empty while the CPU or the engine draws (on the
+;            764 cards: streaks under Windows 98, issue #156); a WARN, as the bound takes the
+;            slowest entry cycle and the card's may be faster
+;   warn 02  764: CR54 bits 2-0 (reserved) not 0
+;   fail 02  765: CR54 bits 1-0 not 0: CPU accesses byte-swapped in a VESA mode on a PC
+; INFO when 4F01h fails, the mode is not supported, 4F02h refuses it, or no refresh is predicted.
+; The planar and text modes read through the VGA path, not this bound: one SKIP line for them.
+; Expect PASS for every line on the current ROM, on either chip.
+
+s3_fifo:
+        test word [groups],G_764
+        jz .v
+        cmp byte [chip],CHIP_T64
+        je .t
+        SKIPL C_S3,'Group 764: the Trio64 display FIFO M','not a Trio64 (chip)'
+        jmp .v
+.t:     mov byte [fifo5],0
+        PS 13,10,'--- Display FIFO M (CR54): Trio64, 8-byte cycles less one (T32/64 7.4) ---',13,10
+        call fifo_modes
+.v:     test word [groups],G_765
+        jz .r
+        cmp byte [chip],CHIP_T64VP
+        je .p
+        SKIPL C_S3,'Group 765: the Trio64V+ display FIFO M','not a Trio64V+ (chip)'
+        jmp .r
+.p:     mov byte [fifo5],1
+        PS 13,10,'--- Display FIFO M (CR54): Trio64V+ in LPB mode, MCLKs (db018 7.5) ---',13,10
+        call fifo_modes
+.r:     ret
+
+fifo_modes:
+        mov word [fi],0
+        mov word [fskip],0
+.l:     mov si,[fi]
+        shl si,1
+        mov ax,[mlist+si]
+        cmp ax,0xFFFF
+        je .d
+        mov [vm],ax
+        call getinfo
+        jc .one                         ; 4F01h failed: the line says so
+        test byte [mibuf],1
+        jz .one
+        test byte [mibuf],0x10          ; text
+        jz .sk
+        mov al,[mibuf+0x1B]
+        cmp al,4                        ; packed pixel
+        je .one
+        cmp al,6                        ; direct colour
+        je .one
+.sk:    inc word [fskip]
+        jmp .n
+.one:   call fifo_one
+.n:     inc word [fi]
+        jmp .l
+.d:     cmp word [fskip],0
+        je .r
+        SKIPL C_S3,'FIFO M of the planar and text modes','the VGA memory path, not this bound'
+.r:     ret
+
+fifo_one:
+        mov ax,[vm]                     ; 'FIFO M mmmm'
+        mov si,s_tbf+7
+        mov cx,4
+.h:     rol ax,4
+        push ax
+        and al,0x0F
+        add al,'0'
+        cmp al,'9'
+        jbe .s
+        add al,7
+.s:     mov [si],al
+        inc si
+        pop ax
+        loop .h
+        mov byte [tcat],C_S3
+        mov si,s_tbf
+        call tbegins
+        call getinfo
+        jnc .i1
+        call tdots
+        PS '4F01 failed'
+        jmp .info
+.i1:    call presmode
+        call flush
+        call tdots
+        test byte [mibuf],1
+        jnz .sup
+        PS 'not supported'
+        jmp .info
+.sup:   mov bx,[vm]
+        call setm
+        cmp ax,0x004F
+        je .set
+        PS 'mode set refused'
+        jmp .info
+.set:   call predict
+        mov [phz],ax
+        or ax,ax
+        jnz .pr
+        PS 'no refresh predicted'
+        jmp .info
+.pr:    mov ax,[mibuf+0x12]
+        call linecalc
+        RC 0x54
+        mov [fcr54],al
+        RC 0x60
+        mov [fcr60],al
+        call mclkrd
+        mov [fmclk],eax
+        movzx eax,word [phz]            ; the pixel clock (kHz) = Hz x 10 x H x V / 10000
+        movzx ebx,word [li_h]
+        mul ebx
+        movzx ebx,word [li_v]
+        mul ebx
+        mov ebx,10000
+        div ebx
+        movzx ecx,byte [mibuf+0x19]     ; x the bytes a pixel -> kB/s
+        add ecx,7
+        shr ecx,3
+        mul ecx
+        mov [frate],eax
+        mov dword [ffifo],128           ; the FIFO: 64 bytes with 1 MB (T32/64 7.4)
+        cmp word [banks],16
+        ja .f
+        mov dword [ffifo],64
+.f:     mov eax,[ffifo]                 ; B = FIFO x MCLK / rate (MCLKs)
+        mul dword [fmclk]
+        div dword [frate]
+        mov [fb],eax
+        movzx ebx,byte [fcr54]
+        cmp byte [fifo5],1
+        je .vp
+        shr bx,3                        ; 764: M = bits 7-3, bound = B / 9 - 1, at most 31
+        xor edx,edx
+        mov ecx,9
+        div ecx
+        dec eax
+        mov ecx,31
+        test byte [fcr54],7
+        jz .bd
+        WARNB 2
+        jmp .bd
+.vp:    mov ax,bx                       ; 765: M = bits 2, 7-3, bound = B - 9, at most 63
+        shr bx,3
+        and ax,4
+        shl ax,3
+        or bx,ax
+        mov eax,[fb]
+        sub eax,9
+        mov ecx,63
+        test byte [fcr54],3
+        jz .bd
+        FAILB 2
+.bd:    cmp eax,ecx                     ; signed: a negative bound fits no M
+        jle .b1
+        mov eax,ecx
+.b1:    mov [fbound],eax
+        movzx ebx,bx
+        mov [fm],ebx
+        cmp ebx,eax
+        jle .ok
+        WARNB 1
+.ok:    PS 'M='
+        mov eax,[fm]
+        call pdec
+        PS ' max '
+        mov eax,[fbound]
+        or eax,eax
+        jns .bp
+        mov al,'-'
+        call putc
+        neg eax
+.bp:    call pdec
+        call sp1
+        mov eax,[ffifo]
+        call pdec
+        PS 'B FIFO '
+        movzx eax,word [banks]
+        shl eax,6
+        call pdec
+        PS 'KB '
+        mov eax,[frate]                 ; MB/s with one decimal
+        xor edx,edx
+        mov ebx,100
+        div ebx
+        call pdec10
+        PS 'MB/s MCLK '
+        mov eax,[fmclk]
+        call pkhz
+        PS ' N='
+        mov al,[fcr60]
+        call phex2
+        call fifovlog
+        jmp .end
+.info:  mov byte [infoflag],1
+.end:   call tend
+        ret
+
+; /V: D:FIF mode= cr54= cr60= phz= h= v= bpp= banks= mclk= rate= b= (rate in kB/s, b in MCLKs)
+fifovlog:
+        cmp byte [vflag],1
+        jne .r
+        VS 'D:FIF mode='
+        mov ax,[vm]
+        call vhex4
+        VS ' cr54='
+        mov al,[fcr54]
+        call vhex2
+        VS ' cr60='
+        mov al,[fcr60]
+        call vhex2
+        VS ' phz='
+        movzx eax,word [phz]
+        call vdec
+        VS ' h='
+        movzx eax,word [li_h]
+        call vdec
+        VS ' v='
+        movzx eax,word [li_v]
+        call vdec
+        VS ' bpp='
+        movzx eax,byte [mibuf+0x19]
+        call vdec
+        VS ' banks='
+        movzx eax,word [banks]
+        call vdec
+        VS ' mclk='
+        mov eax,[fmclk]
+        call vdec
+        VS ' rate='
+        mov eax,[frate]
+        call vdec
+        VS ' b='
+        mov eax,[fb]
+        call vdec
+        call vnl
+.r:     ret
+
+s_tbf   db 'FIFO M 0000',0              ; fifo_one's name
+
 ; Printed after the refresh: line frequency in kHz, H = total pixels per line (the 'clock' value an
 ; LCD's manual adjustment wants) and V = total lines, from CR00/CR01/CR06/CR07/CR5D/CR5E.
 
 lineinfo:                               ; AX = XRes for VESA graphics modes, 0 = VGA dot method
+        call linecalc
+        movzx eax,word [hz]             ; kHz*10 = Hz*10 * lines / 1000
+        movzx ebx,word [li_v]
+        imul eax,ebx
+        xor edx,edx
+        mov ebx,1000
+        div ebx
+        call sp1
+        call pdec10
+        PS 'kHz H'
+        movzx eax,word [li_h]
+        call pdec
+        PS ' V'
+        movzx eax,word [li_v]
+        call pdec
+        ret
+
+; linecalc: lineinfo's totals without the print: AX = XRes (0 = the VGA dot method) -> [li_h] the
+; total pixels a line, [li_v] the total lines. Keeps no registers but the segment registers.
+linecalc:
         mov [li_x],ax
         RC 0x5D
         mov [li_5d],al
@@ -3032,20 +3329,6 @@ lineinfo:                               ; AX = XRes for VESA graphics modes, 0 =
         add bx,0x400
 .v3:    add bx,2
         mov [li_v],bx
-        movzx eax,word [hz]             ; kHz*10 = Hz*10 * lines / 1000
-        movzx ebx,bx
-        imul eax,ebx
-        xor edx,edx
-        mov ebx,1000
-        div ebx
-        call sp1
-        call pdec10
-        PS 'kHz H'
-        movzx eax,word [li_h]
-        call pdec
-        PS ' V'
-        movzx eax,word [li_v]
-        call pdec
         ret
 
 ; After lineinfo in a VESA graphics mode: the horizontal sync and blank against VESA DMT (#90).
@@ -4598,7 +4881,7 @@ s_help  db 'S3TESTS ',VERSION,' - S3 Trio64-family video BIOS tests against the 
         db '  /S                  silent: no start notice and monitor warning, no key press',13,10
         db '  /V                  debug log in S3TESTS.DBG (BIOS calls, registers, timing)',13,10
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
-        db '                      vesamodes vesafn bench pass2',13,10
+        db '                      vesamodes vesafn bench pass2 764 765',13,10
         db '  /O CR31+04          after every VESA and S3 mode set: SRxx, CRxx, GRxx or ARxx,',13,10
         db '                      =value writes it, +bits sets them, -bits clears them (hex;',13,10
         db '                      AR only =); up to 8, repeat /O. A bench switch, not a test.',13,10
@@ -4699,6 +4982,17 @@ efsr01  db 0
 align 4
 tmpd    dd 0
 tmpd2   dd 0
+fi      dw 0                            ; fifo_modes: the index in mlist
+fskip   dw 0                            ; the planar and text modes it leaves out (a count)
+fifo5   db 0                            ; 1: the Trio64V+ rules (group 765)
+fcr54   db 0
+fcr60   db 0
+fmclk   dd 0                            ; kHz
+frate   dd 0                            ; kB/s the mode reads
+ffifo   dd 0                            ; FIFO bytes
+fb      dd 0                            ; the MCLKs the FIFO lasts
+fbound  dd 0
+fm      dd 0
 li_x    dw 0
 li_h    dw 0
 li_v    dw 0

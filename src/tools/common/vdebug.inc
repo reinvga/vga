@@ -59,6 +59,11 @@
 ;                                     (kHz, decimal), the PIT counts of the three column and the three
 ;                                     row runs (decimal), 1 when every run finished, the registers as
 ;                                     found and CR68 (the DRAM timing straps)
+;   D:FIF mode= cr54= cr60= phz= h= v= bpp= banks= mclk= rate= b=   S3TESTS's FIFO M lines (groups
+;                                     764, 765; issue #293): the mode, CR54 and CR60 (hex), the
+;                                     predicted refresh (Hz x 10), the total pixels and lines, the
+;                                     BitsPerPixel, 4F00h's 64 KB blocks, the MCLK (kHz), the bytes
+;                                     the mode reads (kB/s) and the MCLKs the FIFO lasts (decimal)
 ;   D:DDC chip= cr55= cr5c= idx= gip=    S3TESTS's DDC wiring probe (Trio32/64/V+, issue #282): the
 ;                                     values found and one General Input Port read (3C8h, CR55 bit 2 = 1);
 ;                                     D:DDCGOP b= gop= g0= gip= g1m= g10m= back= per GOP bit toggled

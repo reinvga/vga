@@ -449,7 +449,7 @@ tk_main:
 .g2:    call grpname                    ; AX = the group's bit, 0 = no such tag
         or ax,ax
         jz .nbad
-        or [gsel],al
+        or [gsel],ax
         lodsb                           ; a comma: another tag follows
         cmp al,','
         je .g2
@@ -465,10 +465,10 @@ tk_main:
         int 0x21
         mov ax,0x4C00
         int 0x21
-.opd:   mov al,[gsel]                   ; /G: only the groups named, else all
-        or al,al
+.opd:   mov ax,[gsel]                   ; /G: only the groups named, else all
+        or ax,ax
         jz .ga
-        mov [groups],al
+        mov [groups],ax
 .ga:    mov ax,0x4400                   ; stdout a file? then write + commit after every test step
         mov bx,1
         int 0x21
@@ -1556,8 +1556,8 @@ silent  db 0                            ; /S given
 quick   db 0                            ; /Q given
 vreq    db 0                            ; /V given
 tofile  db 0
-groups  db 0xFF                         ; the test groups that run (G_*): all, or those /G names
-gsel    db 0                            ; the groups /G names
+groups  dw 0xFFFF                       ; the test groups that run (G_*, 16 bits): all, or those /G names
+gsel    dw 0                            ; the groups /G names
 tcat    db C_VGA
 infoflag db 0
 mm_n    db 0
