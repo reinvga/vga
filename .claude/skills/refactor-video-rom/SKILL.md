@@ -97,39 +97,47 @@ needs depends on how many copies there are:
 
 ## Moving code into its layer
 
-The source predates the layers: every file is in a topic folder under src/rom, and the chip
-differences are `%ifdef CHIP_765` blocks. The move goes in stages, each one compared on its own
-(every image against its own image before, AGENTS.md "Verifying a change"):
+The rules for the layers, the hooks, the profiles and the names are in src/rom/CLAUDE.md
+("Layers: generic, family, chip"); this is how today's source gets there. The move goes in
+stages, each compared on its own: every image against its own image before (AGENTS.md,
+"Verifying a change"). "Equal" in stages 1 and 2 means equal apart from the sign-on, which
+carries the version and the SHA of the last src/rom commit.
 
-1. The `Layer:` lines, and capability defines in place of `CHIP_765`. Every image stays
-   byte-equal.
-2. The chip profiles (`s3-trio64/764.inc`, `765.inc`), with build.py and vesaparm.py reading
-   them instead of `--chip` giving `-DCHIP_765`. Every image stays byte-equal apart from the
-   sign-on's SHA.
-3. The moves into `vga/` and `s3-trio64/`, one topic per commit, splitting routines that mix
-   layers into a generic step and a hook. Addresses move, so the emulator comparison ignores
-   them, and the card run decides.
+1. **Profiles.** `s3-trio64/764.inc` and `765.inc` define every capability, 0 or 1, and
+   build.py passes `-DPROFILE=` instead of `-DCHIP_765`; the five `%ifdef CHIP_765` blocks
+   become `%if HAS_x`, and vesaparm.py takes its chip difference from the profile. Every image
+   equal.
+2. **Layer lines and the contract.** The `Layer:` line in every header, the file map grouped by
+   layer, `vga/hooks.inc` and `s3-trio64/hooks.inc` written from the calls that cross layers
+   today. Every image equal.
+3. **The moves**, one topic per commit: files into `vga/` and `s3-trio64/`, routines that mix
+   layers split into a generic step and a hook, names made the same across layers and chips
+   (src/rom/CLAUDE.md, "The same thing has the same name"). Addresses move, so the emulator
+   comparison ignores them, and the card run decides.
 
-Where today's files go (checked against the code when each topic moves; "probably" marks splits
-not yet read closely):
+Where today's files go. Each row is checked against the code when its topic moves; "probably"
+marks a split not yet read closely, and a path in the last column that does not exist yet is
+made by the move:
 
 | Today | Generic (`vga/`) | Family (`s3-trio64/`) | Chip |
 | --- | --- | --- | --- |
-| s3trio64.asm | `rom.asm`, the outline and include list | | |
-| defs.inc | ports, BDA, caller frame, access macros | `defs.inc`: S3 names, `SET_CR` and kin | |
-| hw/regs.inc | the register access helpers, `pci_read` | `hw/unlock.inc`: `s3_unlock`, `s3_open`, `s3_close`, `s3_vga_writable`, `vga_enable` | |
+| s3trio64.asm | `rom.asm`: the outline, the include list, `%include PROFILE` | `family.inc`: the family's include list | `764.inc`, `765.inc`: the profiles |
+| int10.inc | `int10.inc`, unchanged | | |
+| defs.inc | ports, BDA, caller frame, `SET_CR`/`MOD_CR`/`SET_SR`/`MOD_SR` | `defs.inc`: S3 ports and register names | |
+| hw/regs.inc | the register access helpers, `pci_read` | `hw/unlock.inc`: `s3_unlock`, `s3_open`, `s3_close`, `s3_vga_writable`, `vga_enable` (renamed without `s3_`) | |
 | hw/engine.inc, mode/s3regs.inc, state/svga.inc, post/memsize.inc | | moved whole | |
-| hw/timer.inc, palette/, font/, text/, tables/, info/info.inc, info/prtsc.inc, state/hwstate.inc, mode/vgaregs.inc, mode/bda.inc, gfx/ but the VESA files | moved whole | | |
-| post/chip.inc | the POST outline, calling `chip_post` | `chip_post`: wake, unlock, MCLK | `%if WAKE_3C3` |
+| hw/timer.inc, palette/, font/, text/, tables/, info/info.inc, info/prtsc.inc, state/hwstate.inc (CR22 is a VGA register), mode/vgaregs.inc, mode/bda.inc, gfx/ but the VESA files | moved whole | | |
+| post/chip.inc | the POST outline, calling `chip_post` | `chip_post`: wake, unlock, MCLK | `%if HAS_3C3_WAKE` |
 | post/s3state.inc | the BIOS data and vectors after POST | the S3 registers, locks and indexes | |
 | post/signon.inc | the print routines and the lines | `chip_signon`: ID, revision, memory type, MCLK | `%if HAS_EDO1` |
-| mode/modeset.inc, mode/modes.inc, state/state.inc, info/alt.inc | moved, `s3_*` calls become hooks | | |
-| mode/clear.inc | the CPU clear | `chip_clear_vram`, the engine clear | |
+| mode/modeset.inc, mode/modes.inc, state/state.inc, info/alt.inc | moved, the `s3_*` calls and the 46E8h write become hooks | | |
+| mode/clear.inc | `mode/clear.inc`: the CPU clear | `mode/clear.inc`: `chip_clear_vram`, the engine clear | |
 | gfx/vesa.inc, gfx/vesadraw.inc | the functions, colours, cells, pixel address | `chip_bank` (CR6A, CR31) | |
 | gfx/vesascroll.inc | | `chip_vesa_scroll`, the engine scroll | |
-| vbe/vbe.inc | dispatch, 4F00h-4F05h frames; 4F15h "no DDC" as `ddcnone.inc` | probably 4F05h-4F08h register work | |
-| vbe/vesaparm.inc (generated) | probably the mode list, ModeInfoBlock heads, timings | the register lists, FIFO M by `FIFO_M_MCLK` | |
-| vbe/ddc.inc | `vbe/ddc.inc`: DDC2B and the EDID read on the line hooks | | MMFF20 line access (`765/` now, `ddcserial.inc` once the 775 shares it) |
+| vbe/vbe.inc | dispatch, 4F00h-4F05h frames; `vbe/ddcnone.inc`, 4F15h "no DDC" | probably 4F05h-4F08h register work | |
+| vbe/vesaparm.inc (generated) | probably the mode list, ModeInfoBlock heads, timings | the register lists, FIFO M by `HAS_FIFO_M_MCLK` | |
+| vbe/ddc.inc | `vbe/ddc.inc`: DDC2B and the EDID read on the line hooks (`HAS_DDC`) | | `765/ddcport.inc`: MMFF20 line access; `ddcserial.inc` in the family folder once the 775 shares it |
+| build.py, vgaparm.py, vesaparm.py, gilfonts.py, FONTS.TXT | stay in src/rom: the build tools serve every image | | |
 
 Known questions for the move: `vplus_id` is a runtime chip test in the 765 image (before
 4F15h); it goes, or stays with its reason as a board check. The VESA row layout may tie the
