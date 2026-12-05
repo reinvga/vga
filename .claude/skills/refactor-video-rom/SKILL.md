@@ -65,8 +65,11 @@ needs depends on how many copies there are:
 ### How many calls a path may take
 
 - **Depth:** an INT 10h function calls shared helpers at most three levels deep (function ->
-  helper -> helper -> helper). The register access helpers do not count as a level, and extra
-  entry points into one body count as one level with it. A reader should follow a function
+  helper -> helper -> helper). Two kinds of routine do not count as a level: the hardware layer,
+  everything in `hw/` (the register access helpers, the graphics engine, the timer), and the
+  mode lookup (`current_mode_row`, `mode_row`). Extra entry points into one body count as one
+  level with it. A routine moves into `hw/` only when its topic is the hardware itself (an engine
+  operation such as a BitBLT), never just to leave the count. A reader should follow a function
   without a stack of jumps. A deeper chain is flattened at its cheapest level: first a helper
   with one caller, folded into it.
 - **Hot paths:** a shared routine is called once per call or per block, never per character,
