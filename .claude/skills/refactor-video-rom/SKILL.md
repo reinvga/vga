@@ -64,28 +64,21 @@ needs depends on how many copies there are:
 
 ### How many calls a path may take
 
-- **Depth:** an INT 10h function calls shared helpers at most three levels deep (function ->
-  helper -> helper -> helper). Two kinds of routine do not count as a level: the hardware layer,
-  everything in `hw/` (the register access helpers, the graphics engine, the timer), and the
-  mode lookup (`current_mode_row`, `mode_row`). Extra entry points into one body count as one
-  level with it. A routine moves into `hw/` only when its topic is the hardware itself (an engine
-  operation such as a BitBLT), never just to leave the count.
-- **The exempt layer keeps its own limits,** because readers skip it: inside `hw/`, a routine
-  calls at most two levels deep, and every `hw/` routine says in its comment what goes in, what
-  comes out and which registers it keeps, so its name and comment are enough to use it.
-- **Look up the mode once per call:** an INT 10h function that needs the mode row looks it up
-  once and passes it on (DI) to its helpers, where that costs no more than a register, rather
-  than letting each helper call `current_mode_row` again.
-- **The real depth is measured, not counted:** the exemptions shorten the count, not the
-  calls, and the ROM runs on the caller's stack. The emulator test `int10_stack` (src/emu)
-  holds the deepest stack each INT 10h and VBE function uses under its limit; a refactor that
-  moves code keeps it passing, and a new level that needs a higher limit is a decision for the
-  owner. A reader should follow a function
-  without a stack of jumps. A deeper chain is flattened at its cheapest level: first a helper
-  with one caller, folded into it.
+- **Depth:** below an INT 10h function, at most three levels of helpers, not counting the
+  toolbox: `hw/` and the mode lookup (`current_mode_row`, `mode_row`). Extra entry points into
+  one body count as one level with it. A deeper chain is fixed by folding a helper that has one
+  caller.
+- **The toolbox** (`hw/`) is read by name: every routine there states what goes in, what comes
+  out and which registers it keeps, and calls at most two levels itself. Code goes there only
+  when it is about the hardware.
+- **The stack** is checked by the emulator test `int10_stack` (src/emu/rom_test.py) against
+  `STACK_LIMIT`: the deepest use today, rounded up to 16 bytes. When a change makes the ROM
+  shallower, lower the limit to the new maximum, rounded up to 16. Raising it is the owner's
+  decision.
 - **Hot paths:** a shared routine is called once per call or per block, never per character,
   pixel, line or register inside a loop. A helper that would be called per line is inlined into
-  the loop, or the loop goes into the helper.
+  the loop, or the loop goes into the helper. A function looks up the mode once and passes the
+  row on (DI), rather than each helper calling `current_mode_row` again.
 - **Mode set:** its port writes cost 16+ clocks each plus the bus cycle, so a call per register
   group (the CRTC, the sequencer, the S3 extensions) costs nothing that matters; a call per
   single register write in a loop does.
@@ -102,6 +95,12 @@ needs depends on how many copies there are:
 - Splitting a hot loop over routines to save space.
 
 ## Doing it
+
+- First task, until it is done: the VESA text functions (gfx/vesa.inc) reserve the 32-byte
+  pattern buffer of AH=08h (`GFX_PATTERN`) in `DV_LOCALS`, though only read character uses it.
+  Reserve it in AH=08h alone; the deepest stack should drop from 200 bytes (a line feed on the
+  last row) to about 174, and `STACK_LIMIT` then follows (probably 176). Remove this item when
+  it is done.
 
 - Record the free space build.py prints before starting; build after each step and keep a
   step only if it saves space or reads better (ideally both).
