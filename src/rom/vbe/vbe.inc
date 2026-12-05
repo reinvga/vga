@@ -61,7 +61,7 @@
 ;
 ; Routines: i10_vbe (the dispatch), vbe_ddc, vbe_info, vbe_mode_info, vbe_set_mode, vbe_current,
 ; vbe_state, vbe_window, vbe_window_far (the window function), window_ctl, vbe_line_len, vbe_start,
-; vbe_dac, vbe_geometry, line_bytes, plane_memory, vram_blocks, vbe_block.
+; vbe_dac, vbe_geometry, line_bytes, vram_blocks, vbe_block.
 
 VBE_LIST_END equ 0xFFFF         ; ends the mode list (VBE-25)
 VBE_DDC equ 0x15                ; 4F15h, VBE/DDC (RBIL INT 10h AX=4F15h)
@@ -408,7 +408,13 @@ vbe_line_len:
         shl eax, 3
         shr eax, cl
         mov [bp+CALLER_CX], ax  ; the pixels of the line
-        call plane_memory
+        call vram_blocks
+        movzx eax, ax
+        shl eax, 16             ; EAX = the installed memory in bytes
+        test byte [cs:di+TM_FLAGS], TM_PLANAR
+        jz .lines_in
+        shr eax, 2              ; that of one plane
+.lines_in:
         xor edx, edx
         div ebx
         cmp eax, 0xFFFF
@@ -431,9 +437,11 @@ vbe_line_len:
 ; mapping (doubleword addressing, T32/64 CR31 bit 3) and 1 byte of each plane in the planar
 ; modes' byte mode, so a set starts at the address at or before pixel CX: in steps of 4 pixels
 ; at 8 bits a pixel, 2 at 16, 1 at 32 and 8 in the planar modes (project choice: no pixel
-; panning, AR13 stays 0), and a get returns that pixel. A start past the installed memory (that
-; of each plane in a planar mode): 014Fh. The set does not wait for the vertical retrace (VBE12
-; 6.9 asks for none); the CRTC takes the new start at the next frame.
+; panning, AR13 stays 0), and a get returns that pixel. A start address above FFFFFh, which the
+; 20 bits cannot hold: 014Fh with nothing changed. A start inside the 20 bits but past the
+; installed memory (that of each plane in a planar mode) is set (VBE-65; the picture then wraps or
+; shows undefined memory). The set does not wait for the vertical retrace (VBE12 6.9 asks for
+; none); the CRTC takes the new start at the next frame.
 ; ---------------------------------------------------------------------------
 vbe_start:
         call vbe_geometry       ; CL, CH, DI
@@ -459,12 +467,11 @@ vbe_start:
         shr edx, 3              ; EDX = the bytes of CX pixels
         add eax, edx            ; EAX = the start in bytes (below 2^30: no carry)
         mov edx, eax
-        call plane_memory
-        cmp edx, eax
-        jae .no
         mov cl, ch
         dec cl                  ; CL = log2 of the bytes of one address unit
-        shr edx, cl             ; EDX = the start address, 20 bits (the memory is at most 4 MB)
+        shr edx, cl             ; EDX = the start address
+        cmp edx, 0xFFFFF
+        ja .no                  ; past the 20-bit register (VBE-65)
         mov ah, dl
         mov al, 0x0D
         call cr_set
@@ -592,17 +599,6 @@ line_bytes:
         pop dx
         pop cx
         ret
-
-; plane_memory: EAX = the installed video memory in bytes, that of one plane (a quarter) in a
-; planar mode, DI the mode's row. Kept: everything but EAX.
-plane_memory:
-        call vram_blocks
-        movzx eax, ax
-        shl eax, 16
-        test byte [cs:di+TM_FLAGS], TM_PLANAR
-        jz .done
-        shr eax, 2
-.done:  ret
 
 ; ---------------------------------------------------------------------------
 ; vram_blocks: AX = the installed video memory in 64 KB blocks, from the size code POST wrote to
