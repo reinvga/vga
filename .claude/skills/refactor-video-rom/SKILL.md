@@ -14,9 +14,12 @@ the image before. This skill adds the owner's aims for a refactor and how to wei
 
 1. **Easy to change.** A reader sees which part does what, how it follows the project's rules,
    and where to change it. Aim for short code: fewer lines that say the same thing, not dense lines.
-2. **Reorganize when needed, not only tidy.** As modes and features grow, ask whether the
-   folders, files and routine boundaries still fit the topics. Moving a routine to the file of
-   its topic, or splitting a function into steps, is part of the job.
+2. **Reorganize when needed, not only tidy.** Every refactor reconsiders how the code is grouped
+   into folders, files and routines, and regroups it where that better reaches the three aims of
+   the trade-off below: more free space, the speed of the hot paths, and legibility.
+   As modes and features grow, the old boundaries may no longer fit the topics. Moving a routine
+   to the file of its topic, merging or splitting files, or splitting a function into steps, is
+   part of the job.
 3. **Keep every bit of documentation.** No comment, citation, reader note or source pointer is
    lost. Comments move with their code; a comment on two merged copies goes into the shared
    routine, with both callers' reasons if they differ. Rewrite a comment only when the code it
@@ -46,8 +49,7 @@ needs depends on how many copies there are:
   `gr_set`, `crtc_port`, `attr_get` and their kind), the ROM's basic tools; and extra entry
   points into one body (`cr_get` sets the port and jumps into `reg_get`).
 - **Shared routines from repeated code:** with 2 copies, about 15 instructions (about 35 bytes)
-  or more per copy; with 3 or more copies, about 8 instructions (about 18 bytes) or more. The
-  build's free space before and after must show the saving.
+  or more per copy; with 3 or more copies, about 8 instructions (about 18 bytes) or more.
 - **Small helpers** below those sizes only when all three hold: the helper names one idea the
   reader would otherwise work out at each place (`caller_page`, `cursor_of_page`), it has 4 or
   more callers, and no caller calls it inside a hot loop. Otherwise short repeated code stays
