@@ -10,11 +10,26 @@ The assembly and speed rules:
 The ROM is a clean-room work, and its source has to show that. Readability and simplicity come
 before speed and size there.
 
-- Every comment that explains why the code does something cites its clean-side source: a rule ID
-  of the specification (`POST-n`, `B0E-n`, `TAB-n`, ...), a public standard or data book section
-  (`PCI 2.3 6.3.1.2`, `T32/64 11.1`, `Ferraro 11.13.7`, `RBIL`), or "project choice" with the
-  reason. The citation legend and the provenance statement are at the top of
-  [s3trio64.asm](s3trio64.asm); keep them current.
+- The comments prove that the ROM rests on clean-room information alone, so a reader or leak
+  reviewer can check each choice. Every comment that explains why the code does something, and
+  every value or register sequence, cites its clean-side source:
+  - first the clean-room rule: the S3 facts of [cleanroom-facts/s3/](../../cleanroom-facts/s3/)
+    (chip rules `T64-...`, `PLL-n`, `REG-n`; spec A `POST-n`, `ROM-n`; spec B `MODE-101` and up;
+    spec C `VBE-n`) or the generic VGA BIOS facts of
+    [bios-rules.md](../../cleanroom-facts/s3/bios-rules.md) (`Bxx-n`, `BDA-n`, `TAB-n`, `MODE-1`
+    to `MODE-16`), checked to exist there;
+  - then, where it helps the reader verify, the allowlisted public source the rule rests on, by
+    section, table or register (`T32/64 11.1`, `PCI 2.3 6.3.1.2`, `Ferraro 11.13.7`, `RBIL`,
+    `VBE12 n`, `DMT`, `VGATEST`);
+  - or "project choice" with the reason, or the decision or question (`Q-yyyy-mm-dd-n`) where no
+    source settles it.
+
+  Give enough to look it up and follow the code: the ID, the section, the register and bit
+  names, and in a few words what the rule requires. Don't copy paragraphs, tables or register
+  descriptions from the rules or the sources. The citation legend and the provenance statement
+  are at the top of [s3trio64.asm](s3trio64.asm); keep them current, and add a source to the
+  legend only if [readings.md](../../cleanroom-facts/s3/cleanroom/readings.md) or the allowlist
+  names it.
 - Nothing comes from a vendor BIOS: no code, tables, strings, labels, routine structure or comments
   from a vendor ROM, its disassembly or its source. Neither the source nor the image names a BIOS
   vendor (rule ROM-10); the chip maker and the chip ("S3", "Trio64") may be named. A system BIOS
@@ -32,6 +47,12 @@ before speed and size there.
   `.inc` file starts with its path, what it holds and the sources it rests on. A file that grows
   past about 400 lines and holds more than one topic is split at its topic seams. A new INT 10h
   function goes into the file of its group and into `int10_table` ([int10.inc](int10.inc)).
+- The image layout is fixed and stays so (owner's decision): the code from offset 0, then the one
+  block of free space (00h), then the mode data (the `modedata` section: the mode tables and the
+  published tables of tables/), and the fonts last, ending at 7FFFh. New code goes in `.text`, new
+  mode data in `modedata`, a new font in `fonts`; nothing goes after the fonts, and the free
+  space stays one block between the code and the mode data. The sections are set at the top of
+  [s3trio64.asm](s3trio64.asm), and build.py prints the free space after each build.
 - Shared routines: code that two or more places repeat, or nearly repeat with a parameter, goes
   into one routine when that saves space and reads at least as well; a routine with no caller is
   removed, and one left with a single short caller is folded back into it. The hot paths

@@ -171,6 +171,12 @@ Tests
                VESA modes CR31 = 0Dh, bit 2 with the enhanced mapping, after mode 03h (issue #186)
   vbe_fifo_m   4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), and a
                VGA mode set after it M = 31 again (MODE-148)
+  int10_stack  no INT 10h call uses more than STACK_LIMIT (208) bytes of the caller's stack: every
+               standard and VESA mode set, in each mode the teletype, string and AH=06h/07h scrolls
+               from the bottom right corner, the cell, pixel, cursor and page calls, and the font,
+               palette, state (1Ch, 4F04h) and VBE calls in mode 03h; the stack below 0000:7000 is
+               filled with a pattern before each call and read after it; the limit is a ratchet,
+               the deepest use rounded up to 16 (owner's decision, 5 December 2026)
 """
 from __future__ import annotations
 from typing import Any, Callable
@@ -1977,6 +1983,90 @@ def t_vbe_fifo_m(c: Ctx) -> None:
         check(not bad, '%d MB: %s' % (mb, '; '.join(bad)))
 
 
+# The most of the caller's stack one INT 10h call may use, in bytes, the int10 caller frame included.
+# The ROM runs on the stack of whoever calls INT 10h, which may be small (an interrupt handler, a
+# TSR); no source gives a size a video BIOS may count on (VBE20 asks only for a stack "large enough
+# for use by VBE and by potential interrupt handlers"). So the limit is a ratchet (owner's decision,
+# 5 December 2026): the deepest use, rounded up to 16 bytes, lowered when the ROM gets shallower and
+# raised only by the owner. 200 bytes on 5 December 2026: a line feed on the last row in a VESA mode
+# (the engine scroll; every VESA text function reserves the 32-byte AH=08h pattern in its locals).
+STACK_LIMIT = 208
+STACK_LO, STACK_TOP = 0x6000, 0x7000             # Machine.int10 starts at SS:SP = 0000:7000
+STACK_BUF = 0x2000                               # ES of the buffers the calls fill (2000:0000)
+
+
+def stack_use(m: Recorder, **regs: int) -> int:
+    """The bytes of stack below 0000:7000 one Machine.int10 call wrote, the deepest of two runs with
+    the area filled with A5h, then 5Ah (a byte the ROM writes may equal one fill, not both)."""
+    used = 0
+    for fill in (0xA5, 0x5A):
+        m.mu.mem_write(STACK_LO, bytes([fill]) * (STACK_TOP - STACK_LO))
+        m.int10(**regs)
+        mem = m.mem(STACK_LO, STACK_TOP - STACK_LO)
+        low = next((i for i, b in enumerate(mem) if b != fill), STACK_TOP - STACK_LO)
+        used = max(used, STACK_TOP - STACK_LO - low)
+    return used
+
+
+def stack_mode_calls(m: Recorder) -> list[tuple[str, dict[str, int]]]:
+    """The calls of one mode that go deepest: the teletype, the string write and AH=06h/07h scroll the
+    whole screen from the bottom right corner (through the engine in the VESA modes), the cell and
+    pixel functions, the cursor and the page."""
+    rows, cols = m.mem(0x484, 1)[0], struct.unpack('<H', m.mem(0x44A, 2))[0]
+    corner = rows << 8 | (cols - 1) & 0xFF
+    m.mu.mem_write(STACK_BUF * 16, b'stack' * 8)
+    return [('02h cursor', {'ax': 0x0200, 'dx': corner}), ('0Eh scroll', {'ax': 0x0E41, 'bx': 0x0007}),
+            ('02h cursor', {'ax': 0x0200, 'dx': corner}), ('0Eh LF', {'ax': 0x0E0A, 'bx': 0x0007}),
+            ('06h', {'ax': 0x0601, 'bx': 0x0700, 'dx': corner}), ('07h', {'ax': 0x0701, 'bx': 0x0700, 'dx': corner}),
+            ('09h', {'ax': 0x0941, 'bx': 0x0007, 'cx': 3}), ('0Ah', {'ax': 0x0A41, 'cx': 3}),
+            ('08h', {'ax': 0x0800}), ('0Ch', {'ax': 0x0C05, 'cx': 10, 'dx': 10}),
+            ('0Dh', {'ax': 0x0D00, 'cx': 10, 'dx': 10}), ('03h', {'ax': 0x0300}), ('05h', {'ax': 0x0500}),
+            ('13h', {'ax': 0x1301, 'bx': 0x0007, 'cx': 40, 'dx': corner, 'es': STACK_BUF, 'bp': 0})]
+
+
+# the calls that are not about one mode, made in mode 03h: the font, palette, state and VBE functions
+STACK_CALLS: list[tuple[str, dict[str, int]]] = [
+    ('1104h', {'ax': 0x1104, 'bx': 0}), ('1114h', {'ax': 0x1114, 'bx': 0}), ('1130h', {'ax': 0x1130, 'bx': 0x0600}),
+    ('1012h', {'ax': 0x1012, 'bx': 0, 'cx': 256, 'es': STACK_BUF, 'dx': 0}),
+    ('1017h', {'ax': 0x1017, 'bx': 0, 'cx': 256, 'es': STACK_BUF, 'dx': 0}),
+    ('1002h', {'ax': 0x1002, 'es': STACK_BUF, 'dx': 0}), ('1A00h', {'ax': 0x1A00}),
+    ('1B00h', {'ax': 0x1B00, 'bx': 0, 'es': STACK_BUF, 'di': 0}),
+    ('12h BL=10h', {'ax': 0x1200, 'bx': 0x0010}), ('12h BL=30h', {'ax': 0x1202, 'bx': 0x0030}),
+    ('1C01h', {'ax': 0x1C01, 'cx': 7, 'es': STACK_BUF, 'bx': 0}),
+    ('1C02h', {'ax': 0x1C02, 'cx': 7, 'es': STACK_BUF, 'bx': 0}),
+    ('4F00h', {'ax': 0x4F00, 'es': STACK_BUF, 'di': 0}), ('4F01h', {'ax': 0x4F01, 'cx': 0x101, 'es': STACK_BUF, 'di': 0}),
+    ('4F03h', {'ax': 0x4F03}), ('4F04h save', {'ax': 0x4F04, 'dx': 1, 'cx': 0x0F, 'es': STACK_BUF, 'bx': 0}),
+    ('4F04h restore', {'ax': 0x4F04, 'dx': 2, 'cx': 0x0F, 'es': STACK_BUF, 'bx': 0}),
+]
+
+
+def t_int10_stack(c: Ctx) -> None:
+    """No INT 10h call uses more than STACK_LIMIT bytes of the caller's stack: every standard and VESA
+    mode set, the calls of stack_mode_calls in each mode, and STACK_CALLS (owner's decision 5 December
+    2026; .claude/skills/refactor-video-rom)."""
+    m, _ = c.hooked()
+    deep: dict[str, int] = {}
+    vesa = sorted(set(FIFO_M) | {0x109, 0x10A, 0x10B, 0x10C})
+    try:
+        for mode in [*range(0x08), *range(0x0D, 0x14), *vesa]:
+            name = ('%03Xh' if mode > 0xFF else '%02Xh') % mode
+            regs = {'ax': 0x4F02, 'bx': mode} if mode > 0xFF else {'ax': mode}
+            deep[name + ' set'] = stack_use(m, **regs)
+            if mode > 0xFF and m.mu.reg_read(UC_X86_REG_AX) != 0x004F:
+                continue                         # not in this build or memory size
+            for what, call in stack_mode_calls(m):
+                deep[name + ' ' + what] = max(deep.get(name + ' ' + what, 0), stack_use(m, **call))
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+        for what, call in STACK_CALLS:
+            deep[what] = stack_use(m, **call)
+    finally:
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    worst = max(deep, key=lambda k: deep[k])
+    c.note('deepest %d bytes: %s' % (deep[worst], worst))
+    over = ['%s %d' % (k, v) for k, v in sorted(deep.items(), key=lambda kv: -kv[1]) if v > STACK_LIMIT]
+    check(not over, 'over %d bytes of stack: %s' % (STACK_LIMIT, ', '.join(over[:8])))
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
@@ -1988,6 +2078,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_fonts', t_int10_fonts),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
     ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_sra', t_int10_sra), ('int10_cr31', t_int10_cr31), ('int10_cr53', t_int10_cr53), ('vbe_fifo_m', t_vbe_fifo_m),
+    ('int10_stack', t_int10_stack),
 ]
 
 
