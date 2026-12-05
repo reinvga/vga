@@ -138,7 +138,7 @@ S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
-| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode) |
+| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; one SKIP line on another chip) |
 | `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
 | `/H`, `/?` | the help |
 
@@ -186,6 +186,21 @@ three runs and the MCLK. In mode 101h with the screen off, the engine fills 8192
 nothing is judged. An engine that does not finish within about 27 ms gives `engine did not finish`.
 Routine block of `t_efill` in [src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm).
 In the emulator (`s3tests_engine_fill`) both lines read the same: the model has no memory timing.
+
+Display FIFO M (issue #293): groups `764` (on the Trio64) and `765` (on the Trio64V+), one line
+`FIFO M mmmm` for every packed and direct colour VESA mode, after a 4F02h of that mode, and one
+SKIP line for the planar and text modes, which read through the VGA path. The line gives M (CR54),
+its bound, the FIFO, the memory (4F00h), the bytes a second the mode reads (the predicted refresh
+times the total pixels and lines times the bytes a pixel), the MCLK (SR10/SR11) and N (CR60). The
+FIFO is 64 bytes with 1 MB and 128 with 2 or 4 MB, and an entry cycle may take 9 MCLKs (T32/64
+7.4); B = the MCLKs the FIFO lasts. On the Trio64 M is the 8-byte cycles less one (CR54 bits 7-3),
+bound floor(B / 9) - 1, at most 31; on the Trio64V+ M is a count of MCLKs with bit 2 as its sixth
+bit (db018 CR54, 7.5), bound floor(B) - 9, at most 63, the LPB mode taken (a tool may not read CR6F,
+#267). WARN 01: M above the bound, the FIFO may run empty while the CPU or the engine draws (the
+764 cards streaked under Windows 98, #156); a WARN, as the bound takes the slowest entry cycle.
+WARN 02 (Trio64): the reserved bits 2-0 set; FAIL 02 (Trio64V+): bits 1-0 swap the bytes of CPU
+accesses. INFO for a mode the BIOS does not offer or set. On the current ROM every line passes on
+both chips. With /V a D:FIF record a mode. Routine block of `s3_fifo`.
 
 ### VBESHOW
 
@@ -448,7 +463,9 @@ VALIDATE's tests are divided into eight groups, each with a tag (the header of
 (the phase 1 BIOS checks), `vgamodes` (the VGA modes and Mode X against the IBM tables), `biosfn`
 (the VGA BIOS functions), `vesamodes` (4F00h, the VESA modes), `vesafn` (the VBE functions), `bench`
 (the bench observations) and `pass2` (the VGA modes right after a VESA mode). S3TESTS has the
-same groups but `biosfn` ([src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm)). `/G
+same groups but `biosfn` ([src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm)), and two
+chip groups, `764` and `765`, for the rules of one chip: on any other chip each is one SKIP line.
+VALIDATE has no chip groups: it judges no S3 register (issue #253). `/G
 tag[,tag...]` runs only the groups named, setup and cleanup always; each group left out is one SKIP
 line. The emulator suite has one test per group of each tool, `validate.<tag>` and
 `s3tests.<tag>`, and CI runs each in a process of its own ([src/emu/suite.py](src/emu/suite.py)).

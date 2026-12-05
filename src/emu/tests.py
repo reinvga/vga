@@ -101,8 +101,11 @@ Tests
                    Mode X line has a refresh prediction from the standard registers (no 'Hz m/0.0').
                    src/emu/suite.py (CI) runs each of these in a process of its own
   s3tests.<tag>    S3TESTS the same way, one test per group (post core vgamodes vesamodes vesafn bench
-                   pass2; S3TESTS-<TAG>.LOG), one check each (s3tests.<tag>.<category>.<check>): no
-                   FAIL line and exit code 0; vesamodes, vesafn and bench also at 1 MB (_1mb)
+                   pass2 764 765; S3TESTS-<TAG>.LOG), one check each (s3tests.<tag>.<category>.<check>):
+                   no FAIL line and exit code 0; vesamodes, vesafn, bench, 764 and 765 also at 1 MB
+                   (_1mb). The chip groups 764 and 765 (issue #293): on another chip one SKIP line
+                   alone; on theirs FIFO M lines, none WARN or FAIL on our ROM, and one SKIP line
+                   for the planar and text modes
   validate_groups  VALIDATE /G: an unknown tag is a bad argument (exit code 1), tags are taken without
                    case, after a colon, as a comma list and from several /G; each group left out is
                    one SKIP line, and only the sections of the groups named run (the selections are
@@ -623,7 +626,8 @@ def t_mclk_build(c: Ctx) -> str:
     so are 55, 56 and 57 MHz (POST-23, decision MCLK-SKIP).
     SRA bit 7 (2-MCLK CPU writes) after POST (mode 03h) and after mode 12h is 1 below 57 MHz and 0
     from there on (T32/64 SRA; POST-20; mode/s3regs.inc; issue #186). The display FIFO M after 4F02h
-    105h with 2 MB follows the MCLK (MODE-137: floor(128 x MCLK / (9 x 65.15 MHz)) - 1)."""
+    105h with 2 MB follows the MCLK (MODE-137: floor(128 x MCLK / (9 x 65.15 MHz)) - 1), and in the
+    Trio64V+ image (--chip 765, on that model) the M of 117h in MCLKs (issue #293)."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
     if not os.path.isdir(fonts):
@@ -656,6 +660,22 @@ def t_mclk_build(c: Ctx) -> str:
             cr54 = m.r['crtc'].get(0x54, 0)
             check(cr54 == fifo_m << 3, '--mclk %s: CR54 = %02Xh after 4F02h 105h, expected %02Xh (FIFO M %d,'
                   ' MODE-137)' % (mhz, cr54, fifo_m << 3, fifo_m))
+        # the Trio64V+ image (--chip 765) counts M in MCLKs (issue #293): 117h with 2 MB, M =
+        # floor(128 x MCLK / 130.30 MB/s) - 9, from 40 at 50.11 MHz to 59 at 70 MHz
+        saved = Machine.chip, Machine.vram
+        Machine.chip, Machine.vram = 'vplus', 2
+        try:
+            for mhz, fifo_m in ((50, 40), (70, 59)):
+                subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out, '--chip', '765',
+                                '--sha', '00000000', '--mclk', str(mhz)], check=True, capture_output=True)
+                m = rom_test.Recorder(open(out, 'rb').read())
+                m.post()
+                m.far_call(b'\xB8\x02\x4F\xBB\x17\x01\xCD\x10\xF4')
+                cr54, want = m.r['crtc'].get(0x54, 0), rom_test.fifo_cr54(fifo_m)
+                check(cr54 == want, '--chip 765 --mclk %s: CR54 = %02Xh after 4F02h 117h, expected %02Xh (FIFO M %d'
+                      ' MCLKs, issue #293)' % (mhz, cr54, want, fifo_m))
+        finally:
+            Machine.chip, Machine.vram = saved
         for mhz, rule in ((49.9, 'POST-22'), (70.1, 'POST-22'), (55, 'POST-23'), (56, 'POST-23'), (57, 'POST-23')):
             r = subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out,
                                 '--mclk', str(mhz)], capture_output=True, text=True)
@@ -951,7 +971,10 @@ def validate_subs(c: Ctx, prefix: str, text: str, ok: Callable[[str, str, str], 
 # them (src/emu/suite.py runs each in a process of its own). S3TESTS has no biosfn: the VGA BIOS
 # functions read no S3 register (issue #253)
 VALIDATE_GROUPS = ('post', 'core', 'vgamodes', 'biosfn', 'vesamodes', 'vesafn', 'bench', 'pass2')
-S3TESTS_GROUPS = ('post', 'core', 'vgamodes', 'vesamodes', 'vesafn', 'bench', 'pass2')
+S3TESTS_GROUPS = ('post', 'core', 'vgamodes', 'vesamodes', 'vesafn', 'bench', 'pass2', '764', '765')
+# S3TESTS's chip groups (issue #293): the model chip each judges; on another chip the group is one SKIP
+CHIP_GROUPS = {'764': ('trio64', r'Group 764: the Trio64 display FIFO M +SKIP: not a Trio64 \(chip\)'),
+               '765': ('vplus', r'Group 765: the Trio64V\+ display FIFO M +SKIP: not a Trio64V\+ \(chip\)')}
 TOOL_GROUPS = {'validate': VALIDATE_GROUPS, 's3tests': S3TESTS_GROUPS}
 GROUP_SKIP = re.compile(r'^\S+ +Group (\w+): .*  SKIP: not selected \(/G\)\r?$', re.M)
 
@@ -1016,6 +1039,8 @@ def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') ->
         nopred = [l for _, l in tl if re.search(r' Hz [\d.]+/0\.0 ', l)]
         check(not nopred, 'VALIDATE: no refresh prediction on %d lines, first %r' % (len(nopred), nopred[:1]))
     results = [l for cat, l in tl if l.endswith(('PASS', 'FAIL'))]
+    if tool == 's3tests' and group in CHIP_GROUPS:
+        return chip_group_checks(c, out, tl, group, len(skips) - len(left))
     check(results, 'no result lines')
     if group == 'pass2':
         # pass 2 sets only a VESA mode that 4F01h offers and names it: on a BIOS without a linear
@@ -1031,6 +1056,26 @@ def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') ->
     return '%d results, %d SKIP%s' % (len(results), len(skips) - len(left), ', 1 model limit' if limit else '')
 
 
+def chip_group_checks(c: Ctx, out: str, tl: list[tuple[str, str]], group: str, skips: int) -> str:
+    """S3TESTS /G 764 or 765 alone (issue #293): on its chip FIFO M lines, none WARN or FAIL on our ROM
+    (INFO for a mode the memory does not hold; on another ROM WARN 01, M above the bound, is no failed
+    check: the bound takes the slowest entry cycle), and one SKIP line for the planar and text modes; on another chip the group's SKIP
+    line and nothing else."""
+    chip, skip = CHIP_GROUPS[group]
+    fifo = [l for cat, l in tl if l.startswith('FIFO M ')]
+    if Machine.chip != chip:
+        check(re.search(skip, out) is not None and not fifo, 'S3TESTS /G %s on the %s model: expected only %r, got %d FIFO M lines'
+              % (group, Machine.chip, skip, len(fifo)))
+        return 'one SKIP: not this chip'
+    check(fifo, 'S3TESTS /G %s: no FIFO M lines' % group)
+    if b'reinVGA-' in c.rom:
+        bad = [l for l in fifo if re.search(r'  (WARN|FAIL) [0-9A-F]+$', l)]
+        check(not bad, 'S3TESTS /G %s: FIFO M lines WARN or FAIL on our ROM: %s' % (group, bad[:3]))
+        check('FIFO M of the planar and text modes' in out, 'S3TESTS /G %s: no SKIP line for the planar and '
+              'text modes' % group)
+    return '%d FIFO M lines, %d SKIP' % (len(fifo), skips)
+
+
 def _group_test(group: str, mb: int = 0, tool: str = 'validate') -> TestFn:
     """<tool>.<group>: t_validate_group for one group (at mb MB of video memory when not 0)."""
     return lambda c: t_validate_group(c, group, mb, tool)
@@ -1039,10 +1084,11 @@ def _group_test(group: str, mb: int = 0, tool: str = 'validate') -> TestFn:
 # the groups whose results depend on the memory size, run again at 1 MB whatever --vram is: the
 # 1 MB cards (the 764-P, the ST775C) fail what the 2 MB default does not show (issue #102); the same
 # three groups of both tools
-VALIDATE_MB = (('vesamodes', 1), ('vesafn', 1), ('bench', 1))
+VALIDATE_MB = (('vesamodes', 1), ('vesafn', 1), ('bench', 1), ('764', 1), ('765', 1))
 VALIDATE_TESTS: list[tuple[str, TestFn]] = [
     ('%s.%s' % (tool, g), _group_test(g, 0, tool)) for tool, groups in TOOL_GROUPS.items() for g in groups] + [
-    ('%s.%s_%dmb' % (tool, g, mb), _group_test(g, mb, tool)) for tool in TOOL_GROUPS for g, mb in VALIDATE_MB]
+    ('%s.%s_%dmb' % (tool, g, mb), _group_test(g, mb, tool)) for tool in TOOL_GROUPS for g, mb in VALIDATE_MB
+    if g in TOOL_GROUPS[tool]]
 
 # the section heading each group prints (validate.asm compat_run); post and core have none
 GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS functions ---',
@@ -6857,8 +6903,10 @@ TAGS.update({'validate.' + g: tags + ' card cleanroom clean' for g, tags in (
     ('vesamodes', 'vbe vram'), ('vesafn', 'vbe vram'), ('bench', 'vbe vram'), ('pass2', 'vga vbe'))})
 TAGS.update({'s3tests.' + g: tags + ' card cleanroom clean' for g, tags in (
     ('post', 's3'), ('core', 's3'), ('vgamodes', 's3 vga'), ('vesamodes', 's3 vbe vram'),
-    ('vesafn', 's3 vbe vram'), ('bench', 's3 vbe vram'), ('pass2', 's3 vga vbe'))})
-TAGS.update({'%s.%s_%dmb' % (tool, g, mb): TAGS['%s.%s' % (tool, g)] for tool in TOOL_GROUPS for g, mb in VALIDATE_MB})
+    ('vesafn', 's3 vbe vram'), ('bench', 's3 vbe vram'), ('pass2', 's3 vga vbe'), ('764', 's3 vbe'),
+    ('765', 's3 vbe'))})
+TAGS.update({'%s.%s_%dmb' % (tool, g, mb): TAGS['%s.%s' % (tool, g)] for tool in TOOL_GROUPS for g, mb in VALIDATE_MB
+             if g in TOOL_GROUPS[tool]})
 
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel

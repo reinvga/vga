@@ -57,12 +57,13 @@ REST_PARTS = {
 # and the MCLK board policy, which SKIP on another chip. 765: engine_init (its first engine
 # commands are a Trio64V+ family rule, it SKIPs on a Trio64) alone; also the code each tool reports
 # (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool_locks) and the CR6F reads of the tools (tool_cr6f), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of S3TESTS's
-# VESA modes (VALIDATE's VESA modes, chip-free, as a cross-check), and the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47).
+# VESA modes (VALIDATE's VESA modes, chip-free, as a cross-check), the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47),
+# and the display FIFO M in the Trio64V+'s MCLKs (rom.vbe_fifo_m, S3TESTS's group 765, issue #293).
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
     '764': ('764p', ('sr8_readback', 's3tests_mclk_board'), ()),
     '765': ('765', ('engine_init',),
             ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'ddcread', 'vbe_ddc', 's3tests_ddcprobe', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
-             'rom.signon', 'rom.memsize')),
+             'rom.signon', 'rom.memsize', 'rom.vbe_fifo_m', 's3tests.765', 's3tests.765_1mb')),
     # The 86c765.vbi image's own build: its data (the fonts, the mode and parameter tables, the
     # last 13 KB) is where 86c764.vbi has it, but the CHIP_765 code early in POST (post/chip.inc)
     # moves nearly every routine after it, so the tests that run the ROM's code run once more on
