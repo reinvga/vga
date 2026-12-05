@@ -15,8 +15,9 @@
 ;
 ; Size: 4 MB is tried, then 2 MB, then 1 MB (mem_try; POST-15). If none holds, the 1 MB code
 ; stays (decision A-5b). On a Trio64 4 MB is fast page memory only (T64-MEM-3): with EDO (CR36
-; bit 2 = 0) it is not tried. A Trio64V+ takes 4 MB of EDO memory as well (POST-48, VP-MEM-4),
-; so on it 4 MB is tried with either type. For it pin 50 must be RAS1, the upper 2 MB, so SRA bit
+; bit 2 = 0) the 86c764.vbi image does not try it. A Trio64V+ takes 4 MB of EDO memory as well
+; (POST-48, VP-MEM-4), so the 86c765.vbi image (CHIP_765) tries 4 MB with either type and does
+; not read CR36 for it. For it pin 50 must be RAS1, the upper 2 MB, so SRA bit
 ; 6 = 1 while it is tried, and 0 again if it does not hold; on a 2 MB board pin 50 is an output
 ; enable (POST-17; T32/64 7.1, SRA). When 4 MB is not tried, bit 6 is cleared too: a warm boot
 ; may find it set, and after POST it is 1 only when 4 MB was found (POST-17). The 4 MB candidate
@@ -46,13 +47,13 @@ mem_size:
 .ras:   mov al, [es:si]
         add si, 0x2000
         jnz .ras
+%ifndef CHIP_765
         mov al, 0x36            ; fast page (CR36 bit 2 = 1, POST-14)?
         call cr_get
         test ah, 0x04
-        jnz .try4
-        call is_vplus           ; EDO: 4 MB on a Trio64V+ only (POST-48)
-        jnz .edo
-.try4:  MOD_SR 0x0A, 0x00, 0x40 ; SRA bit 6 = 1: pin 50 is RAS1 (POST-17)
+        jz .edo                 ; EDO: no 4 MB on a Trio64 (T64-MEM-3)
+%endif
+        MOD_SR 0x0A, 0x00, 0x40 ; SRA bit 6 = 1: pin 50 is RAS1 (POST-17)
         mov ax, 0x3F00          ; 4 MB: CR36 code 000b, last page 63
         call mem_try
         jnc .found

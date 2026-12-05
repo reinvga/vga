@@ -36,8 +36,9 @@
 ; (vga_enable, which also wakes a board whose setup register is 3C3h, issue #58).
 ; A Trio64V+ wakes by 3C3h = 01h (video subsystem enabled; V+ 13.1, its book has no setup mode),
 ; and POST-46 asks for 3C3h bit 0 = 1 after POST on it whatever the sequencer answered before, so
-; once the unlock lets is_vplus tell, a Trio64V+ gets the write. A Trio64 gets it only from
-; vga_enable when it does not answer: 3C3h may reach a second VGA card (spec A open question 3).
+; the 86c765.vbi image (CHIP_765) always writes it after the unlock. The 86c764.vbi image writes it
+; only from vga_enable when the chip does not answer: 3C3h may reach a second VGA card (spec A
+; open question 3).
 ; Clobbers: AX, BL, DX.
 ; ---------------------------------------------------------------------------
 post_wake:
@@ -49,32 +50,23 @@ post_wake:
         out dx, al
         call vga_enable         ; operational mode, address decoders on
         call s3_unlock          ; POST-3
-        call is_vplus
-        jnz .vga
+%ifdef CHIP_765
         mov dx, VGA_ENABLE
         mov al, 0x01            ; video subsystem enabled (POST-46)
         out dx, al
-.vga:   call s3_vga_writable    ; POST-35
+%endif
+        call s3_vga_writable    ; POST-35
         ret
 
 ; ---------------------------------------------------------------------------
-; is_vplus: ZF = 1 on a Trio64V+ in LPB mode, the chip the Trio64V+ rows of spec A are for
-; (POST-44): CR30 = E1h and CR2E = 11h, as on a Trio64, and CR2F bit 6 = 1 (a Trio64 reads 0;
-; every CR2F with bit 6 set is a Trio64V+, the two boards read 41h and 54h), then CR6F bit 0 = 0
-; (strapped: 0 LPB mode; 1 the Trio64-compatible mode, which takes the Trio64 rows, VP-SYS-1).
-; In: the S3 registers unlocked (CR39 = A5h also opens CR6F, POST-45). Clobbers: AX.
-; vplus_id: the same without the CR6F test, ZF = 1 on any Trio64V+ (CR38 = 48h is enough). 4F15h
-; uses it: on both of our V+ boards a CR6F read leaves CR38 = CR39 = 10h until the next POST
-; (issue #267), which VBE-113 forbids (vbe/ddc.inc).
+; vplus_id: ZF = 1 on a Trio64V+ (POST-44): CR30 = E1h and CR2E = 11h, as on a Trio64, and CR2F
+; bit 6 = 1 (a Trio64 reads 0; every CR2F with bit 6 set is a Trio64V+, the two boards read 41h
+; and 54h). 4F15h uses it (vbe/ddc.inc); CR38 = 48h is enough. POST does not ask: the Trio64V+
+; rows of spec A are built into the 86c765.vbi image (CHIP_765), which never reads CR6F for
+; LPB mode either (on both of our V+ boards a CR6F read leaves CR38 = CR39 = 10h until the next
+; POST, issue #267). In the 86c765.vbi image only, the one with 4F15h. Clobbers: AX.
 ; ---------------------------------------------------------------------------
-is_vplus:
-        call vplus_id
-        jnz .done
-        mov al, 0x6F
-        call cr_get
-        test ah, 0x01           ; ZF = 1: LPB mode
-.done:  ret
-
+%ifdef CHIP_765
 vplus_id:
         mov al, 0x30
         call cr_get
@@ -90,6 +82,7 @@ vplus_id:
         test ah, 0x40
         jnz .done               ; a Trio64: ZF = 0, else ZF = 1
 .done:  ret
+%endif
 
 ; ---------------------------------------------------------------------------
 ; post_pci: if the device at the PCI address the system BIOS passed in AX is ours (vendor 5333h,

@@ -34,7 +34,7 @@ signon:
 ; CR2D/CR2E. " rev nn" is CR2F.
 ; A Trio64 with CR2F bit 6 = 1 is the Trio64V+ (86C765), named as such (POST-44, POST-39; V+
 ; 13.3: the data book's own test masks bit 6 alone). The name takes the ID alone: a Trio64V+ in
-; the Trio64-compatible mode (CR6F bit 0 = 1, is_vplus) is still a Trio64V+.
+; the Trio64-compatible mode (CR6F bit 0 = 1) is still a Trio64V+, in either image.
 ; The Trio64 part from CR2F: 20h the 86C764X, 02h the 86C764-P, as our card runs of 25 November
 ; 2026 read them (ExpertColor DSP-3364P; two plain 86C764-P cards). The data book gives no
 ; per-part values (T64-ID-1) and the ROM need not tell them apart (POST-6): this is a project
@@ -94,8 +94,9 @@ signon_chip:
 
 ; signon_memory: the size POST found, CR36 bits 7-5 (110b 1 MB, 100b 2 MB, 000b 4 MB; POST-15) and the
 ; strapped type, CR36 bits 3-2 (10b EDO, 11b fast page; POST-14, T64-MEM-5). 00b is 1-cycle EDO
-; on a Trio64V+ (is_vplus; POST-47, VP-MEM-3), whose 10b is 2-cycle EDO, shown as "EDO" as
-; POST-47 names it. The reserved codes show no type: 01b, and 00b on a Trio64.
+; on a Trio64V+ (the 86c765.vbi image, CHIP_765; POST-47, VP-MEM-3), whose 10b is 2-cycle EDO,
+; shown as "EDO" as POST-47 names it. The reserved codes show no type: 01b, and 00b in the
+; 86c764.vbi image.
 signon_memory:
         mov al, 0x36
         call cr_get
@@ -120,11 +121,13 @@ signon_memory:
         mov si, s_fpm
         cmp ah, 0x0C
         je .type
+%ifdef CHIP_765
         test ah, ah
         jnz .done               ; 01b: reserved
-        call is_vplus
-        jnz .done               ; 00b: reserved on a Trio64
-        mov si, s_edo1
+        mov si, s_edo1          ; 00b: 1-cycle EDO (POST-47)
+%else
+        jmp .done               ; 01b, and 00b on a Trio64: reserved
+%endif
 .type:  call puts
 .done:  ret
 
@@ -243,6 +246,8 @@ s_2mb:        db ", 2MB", 0
 s_4mb:        db ", 4MB", 0
 s_unknown_mb: db ", ?MB", 0
 s_edo:        db " EDO", 0
+%ifdef CHIP_765
 s_edo1:       db " 1-cycle EDO", 0
+%endif
 s_fpm:        db " FPM", 0
 s_mhz:        db "MHz", 0x0D, 0x0A, 0
