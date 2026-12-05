@@ -78,7 +78,18 @@ that range the data book asks for SR15 bit 7 with SRA bit 7 when linear addressi
 (T64-MEM-4, VP-MEM-2), and the Windows display driver uses linear addressing. 
 
 The display FIFO M of the VESA modes follows this clock (spec B MODE-137): the build writes [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc)
-for its `MCLK`. The data book limit is 60 MHz:
+for its `MCLK`, and in the units of the image's chip. The 86c764.vbi image writes the Trio64's M,
+the 8-byte cycles other processes get, less one (T32/64 CR54, 7.4). The 86c765.vbi image writes the
+Trio64V+'s (issue #293): db018 CR54 and section 7.5 make bits 2 and 7-3 one 6-bit count of MCLKs (bit
+2 the high bit), for the LPB mode, the only mode db018 describes and the strapping of both our V+
+boards. Its bound is the same time as the Trio64's, counted in MCLKs: the M MCLKs and one more 9-MCLK
+entry cycle within the time the FIFO lasts, at most 63 (117h: 44 MCLKs where the Trio64 image has 4
+cycles; 101h: 63). The image does not read CR6F to tell the compatible mode (on the STB a CR6F read
+sets CR38 and CR39, #267); a Trio64V+ strapped for the compatible mode takes the 86c764.vbi image
+([getting-started.md](getting-started.md)). N (CR60) stays FFh on both: the V+ stops filling when
+the FIFO is full (db018 7.5), so the largest N never holds the memory longer than the fill. The
+derivation is in the header of [src/rom/vesaparm.py](src/rom/vesaparm.py); S3TESTS checks every
+packed and direct colour mode against the bound (groups `764` and `765`, [tools.md](tools.md)). The data book limit is 60 MHz:
 above it is an overclock of the board (POST-22), and VALIDATE reports it as WARN 02 on its MCLK line.
 A change of `MCLK` builds the ROM again (`build/mclk.txt`); `make return-export` needs the same `MCLK`.
 

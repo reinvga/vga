@@ -59,7 +59,7 @@ IMAGE_SIZE = 32 * 1024
 # The ROM version a.b.c: a and b are the owner's to set, c goes up by one in every pull request
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # reinVGA-<VERSION>-<short SHA of the last src/rom commit>, padded (VERSION_FIELD).
-VERSION = "0.9.9"
+VERSION = "0.9.10"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -226,7 +226,7 @@ def main() -> None:
         font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
         os.mkdir(os.path.join(td, "vbe"))
         with open(os.path.join(td, "vbe", "vesaparm.inc"), "w") as f:
-            f.write(vesaparm.generate(vgaparm.VGAREF, mhz))
+            f.write(vesaparm.generate(vgaparm.VGAREF, mhz, args.chip))
         r = subprocess.run([nasm, "-f", "bin", "-DFONT_BYTES=%d" % font_bytes]
                            + ['-DREIN_VERSION="%s"' % field(version(args.sha))]
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
