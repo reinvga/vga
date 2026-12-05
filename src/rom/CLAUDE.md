@@ -95,13 +95,17 @@ general to the most specific. There is no vendor layer: nothing is shared betwee
   otherwise for what varies between the boards of one image (setup register, memory).
 - Each `.inc` header has a `Layer:` line after its path (`Layer: generic`,
   `Layer: S3 Trio64 family`, `Layer: 86C765`); the main file's file map groups files by layer.
+  A file that still holds more than one layer says `Layer: mixed`, until it is split.
 
 **How an image is put together**
 
-- build.py's build table is the one place that maps a chip code to its profile and to the values
-  the Python generators need; nothing else decides by chip number (no `%if`/`%ifdef` on a chip).
+- The profile `s3-trio64/<code>.inc` is the one source of what differs by chip: it `%define`s
+  every capability and the chip's values (the PCI IDs of the PCIR header and `post_pci`, the IDs
+  `ext_chip_match` compares). `src/rom/chips.py` reads those lines into a typed record for the
+  Python side: build.py, vesaparm.py, the emulator tests and `make layers`. Nothing else decides
+  by chip number (no `%if`/`%ifdef` on a chip, no `chip == "765"`).
 - build.py passes `-DPROFILE="s3-trio64/765.inc"`. The generic main file includes it first,
-  never naming a family folder; the profile `%define`s every capability, and its macros
+  never naming a family folder; besides the `%define`s, its macros
   `chip_code` (family and chip code, expanded in `.text` after the generic code) and `chip_data`
   (the family's mode data, in `modedata`; the fonts stay last) bring the family in.
 - Capabilities are `HAS_x`, 0 or 1, tested with `%if HAS_x` / `%if HAS_x == 0`, never `%ifdef`.
@@ -133,8 +137,8 @@ general to the most specific. There is no vendor layer: nothing is shared betwee
   `<code>/` by the NEXTNAME chip code ([tools.md](../../tools.md)); one name per register in a
   family, after the data book's.
 
-Until the move is done (the refactor-video-rom skill), files stay in their topic folders under
-src/rom, the main file is [s3trio64.asm](s3trio64.asm) and build.py passes `-DCHIP_765`.
+Until the move is done (the refactor-video-rom skill, its status in its layers-map.md), files
+stay in their topic folders under src/rom and the main file is [s3trio64.asm](s3trio64.asm).
 
 ## Rules from card runs
 

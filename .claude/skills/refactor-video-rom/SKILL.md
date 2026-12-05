@@ -98,30 +98,41 @@ needs depends on how many copies there are:
 ## Moving code into its layer
 
 The rules are in src/rom/CLAUDE.md ("Layers: generic, family, chip"); where each piece of
-today's code goes, with its hook and new name, is in [layers-map.md](layers-map.md). The move
-goes in stages:
+today's code goes, with its hook and new name, and how far the move has come, is in
+[layers-map.md](layers-map.md). Asked to refactor the ROM, do the first task of "Doing it" if it
+is still there, then the next stage the status in layers-map.md shows; a general clean-up of a
+file comes on top of its stage, not instead of it. One stage (or one PR of stage 3) per PR, and
+the PR updates the status.
 
-1. **Tools first,** each in its own PR:
-   - `make rom-compare BASE=<ref>`: builds each chip's image at the base (a temporary worktree)
-     and now with the same `--sha` and VERSION, and compares them byte for byte; do the
-     `rom-bump` as the PR's last commit.
-   - `make layers` (in `make check` and CI): `Layer:` lines match the folders; no chip-number
-     conditional and no `%ifdef HAS_`; generic files use no S3 name and call no family routine
-     but a `chip_*` hook; every hook in `vga/hooks.inc` is defined by every family and every
-     `chip_` label is in it; every profile defines every capability. It also prints where each
-     `HAS_x` is tested: that list replaces a hand-kept one in the profiles.
-   - In the emulator, every access to an extension register (CR2D and up, SR08 and up, 46E8h,
-     4AE8h, the engine) from code in a generic file fails the run (`codemap.py` maps addresses
-     to files); and the emulator tests take what depends on the image (the 3C3h write, 4F15h,
-     1-cycle EDO) from its capabilities in the build table, not its chip code (the model's
-     `--chip` stays the hardware).
-2. **Profiles:** the build table, `764.inc` and `765.inc`, `-DPROFILE`, the seven `CHIP_765`
-   blocks as capability tests. `rom-compare` equal.
-3. **Contract:** the `Layer:` lines, `vga/hooks.inc`, `s3-trio64/hooks.inc`. `rom-compare` equal.
-4. **The moves,** one topic per commit, in three PRs each with its own card run, so a regression
-   points at few topics: POST and the mode set; text and graphics output; VBE and DDC. Report
-   the free space after each commit; the whole move may cost at most 200 bytes (split routines,
-   each hook's call), and more is the owner's decision.
+1. **Profiles.** `s3-trio64/764.inc` and `765.inc` with every capability and the chip values
+   (PCI IDs), `chips.py` reading them, `-DPROFILE` instead of `-DCHIP_765`, the seven
+   `CHIP_765` blocks as capability tests, and vesaparm.py taking the FIFO unit, not the chip.
+   `chip_code` and `chip_data` stay empty macros until stage 3. Rewrite the comments that name
+   `CHIP_765` (the code they describe changed). Check: each chip's image built before and after
+   with the same `--sha` and VERSION is byte-identical (`cmp`); do the `rom-bump` as the PR's
+   last commit.
+2. **Tools and contract,** byte-identical again:
+   - `make rom-compare BASE=<ref>`: stage 1's check for every chip, from a temporary worktree.
+   - The `Layer:` lines (`mixed` for files to split), `vga/hooks.inc`, `s3-trio64/hooks.inc`.
+   - `make layers` (in `make check` and CI), going by the `Layer:` lines and skipping `mixed`
+     files: they match their folders; no chip-number conditional, no `%ifdef HAS_`; generic
+     files use no S3 name and call no family routine but a `chip_*` hook; every hook is defined
+     by every family and every `chip_` label is in the contract; every profile defines every
+     capability; every path a comment, Markdown file or test names (`mode/clear.inc`) exists.
+     It prints where each `HAS_x` is tested and which files are still `mixed`.
+   - The emulator fails a run when code in a generic file touches an extension register (CR2D
+     and up, SR08 and up, 46E8h, 4AE8h, the engine; `codemap.py` maps addresses to files).
+   - The emulator tests take what the image does (the 3C3h write, 4F15h, 1-cycle EDO) from its
+     profile through `chips.py`, and the hardware from the model (`--chip`); they stop assuming
+     one from the other (`Machine.chip == 'vplus'` stands for both today), and a new run puts
+     the 765 image on the Trio64 model, where 4F15h answers "no DDC" (`ext_chip_match`).
+3. **The moves,** one topic per commit, in three PRs each with its own card run, so a regression
+   points at few topics: POST and the mode set; text and graphics output; VBE and DDC. The first
+   move makes the Makefile's `ROM_INCS` take `.inc` files at every depth. A move updates every
+   path that names the moved file in the same commit (about 450 today: ROM comments, bios.md,
+   tools.md, ideas.md, docs/, the tests; `make layers` finds the rest). Report the free space
+   after each commit; the whole move may cost at most 200 bytes, and more is the owner's
+   decision.
 
 A shared routine is merged within a layer, or from the family into generic when a generic source
 covers it; two families' copies of one idea are not merged. Free space and coverage are reported
