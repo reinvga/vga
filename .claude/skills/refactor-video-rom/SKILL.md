@@ -134,6 +134,14 @@ the PR updates the status.
    after each commit; the whole move may cost at most 200 bytes, and more is the owner's
    decision.
 
+A refactor leaves the DOS tools (src/tools) and what the tests expect unchanged: the tools' card
+results and the emulator tests' expectations are the proof that the behaviour stayed. What the
+move needs of them comes in stage 2, whose images are byte-identical: there the four tool
+comments that name a ROM file by path (s3tests.asm on `engine_clear`, validate.asm on
+`gfx/vesa.inc` and `gfx/vesascroll.inc`) name the routine instead, in a PR of their own with no
+tools version bump (src/tools/CLAUDE.md). A stage 3 PR changes no file in src/tools and, in the
+tests, only paths.
+
 A shared routine is merged within a layer, or from the family into generic when a generic source
 covers it; two families' copies of one idea are not merged. Free space and coverage are reported
 per image, and chip-only code counts only in its own image's coverage.

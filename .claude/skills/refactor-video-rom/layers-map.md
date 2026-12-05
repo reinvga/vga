@@ -50,3 +50,4 @@ topic moves; "probably" marks a split not yet read closely. Remove this file whe
 | vbe/ddc.inc | `vbe/ddc.inc` (`HAS_DDC`): `vbe_ddc`, `ddc_probe`, `edid_read`, the I2C routines | `765/ddcserial.inc` (`HAS_DDC_SERIAL`): `chip_ddc_open`/`chip_ddc_close` (`ddc_open`/`ddc_close`: CR38, CR39, CR53, SR08, SR0D, `ext_chip_match`, the MMFF20 window), `chip_ddc_set`/`chip_ddc_get` (the line routines) |
 | build.py, vgaparm.py, vesaparm.py, gilfonts.py, FONTS.TXT | stay in src/rom, with the new `chips.py`; build.py writes the generated files to their new folders | |
 | Makefile `ROM_INCS` (two folder levels today) | every `.inc` under src/rom, at any depth | |
+| src/tools: s3tests.asm (two comments on `src/rom/mode/clear.inc`), validate.asm (`gfx/vesa.inc`, `gfx/vesascroll.inc`) | name the routine, not the file, in stage 2; no other tool change in the whole move | |
