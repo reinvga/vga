@@ -1,6 +1,6 @@
 ---
 name: refactor-video-rom
-description: Use when asked to refactor, clean up, reorganize or shrink the video ROM source (src/rom). Sets the aim (short, easy-to-change code), keeps the documentation, and gives the trade-off between free ROM space, speed and legibility, with rules for when repeated code becomes a shared routine and how many calls a path may take.
+description: Use when asked to refactor, clean up, reorganize or shrink the video ROM source (src/rom). Sets the aim (short, easy-to-change code), keeps the documentation, and gives the trade-off between free ROM space, speed and legibility, with rules for when repeated code becomes a shared routine, how many calls a path may take, and how code moves into its layer (generic, chip family, chip).
 ---
 
 # Refactoring the video ROM
@@ -19,7 +19,8 @@ the image before. This skill adds the owner's aims for a refactor and how to wei
    the trade-off below: more free space, the speed of the hot paths, and legibility.
    As modes and features grow, the old boundaries may no longer fit the topics. Moving a routine
    to the file of its topic, merging or splitting files, or splitting a function into steps, is
-   part of the job.
+   part of the job. A refactor also checks each piece's layer (src/rom/CLAUDE.md, "Layers"):
+   code in the wrong layer is moved, and a chip difference is put in the first form that fits.
 3. **Keep every bit of documentation.** No comment, citation, reader note or source pointer is
    lost. Comments move with their code; a comment on two merged copies goes into the shared
    routine, with both callers' reasons if they differ. Rewrite a comment only when the code it
@@ -94,6 +95,57 @@ needs depends on how many copies there are:
   function, such as a POST step, may stand alone for structure).
 - Splitting a hot loop over routines to save space.
 
+## Moving code into its layer
+
+The rules are in src/rom/CLAUDE.md ("Layers: generic, family, chip"); where each piece of
+today's code goes, with its hook and new name, and how far the move has come, is in
+[layers-map.md](layers-map.md). Asked to refactor the ROM, do the first task of "Doing it" if it
+is still there, then the next stage the status in layers-map.md shows; a general clean-up of a
+file comes on top of its stage, not instead of it. One stage (or one PR of stage 3) per PR, and
+the PR updates the status.
+
+1. **Profiles.** `s3-trio64/764.inc` and `765.inc` with every capability and the chip values
+   (PCI IDs), `chips.py` reading them, `-DPROFILE` instead of `-DCHIP_765`, the seven
+   `CHIP_765` blocks as capability tests, and vesaparm.py taking the FIFO unit, not the chip.
+   `chip_code` and `chip_data` stay empty macros until stage 3. Rewrite the comments that name
+   `CHIP_765` (the code they describe changed). Check: each chip's image built before and after
+   with the same `--sha` and VERSION is byte-identical (`cmp`); do the `rom-bump` as the PR's
+   last commit.
+2. **Tools and contract,** byte-identical again:
+   - `make rom-compare BASE=<ref>`: stage 1's check for every chip, from a temporary worktree.
+   - The `Layer:` lines (`mixed` for files to split), `vga/hooks.inc`, `s3-trio64/hooks.inc`.
+   - `make layers` (in `make check` and CI), going by the `Layer:` lines and skipping `mixed`
+     files: they match their folders; no chip-number conditional, no `%ifdef HAS_`; generic
+     files use no S3 name and call no family routine but a `chip_*` hook; every hook is defined
+     by every family and every `chip_` label is in the contract; every profile defines every
+     capability; every path a comment, Markdown file or test names (`mode/clear.inc`) exists.
+     It prints where each `HAS_x` is tested and which files are still `mixed`.
+   - The emulator fails a run when code in a generic file touches an extension register (CR2D
+     and up, SR08 and up, 46E8h, 4AE8h, the engine; `codemap.py` maps addresses to files).
+   - The emulator tests take what the image does (the 3C3h write, 4F15h, 1-cycle EDO) from its
+     profile through `chips.py`, and the hardware from the model (`--chip`); they stop assuming
+     one from the other (`Machine.chip == 'vplus'` stands for both today), and a new run puts
+     the 765 image on the Trio64 model, where 4F15h answers "no DDC" (`ext_chip_match`).
+3. **The moves,** one topic per commit, in three PRs each with its own card run, so a regression
+   points at few topics: POST and the mode set; text and graphics output; VBE and DDC. The first
+   move makes the Makefile's `ROM_INCS` take `.inc` files at every depth. A move updates every
+   path that names the moved file in the same commit (about 450 today: ROM comments, bios.md,
+   tools.md, ideas.md, docs/, the tests; `make layers` finds the rest). Report the free space
+   after each commit; the whole move may cost at most 200 bytes, and more is the owner's
+   decision.
+
+A refactor leaves the DOS tools (src/tools) and what the tests expect unchanged: the tools' card
+results and the emulator tests' expectations are the proof that the behaviour stayed. What the
+move needs of them comes in stage 2, whose images are byte-identical: there the four tool
+comments that name a ROM file by path (s3tests.asm on `engine_clear`, validate.asm on
+`gfx/vesa.inc` and `gfx/vesascroll.inc`) name the routine instead, in a PR of their own with no
+tools version bump (src/tools/CLAUDE.md). A stage 3 PR changes no file in src/tools and, in the
+tests, only paths.
+
+A shared routine is merged within a layer, or from the family into generic when a generic source
+covers it; two families' copies of one idea are not merged. Free space and coverage are reported
+per image, and chip-only code counts only in its own image's coverage.
+
 ## Doing it
 
 - First task, until it is done: the VESA text functions (gfx/vesa.inc) reserve the 32-byte
@@ -111,9 +163,9 @@ needs depends on how many copies there are:
 - Add what the refactor taught about the rules to src/rom/CLAUDE.md or this skill, in the same PR.
 - A refactor needs a card run afterwards: the emulator models neither timing nor the display
   FIFO, and moved code changes the hot paths' alignment. As the last step, once the PR is open,
-  open a GitHub issue for the card run (REST API), labelled with the chip codes of the ROM
-  (`764`, `765`). It names the PR and the ROM version, asks for RUNTESTS on every 764 and 765
-  test card (AGENTS.md, "Project context"), and says what to compare: VALIDATE and S3TESTS
+  open a GitHub issue for the card run (REST API), labelled with the chip code of every image
+  that changed (`764`, `765`, later `775`). It names the PR and the ROM version, asks for
+  RUNTESTS on every test card of those chips (AGENTS.md, "Project context"), and says what to compare: VALIDATE and S3TESTS
   counts and lines against each card's previous run on the share (`<chip>_<counter>.zip`), all
   of which should be equal apart from the version and the sign-on. Link the issue in the PR
   body; it is closed when every card's run is explained.
