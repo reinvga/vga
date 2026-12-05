@@ -2132,13 +2132,21 @@ def t_validate_vga(c: Ctx) -> str:
     line in the category of its mode, at least 21 mode and 35 function lines, every line PASS but
     the known WARN 01 lines (mode 10h and AX=1130h BH=2, AX=1120h-1124h: no 8x14 font; modes 07h and
     0Fh: the mono palette), one check each (validate_vga.<category>.<check>); with /V the same output
-    as /S and VALIDATE.DBG with a D:TEST record per test."""
+    as /S and VALIDATE.DBG with a D:TEST record per test. The INT 1Fh vector is the same before and
+    after the run (#288: the AX=1120h test left it pointing into VALIDATE)."""
     with tempfile.TemporaryDirectory() as tmp:
         com = build_validate_vga(tmp)
     v = '/V' if has_verbose() else ''
-    r0 = c.machine().run_com(com, v)
+    m0 = c.machine()
+    i1f = bytes(m0.mem(0x7C, 4))
+    r0 = m0.run_com(com, v)
     c.save('VALVGA', r0)
     check(r0.exit and r0.exit[0] == 'exit', 'VALIDATE did not end: %s' % (r0.exit,))
+    # the machine as found (src/tools/CLAUDE.md): the AX=1120h test points INT 1Fh at a font inside
+    # VALIDATE and a mode set does not reset it, so the test puts it back (#288)
+    after1f = bytes(m0.mem(0x7C, 4))
+    check(after1f == i1f, 'VALIDATE left INT 1Fh at %04X:%04X, found %04X:%04X (#288)'
+          % (struct.unpack('<HH', after1f)[::-1] + struct.unpack('<HH', i1f)[::-1]))
     tl = tagged(r0.stdout.decode('latin1'), 'VALIDATE')
     skips_counted(r0.stdout.decode('latin1'), 'VALIDATE')
     tests = [l for _, l in tl]

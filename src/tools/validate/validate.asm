@@ -2435,7 +2435,8 @@ texp:   ; DX pos, BX expected
 ;                              BL bits 6-0 (VGATEST test 6 writes there with BL = 00h and reads the
 ;                              characters back): 06h is written with BL = 00h and 11h with BL = 02h,
 ;                              and the foreground is 1 in 06h and 0Fh (every plane) in 11h
-;   AX=1120h-1124h fonts       1 1120h: INT 1Fh vector, 2 1121h: INT 43h, BDA 485h height, 484h rows-1
+;   AX=1120h-1124h fonts       1 1120h: INT 1Fh vector (put back as found after the check, #288),
+;                              2 1121h: INT 43h, BDA 485h height, 484h rows-1
 ;                              for BL=1-3 (14, 25, 43 rows), 4 BL=0 rows from DL, 8 1122h/1123h/1124h:
 ;                              INT 43h = the 8x14/8x8/8x16 table of AX=1130h, height 14/8/16 and 25
 ;                              rows; WARN 01: 1122h gives height 16 with the 8x16 table (no 8x14 font)
@@ -2900,6 +2901,7 @@ xcheckc:
 .x:     pop es
         ret
 
+i1fsave: dd 0                          ; tfont: the INT 1Fh vector as found (#288)
 xortab: ;  mode, BL, fail bit, the foreground drawn
         db 0x04,3,1,3, 0x06,0,2,1, 0x0D,0x0C,4,0x0C, 0x12,0x0E,8,0x0E, 0x11,2,0x10,0x0F, 0
 
@@ -2927,6 +2929,12 @@ tfont:  TB C_EGA,'AX=1120-1124 graphics fonts'
         call tdots
         mov ax,0x12
         int 0x10
+        push es
+        xor ax,ax
+        mov es,ax
+        mov eax,[es:0x7C]               ; INT 1Fh as found: put back after the check (#288; a mode
+        mov [i1fsave],eax               ; set does not reset INT 1Fh, and fntuser is freed at exit)
+        pop es
         push es                         ; 1120h: INT 1Fh = ES:BP
         push bp
         mov bp,fntuser
@@ -2939,6 +2947,8 @@ tfont:  TB C_EGA,'AX=1120-1124 graphics fonts'
         mov es,ax
         mov ax,[es:0x7C]
         mov dx,[es:0x7E]
+        mov ebx,[i1fsave]               ; INT 1Fh back
+        mov [es:0x7C],ebx
         pop es
         cmp ax,fntuser
         jne .f1
