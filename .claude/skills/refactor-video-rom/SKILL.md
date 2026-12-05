@@ -97,69 +97,35 @@ needs depends on how many copies there are:
 
 ## Moving code into its layer
 
-The rules for the layers, the profiles, the hooks and the names are in src/rom/CLAUDE.md
-("Layers: generic, family, chip"); this is how today's source gets there. The move goes in
-stages, each compared on its own: every image against its own image before (AGENTS.md,
-"Verifying a change"). "Equal" in stages 1 and 2 means equal apart from the sign-on, which
-carries the version and the SHA of the last src/rom commit.
+The rules are in src/rom/CLAUDE.md ("Layers: generic, family, chip"); where each piece of
+today's code goes, with its hook and new name, is in [layers-map.md](layers-map.md). The move
+goes in stages:
 
-1. **Profiles.** `s3-trio64/764.inc` and `765.inc` define every capability, the build table in
-   build.py maps `--chip` to its profile and its vesaparm.py values, and build.py passes
-   `-DPROFILE=` instead of `-DCHIP_765`. The seven chip blocks become capability tests:
+1. **Tools first,** each in its own PR:
+   - `make rom-compare BASE=<ref>`: builds each chip's image at the base (a temporary worktree)
+     and now with the same `--sha` and VERSION, and compares them byte for byte; do the
+     `rom-bump` as the PR's last commit.
+   - `make layers` (in `make check` and CI): `Layer:` lines match the folders; no chip-number
+     conditional and no `%ifdef HAS_`; generic files use no S3 name and call no family routine
+     but a `chip_*` hook; every hook in `vga/hooks.inc` is defined by every family and every
+     `chip_` label is in it; every profile defines every capability. It also prints where each
+     `HAS_x` is tested: that list replaces a hand-kept one in the profiles.
+   - In the emulator, every access to an extension register (CR2D and up, SR08 and up, 46E8h,
+     4AE8h, the engine) from code in a generic file fails the run (`codemap.py` maps addresses
+     to files); and the emulator tests take what depends on the image (the 3C3h write, 4F15h,
+     1-cycle EDO) from its capabilities in the build table, not its chip code (the model's
+     `--chip` stays the hardware).
+2. **Profiles:** the build table, `764.inc` and `765.inc`, `-DPROFILE`, the seven `CHIP_765`
+   blocks as capability tests. `rom-compare` equal.
+3. **Contract:** the `Layer:` lines, `vga/hooks.inc`, `s3-trio64/hooks.inc`. `rom-compare` equal.
+4. **The moves,** one topic per commit, in three PRs each with its own card run, so a regression
+   points at few topics: POST and the mode set; text and graphics output; VBE and DDC. Report
+   the free space after each commit; the whole move may cost at most 200 bytes (split routines,
+   each hook's call), and more is the owner's decision.
 
-   | Block | Becomes |
-   | --- | --- |
-   | `%ifdef CHIP_765` s3trio64.asm:407, includes vbe/ddc.inc | `%if HAS_DDC` in the main file |
-   | `%ifndef CHIP_765` vbe/vbe.inc:107, 4F15h "no DDC" | `%if HAS_DDC == 0` (later `vga/vbe/ddcnone.inc`) |
-   | `%ifdef CHIP_765` post/chip.inc:53, the 3C3h write | `%if HAS_3C3_WAKE` |
-   | `%ifdef CHIP_765` post/chip.inc:69, `vplus_id` | `%if HAS_DDC_SERIAL` (its only caller is the MMFF20 code) |
-   | `%ifdef CHIP_765` post/signon.inc:124 and :249, 1-cycle EDO and its string | `%if HAS_EDO1` |
-   | `%ifndef CHIP_765` post/memsize.inc:50, 4 MB tried on fast page only | `%if HAS_4MB_EDO == 0` |
-
-   Every image equal.
-2. **Layer lines and the contract.** The `Layer:` line in every header, the file map grouped by
-   layer, `vga/hooks.inc` and `s3-trio64/hooks.inc` written from the hooks below. Every image
-   equal.
-3. **The moves**, one topic per commit: files into `vga/` and `s3-trio64/`, routines that mix
-   layers split into a generic step and a hook, the main file split into the generic outline and
-   the profile's `chip_code` and `chip_data`, names made the same across layers and chips
-   (src/rom/CLAUDE.md, "The same thing has the same name"). build.py writes the generated
-   vesaparm files to their new folders in its temporary folder. Addresses move, so the emulator
-   comparison ignores them, and the card run decides.
-
-Where today's code goes. Each row is checked against the code when its topic moves; "probably"
-marks a split not yet read closely, and the paths are made by the move:
-
-| Today | Generic (`vga/`) | Family (`s3-trio64/`) |
-| --- | --- | --- |
-| s3trio64.asm | `rom.asm`: `%include PROFILE`, the generic includes, `chip_code`, `chip_data`, the fonts; the POST outline: `init_once`, `hook_int10`, `chip_post`, `post_bda`, mode 03h, `signon`, `chip_lock`, the hold | `family.inc`, the family's include list; `764.inc`, `765.inc`, the profiles |
-| int10.inc | unchanged | |
-| defs.inc | ports, BDA, caller frame, `SET_CR`/`MOD_CR`/`SET_SR`/`MOD_SR` | `defs.inc`: S3 ports and register names |
-| hw/regs.inc | the register access helpers, `pci_read` | `hw/ext.inc`: `ext_unlock` (was `s3_unlock`), `chip_open`/`chip_close` (`s3_open_call`, `s3_open`, `s3_close`), `chip_std_unlock` (`s3_vga_writable`), `ext_wake` (`vga_enable`) |
-| hw/engine.inc, mode/s3regs.inc (`chip_mode_ext`), state/svga.inc (`chip_state_save`/`chip_state_restore`; `s3_list_*` become `ext_list_*`), post/memsize.inc | | moved whole |
-| hw/timer.inc, palette/, font/, text/, tables/, info/info.inc, info/prtsc.inc, state/hwstate.inc (CR22 is a VGA register), mode/vgaregs.inc, mode/bda.inc, gfx/ but the VESA files | moved whole | |
-| post/chip.inc | | `chip_post`: the power-up pause, `post_wake`, `post_dclk_pll`, `post_pci` (BX in), `post_linear`, `post_engine_wait`, `post_mclk`, `mem_size`, `post_engine`, `post_ext_state` (was `post_s3_state`); CF = 1: not our device |
-| post/s3state.inc | `post_bda` | the engine and S3 register steps; `chip_lock` (was `post_lock`) |
-| post/signon.inc | `signon`, the print routines and the lines | `chip_signon`: ID, revision, memory type, MCLK |
-| mode/modeset.inc, mode/modes.inc, state/state.inc | moved, calling `chip_open`, `chip_std_unlock`, `chip_mode_ext`, `chip_state_save`/`chip_state_restore` | |
-| info/alt.inc | moved, the 46E8h write becomes `chip_video_enable` | `chip_video_enable` |
-| mode/clear.inc | `mode/clear.inc`: `clear_buffer`, the CPU clear | `mode/clear.inc`: `chip_clear_vram` (`engine_clear`, `engine_fill_cmd`) |
-| gfx/vesa.inc | the functions | `chip_vesa_open`/`chip_vesa_close`: `vesa_begin`/`vesa_return`'s CR6A, CR35, CR51 and the unlock |
-| gfx/vesadraw.inc | colours, cells, pixel address | `chip_bank` (`vesa_bank`: CR6A, CR31), called on a bank change only |
-| gfx/vesascroll.inc | | `chip_vesa_scroll`, the engine scroll |
-| vbe/vbe.inc | dispatch, 4F00h-4F04h, the 4F05h-4F07h frames, `vbe_geometry`, `line_bytes`; probably 4F08h | 4F05h `window_ctl` through `chip_bank`; probably `chip_line_len` (4F06h) and `chip_start` (4F07h) |
-| vbe/vesaparm.inc (generated) | probably `vbe/vesamodes.inc`: the mode list, ModeInfoBlock heads, timings | probably `vbe/vesaregs.inc` (in `chip_data`): the register lists, FIFO M by the build table |
-| vbe/ddc.inc | `vbe/ddc.inc` (`HAS_DDC`): `vbe_ddc`, `ddc_probe`, `edid_read`, the I2C routines | `ddcserial.inc` (`HAS_DDC_SERIAL`; in `765/` until a second chip has it): `chip_ddc_open`/`chip_ddc_close` (`ddc_open`/`ddc_close`: CR38, CR39, CR53, SR08, SR0D, `vplus_id`, the MMFF20 window), `chip_ddc_set`/`chip_ddc_get` (the line routines, `sp_write`, `sp_read`) |
-| build.py, vgaparm.py, vesaparm.py, gilfonts.py, FONTS.TXT | stay in src/rom: the build tools serve every image; build.py gets the build table | |
-
-Known questions for the move: `vplus_id` is a runtime chip test in the 765 image (before
-4F15h); it goes, or stays with its reason as a board check. The VESA row layout may tie the
-generic timings to the S3 register lists; if so vesaparm.inc stays one generated family file.
-
-- A shared routine is merged within a layer, or from the family into generic when a generic
-  source covers it. Two families' copies of one idea are not merged.
-- Free space and coverage are reported per image; the 90 % goal holds for each image, and
-  chip-only code counts only in its own image's run.
+A shared routine is merged within a layer, or from the family into generic when a generic source
+covers it; two families' copies of one idea are not merged. Free space and coverage are reported
+per image, and chip-only code counts only in its own image's coverage.
 
 ## Doing it
 
