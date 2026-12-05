@@ -53,7 +53,10 @@
 ;     vgamodes   every VGA mode (vgaref.inc), the Mode X family and 80x50 text: S3 extensions off
 ;     vesamodes  the Trio64V2 mode list rule, every listed VESA mode banked and linear against the
 ;                data book rules, the S3 mode 6Ah via AH=00h on the Trio64V2, 49h and 4Bh on the
-;                other chips (issue #280)
+;                other chips (issue #280); there also 4F02h with BH = 0 and 49h, 4Bh (S3M-4) and the
+;                S3 VBE numbers 0201h, 0203h (S3M-7). Expected on the current ROM: WARN 02 on the
+;                0201h and 0203h lines, 4F03h returning 0101h/0103h (owner decision S3-2XX-2, asked
+;                back as Q-2026-12-05-1, open)
 ;     vesafn     4F08 6 bits, 4F06 pitch, 4F07 start, 4F04 S3 registers, the VRAM test (unless /Q),
 ;                window B and 4F05h-4F07h in standard modes, DPMS sync, 4F14h, the DCLK VCO
 ;     bench      the 4F07 start near the end of memory in the CRTC, the planar 102h pages in CR6A
@@ -61,7 +64,7 @@
 ;   Setup (the initial S3 state, the mode 03h S3 baseline, VRAM zeroed) and cleanup (mode 03h S3
 ;   registers vs the baseline, the S3 extensions off) run in every run. Every line but the INFO
 ;   lines is expected to PASS on the current ROM (it does not offer 0106, whose DCLK is above the
-;   Trio64 maximum).
+;   Trio64 maximum), but for '4F02 0201h' and '4F02 0203h': WARN 02 (vesamodes above).
 ;
 ; Usage
 ;   S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
@@ -2613,7 +2616,8 @@ getvde: RC 0x12
 ; tool. A BIOS may give 49h or 4Bh as a second number of its mode and return its own first number
 ; in AH=0Fh (S3M-5): then 4F03h must return the VESA number. No public source says a stock BIOS of
 ; these chips has the two numbers, so on them a fault is a WARN with the same bits (stock behaviour
-; that is acceptable; our ROM has them, issue #280).
+; that is acceptable; our ROM has them, issue #280). On those chips 4F02h with BH = 0 (s3m4_one) and
+; the S3 VBE numbers 0201h and 0203h (s3m7_one) follow.
 
 svga_modes:
         mov byte [imwarn],0
@@ -2630,6 +2634,260 @@ svga_modes:
         mov word [vm],0x103
         mov byte [im],0x4B
         call svga_one
+        mov word [vm],0x101             ; the same numbers through 4F02h with BH = 0 (S3M-4)
+        mov byte [im],0x49
+        call s3m4_one
+        mov word [vm],0x103
+        mov byte [im],0x4B
+        call s3m4_one
+        mov word [vm],0x101             ; the S3 VBE numbers 0201h and 0203h (S3M-7)
+        mov word [s3n],0x201
+        call s3m7_one
+        mov word [vm],0x103
+        mov word [s3n],0x203
+        call s3m7_one
+        ret
+
+; s3m4_one: 4F02h with BX = the S3 number [im] (BH = 0) against INT 10h AH=00h with AL = [im], both
+; from mode 03h. VBE 1.2 section 4: "regular VGA modes may be initialized through VESA BIOS function
+; 02h, simply by placing the mode number in BL and clearing the upper byte (BH)", and "OEM-defined
+; modes may be initialized in the same way" (spec C VBE-42, S3M-4: a must where the BIOS has the
+; number). [vm] = the VESA mode of the number (S3M-2), for the 4F01h support check.
+; Fail bits: 1 4F02h did not return AX = 004Fh, 2 registers (extlist) differ from the AH=00h set,
+; 4 0040:0049h differs from the AH=00h set. INFO when 4F01h marks [vm] unsupported, or when AH=00h
+; leaves mode 03h (the BIOS has no such number, and S3M-4 asks nothing then).
+
+s3m4_one:
+        TB C_S3,'4F02 00'
+        mov al,[im]
+        call phex2
+        PS 'h = AH=00 '
+        mov al,[im]
+        call phex2
+        PS 'h'
+        call flush
+        call getinfo
+        jc .na
+        test byte [mibuf],1
+        jnz .ok
+.na:    call tdots
+        PS 'not supported'
+        mov byte [infoflag],1
+        jmp .end
+.ok:    call tdots
+        mov ax,0x0003                   ; from mode 03h: a set that changed nothing is seen
+        int 0x10
+        movzx ax,byte [im]
+        int 0x10
+        call bda49
+        mov [imgot],al
+        cmp al,0x03
+        jne .set
+        PS 'AH=00 number not offered'
+        mov byte [infoflag],1
+        jmp .end
+.set:   call unlock
+        mov si,extlist
+        mov cx,EXTN
+        mov di,snapA
+        call snap
+        mov ax,0x0003
+        int 0x10
+        mov ax,0x4F02
+        movzx bx,byte [im]              ; BH = 0
+        int 0x10
+        cmp ax,0x004F
+        je .a
+        FAILB 1
+.a:     call bda49
+        cmp al,[imgot]
+        je .b
+        FAILB 4
+.b:     call unlock
+        mov si,extlist
+        mov cx,EXTN
+        mov di,snapB
+        call snap
+        mov si,extlist
+        mov cx,EXTN
+        mov bx,snapB                    ; actual: the 4F02h set
+        mov di,snapA                    ; expected: the AH=00h set
+        mov dx,2
+        call cmpsnap
+.end:   call tend
+        ret
+
+; s3m7_one: 4F02h and 4F01h with the S3 VBE number [s3n] (0201h, 0203h) against the VESA mode [vm]
+; (0101h, 0103h). Spec C S3M-7 from RBIL table 00084 ("Values for S3 OEM video mode": 201h
+; 640x480x256, 203h 800x600x256); the Windows 98 SE S3 driver asks for 8201h before 8101h (spec A
+; CONV-3 (b)). A "should": a BIOS without the number (4F02h not 004Fh) is a WARN, a wrong set a FAIL.
+; 4F03h afterwards must return the number set (0201h, 0203h: S3M-7). The VESA number (0101h, 0103h)
+; is a WARN for now: our ROM returns it by the owner decision S3-2XX-2 of 5 December 2026 (issue
+; #280: no register or BIOS data tells the two sets apart, MODE-150), asked back to the dirty side
+; as Q-2026-12-05-1 (return/dirty-side-questions.md), still open. The next number ([s3n] + 1: 0202h, 0204h) must be refused with
+; nothing changed (S3M-7: every other number from 0200h to 02FFh gives 014Fh; VBE-30, VBE-41).
+; Warn bits: 1 4F02h [s3n] did not return AX = 004Fh (the other bits but 20 are then not tested),
+; 2 4F03h returned the VESA number [vm] (S3-2XX-2, Q-2026-12-05-1 open).
+; Fail bits: 2 registers (extlist) or 0040:0049h differ from the 4F02h [vm] set, 4 4F01h [s3n] not
+; 004Fh or its 256 bytes differ from 4F01h [vm]'s, 8 4F02h [s3n] with bit 15 not 004Fh or video
+; memory not kept (a dword at offset 0 of window A, VBE-43), 10 4F03h neither [s3n] nor [vm],
+; 20 4F02h or 4F01h with the next number returned 004Fh, or 4F03h or 0040:0049h changed after it.
+; INFO when 4F01h marks [vm] unsupported.
+
+s3m7_one:
+        TB C_S3,'4F02 '
+        mov ax,[s3n]
+        call phex4
+        PS 'h = VESA '
+        mov ax,[vm]
+        call phex4
+        call flush
+        call getinfo
+        jc .na
+        test byte [mibuf],1
+        jnz .ok
+.na:    call tdots
+        PS 'not supported'
+        mov byte [infoflag],1
+        jmp .end
+.ok:    call presmode
+        call flush
+        call tdots
+        mov si,mibuf                    ; 4F01h [vm]: the block the S3 number must answer with
+        mov di,mibref
+        mov cx,128
+        rep movsw
+        mov ax,0x4F02
+        mov bx,[vm]
+        int 0x10
+        call bda49
+        mov [imgot],al
+        call unlock
+        mov si,extlist
+        mov cx,EXTN
+        mov di,snapA
+        call snap
+        mov ax,0x4F02
+        mov bx,[s3n]
+        int 0x10
+        cmp ax,0x004F
+        je .set
+        WARNB 1
+        jmp .next
+.set:   call bda49                      ; fail 2: the same mode as [vm]
+        cmp al,[imgot]
+        je .a
+        FAILB 2
+.a:     call unlock
+        mov si,extlist
+        mov cx,EXTN
+        mov di,snapB
+        call snap
+        mov si,extlist
+        mov cx,EXTN
+        mov bx,snapB                    ; actual: the [s3n] set
+        mov di,snapA                    ; expected: the [vm] set
+        mov dx,2
+        call cmpsnap
+        mov ax,0x4F03                   ; 4F03h: [s3n] (S3M-7), [vm] warn 2, else fail 10
+        int 0x10
+        cmp ax,0x004F
+        jne .f10
+        and bh,0x7F
+        cmp bx,[s3n]
+        je .info
+        cmp bx,[vm]
+        jne .f10
+        WARNB 2                         ; S3-2XX-2, until Q-2026-12-05-1 is answered
+        jmp .info
+.f10:   FAILB 0x10
+.info:  mov di,mibuf                    ; fail 4: 4F01h [s3n] answers with [vm]'s block
+        mov cx,128
+        xor ax,ax
+        rep stosw
+        mov ax,0x4F01
+        mov cx,[s3n]
+        mov di,mibuf
+        int 0x10
+        cmp ax,0x004F
+        jne .f4
+        mov dword [vtag],'4F01'         ; /V: the block 4F01h [s3n] returned
+        mov si,mibuf
+        mov cx,256
+        call vblk
+        mov si,mibuf
+        mov di,mibref
+        mov cx,128
+        repe cmpsw
+        je .keep
+.f4:    FAILB 4
+.keep:  xor si,si                       ; fail 8: bit 15 keeps video memory (VBE-43)
+        call setbank
+        push es
+        mov ax,0xA000
+        mov es,ax
+        mov dword [es:0],S3M7_MARK
+        pop es
+        mov ax,0x4F02
+        mov bx,[s3n]
+        or bh,0x80
+        int 0x10
+        cmp ax,0x004F
+        jne .f8
+        xor si,si
+        call setbank
+        push es
+        mov ax,0xA000
+        mov es,ax
+        mov ecx,[es:0]
+        pop es
+        cmp ecx,S3M7_MARK
+        je .next
+        pushad                          ; /V: offset 0, written, read
+        xor eax,eax
+        mov ebx,S3M7_MARK
+        call vmem
+        popad
+.f8:    FAILB 8
+.next:  mov ax,0x4F03                   ; fail 20: the next number refused, nothing changed
+        int 0x10
+        mov [s3cur],bx
+        call bda49
+        mov [imgot],al
+        mov bx,[s3n]
+        inc bx
+        mov ax,0x4F02
+        int 0x10
+        cmp ax,0x004F
+        je .f20
+        mov cx,[s3n]
+        inc cx
+        mov ax,0x4F01
+        mov di,mibuf
+        int 0x10
+        cmp ax,0x004F
+        je .f20
+        mov ax,0x4F03
+        int 0x10
+        cmp bx,[s3cur]
+        jne .f20
+        call bda49
+        cmp al,[imgot]
+        je .end
+.f20:   FAILB 0x20
+.end:   call tend
+        ret
+
+S3M7_MARK equ 0x374D3353                ; 'S3M7': the dword the bit 15 set must keep
+
+; bda49: AL = 0040:0049h, the current mode byte. Keeps every other register.
+bda49:  push es
+        push ax
+        mov ax,0x40
+        mov es,ax
+        pop ax
+        mov al,[es:0x49]
+        pop es
         ret
 
 ; Fail bits: 1 AH=0Fh and 40:49 differ, or their number is neither the one set nor one whose 4F03h
@@ -4409,6 +4667,8 @@ mi      dw 0
 im      db 0
 imgot   db 0                            ; svga_one: the number AH=0Fh returned
 imwarn  db 0                            ; svga_one: a fault is a WARN (49h, 4Bh)
+s3n     dw 0                            ; s3m7_one: the S3 VBE number (0201h, 0203h)
+s3cur   dw 0                            ; s3m7_one: 4F03h before the refused number
 tmpb    db 0
 tmpw    dw 0
 tmpw2   dw 0
@@ -4502,6 +4762,7 @@ align 4
 snapA   times 128 db 0
 basesnap times 128 db 0
 snapB   times 128 db 0
+mibref  times 256 db 0                  ; s3m7_one: the 4F01h block of the VESA mode
 palbuf2 times 1024 db 0
 crsnap  times 2*STDCRN db 0               ; vbestd: stdcr before, then after
 vbeinfo times 768 db 0

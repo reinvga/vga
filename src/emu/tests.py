@@ -176,6 +176,12 @@ Tests
                    changed FAIL 00A2 (bank=02(01))
   s3tests_winb     the same fixtures on S3TESTS's window B line: nothing changed PASS, CR6A and CR51
                    changed FAIL 00A2 (CR6A=02(01)), CR6A bits 7-6 flipped PASS
+  s3tests_s3numbers  S3TESTS's lines '4F02 0049h/004Bh = AH=00 49h/4Bh' (S3M-4) and '4F02 0201h/0203h
+                   = VESA 0101/0103' (S3M-7) alone: PASS with the ROM intact (WARN 02 on 0201h and
+                   0203h, 4F03h 0101h/0103h: S3-2XX-2, Q-2026-12-05-1 open), and under fixtures on the
+                   INT 10h entry each fail and warn bit (0049h refused FAIL 0007, 8201h clearing FAIL
+                   0008, 0204h accepted FAIL 0020, 0201h refused WARN 01, an empty 4F01h 0203h block
+                   FAIL 0004, 4F03h 0105h after 0203h FAIL 0010) and 4F03h 0201h after 0201h PASS
   validate_bench  VALIDATE's bench observation section alone: the 4F07 display start near
                    the end of memory and the planar 102h pages past 256 KB/plane PASS, and cleanup
                    still finds the mode 03 baseline of the standard registers (PASS; the S3 ones are
@@ -2111,6 +2117,86 @@ def t_s3tests_winb(c: Ctx) -> str:
         check(len(lines) == 1 and lines[0].endswith('  ' + want), 'expected one line ending %s: %s' % (want, lines))
         check(('CR6A=02(01)' in lines[0]) == bool(change), 'CR6A=02(01) expected on the FAIL line only: %s' % lines)
         res.append(want)
+    return ', '.join(res)
+
+
+def build_s3tests_s3num(tmp: str) -> bytes:
+    """S3TESTS with only its section 'S3 SVGA modes via INT 10h AH=00' (svga_modes: the AH=00h lines,
+    4F02h with BH = 0, 0201h and 0203h)."""
+    cuts = [("        call phase1\n", ""),
+            ("        call setup\n        GCALL G_POST,post_tests\n", ""),
+            ("        mov byte [pass],1\n", "        mov byte [pass],1\n        call svga_modes\n        jmp emu_end\n"),
+            ("        call cleanup\n", "        call cleanup\nemu_end:\n")]
+    return build_validate_cut(tmp, 's3num', cuts, 's3tests')
+
+
+# S3NUM_RUNS: the fixtures of t_s3tests_s3numbers, each with the result it wants on the lines
+# 4F02 0049h, 4F02 004Bh, 4F02 0201h, 4F02 0203h. Faults (fixture keys): 'bh0' 4F02h 0049h refused;
+# 'keep' 8201h runs as 0201h (memory cleared); 'next' 0204h runs as 0103h (accepted); 'no201' 4F02h
+# and 4F01h with 0201h/8201h refused; 'mib203' 4F01h 0203h returns 004Fh with no block; 'cur' 4F03h
+# after 0201h returns 0201h (S3M-7: PASS) and after 0203h returns 0105h. The ROM's own 4F03h, 0101h
+# or 0103h (owner decision S3-2XX-2), is WARN 02 until Q-2026-12-05-1 is answered.
+S3NUM_RUNS: tuple[tuple[str, tuple[str, ...], tuple[str, str, str, str]], ...] = (
+    ('intact', (), ('PASS', 'PASS', 'WARN 02', 'WARN 02')),
+    ('A', ('bh0', 'keep', 'next'), ('FAIL 0007', 'PASS', 'FAIL 0008', 'FAIL 0020')),
+    ('B', ('no201', 'mib203'), ('PASS', 'PASS', 'WARN 01', 'FAIL 0004')),
+    ('C', ('cur',), ('PASS', 'PASS', 'PASS', 'FAIL 0010')))
+
+
+def s3num_fixture(faults: tuple[str, ...]) -> Callable[[Machine, dict[str, int]], dict[str, int] | None]:
+    """The INT 10h fixture of one S3NUM_RUNS entry: the faults named, on top of the ROM."""
+    last = [0]                          # the number of the last 4F02h, bit 15 clear (0: an AH=00h set)
+
+    def fix(m: Machine, regs: dict[str, int]) -> dict[str, int] | None:
+        ax, bx, cx = regs['ax'], regs['bx'], regs['cx']
+        if ax >> 8 == 0:
+            last[0] = 0
+        if ax == 0x4F02:
+            if 'bh0' in faults and bx == 0x0049:
+                return {'ax': 0x014F}
+            if 'no201' in faults and bx & 0x7FFF == 0x0201:
+                return {'ax': 0x014F}
+            if 'keep' in faults and bx == 0x8201:
+                m.mu.reg_write(UC_X86_REG_BX, 0x0201)
+            if 'next' in faults and bx == 0x0204:
+                m.mu.reg_write(UC_X86_REG_BX, 0x0103)
+            if bx & 0x7FFF not in (0x0202, 0x0204):
+                last[0] = bx & 0x7FFF
+        if ax == 0x4F01 and cx == 0x0201 and 'no201' in faults:
+            return {'ax': 0x014F}
+        if ax == 0x4F01 and cx == 0x0203 and 'mib203' in faults:
+            return {'ax': 0x004F}
+        if ax == 0x4F03 and 'cur' in faults and last[0] in (0x0201, 0x0203):
+            return {'ax': 0x004F, 'bx': 0x0201 if last[0] == 0x0201 else 0x0105}
+        return None
+    return fix
+
+
+def t_s3tests_s3numbers(c: Ctx) -> str:
+    """S3TESTS's lines '4F02 0049h/004Bh = AH=00 49h/4Bh' (spec C S3M-4, VBE-42) and '4F02 0201h/0203h
+    = VESA 0101/0103' (S3M-7) with the ROM intact (PASS, and WARN 02 on 0201h/0203h: 4F03h returns
+    0101h/0103h, owner decision S3-2XX-2, asked back as Q-2026-12-05-1) and under the fault fixtures of S3NUM_RUNS on the INT 10h
+    entry, so that each fail and warn bit and a 4F03h of 0201h (PASS) are seen to work. The
+    lines 'AH=00 49h/4Bh' are not touched by the faults and PASS in every run."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_s3tests_s3num(tmp)
+    names = ('4F02 0049h', '4F02 004Bh', '4F02 0201h', '4F02 0203h')
+    res = []
+    for run, faults, want in S3NUM_RUNS:
+        m = c.machine()
+        if faults:
+            vbe_fixture(m, s3num_fixture(faults))
+        r = m.run_com(com, '/S')
+        c.save('S3NUM-%s' % run.upper(), r)
+        check(r.exit and r.exit[0] == 'exit', 'S3TESTS did not end: %s' % (r.exit,))
+        lines = [l.strip() for _, l in tagged(r.stdout.decode('latin1'), 'S3TESTS')]
+        for name, w in zip(names, want):
+            got = [l for l in lines if l.startswith(name)]
+            check(len(got) == 1 and got[0].endswith('  ' + w), 'run %s: expected one %s line ending %s: %s'
+                  % (run, name, w, got))
+        ah00 = [l for l in lines if l.startswith('AH=00 ')]
+        check(len(ah00) == 2 and all(l.endswith('  PASS') for l in ah00), 'run %s: AH=00 lines %s' % (run, ah00))
+        res.append('%s %s' % (run, '/'.join(w.split()[-1] for w in want)))
     return ', '.join(res)
 
 
@@ -5908,8 +5994,8 @@ def t_vbe_s3_numbers(c: Ctx) -> str:
     ways and nothing changes (s3m3; S3M-3); 49h and 4Bh set 101h and 103h (s3m2; S3M-2, 49h a second
     number of 101h, S3M-5); 4F01h and 4F02h take 0201h and 0203h as 0101h and 0103h, 8201h keeps
     memory (s3m7; S3M-7), and 0200h, 0202h and the other 02xxh are refused (s3m7_refused). After
-    0201h 4F03h returns 0101h by the owner's decision of 5 December 2026 (issue #280), not the 0201h
-    S3M-7 asks for: s3m7_4f03 is in EXPECTED_FAIL."""
+    0201h 4F03h returns 0101h by owner decision S3-2XX-2 of 5 December 2026 (issue #280; asked back as
+    Q-2026-12-05-1), not the 0201h S3M-7 asks for: s3m7_4f03 is in EXPECTED_FAIL."""
     chk, report = c.checks('vbe_s3_numbers')
     _s3_numbers_ah00(c, chk)
     m = c.machine()
@@ -6609,7 +6695,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -6642,7 +6728,7 @@ TESTS[4:4] = VALIDATE_TESTS             # after mode_rules
 EXPECTED_FAIL = {
     'vbe_ddc': 'VBE/DDC 4F15h through MMFF20 (issue #136, the Trio64V+ first): the ROM answers BL=00h with no DDC level '
                '(VBE-84) and reads no EDID',
-    'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, the owner\'s decision of 5 December '
+    'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, owner decision S3-2XX-2 of 5 December '
                                 '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
                                 'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
 }
@@ -6666,7 +6752,7 @@ TAGS = {
     's3tests_mclk_board': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
     's3tests_vlog': 'vbe s3 tools card vram cleanroom clean', 's3tests_vbe': 's3 vbe card vram cleanroom clean',
-    's3tests_winb': 's3 vbe card cleanroom clean',
+    's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
     'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
