@@ -25,6 +25,11 @@
 ;                        CR00-CR07: CR11 bit 7 (set by every mode) locks them; /O clears it for the
 ;                        write and puts CR11 back as found, e.g. VBESHOW 101 /O CR03=82 (issue #52;
 ;                        overrides are applied in order, so an /O CR11 stays as given)
+;   /O CR31+04           '+' sets the bits of the value and keeps the others, '-' clears them
+;   /O SR15-80           (read, modify, write; SR, CR and GR only, AR takes '=' alone: reading AR
+;                        needs the palette address source bit cleared, which blanks the screen). For
+;                        a bit whose register differs by ROM, CR31 bit 2 in the packed modes (issue #282,
+;                        from cleanroom export 94d83ea)
 ;   /L                   alternating 1-pixel vertical lines over the whole screen instead of the bars
 ;   /V                   debug log in VBESHOW.DBG (see src/tools/common/vdebug.inc): the NASM version
 ;                        that assembled this tool (D:ENV NASM=), the ROM's identification (D:ENV VROMID=), every INT 10h call, 4F00/4F01
@@ -350,9 +355,9 @@ sfail:  mov [emsg],dx
 
 ; ---------------------------------------------------------------- /O register overrides
 
-; "/O CR54=1F" at SI (after the O): SR/CR/GR/AR, a 1-2 digit hex index, '=', a 1-2 digit hex value,
-; then a delimiter. Up to 8 entries in [otab] (kind, index, value), [ocnt] counts them. CF on a bad
-; token or a full table; keeps every register of the caller.
+; "/O CR54=1F" at SI (after the O): SR/CR/GR/AR, a 1-2 digit hex index, '=', '+' or '-' ('=' alone
+; for AR), a 1-2 digit hex value, then a delimiter. Up to 8 entries in [otab] (kind, index, op,
+; value), [ocnt] counts them. CF on a bad token or a full table; keeps every register of the caller.
 parse_ov:
         push bx
         push cx
@@ -382,10 +387,19 @@ parse_ov:
         call povhex
         jc .bad
         mov ch,al                       ; the index
-        cmp byte [si],'='
+        mov dl,[si]                     ; the op: '=', '+' (set bits) or '-' (clear bits)
+        cmp dl,'='
+        je .op
+        cmp ah,'A'                      ; AR: '=' only (a read needs the palette source bit cleared)
+        je .bad
+        cmp dl,'+'
+        je .op
+        cmp dl,'-'
         jne .bad
-        inc si
+.op:    inc si
+        push dx                         ; povhex uses DX
         call povhex
+        pop dx
         jc .bad
         mov cl,al                       ; the value
         mov al,[si]                     ; a delimiter must follow
@@ -406,10 +420,11 @@ parse_ov:
         inc byte [ocnt]
         mov bl,al
         xor bh,bh
-        imul bx,bx,3
+        shl bx,2
         mov [otab+bx],ah                ; the kind letter
         mov [otab+bx+1],ch              ; the index
-        mov [otab+bx+2],cl              ; the value
+        mov [otab+bx+2],dl              ; the op
+        mov [otab+bx+3],cl              ; the value
         clc
         pop dx
         pop cx
@@ -462,7 +477,8 @@ povnib: cmp al,'0'
 .n:     stc
         ret
 
-; The override line, once at the start: "VBESHOW x.x: override CR54=1F, SR18=40". Nothing without /O.
+; The override line, once at the start: "VBESHOW x.x: override CR54=1F SR18=40 CR31+04". Nothing
+; without /O.
 ovprint:
         cmp byte [ocnt],0
         je .x
@@ -484,11 +500,11 @@ ovprint:
         stosb
         mov al,[otab+bx+1]
         call bhex2
-        mov al,'='
+        mov al,[otab+bx+2]              ; the op
         stosb
-        mov al,[otab+bx+2]
+        mov al,[otab+bx+3]
         call bhex2
-        add bx,3
+        add bx,4
         loop .l
         mov ax,0x0A0D
         stosw
@@ -505,11 +521,13 @@ ovprint:
 ; write clears CR11 bit 7 (protect CR0-CR7, set by every mode) around it and puts CR11 back as found,
 ; so an override of CR11 itself stays as given (issue #52). ARxx is
 ; written through the 3C0h flip-flop (reset by a 3DAh read, index bit 5 set so the screen stays on).
+; '+' and '-' read the register and set or clear the value's bits (ovval). Keeps AX, BX, CX and DX.
 ovapply:
         cmp byte [ocnt],0
         je .x
         push ax
         push bx
+        push cx
         push dx
         mov dx,0x3C4                    ; the indexes and the locks as found
         in al,dx
@@ -563,8 +581,10 @@ ovapply:
         mov al,[otab+bx+1]
         out dx,al
         inc dx
-        mov al,[otab+bx+2]
+        push ax                         ; AH = CR11 as found
+        call ovval
         out dx,al
+        pop ax
         dec dx
         mov al,0x11                     ; CR11 back as found
         out dx,ax
@@ -579,18 +599,17 @@ ovapply:
         mov al,[otab+bx+1]
         or al,0x20
         out dx,al
-        mov al,[otab+bx+2]
+        mov al,[otab+bx+3]              ; '=' only (parse_ov)
         out dx,al
         mov dx,0x3DA                    ; the flip-flop back at index
         in al,dx
         jmp .n
 .w:     mov al,[otab+bx+1]
-        mov ah,[otab+bx+2]
         out dx,al
         inc dx
-        mov al,ah
+        call ovval
         out dx,al
-.n:     add bx,3
+.n:     add bx,4
         loop .l
         mov dx,0x3D4                    ; the locks and the indexes back
         mov al,0x39
@@ -608,8 +627,25 @@ ovapply:
         mov al,[ov_sri]
         out dx,al
         pop dx
+        pop cx
         pop bx
         pop ax
+.x:     ret
+
+; ovval - the value to write for the [otab] entry at BX, with its index out and DX on the data
+; port: '=' the value, '+' the register as read with the value's bits set, '-' with them cleared.
+; Out: AL. Uses AH; keeps the other registers.
+ovval:  mov ah,[otab+bx+3]
+        mov al,ah
+        cmp byte [otab+bx+2],'='
+        je .x
+        in al,dx
+        cmp byte [otab+bx+2],'+'
+        jne .c
+        or al,ah
+        ret
+.c:     not ah
+        and al,ah
 .x:     ret
 
 ; set [mode], draw the test picture and the info box; CF + [emsg] on error (no mode change done then,
@@ -2221,6 +2257,7 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '                      CR43 bit 7, CR67 bit 0, CR54 (FIFO threshold M), the HSYNC offset,',13,10
         db '                      AR13 pixel panning, with the measured refresh and the picture.',13,10
         db '                      CR00-CR07: CR11 bit 7 is lifted for the write and put back',13,10
+        db '  /O CR31+04         + sets the bits of the value, - clears them (SR, CR, GR only)',13,10
         db '  /L                  1-pixel vertical line pattern (LCD clock/phase adjustment)',13,10
         db '                      instead of the colour bars',13,10
         db '  /V                  debug log: ROM version, BIOS calls, registers and timing in VBESHOW.DBG',13,10
@@ -2295,7 +2332,7 @@ lines   db 0
 istext  db 0                            ; the mode shown is a text mode (memory model 0)
 ln      db 0                            ; oline: the info box line, 0-2
 ocnt    db 0                            ; /O: the override count (entries in otab)
-otab    times 24 db 0                   ; /O: kind, index, value per entry
+otab    times 32 db 0                   ; /O: kind, index, op ('=', '+', '-'), value per entry
 ov_sri  db 0
 ov_sr08 db 0
 ov_cri  db 0

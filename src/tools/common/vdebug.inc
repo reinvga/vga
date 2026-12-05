@@ -59,6 +59,11 @@
 ;                                     (kHz, decimal), the PIT counts of the three column and the three
 ;                                     row runs (decimal), 1 when every run finished, the registers as
 ;                                     found and CR68 (the DRAM timing straps)
+;   D:DDC chip= cr55= cr5c= idx= gip=    S3TESTS's DDC wiring probe (Trio32/64/V+, issue #282): the
+;                                     values found and one General Input Port read (3C8h, CR55 bit 2 = 1);
+;                                     D:DDCGOP b= gop= g0= gip= g1m= g10m= back= per GOP bit toggled
+;                                     (GIP at once, ~20 us, ~1 ms, ~10 ms; after the restore); D:DDC end ...
+;                                     the read-back after the restore; D:DDC skip chip= on other chips
 ;   D:END lost=                       end of the log; lost = bytes dropped because the buffer was full
 ;
 ; Tool contract

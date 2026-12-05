@@ -101,6 +101,11 @@ tool_done:
 mset_hook:
         ret
 
+; tool_opt: VALIDATE has no options of its own (toolbox.inc tk_main): every other letter is ignored.
+tool_opt:
+        clc
+        ret
+
 ; Phase 1: the POST and core BIOS tests.
 phase1: test byte [groups],G_POST
         jz .core

@@ -401,7 +401,10 @@ pdec10: push eax                        ; EAX = value*10 -> "x.y", kept
 ; tk_main: the start and end of a test tool (VALIDATE, S3TESTS), jumped to from its first line.
 ; The options /S /Q /V /G /H (and /?), the memory check, the start notice and the /V log; then the
 ; tool's own tool_run (its header, gskips and its tests), PIT mode 3 and mode 03h, tool_done, the
-; summary and the exit code. The tool defines tool_run, tool_done, gskips, grptab, s_help,
+; summary and the exit code. Any other option letter goes to the tool's tool_opt (AL the letter in
+; upper case, SI after it; CF = a bad argument, else SI on the next byte to scan; a letter it does
+; not know it ignores with CF clear, as tk_main always did). The tool defines tool_run, tool_done,
+; tool_opt, gskips, grptab, s_help,
 ; s_badarg, s_start, s_start_len and s_vname (the .DBG name, ASCIIZ).
 tk_main:
         cld
@@ -433,7 +436,10 @@ tk_main:
         mov byte [vreq],1
         jmp .op
 .o4:    cmp al,'G'
-        jne .op
+        je .g1
+        call tool_opt                   ; the tool's own options (S3TESTS /O)
+        jc .nbad
+        jmp .op
 .g1:    lodsb                           ; the tags, after any spaces or a colon
         cmp al,' '
         je .g1
