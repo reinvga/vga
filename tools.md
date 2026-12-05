@@ -138,7 +138,7 @@ S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
-| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode) |
+| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode) |
 | `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
 | `/H`, `/?` | the help |
 
@@ -156,6 +156,26 @@ one `D:DDC skip` record.
 
 The `/O` switch and the probe came to S3TESTS, not VALIDATE as in the export, because VALIDATE
 touches no S3 register (issue #253).
+
+S3 mode numbers through 4F02h, in the `vesamodes` group after the `AH=00 49h` and `4Bh` lines, on
+every chip but the Trio64V2:
+
+- `4F02 0049h = AH=00 49h` and `4F02 004Bh = AH=00 4Bh` (spec C S3M-4, VBE-42; VBE 1.2 section 4:
+  "OEM-defined modes may be initialized in the same way", BH = 0): from mode 03h each way, the S3
+  registers and 0040:0049h compared. Fail bits: 1 4F02h not 004Fh, 2 registers differ, 4 0040:0049h
+  differs. INFO when the BIOS has no such AH=00h number. Expected: PASS.
+- `4F02 0201h = VESA 0101` and `4F02 0203h = VESA 0103` (spec C S3M-7, from RBIL table 00084; the
+  Windows 98 SE S3 driver asks for 8201h before 8101h, spec A CONV-3 (b)): against 4F02h 0101h and
+  0103h. Warn bits: 1 4F02h refused the number (a BIOS without it; the others but 20 not tested),
+  2 4F03h returned the VESA number 0101h or 0103h instead of the number set. Fail bits: 2 registers
+  or 0040:0049h differ, 4 4F01h with the number not 004Fh or its block not that of the VESA mode,
+  8 the bit 15 set (8201h, 8203h) refused or video memory not kept, 10 4F03h neither the number set
+  nor the VESA number, 20 the next number (0202h, 0204h) accepted by 4F02h or 4F01h, or 4F03h or
+  0040:0049h changed by it. Expected on the current ROM: WARN 02. Our ROM returns 0101h or 0103h by
+  owner decision S3-2XX-2 ([bios.md](bios.md)), asked back to the dirty side as Q-2026-12-05-1
+  ([return/dirty-side-questions.md](return/dirty-side-questions.md)); the WARN stays until that
+  question is answered. The emulator test `s3tests_s3numbers` checks each bit with faults on the
+  INT 10h entry.
 
 Graphics engine fill speed (issue #157): two INFO lines in the `core` group, `Engine fill: column,
 4 KB apart` and `Engine fill: row, one run`, each with the MCLKs a pixel, the time of the best of
