@@ -53,8 +53,9 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
   and the 8-digit SHA its contents print. For the ROM that is the last commit that changed src/rom,
   as in the sign-on, so a commit elsewhere leaves the image as it was.
 - The tools zip holds the tools flat, as in `build/TOOLS.ZIP`.
-- The ROM zip holds, flat, the ROM (`86c764_or_765.vbi`, the image in both halves of the 64 KB file,
-  one image for the Trio64 and the Trio64V+, built with the Trio64's IDs, 5333:8811, the default),
+- The ROM zip holds, flat, the two ROMs, `86c764.vbi` for the Trio64 and `86c765.vbi` for the
+  Trio64V+ (the same source, with VBE/DDC in the 765 one; each image in both halves of the 64 KB
+  file, built with the Trio64's IDs, 5333:8811, the default, which the Trio64V+ shares),
   `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks. What the ROM does is in
   [features.md](features.md).
 - Both zips are uploaded as they are (`archive: false`), not zipped again.
@@ -94,8 +95,10 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 ## Running it locally
 
 - `make check` builds the tools and the ROM and runs the tests tagged `clean` on it through
-  suite.py, as CI does (the 765 group on the Trio64V+ model included), with the bundled NASM 3.02
-  (`ROM=<image>` for another image); tests.py refuses another NASM version.
-- Every test: `python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi -j $(nproc)`.
+  suite.py, as CI does (the 765 group on the Trio64V+ model with `86c765.vbi` included), with the
+  bundled NASM 3.02 (`ROM=<image>` and `ROM765=<image>` for other images); tests.py refuses another
+  NASM version.
+- Every test: `python3 src/emu/tests.py --rom build/video/rein/86c764.vbi -j $(nproc)` (and
+  `--rom build/video/rein/86c765.vbi --chip 765` for the Trio64V+ image).
   `--list` lists the tests, `-k`, `-t` and `--tests` select them, `--logs` keeps the tools' output.
-- As CI does: `python3 src/emu/suite.py --out emu-logs -- --rom build/video/rein/86c764_or_765.vbi`.
+- As CI does: `python3 src/emu/suite.py --out emu-logs --rom765 build/video/rein/86c765.vbi -- --rom build/video/rein/86c764.vbi`.

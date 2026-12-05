@@ -2,7 +2,7 @@
 """suite.py - the emulator suite as CI runs it: the tests split over several emulator processes, run
 side by side, then one result from all of them.
 
-    python3 src/emu/suite.py --out emu-logs [--at-once N] -- <tests.py arguments>
+    python3 src/emu/suite.py --out emu-logs [--at-once N] [--rom765 IMAGE] -- <tests.py arguments>
 
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
 each VALIDATE and S3TESTS group (tests.py validate.<tag> and s3tests.<tag>, /G <tag>) as "tests.py
@@ -10,10 +10,11 @@ each VALIDATE and S3TESTS group (tests.py validate.<tag> and s3tests.<tag>, /G <
 each part of REST_PARTS (the slow tests outside the groups, the longest alone) as "tests.py --tests <its
 tests>"; each group of CHIP_GROUPS (764, 765), the tests whose result depends on the chip model, as "tests.py
 --tests <its tests> --chip <its chip>"; and "rest", every other test, as "tests.py --skip <all of
-those>", so a test that is new or renamed still runs there. The ROM is one image for the Trio64 and
-the Trio64V+ (86c764_or_765.vbi, POST-43), so every other test runs once, on the model --chip names
-(764p, the default), the Trio64-only tests in the 764 group, and only the 765 group runs on the
-Trio64V+ model. At most --at-once processes run at a time (default: the number of cores +
+those>", so a test that is new or renamed still runs there. There is one image per chip, 86c764.vbi
+(--rom) and 86c765.vbi (--rom765, the same source with VBE/DDC, build.py --chip 765); every other
+test runs once, with --rom on the model --chip names (764p, the default), the Trio64-only tests in
+the 764 group, and only the 765 group runs on the Trio64V+ model, with the --rom765 image when given
+(else --rom). At most --at-once processes run at a time (default: the number of cores +
 1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
 at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
 the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
@@ -116,6 +117,7 @@ def main() -> None:
     ap.add_argument('--out', default=os.path.join(HERE, 'logs'), help='folder for the outputs and logs of each process')
     ap.add_argument('--at-once', type=int, default=cores() + 1, metavar='N',
                     help='processes run at a time (default: cores + 1, here %d)' % (cores() + 1))
+    ap.add_argument('--rom765', help='the ROM image of the 765 group (86c765.vbi; default: the --rom of tests.py)')
     ap.add_argument('targs', nargs=argparse.REMAINDER, help='-- then the arguments for tests.py')
     a = ap.parse_args()
     targs = a.targs[1:] if a.targs[:1] == ['--'] else a.targs
@@ -130,7 +132,8 @@ def main() -> None:
     for group, (chip, only, also) in CHIP_GROUPS.items():
         have = [t for t in only + also if t in names]
         if have:
-            jobs.append((group, ['--tests', ','.join(have), '--chip', chip]))
+            rom = ['--rom', a.rom765] if group == '765' and a.rom765 else []
+            jobs.append((group, ['--tests', ','.join(have), '--chip', chip] + rom))
         named += [t for t in only if t in names]
     jobs.append(('rest', ['--skip', ','.join(named)]))
     jobs.sort(key=lambda j: -SECONDS.get(j[0], 1e9))

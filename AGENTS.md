@@ -120,7 +120,8 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   function limit, [python-conventions.md](python-conventions.md); mypy comes with
   `pip install .[typecheck]`, in a venv if the system Python has none). Then run the emulator
   tests the change touches
-  (`python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi -k <test>`), or `make check` for a
+  (`python3 src/emu/tests.py --rom build/video/rein/86c764.vbi -k <test>`, or `86c765.vbi` with
+  `--chip 765` for the Trio64V+ image), or `make check` for a
   ROM change. After a rebase on main, run them again: main may have changed what the branch
   relies on.
 - Deliver changes as a pull request against main.

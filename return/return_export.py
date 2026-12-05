@@ -51,12 +51,14 @@ import zipfile
 # {sha8} is the last commit that changed src/rom (the sign-on's commit, build.py), not the export's
 DEFAULT_BUILD = ('python3 src/rom/build.py --nasm {nasm} --fonts {fonts} -o {out} --sha {sha8}'
                  ' --pad {pad}{ids}')
-DEFAULT_ROM_NAME = '86c764_or_765.vbi'
-# the emulator tests: NAME=command, placeholders {nasm} {rom} {logs} {jobs}; output to logs/emu/NAME.txt,
+# the image's name by chip (build.py --chip, the Makefile's build/video/rein/86c<chip>.vbi)
+ROM_NAME = '86c%s.vbi'
+# the emulator tests: NAME=command, placeholders {nasm} {rom} {logs} {jobs} {chip} (the emulator's model:
+# 764p for the 86c764.vbi image, 765 for 86c765.vbi); output to logs/emu/NAME.txt,
 # the files the command writes to {logs} to logs/emu/NAME/
 DEFAULT_EMU = [
-    'rom_test=python3 src/emu/rom_test.py {rom}',
-    'tests=make -s tools NASM={nasm} && python3 src/emu/tests.py --nasm {nasm} --rom {rom}'
+    'rom_test=python3 src/emu/rom_test.py {rom} --chip {chip}',
+    'tests=make -s tools NASM={nasm} && python3 src/emu/tests.py --nasm {nasm} --rom {rom} --chip {chip}'
     ' --build build -t clean -j {jobs} --logs {logs}',
 ]
 DEFAULT_QUESTIONS = os.path.join('return', 'dirty-side-questions.md')
@@ -156,7 +158,8 @@ def build_rom(a: argparse.Namespace, tree: str, export: str, commit: str, rom_na
     out_rel = os.path.join('build', 'video', 'rein', rom_name) if a.build_cmd is None \
         else os.path.join('build', 'return-export-rebuild', rom_name)
     ids = ''.join(' --%s %s' % (k, shlex.quote(v)) for k, v in
-                  (('vendor', a.vendor), ('device', a.device), ('mclk', a.mclk)) if v)
+                  (('chip', a.chip if a.chip != '764' else None), ('vendor', a.vendor), ('device', a.device),
+                   ('mclk', a.mclk)) if v)
     values = dict(nasm=a.nasm, fonts=os.path.abspath(a.fonts), out=out_rel, sha8=source[:8],
                   pad=str(a.pad), ids=ids)
     template = a.build_cmd if a.build_cmd is not None else DEFAULT_BUILD
@@ -214,7 +217,8 @@ def emu_tests(a: argparse.Namespace, tree: str, export: str) -> list[str]:
             raise Usage('--emu-cmd needs NAME=command, not %r' % spec)
         logs = os.path.join(tree, 'build', 'return-export', 'logs', name)
         os.makedirs(logs, exist_ok=True)
-        cmd = fill(template, nasm=a.nasm, rom=rom, logs=logs, jobs=str(os.cpu_count() or 1))
+        cmd = fill(template, nasm=a.nasm, rom=rom, logs=logs, jobs=str(os.cpu_count() or 1),
+                   chip='765' if a.chip == '765' else '764p')
         code, _ = run(cmd, tree, os.path.join(emu_dir, name + '.txt'),
                       tmp=os.path.join(tree, 'build', 'return-export', 'tmp'))
         summary.append('%s: exit code %d' % (name, code))
@@ -442,13 +446,18 @@ def parse() -> argparse.Namespace:
     ap.add_argument('--mclk', help='the MCLK in MHz the image was built with (build.py --mclk;'
                     ' not given: the default)')
     ap.add_argument('--pad', type=int, default=64, help='build.py --pad (default 64)')
-    ap.add_argument('--rom-name', default=DEFAULT_ROM_NAME, help='the name the build gives the image')
+    ap.add_argument('--chip', choices=('764', '765'), help='the image (build.py --chip; default: 765 when'
+                    ' the --rom file name has 765 in it, else 764)')
+    ap.add_argument('--rom-name', help='the name the build gives the image (default 86c<chip>.vbi)')
     ap.add_argument('--build-cmd', help='the build, run in the committed tree: placeholders {nasm}'
                     ' {fonts} {out} {sha8} {pad} {ids}')
     ap.add_argument('--emu-cmd', action='append', help='NAME=command, repeatable: placeholders {nasm}'
-                    ' {rom} {logs} {jobs}')
+                    ' {rom} {logs} {jobs} {chip}')
     ap.add_argument('--source', action='append', help='the ROM source folders for RX-16 (default src/rom)')
-    return ap.parse_args()
+    a = ap.parse_args()
+    a.chip = a.chip or ('765' if '765' in os.path.basename(a.rom) else '764')
+    a.rom_name = a.rom_name or ROM_NAME % a.chip
+    return a
 
 
 def main() -> int:

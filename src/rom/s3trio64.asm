@@ -143,6 +143,7 @@
 ;   vbe/                AH=4Fh: the VESA BIOS Extension 1.2
 ;     vbe.inc           the functions 4F00h-4F08h and the dispatch
 ;     ddc.inc           4F15h, VBE/DDC: the monitor's EDID through the Trio64V+ serial port
+;                       (86c765.vbi only: build.py --chip 765 defines CHIP_765)
 ; and at the end of the image, below 8000h:
 ;   the mode data  std_modes (mode/modes.inc) and the VESA modes (vbe/vesaparm.inc, written by
 ;                  vesaparm.py from DMT and IBM timings), the S3 registers of a VGA mode and
@@ -403,7 +404,9 @@ set_vector:
 %include "state/hwstate.inc"
 %include "state/svga.inc"
 %include "vbe/vbe.inc"
+%ifdef CHIP_765
 %include "vbe/ddc.inc"
+%endif
 section modedata
 %include "tables/tables.inc"
 section .text

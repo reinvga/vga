@@ -19,7 +19,11 @@ clean-room distribution: its contents and the emulator setup.
 
 ## Key files, assembly
 
-- The VBIOS `build/video/rein/86c764_or_765.vbi` is a 64 KB file: the 32 KB ROM image (assembled
+- The VBIOS is two files, `build/video/rein/86c764.vbi` for the Trio64 cards and
+  `build/video/rein/86c765.vbi` for the Trio64V+ cards, built from the same source by
+  `build.py --chip 764` and `--chip 765`: the 765 image adds VBE/DDC (`CHIP_765`,
+  [src/rom/vbe/ddc.inc](src/rom/vbe/ddc.inc)), the 764 image answers 4F15h as a board without DDC
+  lines. Each is a 64 KB file: the 32 KB ROM image (assembled
   from [src/rom/s3trio64.asm](src/rom/s3trio64.asm) and the `.inc` files it includes, one topic each
   (the file map, the provenance statement and the citation legend are in its header), by
   [src/rom/build.py](src/rom/build.py), checksum patched) twice, at 0000h and 8000h (ROM-4 in
@@ -27,8 +31,9 @@ clean-room distribution: its contents and the emulator setup.
   board may map either half of the part, so one file
   serves every board. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
   its init as well. That's not common behaviour, but it is also supported; the init knows such a repeated call by the INT 10h vector (`init` in
-  [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). The same image serves the 86C764-P, the 86C764X and
+  [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). Both images run on the 86C764-P, the 86C764X and
   the Trio64V+ (86C765): they share the PCI IDs 5333:8811 and the ROM tells them apart by CR2F (POST-43, POST-44).
+  Later chip-specific parts go into the 765 image the same way (`%ifdef CHIP_765`).
 
 ## Fonts
 
@@ -177,10 +182,11 @@ VBE/PM (4F10h, monitor power management) is held off, for the free space of the 
 
 ### VBE/DDC (4F15h)
 
-On a Trio64V+ 4F15h reads the monitor's EDID over DDC2B (issue #136, spec C VBE-100 to VBE-115 and
+In the 86c765.vbi image, on a Trio64V+, 4F15h reads the monitor's EDID over DDC2B (issue #136, spec C VBE-100 to VBE-115 and
 VBE-131): BL=00h answers BX = 0102h (DDC2, one second a block) when a device acknowledges A0h, and
 BL=01h reads block 0 into ES:DI, three tries, AX = 004Fh when the 128 bytes sum to 00h. Without a
-monitor, and on the Trio64 (none of our 764 boards wires the DDC lines, VBE-119), the answers are
+monitor, on the Trio64 (none of our 764 boards wires the DDC lines, VBE-119), and always in the
+86c764.vbi image, the answers are
 those of a board without DDC lines (VBE-84): BL=00h BX = 0000h, BL=01h AX = 014Fh. The code is
 [src/rom/vbe/ddc.inc](src/rom/vbe/ddc.inc); why each choice was made is in its header:
 

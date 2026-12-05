@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """tests.py - emulator tests for the S3 Trio64-family VBIOS and the DOS tools (needs python3 and unicorn).
 
-    python3 src/emu/tests.py --rom build/video/rein/86c764_or_765.vbi [--build build] [-k name] [-v]
+    python3 src/emu/tests.py --rom build/video/rein/86c764.vbi [--build build] [-k name] [-v]
                                    (--chip 764p, the default)
-    make check                     (-t clean through suite.py on the ROM built here, 86c764_or_765.vbi)
+    make check                     (-t clean through suite.py on the ROMs built here, 86c764.vbi, and 86c765.vbi for the 765 group)
     make check ROM=<image> CHIP=764x
 
 --rom takes the 64 KB image (make vbios builds it). The tools run with /V;
@@ -2993,7 +2993,9 @@ def t_vbe_ddc(c: Ctx) -> str:
     transfer. Not judged here (project design choices of part C, reported in the result only): the
     answer of VBE-84 without a device (AX = 004Fh, BX = 0000h), and the bus times of VBE-104
     (vbe_ddc_call). The Trio32 and Trio64 models have no MMFF20 (their boards' DDC lines through the
-    General Output and Input Ports are not modelled): SKIP."""
+    General Output and Input Ports are not modelled): SKIP. The image with VBE/DDC is 86c765.vbi (make
+    check runs this test with it, suite.py --rom765); 86c764.vbi answers as VBE-84 and fails here on
+    the Trio64V+ model."""
     if not CHIPS[Machine.chip]['mmff20']:
         raise Skip('no serial port register MMFF20 on the %s model (DDC through the General Output and '
                    'Input Ports is not modelled)' % CHIPS[Machine.chip]['name'])
@@ -6808,9 +6810,9 @@ EXPECTED_FAIL = {
 
 # EXPECTED_FAIL entries for one chip model only (Machine.chip), merged in by main.
 CHIP_EXPECTED_FAIL: dict[str, dict[str, str]] = {
-    chip: {'vbe_ddc': 'VBE/DDC 4F15h on the %s model: the image serves the Trio64 and the Trio64V+, and on any other '
-                      'chip answers as a board without DDC lines (VBE-84, vbe/ddc.inc); the Trio64V2 gets its own '
-                      'image (POST-51, issue #260)' % name}
+    chip: {'vbe_ddc': 'VBE/DDC 4F15h on the %s model: 86c765.vbi reads the EDID on the Trio64V+ only and on any '
+                      'other chip answers as a board without DDC lines (VBE-84, vbe/ddc.inc); the Trio64V2 gets '
+                      'its own image (POST-51, issue #260)' % name}
     for chip, name in (('v2', 'Trio64V2'), ('uvplus', 'Trio64UV+'))
 }
 

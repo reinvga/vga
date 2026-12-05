@@ -20,6 +20,11 @@ on the MCLK too, so vbe/vesaparm.inc is written here for that MCLK (vesaparm.gen
 temporary folder NASM runs in: NASM looks for an include in its current folder before the -i ones
 (NASM manual 4.6.1), so the build takes that file, not the tree's (the default MCLK's).
 
+--chip picks the image: 764 (86c764.vbi, the default) or 765 (86c765.vbi), the same source with
+CHIP_765 defined, which adds VBE/DDC through the Trio64V+ serial port (vbe/ddc.inc, issue #136); the
+764 image answers 4F15h as a board without DDC lines (VBE-84). Both keep the Trio64's PCI IDs and
+run on either chip.
+
 A PCI 2.1 POST skips an image whose vendor/device IDs do not match the
 card (PCI 2.3 section 6.3.2), so pass the card's real IDs when it is not
 a Trio64 (5333h:8811h).
@@ -29,7 +34,7 @@ gilfonts.py, and the ROM8X16.BIN font and ALT9X14.BIN/ALT9X16.BIN alternate
 tables it builds)
 are read from the --fonts folder, build/fonts by default.
 
-Usage: build.py --nasm PATH -o OUT [--vendor 0x8086] [--device 0x1229]
+Usage: build.py --nasm PATH -o OUT [--chip 764|765] [--vendor 0x8086] [--device 0x1229]
                 [--pad 64] [--fonts build/fonts] [--mclk 54.9]
        build.py --bump      (the ROM version a.b.c becomes a.b.c+1, see VERSION)
 Out: a --pad KB file: the image in each 32 KB block, each copy with a valid checksum. It prints
@@ -176,6 +181,8 @@ def main() -> None:
                          " this file and stop; a and b are set by hand")
     ap.add_argument("--fonts", default=os.path.join("build", "fonts"),
                     help="folder of the fonts and alternate tables (gilfonts.py -o)")
+    ap.add_argument("--chip", choices=("764", "765"), default="764",
+                    help="the image: 764 (the default) or 765, which adds VBE/DDC (CHIP_765)")
     ap.add_argument("--vendor", help="vendor ID to write (hex, e.g. 0x8086)")
     ap.add_argument("--device", help="device ID to write (hex, e.g. 0x1229)")
     ap.add_argument("--sha", help="the commit for the sign-on (default: the last commit that"
@@ -224,6 +231,7 @@ def main() -> None:
                            + ['-DREIN_VERSION="%s"' % field(version(args.sha))]
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
                            + ["-DMCLK_SRA=0x%02X" % mclk_sra(mhz)]
+                           + (["-DCHIP_765"] if args.chip == "765" else [])
                            + ["--before", "[map sections %s]" % mapfile] + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
                             "-i", os.path.dirname(SRC) + os.sep,     # the topic folders

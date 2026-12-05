@@ -1,6 +1,6 @@
 ---
 name: 86box-rein
-description: Use when running the clean ROM (build/video/rein/86c764_or_765.vbi) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the BIOS of the S3 Trio64V+ PCI card ("reinVGA Trio64V+", the default) or the S3 Trio64 PCI card ("reinVGA Trio64") in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying the tools (src/tools) to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
+description: Use when running the clean ROM (build/video/rein/86c765.vbi on the Trio64V+, 86c764.vbi on the Trio64) in 86Box - booting a scratch copy of the rein_1 DOS 7.1 VM with the ROM as the BIOS of the S3 Trio64V+ PCI card ("reinVGA Trio64V+", the default) or the S3 Trio64 PCI card ("reinVGA Trio64") in our 86Box fork (../86Box), checking that no other video ROM can load (86BOX-HOST), verifying the ROM at C0000h, reading INT 10h information (only with the clean ROM), copying the tools (src/tools) to C:\TOOLS, driving the guest over the automation socket (keys, screen, memory, ports, PCI), reading the VM's config and disk, and keeping our ROM entry out of upstream 86Box pull requests.
 ---
 
 # Running the clean ROM in 86Box
@@ -16,7 +16,7 @@ video ROM but the clean ROM, on a board without onboard video, and the system BI
 ### Testing a pull request: run it from the PR's worktree
 
 `rein86.py` takes everything from the checkout it lies in (the root three folders above it):
-the ROM (`build/video/rein/86c764_or_765.vbi`), the tools (`make tools`, then `build/*.COM`, `*.EXE`,
+the ROM (`build/video/rein/86c765.vbi`, or `86c764.vbi` for the Trio64), the tools (`make tools`, then `build/*.COM`, `*.EXE`,
 `*.BAT`) and the scratch VM (`build/86box-vm/`). To test a branch, run the copy in its worktree,
 from the worktree's root, so the VM gets that branch's ROM and that branch's tools:
 
@@ -35,14 +35,14 @@ starts from the VM's own disk, so run `tools` again after every `prepare`.
 ## 86Box: our fork
 
 Our fork's `vid_s3.c` is modified on purpose: it has an entry of its own for the clean ROM, a
-Trio64 loading `roms/video/rein/86c764_or_765.vbi`, so that no other ROM can be loaded by
+Trio64 loading `roms/video/rein/86c764.vbi`, so that no other ROM can be loaded by
 accident under a name 86Box already uses for a vendor ROM. Never reuse such a name for convenience. The entry is
 the BIOS choice "reinVGA Trio64" of the S3 Trio64 PCI card; in a VM config, under
 `[S3 Trio64 PCI #1]` (86Box adds the `#1`), `bios = rein_trio64_pci`. It is in
 the fork's `master` ([reinvga/86Box#1](https://github.com/reinvga/86Box/pull/1)): a build of
 `master` has it. A second entry, the BIOS choice "reinVGA Trio64V+" of the S3 Trio64V+ PCI card
-(`bios = rein_trio64vplus_pci` under `[S3 Trio64V+ PCI #1]`), loads the same file on 86Box's
-Trio64V+ (86C765) model. `rein86.py` sets
+(`bios = rein_trio64vplus_pci` under `[S3 Trio64V+ PCI #1]`), loads `roms/video/rein/86c765.vbi`,
+the image with VBE/DDC, on 86Box's Trio64V+ (86C765) model. `rein86.py` sets
 up, checks and runs the Trio64V+ by default; `prepare 764` (or
 `prepare trio64`) picks the Trio64 instead, and every later command (`check`, `start`, `int10`...)
 takes the card of the scratch VM, so the choice is made once, at `prepare`.
@@ -120,7 +120,7 @@ If any of them shows it, stop and tell the user; never open the pull request.
 | 86Box, our fork (built with `-D AUTOMATION=ON`) | `../86Box/build/src/86Box` | `BOX86` |
 | The VM to copy | `~/.local/share/86Box/Virtual Machines/rein_1` | `REIN_VM` |
 | The card: `765` the S3 Trio64V+ PCI, `764` the S3 Trio64 PCI, each with our BIOS choice | `765` | `prepare [board] 764\|765` (names `trio64v+`, `trio64` too), or `REIN_CARD` when `prepare` is given none; later commands take the scratch VM's card |
-| The clean ROM, built by `make` | `build/video/rein/86c764_or_765.vbi` (for both cards), found through `-R build` | |
+| The clean ROM, built by `make` | `build/video/rein/86c765.vbi` (Trio64V+) and `86c764.vbi` (Trio64), found through `-R build` | |
 | The tools, built by `make tools` | `build/*.COM`, `*.EXE`, `*.BAT` of the same checkout | |
 
 Everything it writes goes to `build/86box-vm/` (a scratch VM, not an 86Box build: 86Box is
@@ -130,7 +130,7 @@ run or changed. In the scratch config: `gfxcard = s3_trio64vplus_pci` with
 `bios = rein_trio64vplus_pci` ("reinVGA Trio64V+"), or for the Trio64 `gfxcard = s3_trio64_pci`
 with `bios = rein_trio64_pci` ("reinVGA Trio64"), `time_sync = disabled` (for repeatable runs), the disk copy, and no floppy or
 CD image. The clean ROM is not copied: 86Box gets this repository's `build/` as a ROM path (`-R`),
-and finds `video/rein/86c764_or_765.vbi` there; it maps the file's first 32 KB, the ROM image, at
+and finds `video/rein/86c765.vbi` (or `86c764.vbi` for the Trio64) there; it maps the file's first 32 KB, the ROM image, at
 C0000h.
 
 ## Steps
@@ -147,12 +147,12 @@ C0000h.
    and `disk` included, first checks (86BOX-HOST), and halts with an error if one fails:
    - The ROM set: no ROM path 86Box searches (the executable's `roms/`, the VM's `roms/`, the XDG
      data directories) may have a `video` directory holding anything but the clean ROM (a link to
-     `build/video/rein/86c764_or_765.vbi` passes; `build/video/rein/` must hold it, the clean ROM, and
-     nothing else), and the executable's
+     `build/video/rein/86c764.vbi` or `86c765.vbi` passes; `build/video/rein/` must hold the card's
+     clean ROM, and nothing but the two clean ROMs), and the executable's
      `roms/` must exist. The clean ROM's place
-     is `video/rein/`: `make` builds it as `build/video/rein/86c764_or_765.vbi`, so `-R build` (this
+     is `video/rein/`: `make` builds them as `build/video/rein/86c764.vbi` and `86c765.vbi`, so `-R build` (this
      repository's `build/`) is a ROM path with the clean ROM in it, and the only `video/` there. A
-     ROM file of an older build's name (`86c764p-hi.vbi`, `86c764p.vbi`, `86c764.vbi`, `86c765.vbi`)
+     ROM file of an older build's name (`86c764p-hi.vbi`, `86c764p.vbi`, `86c764_or_765.vbi`)
      left in `build/video/rein/` fails the check; `make vbios` removes them.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`, or `k6bv3p_a`, the DFI K6BV3+ with an Award BIOS: `prepare k6bv3p_a`); `gfxcard` must be `none` or the card (the scratch VM: the card), `s3_trio64vplus_pci`

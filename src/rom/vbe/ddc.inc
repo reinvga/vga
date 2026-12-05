@@ -1,4 +1,6 @@
-; vbe/ddc.inc - INT 10h AX=4F15h, VBE/DDC: the monitor's EDID over DDC2B, on the Trio64V+.
+; vbe/ddc.inc - INT 10h AX=4F15h, VBE/DDC: the monitor's EDID over DDC2B, on the Trio64V+. In the
+; 86c765.vbi image only (build.py --chip 765 defines CHIP_765); 86c764.vbi has vbe/vbe.inc's VBE-84
+; answers in its place.
 ;
 ; For a newcomer: a DDC2B monitor holds a 128-byte description of itself (the EDID: its name, its
 ; sizes, the timings it takes) in a small memory on the two DDC lines of the VGA connector, pin 15
@@ -35,7 +37,7 @@
 ;           at ES:DI; a read that failed past the address may leave part of a block (VBE-102).
 ;           CX or DX other than 0000h: AX = 014Fh, nothing done.
 ;   BL=02h-FFh  AX = 014Fh, nothing done (VBE-100).
-; The other chips this image serves, the Trio32 and Trio64, have no DDC pins, and none of our
+; The Trio32 and Trio64, on which the image runs as well, have no DDC pins, and none of our
 ; Trio64 boards wires the General Output and Input Ports to the connector (VBE-116, VBE-119), so
 ; they keep VBE-84's answers above, with no register touched.
 ;
