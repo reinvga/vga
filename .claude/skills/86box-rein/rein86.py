@@ -132,9 +132,10 @@ def rom_paths() -> list[Path]:
 
 
 def ours(path: str | Path) -> bool:
-    """True if the file is the clean ROM, byte for byte."""
+    """True if the file is one of the clean ROMs make built (86c764.vbi, 86c765.vbi), byte for byte."""
     try:
-        return ROM.is_file() and Path(path).read_bytes() == ROM.read_bytes()
+        data = Path(path).read_bytes()
+        return any((ROMS / r).is_file() and data == (ROMS / r).read_bytes() for r in set(CARD_ROMS.values()))
     except OSError:
         return False
 
