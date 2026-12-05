@@ -32,6 +32,12 @@ before speed and size there.
   `.inc` file starts with its path, what it holds and the sources it rests on. A file that grows
   past about 400 lines and holds more than one topic is split at its topic seams. A new INT 10h
   function goes into the file of its group and into `int10_table` ([int10.inc](int10.inc)).
+- The image layout is fixed and stays so (owner's decision): the code from offset 0, then the one
+  block of free space (00h), then the mode data (the `modedata` section: the mode tables and the
+  published tables of tables/), and the fonts last, ending at 7FFFh. New code goes in `.text`, new
+  mode data in `modedata`, a new font in `fonts`; nothing goes after the fonts, and the free
+  space stays one block between the code and the mode data. The sections are set at the top of
+  [s3trio64.asm](s3trio64.asm), and build.py prints the free space after each build.
 - Shared routines: code that two or more places repeat, or nearly repeat with a parameter, goes
   into one routine when that saves space and reads at least as well; a routine with no caller is
   removed, and one left with a single short caller is folded back into it. The hot paths
