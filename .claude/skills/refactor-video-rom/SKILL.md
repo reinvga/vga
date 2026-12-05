@@ -1,6 +1,6 @@
 ---
 name: refactor-video-rom
-description: Use when asked to refactor, clean up, reorganize or shrink the video ROM source (src/rom). Sets the aim (short, easy-to-change code), keeps the documentation, and gives the trade-off between free ROM space, speed and legibility, with rules for when repeated code becomes a shared routine and how many calls a path may take.
+description: Use when asked to refactor, clean up, reorganize or shrink the video ROM source (src/rom). Sets the aim (short, easy-to-change code), keeps the documentation, and gives the trade-off between free ROM space, speed and legibility, with rules for when repeated code becomes a shared routine, how many calls a path may take, and how code moves into its layer (generic, chip family, chip).
 ---
 
 # Refactoring the video ROM
@@ -19,7 +19,8 @@ the image before. This skill adds the owner's aims for a refactor and how to wei
    the trade-off below: more free space, the speed of the hot paths, and legibility.
    As modes and features grow, the old boundaries may no longer fit the topics. Moving a routine
    to the file of its topic, merging or splitting files, or splitting a function into steps, is
-   part of the job.
+   part of the job. A refactor also checks each piece's layer (src/rom/CLAUDE.md, "Layers"):
+   code in the wrong layer is moved, and a chip difference is put in the first form that fits.
 3. **Keep every bit of documentation.** No comment, citation, reader note or source pointer is
    lost. Comments move with their code; a comment on two merged copies goes into the shared
    routine, with both callers' reasons if they differ. Rewrite a comment only when the code it
@@ -94,6 +95,51 @@ needs depends on how many copies there are:
   function, such as a POST step, may stand alone for structure).
 - Splitting a hot loop over routines to save space.
 
+## Moving code into its layer
+
+The source predates the layers: every file is in a topic folder under src/rom, and the chip
+differences are `%ifdef CHIP_765` blocks. The move goes in stages, each one compared on its own
+(every image against its own image before, AGENTS.md "Verifying a change"):
+
+1. The `Layer:` lines, and capability defines in place of `CHIP_765`. Every image stays
+   byte-equal.
+2. The chip profiles (`s3-trio64/764.inc`, `765.inc`), with build.py and vesaparm.py reading
+   them instead of `--chip` giving `-DCHIP_765`. Every image stays byte-equal apart from the
+   sign-on's SHA.
+3. The moves into `vga/` and `s3-trio64/`, one topic per commit, splitting routines that mix
+   layers into a generic step and a hook. Addresses move, so the emulator comparison ignores
+   them, and the card run decides.
+
+Where today's files go (checked against the code when each topic moves; "probably" marks splits
+not yet read closely):
+
+| Today | Generic (`vga/`) | Family (`s3-trio64/`) | Chip |
+| --- | --- | --- | --- |
+| s3trio64.asm | `rom.asm`, the outline and include list | | |
+| defs.inc | ports, BDA, caller frame, access macros | `defs.inc`: S3 names, `SET_CR` and kin | |
+| hw/regs.inc | the register access helpers, `pci_read` | `hw/unlock.inc`: `s3_unlock`, `s3_open`, `s3_close`, `s3_vga_writable`, `vga_enable` | |
+| hw/engine.inc, mode/s3regs.inc, state/svga.inc, post/memsize.inc | | moved whole | |
+| hw/timer.inc, palette/, font/, text/, tables/, info/info.inc, info/prtsc.inc, state/hwstate.inc, mode/vgaregs.inc, mode/bda.inc, gfx/ but the VESA files | moved whole | | |
+| post/chip.inc | the POST outline, calling `chip_post` | `chip_post`: wake, unlock, MCLK | `%if WAKE_3C3` |
+| post/s3state.inc | the BIOS data and vectors after POST | the S3 registers, locks and indexes | |
+| post/signon.inc | the print routines and the lines | `chip_signon`: ID, revision, memory type, MCLK | `%if HAS_EDO1` |
+| mode/modeset.inc, mode/modes.inc, state/state.inc, info/alt.inc | moved, `s3_*` calls become hooks | | |
+| mode/clear.inc | the CPU clear | `chip_clear_vram`, the engine clear | |
+| gfx/vesa.inc, gfx/vesadraw.inc | the functions, colours, cells, pixel address | `chip_bank` (CR6A, CR31) | |
+| gfx/vesascroll.inc | | `chip_vesa_scroll`, the engine scroll | |
+| vbe/vbe.inc | dispatch, 4F00h-4F05h frames; 4F15h "no DDC" as `ddcnone.inc` | probably 4F05h-4F08h register work | |
+| vbe/vesaparm.inc (generated) | probably the mode list, ModeInfoBlock heads, timings | the register lists, FIFO M by `FIFO_M_MCLK` | |
+| vbe/ddc.inc | `vbe/ddc.inc`: DDC2B and the EDID read on the line hooks | | MMFF20 line access (`765/` now, `ddcserial.inc` once the 775 shares it) |
+
+Known questions for the move: `vplus_id` is a runtime chip test in the 765 image (before
+4F15h); it goes, or stays with its reason as a board check. The VESA row layout may tie the
+generic timings to the S3 register lists; if so vesaparm.inc stays one generated family file.
+
+- A shared routine is merged within a layer, or from the family into generic when a generic
+  source covers it. Two families' copies of one idea are not merged.
+- Free space and coverage are reported per image; the 90 % goal holds for each image, and
+  chip-only code counts only in its own image's run.
+
 ## Doing it
 
 - First task, until it is done: the VESA text functions (gfx/vesa.inc) reserve the 32-byte
@@ -111,9 +157,9 @@ needs depends on how many copies there are:
 - Add what the refactor taught about the rules to src/rom/CLAUDE.md or this skill, in the same PR.
 - A refactor needs a card run afterwards: the emulator models neither timing nor the display
   FIFO, and moved code changes the hot paths' alignment. As the last step, once the PR is open,
-  open a GitHub issue for the card run (REST API), labelled with the chip codes of the ROM
-  (`764`, `765`). It names the PR and the ROM version, asks for RUNTESTS on every 764 and 765
-  test card (AGENTS.md, "Project context"), and says what to compare: VALIDATE and S3TESTS
+  open a GitHub issue for the card run (REST API), labelled with the chip code of every image
+  that changed (`764`, `765`, later `775`). It names the PR and the ROM version, asks for
+  RUNTESTS on every test card of those chips (AGENTS.md, "Project context"), and says what to compare: VALIDATE and S3TESTS
   counts and lines against each card's previous run on the share (`<chip>_<counter>.zip`), all
   of which should be equal apart from the version and the sign-on. Link the issue in the PR
   body; it is closed when every card's run is explained.

@@ -43,7 +43,8 @@ before speed and size there.
   numbers.
 - One topic per file: `s3trio64.asm` holds the header, the init outline and the include list,
   and its file map lists every file; the files of a topic are in a folder (`hw/`, `post/`,
-  `mode/`, `palette/`, `font/`, `text/`, `gfx/`, `info/`, `state/`, `vbe/`, `tables/`). Each
+  `mode/`, `palette/`, `font/`, `text/`, `gfx/`, `info/`, `state/`, `vbe/`, `tables/`), and the
+  topic folders sit inside the folder of their layer ("Layers" below). Each
   `.inc` file starts with its path, what it holds and the sources it rests on. A file that grows
   past about 400 lines and holds more than one topic is split at its topic seams. A new INT 10h
   function goes into the file of its group and into `int10_table` ([int10.inc](int10.inc)).
@@ -59,6 +60,56 @@ before speed and size there.
   (character output, scrolling, the per-pixel and per-line loops) call no new routine inside
   their loops: a shared routine is called once per call or per block there, not per line.
 - A jump table ends with `dw 0`, so `src/emu/codemap.py` (the coverage map) sees where it ends.
+
+## Layers: generic, family, chip
+
+The ROM is built once per chip (build.py --chip): 86c764.vbi, 86c765.vbi, later the 86C775 and
+chips of other families and vendors. One source serves them all, and every piece of code belongs
+to exactly one of three layers. The chip family is the highest layer above generic: nothing is
+shared between families, not even between two families of one vendor, so the family folder holds
+all of the vendor's code a family needs.
+
+| Layer | Holds | Folder | Cites |
+| --- | --- | --- | --- |
+| generic | the VGA BIOS and the VBE frame, for any chip: INT 10h, the BIOS data, the standard modes, fonts, text and pixel output, the VBE dispatch and information blocks, the DDC2B protocol | `vga/` | `Bxx`, `BDA`, `TAB`, `MODE-1` to `MODE-16`, `VBE-n`; IBM, Ferraro, VGADOC, RBIL, VBE, I2C |
+| family | everything vendor-specific, as the family's data book gives it for all its chips: unlock, chip ID, clocks, banking, the extended CRTC, the display FIFO, the graphics engine, memory sizing | `s3-trio64/` | `T64-...`, `PLL-n`, `REG-n`, `POST-n`, `MODE-101` and up; T32/64 |
+| chip | what one chip does differently from its family (86C765: DDC lines through MMFF20, the 3C3h wake, FIFO M in MCLKs, 1-cycle EDO) | `s3-trio64/765/` | db018 and the chip-only spec rows |
+
+- Code goes in the lowest layer whose source covers every chip that uses it. The source decides,
+  not which images need the code today: what only the Trio64 book says is family code, and
+  generic code rests on a public standard that holds for any VGA.
+- A citation from another layer means the code is in the wrong layer: generic code citing
+  `T64-...`, or family code citing db018, is moved, or split into a generic step and a hook.
+- Generic code touches no extension register: no CR above 18h, no SR above 04h, no vendor port
+  (46E8h, 4AE8h, the graphics engine). It calls a family hook instead.
+- Hooks: generic code reaches the family only through the routines named in the family's
+  `hooks.inc` (`chip_post`, `chip_mode_ext`, `chip_bank`, `chip_clear_vram`, `chip_state_save`,
+  ...), each with its in, out and kept registers, in the style of `hw/`. Every family provides
+  the same set; a hook a family has no use for is a generic default (4F15h "no DDC", VBE-84).
+  Hooks are bound by `%include`, never through a runtime table, and no hot loop calls one.
+- Chip profiles: `s3-trio64/<chip>.inc` is the only place a chip number appears. It sets the
+  capability defines (`HAS_DDC_SERIAL`, `HAS_EDO1`, `HAS_4MB_EDO`, `FIFO_M_MCLK`, `WAKE_3C3`)
+  and includes the chip-only files. Code tests `%if HAS_x`, never a chip number; build.py and
+  vesaparm.py take their chip differences from the profile too.
+- A chip difference takes the first of these forms that fits:
+  1. a value in the profile or a table row, with no `%if` in the code;
+  2. a file of its own for code that only some chips have: in the chip folder when one chip has
+     it, in the family folder named after its capability (`s3-trio64/ddcserial.inc`) when
+     several chips of the family share it; the profiles that set the capability include it;
+  3. a `%if HAS_x` block of at most about 6 lines, one per routine, citing each branch.
+     Anything larger becomes a hook or a file of form 2.
+- An image does not ask at runtime which chip it runs on. Runtime tests are for what varies
+  between the boards of one image: the setup register (CR65, 3C3h), the memory size and type,
+  the revisions of one chip. A runtime chip test that stays says why next to it.
+- Each `.inc` header has a `Layer:` line after its path (`Layer: generic`,
+  `Layer: S3 Trio64 family`, `Layer: 86C765`), and the file map in the main file groups the
+  files by layer. [defs.inc](defs.inc) splits the same way: the VGA ports, the BIOS data and the
+  caller frame stay generic, the S3 register names and macros go to `s3-trio64/defs.inc`.
+- A change to generic code is checked on every image, a change to family code on every image of
+  the family, a change to chip code on that image; the PR and the card-run issue name the images.
+- The move into these folders is under way (the refactor-video-rom skill, "Moving code into its
+  layer"). Until a file has moved it stays in its topic folder here, and its `Layer:` line, once
+  it has one, says where it belongs.
 
 ## Rules from card runs
 
