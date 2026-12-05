@@ -38,7 +38,7 @@ C_S3    equ 6
         db %1,0
 %endmacro
 %macro GCALL 2                          ; group bit, routine: call it when /G selects the group
-        test byte [groups],%1
+        test word [groups],%1
         jz %%n
         call %2
 %%n:

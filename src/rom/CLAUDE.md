@@ -133,6 +133,10 @@ What the cards showed that the data book and the emulators do not; each comes wi
   #254); the 2 MB cards and the other modes were clean. 114h (16 bpp) takes M = 2 with 1 MB
   (`FIFO_M1_CARD` in [vesaparm.py](vesaparm.py)), one below MODE-137's bound: a project decision
   (owner, issue #284) that trades CPU write speed in that mode for a clean picture; 113h keeps 3.
+  The 86c765.vbi image writes M in the Trio64V+'s own units, MCLKs with CR54 bit 2 as the sixth
+  bit (db018 CR54, 7.5; issue #293): the same time bound, M + 9 MCLKs within the FIFO's time, at
+  most 63 (vesaparm.py --chip, from build.py --chip). The Windows 98 test of #209 on the V+ boards
+  ran with the Trio64 numbers there, so these larger values wait for their card run.
 - POST restarts the pixel clock PLL. On the Hercules Terminator 64 (86C765) the DCLK PLL does not
   run after some power-ons, on every ROM up to 0.8.0: the picture stays black with sync, 3DAh does
   not change (VALIDATE measures 0.0 Hz in every mode), AR00-AR0F read 00h and the DAC reads 3Fh

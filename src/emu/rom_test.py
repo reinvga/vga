@@ -171,7 +171,9 @@ Tests
                = 0, also right after 101h; 102h and 104h CR31 = 05h; the packed and direct colour
                VESA modes CR31 = 0Dh, bit 2 with the enhanced mapping, after mode 03h (issue #186)
   vbe_fifo_m   4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), and a
-               VGA mode set after it M = 31 again (MODE-148)
+               VGA mode set after it M = 31 again (MODE-148); on the Trio64V+ model (86c765.vbi)
+               FIFO_M_VPLUS, the M in MCLKs with CR54 bit 2 (issue #293), with CR6F bit 0 = 0 and 1,
+               and no mode set reads CR6F (#267)
   int10_stack  no INT 10h call uses more than STACK_LIMIT (208) bytes of the caller's stack: every
                standard and VESA mode set, in each mode the teletype, string and AH=06h/07h scrolls
                from the bottom right corner, the cell, pixel, cursor and page calls, and the font,
@@ -1958,33 +1960,55 @@ FIFO_M: dict[int, tuple[int | None, int]] = {0x100: (14, 30), 0x101: (14, 30), 0
           0x105: (4, 10), 0x107: (None, 6), 0x108: (31, 31), 0x10D: (14, 30), 0x10E: (14, 30),
           0x10F: (6, 14), 0x110: (6, 14), 0x111: (6, 14), 0x112: (None, 6), 0x113: (3, 8),
           0x114: (2, 8), 0x115: (None, 3), 0x116: (None, 4), 0x117: (None, 4)}
+# The same on the Trio64V+ (86c765.vbi, issue #293): M counted in MCLKs, CR54 bits 2 and 7-3 (db018
+# CR54, 7.5), M and one more 9-MCLK entry cycle within the time the FIFO lasts, at most 63: M =
+# floor(FIFO bytes x 54.89 / MB/s) - 9. 114h with 1 MB the time of the Trio64's 2, 9 x 2 = 18 (#284);
+# the planar and text modes 31 as on the Trio64 (MODE-148).
+FIFO_M_VPLUS: dict[int, tuple[int | None, int]] = {
+    0x100: (63, 63), 0x101: (63, 63), 0x102: (31, 31), 0x103: (63, 63), 0x104: (31, 31), 0x105: (44, 63),
+    0x107: (None, 55), 0x108: (31, 31), 0x10D: (63, 63), 0x10E: (63, 63), 0x10F: (61, 63), 0x110: (61, 63),
+    0x111: (61, 63), 0x112: (None, 61), 0x113: (34, 63), 0x114: (18, 63), 0x115: (None, 34),
+    0x116: (None, 44), 0x117: (None, 44)}
+
+
+def fifo_cr54(m: int) -> int:
+    """CR54 for a FIFO M: bits 7-3 its low 5 bits, bit 2 the sixth (db018 CR54; T32/64 CR54 below 32)."""
+    return (m & 0x1F) << 3 | (m >> 5) << 2
 
 
 def t_vbe_fifo_m(c: Ctx) -> None:
-    """4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), and a VGA mode
-    set after it M = 31 again (MODE-148)."""
-    for mb, col in ((1, 0), (2, 1), (4, 1)):
+    """4F02h sets the display FIFO M of FIFO_M for the installed memory (issue #156), FIFO_M_VPLUS on
+    the Trio64V+ model (86c765.vbi, --chip 765; issue #293), and a VGA mode set after it M = 31 again
+    (MODE-148). On the Trio64V+ with CR6F bit 0 = 0 (LPB) and 1 (compatible): the same values, and no
+    mode set reads CR6F (#267: the image is for the LPB mode and never asks)."""
+    vp = Machine.chip == 'vplus'
+    table = FIFO_M_VPLUS if vp else FIFO_M
+    for mb, col, cr6f in ((1, 0, 0), (2, 1, 0), (4, 1, 0)) + (((2, 1, 1),) if vp else ()):
         saved = Machine.vram, Machine.fast_page
         Machine.vram, Machine.fast_page = mb, True
         try:
             m = Recorder(c.rom)
+            m.r['crtc'][0x6F] = cr6f
             if m.post()[0] != 0xC000:
                 raise Skip('the ROM has no INT 10h handler yet')
+            m.r['cr6f_reads'] = 0
             bad = []
-            for mode, ms in FIFO_M.items():
+            for mode, ms in table.items():
                 want = ms[col]
                 if want is None:
                     continue
                 m.far_call(b'\xB8\x02\x4F\xBB' + mode.to_bytes(2, 'little') + b'\xCD\x10\xF4')
                 got = m.r['crtc'].get(0x54, 0)
-                if got != want << 3:
-                    bad.append('%03Xh CR54 %02Xh, expected %02Xh' % (mode, got, want << 3))
+                if got != fifo_cr54(want):
+                    bad.append('%03Xh CR54 %02Xh, expected %02Xh' % (mode, got, fifo_cr54(want)))
             m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
             if m.r['crtc'].get(0x54, 0) != 0xF8:
                 bad.append('mode 03h after them: CR54 %02Xh, expected F8h' % m.r['crtc'].get(0x54, 0))
+            if m.r['cr6f_reads']:
+                bad.append('the mode sets read CR6F %d times (#267)' % m.r['cr6f_reads'])
         finally:
             Machine.vram, Machine.fast_page = saved
-        check(not bad, '%d MB: %s' % (mb, '; '.join(bad)))
+        check(not bad, '%d MB%s: %s' % (mb, ', CR6F %02Xh' % cr6f if vp else '', '; '.join(bad)))
 
 
 # The most of the caller's stack one INT 10h call may use, in bytes, the int10 caller frame included.
