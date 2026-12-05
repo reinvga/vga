@@ -4793,7 +4793,7 @@ def t_tool_cr6f(c: Ctx) -> str:
             ('VALIDATE', '/S /V /G post', True), ('VBESHOW', '101 /S /V', True))
     for tool, args, reads in runs:
         m = c.machine()
-        m.r['cr6f_reads'] = 0                           # the ROM's POST reads CR6F on a Trio64V+ (is_vplus)
+        m.r['cr6f_reads'] = 0                           # counted from here on: the tools' reads alone
         r = m.run_com(c.tool(tool + '.COM'), args, name=tool + '.COM')
         n = m.r.get('cr6f_reads', 0)
         want = reads and not vp

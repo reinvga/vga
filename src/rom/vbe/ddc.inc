@@ -41,7 +41,7 @@
 ; Trio64 boards wires the General Output and Input Ports to the connector (VBE-116, VBE-119), so
 ; they keep VBE-84's answers above, with no register touched.
 ;
-; The Trio64V+ is told by vplus_id (post/chip.inc: CR30, CR2E, CR2F bit 6) without POST's CR6F
+; The Trio64V+ is told by vplus_id (post/chip.inc: CR30, CR2E, CR2F bit 6) without a CR6F
 ; bit 0 test of LPB mode (VBE-110 asks for that test): on both of our boards a CR6F read leaves
 ; CR38 = CR39 = 10h until the next POST (issue #267), against VBE-113, and no project V+ runs in
 ; Trio64-compatible mode (VBE-119). On such a chip there is no MMFF20, so nothing acknowledges and

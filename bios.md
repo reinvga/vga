@@ -23,7 +23,9 @@ clean-room distribution: its contents and the emulator setup.
   `build/video/rein/86c765.vbi` for the Trio64V+ cards, built from the same source by
   `build.py --chip 764` and `--chip 765`: the 765 image adds VBE/DDC (`CHIP_765`,
   [src/rom/vbe/ddc.inc](src/rom/vbe/ddc.inc)), the 764 image answers 4F15h as a board without DDC
-  lines. Each is a 64 KB file: the 32 KB ROM image (assembled
+  lines. The Trio64V+ rows of POST are in the 765 image alone, chosen at build time with no chip
+  test and no CR6F read: 3C3h = 01h after the unlock (POST-46), 4 MB tried with EDO memory too
+  (POST-48) and CR36 bits 3-2 = 00b shown as "1-cycle EDO" (POST-47). Each is a 64 KB file: the 32 KB ROM image (assembled
   from [src/rom/s3trio64.asm](src/rom/s3trio64.asm) and the `.inc` files it includes, one topic each
   (the file map, the provenance statement and the citation legend are in its header), by
   [src/rom/build.py](src/rom/build.py), checksum patched) twice, at 0000h and 8000h (ROM-4 in
@@ -32,7 +34,8 @@ clean-room distribution: its contents and the emulator setup.
   serves every board. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
   its init as well. That's not common behaviour, but it is also supported; the init knows such a repeated call by the INT 10h vector (`init` in
   [src/rom/s3trio64.asm](src/rom/s3trio64.asm)). Both images run on the 86C764-P, the 86C764X and
-  the Trio64V+ (86C765): they share the PCI IDs 5333:8811 and the ROM tells them apart by CR2F (POST-43, POST-44).
+  the Trio64V+ (86C765): they share the PCI IDs 5333:8811, and the sign-on names the chip by CR2F
+  (POST-43, POST-44), but each image takes the POST rows of its own chip.
   Later chip-specific parts go into the 765 image the same way (`%ifdef CHIP_765`).
 
 ## Fonts

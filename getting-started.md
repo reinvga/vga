@@ -23,6 +23,16 @@ The path from first look to a tested card. [README.md](README.md) says what the 
 - To build from source: NASM 3.02, Python 3.12 or later, `zip` for the tools archive, and network
   access to GitHub for the first build (the fonts, [bios.md](bios.md)).
 
+## Which ROM image
+
+The release has one image for each chip: `86c764.vbi` for the Trio64 (86C764) cards and
+`86c765.vbi` for the Trio64V+ (86C765) cards. Pick the one for the chip on your card.
+
+A Trio64V+ can be strapped on the board (CR6F bit 0) to run as a Trio64. Such a card needs our
+Trio64 image, `86c764.vbi`. This does not appear to be common. If your card calls itself a Trio64
+at boot but the chip on the board is labeled Trio64V+ (86C765), this may be your card: use the
+Trio64 image. Check this with the card's original BIOS.
+
 ## Try it in an emulator first
 
 86Box runs the ROM with no risk to a card. A released 86Box

@@ -43,10 +43,11 @@ Tests
                off and on again (issue #143)
   power_up     POST waits 2 to 5 ms of machine time before its first access to the chip (the 46E8h
                wake-up), with PIT channel 0 in mode 3 and in mode 2 (POST-41)
-  vplus        the Trio64V+ rows (CR2F 40h, 41h, 54h, LPB mode): 3C3h = 01h after the unlock
-               (POST-46), CR65 bits 4-3 and CR66 bit 3 cleared, bit 3 before bit 7 (POST-50 d, e),
-               the sign-on names the chip and 1-cycle EDO (POST-44, POST-47); in the compatible
-               mode (CR6F bit 0 = 1) the Trio64 rows; a Trio64 gets no 3C3h write, keeps CR65 bit 2
+  vplus        86c765.vbi on the Trio64V+ model (CR2F 40h, 41h, 54h; CR6F bit 0 = 0 and 1, never
+               read by POST, #267): 3C3h = 01h after the unlock (POST-46), CR65 bits 4-3 and CR66
+               bit 3 cleared, bit 3 before bit 7 (POST-50 d, e), the sign-on names the chip and
+               1-cycle EDO (POST-44, POST-47); 86c764.vbi on a Trio64 model: no 3C3h write, CR65
+               bit 2 kept
   mclk_pause   POST waits at least 250 us after the MCLK load (SR15 bit 0 back to 0) before its
                next OUT that is not to the PIT, with PIT channel 0 in mode 3 and in mode 2
                (POST-29; project choice, issue #182)
@@ -674,42 +675,44 @@ def t_engine_warm(c: Ctx) -> None:
 
 
 def t_vplus(c: Ctx) -> None:
-    """The Trio64V+ rows of POST (CR2F 40h, 41h, 54h with CR6F bit 0 = 0, LPB mode): 3C3h = 01h is
-    written after the unlock even though the chip answered the 46E8h wake-up (POST-46); CR65 bits
-    4-3 cleared from 18h (POST-50d); CR66 bit 3 cleared from 88h while bit 7 is still 1, bit 7 after
-    (POST-50e, REG-2); the sign-on names the chip and 1-cycle EDO (POST-44, POST-47). In the
-    Trio64-compatible mode (CR6F bit 0 = 1) the chip is still named a Trio64V+, but takes the
-    Trio64 rows: no 3C3h write, no memory type for 00b. A Trio64 (86C764-P) gets no 3C3h write
-    and keeps CR65 bit 2 (its setup port select, from 1Ch to 04h)."""
-    saved = Machine.chip, Machine.cr2f
+    """The Trio64V+ rows of POST, built into 86c765.vbi (CHIP_765) and run on the Trio64V+ model
+    (--chip 765) with CR2F 40h, 41h, 54h and CR6F bit 0 = 0 and 1: POST never reads CR6F (#267),
+    so the Trio64-compatible mode takes the same rows. 3C3h = 01h is written after the unlock even
+    though the chip answered the 46E8h wake-up (POST-46); CR65 bits 4-3 cleared from 18h
+    (POST-50d); CR66 bit 3 cleared from 88h while bit 7 is still 1, bit 7 after (POST-50e, REG-2);
+    the sign-on names the chip and 1-cycle EDO (POST-44, POST-47). 86c764.vbi on the Trio64 model
+    (86C764-P): no 3C3h write, CR65 bit 2 kept (its setup port select, from 1Ch to 04h), the CR66
+    order the same."""
+    vp = Machine.chip == 'vplus'
+    cases = ((0x40, 0), (0x41, 0), (0x54, 0), (0x54, 1)) if vp else ((Machine.cr2f, 0),)
+    saved = Machine.cr2f
     try:
-        for chip, cr2f, cr6f in (('vplus', 0x40, 0), ('vplus', 0x41, 0), ('vplus', 0x54, 0),
-                                 ('vplus', 0x54, 1), ('trio64', 0x02, 0)):
-            Machine.chip, Machine.cr2f = chip, cr2f
-            lpb = chip == 'vplus' and not cr6f
-            what = '%s CR2F %02Xh CR6F %02Xh' % (CHIPS[chip]['name'], cr2f, cr6f)
+        for cr2f, cr6f in cases:
+            Machine.cr2f = cr2f
+            what = '%s CR2F %02Xh CR6F %02Xh' % (CHIPS[Machine.chip]['name'], chip_ids()[2], cr6f)
             m = Recorder(c.rom)
-            m.r['crtc'].update({0x65: 0x1C if chip == 'trio64' else 0x18, 0x66: 0x88, 0x6F: cr6f})
+            m.r['crtc'].update({0x65: 0x18 if vp else 0x1C, 0x66: 0x88, 0x6F: cr6f})
+            m.r['cr6f_reads'] = 0
             log: list[Any] = []
             m.wlog = log
             m.post()
-            check(m.p3c3 == ([0x01] if lpb else []), '%s: 3C3h writes %s in POST, expected %s'
-                  % (what, m.p3c3, '01h' if lpb else 'none'))
+            check(m.r['cr6f_reads'] == 0, '%s: POST read CR6F %d times (#267)' % (what, m.r['cr6f_reads']))
+            check(m.p3c3 == ([0x01] if vp else []), '%s: 3C3h writes %s in POST, expected %s'
+                  % (what, m.p3c3, '01h' if vp else 'none'))
             cr65, cr66 = m.r['crtc'].get(0x65, 0), m.r['crtc'].get(0x66, 0)
-            want65 = 0x04 if chip == 'trio64' else 0x00
+            want65 = 0x00 if vp else 0x04
             check(cr65 == want65 and cr66 & 0xC8 == 0, '%s: CR65/CR66 = %02Xh/%02Xh after POST, expected '
                   '%02Xh/bits 7-6 and 3 = 0' % (what, cr65, cr66, want65))
             w66 = [(new, old) for reg, i, new, old, *_ in log if reg == 'CR' and i == 0x66]
             clear3 = next((k for k, (new, old) in enumerate(w66) if old & 0x08 and not new & 0x08), None)
             check(clear3 is not None and w66[clear3][0] & 0x80, '%s: CR66 writes %s (new, old): bit 3 not '
                   'cleared while bit 7 = 1 (REG-2)' % (what, w66))
-            name = 'Trio64V+ 86C765' if chip == 'vplus' else 'Trio64 86C764-P'
-            kind = ' 1-cycle EDO' if lpb else (' EDO' if chip == 'trio64' else '')
-            want = 'S3 %s rev %02X, 2MB%s ' % (name, cr2f, kind)
-            check(want.encode() in m.tty, '%s: sign-on %r, expected %r' % (what, bytes(m.tty), want))
+            if vp:
+                want = 'S3 Trio64V+ 86C765 rev %02X, 2MB 1-cycle EDO ' % chip_ids()[2]
+                check(want.encode() in m.tty, '%s: sign-on %r, expected %r' % (what, bytes(m.tty), want))
     finally:
-        Machine.chip, Machine.cr2f = saved
-    c.note('3 Trio64V+ IDs, the compatible mode and a Trio64')
+        Machine.cr2f = saved
+    c.note('3 Trio64V+ IDs and the compatible mode' if vp else 'a Trio64: no Trio64V+ rows')
 
 
 def t_quiet(c: Ctx) -> None:

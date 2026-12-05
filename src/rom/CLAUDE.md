@@ -93,8 +93,8 @@ What the cards showed that the data book and the emulators do not; each comes wi
   although the ROM runs. 3C3h = 01h wakes it. PCI does not move these ports; CR65 bit 2 is the
   only choice. `vga_enable` ([hw/regs.inc](hw/regs.inc)) writes 46E8h, tests the sequencer index and writes 3C3h
   only when the chip does not answer. The emulator models such a board with
-  `Machine.setup_3c3` (rom_test `wake3c3`). Issue #58. A Trio64V+ also gets 3C3h = 01h after the
-  unlock, whatever it answered (POST-46, `post_wake` in [post/chip.inc](post/chip.inc), rom_test `vplus`).
+  `Machine.setup_3c3` (rom_test `wake3c3`). Issue #58. The 86c765.vbi image (the Trio64V+) also writes 3C3h = 01h
+  after the unlock, whatever the chip answered (POST-46, `post_wake` in [post/chip.inc](post/chip.inc), rom_test `vplus`).
 - No text mode above 40 MHz. The data book asks for CR31 bit 6 (high speed text font fetch)
   and CR3A bit 5 above 40 MHz (T64-CLK-2). On the DSP-3364P, 132-column text at 41.5 MHz with
   CR31 bit 6 on locked up the machine soon after the mode set (at the latest at the next write to
