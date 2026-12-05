@@ -38,14 +38,22 @@ The owner wants free space back, balanced against speed and legibility. In order
 
 A near CALL is 3 bytes, the RET 1, and register setup for parameters adds more. On a 486 the
 CALL/RET pair costs about 8 clocks (i486 PRM: CALL near 3, RET near 5), and a reader has to
-jump away and back. So a routine must buy more than a few bytes:
+jump away and back. Merging k copies of B bytes saves about (k - 1) x B - 3k - 1 bytes, less
+the parameter setup; the ROM's code averages 2 to 2.5 bytes an instruction. So the size a copy
+needs depends on how many copies there are:
 
-- **Body length:** at least about 12 bytes of instructions (four or more instructions) per copy.
-  Shorter sequences stay inline, or become a macro if the repetition itself hurts reading (a
-  macro saves no space; use it for legibility only).
-- **Net saving:** at least about 16 bytes over the image after the calls, the RET and any
-  parameter setup, counted from the build's free space before and after. Below that, merge only
-  if it clearly reads better.
+- **Always allowed:** the register access helpers (`cr_get`, `cr_set`, `cr_mod`, `sr_set`,
+  `gr_set`, `crtc_port`, `attr_get` and their kind), the ROM's basic tools; and extra entry
+  points into one body (`cr_get` sets the port and jumps into `reg_get`).
+- **Shared routines from repeated code:** with 2 copies, about 15 instructions (about 35 bytes)
+  or more per copy; with 3 or more copies, about 8 instructions (about 18 bytes) or more. The
+  build's free space before and after must show the saving.
+- **Small helpers** below those sizes only when all three hold: the helper names one idea the
+  reader would otherwise work out at each place (`caller_page`, `cursor_of_page`), it has 4 or
+  more callers, and no caller calls it inside a hot loop. Otherwise short repeated code stays
+  inline, or becomes a macro if the repetition itself hurts reading (a macro saves no space).
+- **Existing small helpers** stay as they are unless the refactor touches their code anyway; no
+  mass inlining.
 - **Near-copies:** two pieces that differ in a constant, a port or a table pointer become one
   routine with the difference in a register. If merging needs a flag that switches between two
   different behaviours inside the routine, keep them apart: that reads worse.
