@@ -334,7 +334,7 @@ also works under Windows 9x.
 | (none) | install; `VGALOG.BIN` is created new and written as the calls come |
 | `/M` | install in memory mode: the last 1024 INT 10h calls in RAM (text and pixel calls only counted) |
 | `/M /XL` | as `/M` with a 128 KB ring: the last 4096 calls |
-| `/T` | as `/M`, and every VGA and S3 port access of the mode sets (AH=00h, 4F02h) |
+| `/T` | as `/M`, and every VGA and S3 port access of the mode sets (AH=00h, 4F02h). Loaded before Windows 98 it also traces the mode sets the display driver makes through INT 10h (seen on the STB Powergraph 64, issue #313) |
 | `/P` | as `/T`, and the port accesses of the program itself for a while after its 4F02h |
 | `/W` | as `/M`, and the far calls through the window function (4F01h WinFuncPtr); `/W` is itself memory mode, so `/M` and `/W` together are refused (exit code 1, nothing installed) |
 | `/D` | memory mode: write the calls, the trace and the text call counts to `VGALOG.BIN` |

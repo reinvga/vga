@@ -133,7 +133,9 @@
 ;   reads no ports into memory), the code of other interrupts the BIOS calls (INT 15h, 1Ah: the CPU
 ;   clears the trap flag in them), the high word of a 32-bit OUT. A mode set the BIOS runs from inside
 ;   a traced call through INT 10h is traced too (VGALOG sets the trap flag again in its handler). Under
-;   Windows the trap reaches VGALOG only if Windows reflects it to the DOS box (not checked).
+;   Windows the trap reaches VGALOG only if Windows reflects it to the DOS box. Windows 98 does for the
+;   display driver's own mode sets: loaded before Windows on the STB Powergraph 64 (Trio64V+, 6
+;   December 2026), /T traced every 4F02h the driver made in full (issue #313).
 ;
 ; Expected outcome
 ;   The message "VGALOG <version> installed ..." at install and "VGALOG <version>: unloaded" with /U;
