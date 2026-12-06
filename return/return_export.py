@@ -378,9 +378,8 @@ def check_questions(path: str, export: str) -> None:
                 errors.append('%s: no %s field' % (head, f))
             else:
                 values[f] = fm.group(1).strip()
-        ms = values.get('Milestone', '')
-        if ms and not re.fullmatch(r'[1-4]|later', ms, re.I):
-            errors.append('%s: Milestone is %r, not 1-4 or later' % (head, ms))
+        # Milestone: any value, but not empty (above). RX-19 lists "1-4, or later"; the project's
+        # milestones run past 4 (7 is the Trio64V+), so any milestone passes (owner, 6 December 2026)
         rules = values.get('Rules', '')
         if rules and rules.lower() != 'none' and not re.fullmatch(
                 r'%s(?:\s*,\s*%s)*' % (RULE_ID, RULE_ID), rules):

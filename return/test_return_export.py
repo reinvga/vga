@@ -191,6 +191,18 @@ class ReturnExport(unittest.TestCase):
             f.write(QUESTIONS.replace('POST-1, B00-7', 'POST-36c, B06-5 to B06-8,\nMODE-145 (SRA in a'
                                       ' mode set)'))
         self.assertExit(self.export(questions=good), 0)
+        shutil.rmtree(self.out)
+        os.remove(self.out + '.zip')
+        good = os.path.join(self.tmp, 'q-milestone.md')     # any milestone passes (owner, 6 December 2026)
+        with open(good, 'w') as f:
+            f.write(QUESTIONS.replace('**Milestone:** 1', '**Milestone:** 7'))
+        self.assertExit(self.export(questions=good), 0)
+        shutil.rmtree(self.out)
+        os.remove(self.out + '.zip')
+        bad = os.path.join(self.tmp, 'q-no-milestone.md')   # but not an empty one
+        with open(bad, 'w') as f:
+            f.write(QUESTIONS.replace('**Milestone:** 1', '**Milestone:**'))
+        self.assertExit(self.export(questions=bad), 1)
 
     def test_9_commit_outside_rom_source(self) -> None:
         """Issue #34: the image names the last src/rom commit, like the sign-on (build.py), so a
