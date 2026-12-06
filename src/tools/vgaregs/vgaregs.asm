@@ -31,6 +31,14 @@
 ;   GR00-GR08
 ;   PCI configuration 00h-3Fh of the card (the S3 device chipfind finds, src/tools/common/chip.inc),
 ;   read through the PCI BIOS (INT 1Ah B10Ah)
+;   MM8180-MM81FC, the Streams Processor registers (32 dwords), on a Trio64V+ only: read through the
+;               Trio64-type MMIO window, CR53 bits 5-3 = 010b, which puts them at A8000h + 8180h-81FCh
+;               (Trio64V+ data book 15.3.1, CR53, section 21; the window DDCREAD uses for MMFF20). CR53
+;               is put back at once, with the interrupts off in between. Issue #314: what POST, a mode
+;               set or a driver leaves there. Only in plain DOS: in a Windows DOS box A0000h is
+;               virtual. Where the window does not reach the chip the dwords read FFFFFFFFh. In
+;               Trio64-compatible mode (CR6F bit 0 = 1, not read here, #267) the chip has no Streams
+;               Processor and the values mean nothing
 ;   The attribute controller is not read: reading AR00-0F needs the palette address source bit
 ;   cleared, which blanks the screen, and it touches the 3C0h flip-flop a driver may be using.
 ;   The 3C4h, 3CEh and 3D4h index registers are put back.
@@ -46,6 +54,7 @@
 ;   CR00: 16 bytes ... CRF0: 16 bytes                  CR38 and CR39 as found; "--" for registers not read
 ;   GR00: GR00 to GR08, 9 bytes
 ;   PCI00: 16 dwords, configuration 00h-3Ch            " n/a" when no Trio64-family card is found
+;   MM8180: 8 dwords, MM81A0, MM81C0, MM81E0 likewise  Trio64V+ only (VGAREGSW never writes them)
 bits 16
 org 0x100
 cpu 386
@@ -312,6 +321,7 @@ snapshot:
         cmp bl,9
         jb .gr
         call crlf
+        call streams                    ; Trio64V+: MM8180-MM81FC into mmbuf, still unlocked (#314)
         ; restore locks (only unlocked on a Trio64-family card) and indexes
         cmp byte [chip],CHIP_NONE
         je .ri
@@ -358,8 +368,68 @@ snapshot:
 .np:    mov si,s_na
         call str
 .pe:    call crlf
+        cmp byte [mmok],0               ; MM8180-MM81FC, read by streams
+        je .ne
+        mov si,mmbuf
+        mov bl,0x80
+.ml:    push si
+        mov si,s_mm
+        call str
+        pop si
+        mov al,bl
+        call hex2
+        mov al,':'
+        stosb
+        mov cx,8
+.md:    mov al,' '
+        stosb
+        mov eax,[si]
+        call hex8
+        add si,4
+        loop .md
         call crlf
+        add bl,0x20                     ; 80h, A0h, C0h, E0h, then 00h ends
+        jnz .ml
+.ne:    call crlf
         ret
+
+; streams - on a Trio64V+, the Streams Processor registers MM8180-MM81FC into mmbuf ([mmok] = 1).
+; Through the Trio64-type MMIO window: CR53 bits 5-3 = 010b puts them at A000:8180h-81FFh (V+
+; 15.3.1, CR53). CR53 is put back right after the 32 reads, with the interrupts off in between so
+; no handler meets the window. Called by snapshot while the S3 registers are unlocked (CR39 = A5h opens
+; CR53), before it puts the locks and the CRTC index back.
+streams:
+        cmp byte [chip],CHIP_T64VP
+        jne .x
+        mov al,0x53
+        call rdcr
+        mov [cr53],ah
+        pushf
+        cli
+        and ah,0xC7                     ; bits 5-3 = 010b: Trio64-type MMIO at A8000h-AFFFFh
+        or ah,0x10
+        mov al,0x53
+        mov dx,[crtc]
+        out dx,ax
+        push es
+        mov ax,0xA000
+        mov es,ax
+        mov bx,0x8180
+        mov si,mmbuf
+.r:     mov eax,[es:bx]
+        mov [si],eax
+        add bx,4
+        add si,4
+        cmp bx,0x8200
+        jb .r
+        pop es
+        mov dx,[crtc]
+        mov al,0x53
+        mov ah,[cr53]
+        out dx,ax
+        popf
+        mov byte [mmok],1
+.x:     ret
 
 rdcr:   mov dx,[crtc]                   ; CR index AL -> AH (index register left at AL)
         out dx,al
@@ -417,6 +487,7 @@ s_gr    db 'GR00:',0
 %include "chip.inc"
 s_pci   db 'PCI00:',0
 s_na    db ' n/a',0
+s_mm    db 'MM81',0
 s_ok    db 'VGAREGS ',VERSION,': snapshot appended to VGAREGS.TXT',13,10,'$'
 s_ferr  db 'VGAREGS ',VERSION,': cannot write VGAREGS.TXT',13,10,'$'
 s_use   db 'VGAREGS ',VERSION,' - Trio64-family register snapshot, appended to VGAREGS.TXT',13,10
@@ -431,5 +502,8 @@ cr38    db 0
 cr39    db 0
 sr08    db 0
 crtc    dw 0x3D4
+cr53    db 0
+mmok    db 0
+mmbuf   times 32 dd 0
 label   times 62 db 0
 obuf:

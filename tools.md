@@ -364,6 +364,17 @@ registers only: SR00-SR04, CR00-CR18 and GR00-GR08. The rest show as `--`, and i
 register, because SR08, CR38 and CR39 may mean something else on another chip (issue #269). VGAREGSW
 does the same.
 
+On a Trio64V+, VGAREGS also reads the Streams Processor registers MM8180-MM81FC (issue #314) and
+prints them after `PCI00:` as four lines, `MM8180:`, `MM81A0:`, `MM81C0:` and `MM81E0:`, of eight dwords.
+It reaches them through the Trio64-type MMIO window that DDCREAD uses (CR53 bits 5-3 = 010b, the
+registers at A8000h + offset; Trio64V+ data book 15.3.1 and section 21), with the interrupts off, and
+puts CR53 back at once. The values are what POST, a mode set or a driver left there: after a power-on
+several are undefined (data book section 21). They are only meaningful in plain DOS (after boot, after
+leaving Windows or "Restart in MS-DOS mode"), because in a Windows DOS box A0000h is virtual.
+FFFFFFFFh everywhere means the window did not reach the chip. VGAREGSW does not print these lines,
+because a Win32 program cannot reach the window. The emulator test `vgaregs_streams` checks the lines
+against a model of the registers.
+
 | Option | Meaning |
 | --- | --- |
 | `label` | an optional label for the snapshot, up to 60 characters |
