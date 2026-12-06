@@ -239,7 +239,7 @@ times are not judged there: the model's port accesses take longer than a clock p
 | Memory size | Finds 1, 2 or 4 MB, within each chip's data book limits |
 | Sign-on | Two lines: the ROM name, version and commit; then the chip, its revision, the memory size and type, and the memory clock. Held on screen for about 2 s |
 | Mode 03h | Sets 80x25 text. Every init call, a warm reset too, runs the whole POST |
-| Registers left | The S3 registers locked again; on the Trio64V+ its extra registers set up as well |
+| Registers left | The S3 registers locked again; on the Trio64V+ its extra registers set up as well. The Trio64V+ Streams Processor registers (MM8180-MM81FC), the streams FIFO (MM81EC) and the LPB (MMFF00) are not written, by POST or by a mode set (POST-49, MODE-153): after a power-on they hold the chip's own values, several of them undefined, and after a warm boot what the last program left. A known state for them is issue #314 (question Q-2026-12-06-1), after the windowed video crop on the STB Powergraph 64 (#313) |
 | BIOS data | Display combination code 0Bh at 0040:008Ah; the inter-application area 0040:00F0h-00FFh left alone |
 
 

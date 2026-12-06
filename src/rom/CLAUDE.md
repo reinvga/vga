@@ -218,7 +218,9 @@ What the cards showed that the data book and the emulators do not; each comes wi
   The 86c765.vbi image writes M in the Trio64V+'s own units, MCLKs with CR54 bit 2 as the sixth
   bit (db018 CR54, 7.5; issue #293): the same time bound, M + 9 MCLKs within the FIFO's time, at
   most 63 (vesaparm.py --chip, from build.py --chip). The Windows 98 test of #209 on the V+ boards
-  ran with the Trio64 numbers there, so these larger values wait for their card run.
+  ran with the Trio64 numbers there, so these larger values wait for their card run under
+  Windows (#308). S3TESTS reads them back on the cards: with 2 MB on both boards, and with 1 MB
+  on the STB, kept at 1 MB from run 765_011 on (111h M = 36, 114h M = 18, 113h at the bound 34).
 - POST restarts the pixel clock PLL. On the Hercules Terminator 64 (86C765) the DCLK PLL does not
   run after some power-ons, on every ROM up to 0.8.0: the picture stays black with sync, 3DAh does
   not change (VALIDATE measures 0.0 Hz in every mode), AR00-AR0F read 00h and the DAC reads 3Fh

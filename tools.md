@@ -200,7 +200,9 @@ bit (db018 CR54, 7.5), bound floor(B) - 9, at most 63, the LPB mode taken (a too
 764 cards streaked under Windows 98, #156); a WARN, as the bound takes the slowest entry cycle.
 WARN 02 (Trio64): the reserved bits 2-0 set; FAIL 02 (Trio64V+): bits 1-0 swap the bytes of CPU
 accesses. INFO for a mode the BIOS does not offer or set. On the current ROM every line passes on
-both chips. With /V a D:FIF record a mode. Routine block of `s3_fifo`.
+both chips in the emulator and on the Trio64V+ cards (1 MB 765_011, 2 MB 765_012). On the 2 MB Trio64
+cards (764p_013, 764x_003), 107h reads CR54 = 31h after the ROM wrote 30h: WARN 02, cause open
+(issue #311). With /V a D:FIF record a mode. Routine block of `s3_fifo`.
 
 ### VBESHOW
 
