@@ -321,6 +321,11 @@ class DdcMonitor:
         return self.sda_out
 
 
+# The Streams Processor registers the Trio64V+ data book lists (table A-6); the other dwords from
+# MM8180 to MM81FC are not registers (attach_streams counts reads of them in streams_undef).
+STREAMS_REGS = frozenset((0x8180, 0x8184, 0x8190, 0x8194, 0x8198, 0x81A0) + tuple(range(0x81C0, 0x8200, 4)))
+
+
 class DdcLines:
     """The state of Machine.attach_ddc: mmff20 (the bits written, 13h mask), writes (each value
     written), the monitor (or None) and gate (the board connects the lines only while CR5C bits 1-0
@@ -427,6 +432,7 @@ class Machine:
         self.ddc: DdcLines | None = None                     # the DDC lines, None until attach_ddc()
         self.streams: dict[int, int] | None = None           # MM8180-MM81FC, None until attach_streams()
         self.streams_wide = 0                                # 32-bit reads of them (attach_streams)
+        self.streams_undef = 0                               # reads between them (STREAMS_REGS)
 
     def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
         """Model the serial port register MMFF20 and the board's DDC lines (off by default: a Machine
@@ -482,6 +488,9 @@ class Machine:
             base = self._mmio_base()
             if size > 2 and self._streams_hit(addr, size):
                 self.streams_wide += 1
+            if base is not None and any(0x8180 <= a - base < 0x8200 and (a - base) & ~3 not in STREAMS_REGS
+                                        for a in range(addr, addr + size)):
+                self.streams_undef += 1
             for a in range(addr, addr + size):
                 o = a - base if base is not None else -1
                 if 0x8180 <= o < 0x8200:

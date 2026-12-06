@@ -367,7 +367,7 @@ import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, tim
 from typing import Any, Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vgaemu import ComResult, DdcMonitor, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
+from vgaemu import STREAMS_REGS, ComResult, DdcMonitor, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_INSN, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_EBP, UC_X86_REG_IP, UC_X86_REG_SI, UC_X86_REG_DI, UC_X86_REG_BP,
@@ -3708,7 +3708,9 @@ def t_vgaregs_streams(c: Ctx) -> str:
     if not vplus:
         check(not mm, 'MM81xx lines on the %s: %s' % (Machine.chip, mm[:1]))
         return 'no MM81xx line on the %s' % CHIPS[Machine.chip]['name']
-    exp = ['MM81%02X: ' % (0x80 + 0x20 * k) + ' '.join('%08X' % want[0x8180 + 0x20 * k + 4 * i] for i in range(8))
+    def cell(o: int) -> str:
+        return '%08X' % want[o] if o in STREAMS_REGS else '--------'
+    exp = ['MM81%02X: ' % (0x80 + 0x20 * k) + ' '.join(cell(0x8180 + 0x20 * k + 4 * i) for i in range(8))
            for k in range(4)]
     check(mm == exp, 'MM81xx lines:\n%s\nexpected\n%s' % ('\n'.join(mm), '\n'.join(exp)))
     pci = next(i for i, l in enumerate(lines) if l.startswith('PCI00:'))
@@ -3717,6 +3719,12 @@ def t_vgaregs_streams(c: Ctx) -> str:
     check(m.streams == want, 'VGAREGS wrote a Streams Processor register')
     check(m.streams_wide == 0, 'VGAREGS read the Streams Processor registers %d times 32 bits wide (15.3.1: '
           '16-bit reads)' % m.streams_wide)
+    check(m.streams_undef == 0, 'VGAREGS read %d times between the registers of table A-6' % m.streams_undef)
+    rb = m.run_com(com, '/SB bytes')
+    mmb = [l for l in rb.files['VGAREGS.TXT'].decode('latin1').split('\r\n') if l.startswith('MM81')]
+    check(rb.exit == ('exit', 0) and mmb == exp and m.streams_wide == 0 and m.streams_undef == 0,
+          'VGAREGS /SB: exit %s, lines %s, %d wide and %d undefined reads' % (rb.exit, mmb[:1], m.streams_wide,
+                                                                             m.streams_undef))
     check(b'reading MM8180-MM81FC' in bytes(r.stdout), 'VGAREGS /S printed no "reading MM8180-MM81FC" line')
     check(lines[0].endswith('[streams] DOS'), 'label with /S: %r' % lines[0])
     return '4 MM81xx lines as the model holds them, CR53 08h as found'
