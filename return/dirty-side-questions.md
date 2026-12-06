@@ -1299,8 +1299,10 @@ points?
 1. After POST from a power-on.
 2. After POST from a warm boot that follows a session in which a driver had the secondary stream on
    (CR67 bits 3-2 = 11b, MM8190, MM81D0-MM81D8, MM81F8, MM81FC set).
-3. After a mode set by INT 10h (AH=00h 03h, 12h, 13h; 4F02h 101h, 111h, 114h), made while the
-   secondary stream is on.
+3. After a mode set by INT 10h (AH=00h 03h, 12h, 13h; 4F02h 101h, 111h, 114h, also with bit 15
+   set, as a display driver calls 8111h and 8114h), made while the secondary stream is on.
+4. After such a 4F02h: must CR53 (MMIO select), CR58 bit 4 (linear addressing) and CR67 bits 3-2
+   read as the mode set leaves them in a standard mode set, or as the caller had them?
 For each register: a value, "as found" (the BIOS does not write it), or "any". If the BIOS writes
 some of them, in which order relative to CR67 bits 3-2 and the screen off (SR01 bit 5)? Does a
 mode set that leaves the Streams Processor off (CR67 bits 3-2 = 00b) need to set the primary
@@ -1312,8 +1314,13 @@ Its mode set writes CR67 (colour mode, bits 3-2 = 00b). On the STB Powergraph 64
 Windows 98, video in a window shows only part of the frame after the player switches to full
 screen and back, with AVI and MPEG files, on 1 MB and earlier on 2 MB, on ROMs from about 0.7 on
 (issues #313, #218). The Hercules Terminator 64 (CR2F 54h) with the same ROM, player and files
-never shows it. Windowed video on this chip goes through the secondary stream. The register
-contents after POST and after a mode set are not yet read on either board (issue #314).
+never shows it. Windowed video on this chip goes through the secondary stream. A VGALOG /T log
+of a Windows session on the STB (6 December 2026) shows the display driver calling INT 10h 4F02h
+8111h (640x480x16, memory kept) at each switch to full screen and 4F02h 8114h on the way back.
+In each of them the clean ROM writes CR53 = 00h (the driver had the new MMIO on), CR58 = 01h
+(linear addressing off; 11h before), CR67 = 50h (Streams Processor off), CR54 and CR60, and
+nothing in MM8180-MM81FC. The register contents after POST and after a mode set are not yet
+read on either board (issue #314).
 
 **Tried:** The Trio64V+ data book section 21: power-on values of 00000000h for MM8180-MM81A0 and
 MM81E0-MM81E8, 00003000h for MM81EC, xxxxxx00h for MM81CC, and "undefined" for MM81C0-MM81C8,
