@@ -18,6 +18,8 @@
 ;                          "reading MM8180-MM81FC" on the screen, and while it reads it shows the
 ;                          register in the top right corner, so a hang there shows where it stopped
 ;   VGAREGS /SB [label]    as /S, by byte reads instead of 16-bit reads
+;   VGAREGS /SV [label]    as /S, the reads in VESA mode 101h (4F02h 8101h, the enhanced functions on),
+;                          then mode 03h (the screen is cleared)
 ;   VGAREGS /H, /?, /HELP  parameter list
 ;   The snapshot is committed (INT 21h AH=68h) and the disk reset (AH=0Dh) before VGAREGS exits.
 ;   Useful places: plain DOS after boot; after "Restart in MS-DOS mode" or exiting Windows (what the
@@ -92,7 +94,12 @@ start:  cld
         add si,2
         mov al,[si]
         or al,0x20
-        cmp al,'b'
+        cmp al,'v'
+        jne .sb
+        mov byte [svesa],1              ; /SV: in VESA mode 101h (enhanced functions on)
+        inc si
+        jmp .sk
+.sb:    cmp al,'b'
         jne .sk
         mov byte [sbyte],1              ; /SB: by byte reads
         inc si
@@ -435,26 +442,41 @@ snapshot:
 ; Through the Trio64-type MMIO window: CR53 bits 5-3 = 010b puts them at A000:8180h-81FFh (V+
 ; 15.3.1, CR53). Each register as two 16-bit reads (15.3.1: 16-bit reads there; 32-bit accesses only
 ; as writes), or with /SB as four byte reads (the access DDCREAD makes to MMFF20 on both V+ boards).
-; The offsets between the registers are not read: 32 dword reads, and then 16-bit ones, from MM8180
-; to MM81FC hung the STB Powergraph 64 (6 December 2026). Before each read the offset is shown in
-; the top right corner of a colour text screen (MMxxxx, white on red), so a hang shows the register
-; it stopped at; the six cells are put back after the reads. CR53 is put back right after the
-; reads, with the interrupts off in between so no handler meets the window. Called by snapshot
-; while the S3 registers are unlocked (CR39 = A5h opens CR53), before it puts the locks and the
-; CRTC index back. Keeps DI.
+; The window is opened for one register at a time, with the interrupts off, and closed (CR53 as
+; found) before anything else is touched. First a control read of MMFF20 (DDCREAD's register).
+; Before each step a marker shows in the top right corner of a colour text screen, written to
+; video memory while the window is closed: 1 before the CR53 read, F the MMFF20 control read, then
+; MMxxxx the register; the six cells are put back after the reads. So a hang shows the step it
+; stopped at. Builds that read all 32 dwords at once hung the STB Powergraph 64 (6 December 2026).
+; /SV: the reads in VESA mode 101h, set by 4F02h 8101h (the enhanced functions on, 4AE8h bit 0 =
+; 1; the video memory kept), then mode 03h by AH=00h; no markers there. The mode set writes no
+; MM81xx register. Called by snapshot while the S3 registers are unlocked (CR39 = A5h opens CR53),
+; before it puts the locks and the CRTC index back. Keeps DI.
 streams:
         cmp byte [sflag],0
         je .x
         cmp byte [chip],CHIP_T64VP
         jne .x
         push di
-        mov word [pgoff],0xFFFF         ; the progress cells: colour text modes 02h and 03h only
+        pushf                           ; the caller's IF, for mmclose
+        pop ax
+        and ax,0x0200
+        mov [ifl],ax
+        cmp byte [svesa],0
+        je .nv
+        mov ax,0x4F02                   ; /SV: VESA mode 101h, memory kept
+        mov bx,0x8101
+        int 0x10
+        call unlockx                    ; a mode set leaves the locks as found; open them again
+.nv:    mov word [pgoff],0xFFFF         ; the progress cells: colour text modes 02h and 03h only
         push es
         xor ax,ax
         mov es,ax
         mov al,[es:0x449]
         mov cx,[es:0x44E]               ; the page's start in B800h
         pop es
+        cmp byte [svesa],0
+        jne .np
         cmp al,2
         jb .np
         cmp al,3
@@ -473,60 +495,48 @@ streams:
         add si,2
         add di,2
         loop .sv
-.np:    mov al,'1'                      ; step 1: before the CR53 read
+.np:    mov ax,0xA000
+        mov gs,ax
+        mov al,'1'                      ; step 1: before the CR53 read
         call step
         mov al,0x53
         call rdcr
         mov [cr53],ah
-        pushf
-        cli
-        mov al,'2'                      ; step 2: CR53 read, interrupts off
+        mov al,'F'                      ; control: MMFF20, as DDCREAD reads it
         call step
-        mov ah,[cr53]
-        and ah,0xC7                     ; bits 5-3 = 010b: Trio64-type MMIO at A8000h-AFFFFh
-        or ah,0x10
-        mov al,0x53
-        mov dx,[crtc]
-        out dx,ax
-        mov al,'3'                      ; step 3: CR53 written, the window open
-        call step
-        push es
-        mov ax,0xA000
-        mov es,ax
+        call mmopen
+        mov al,[gs:0xFF20]
+        call mmclose
         mov si,mmtab
 .r:     lodsw
         or ax,ax
         jz .rd
         mov bx,ax
-        call progress
+        call progress                   ; the window is closed here
         mov di,bx                       ; DI = its dword in mmbuf
         sub di,0x8180-mmbuf
+        call mmopen
         cmp byte [sbyte],0
         jne .b
-        mov ax,[es:bx]                  ; 16-bit reads (V+ 15.3.1)
+        mov ax,[gs:bx]                  ; 16-bit reads (V+ 15.3.1)
         mov [di],ax
-        mov ax,[es:bx+2]
+        mov ax,[gs:bx+2]
         mov [di+2],ax
         jmp .h
-.b:     mov al,[es:bx]                  ; /SB: byte reads
+.b:     mov al,[gs:bx]                  ; /SB: byte reads
         mov [di],al
-        mov al,[es:bx+1]
+        mov al,[gs:bx+1]
         mov [di+1],al
-        mov al,[es:bx+2]
+        mov al,[gs:bx+2]
         mov [di+2],al
-        mov al,[es:bx+3]
+        mov al,[gs:bx+3]
         mov [di+3],al
-.h:     sub bx,0x8180
+.h:     call mmclose
+        sub bx,0x8180
         shr bx,2
         mov byte [mmhave+bx],1
         jmp .r
-.rd:    pop es
-        mov dx,[crtc]
-        mov al,0x53
-        mov ah,[cr53]
-        out dx,ax
-        popf
-        mov di,[pgoff]                  ; the progress cells back
+.rd:    mov di,[pgoff]                  ; the progress cells back
         cmp di,0xFFFF
         je .nr
         mov si,pgsave
@@ -537,8 +547,58 @@ streams:
         add di,2
         loop .rs
 .nr:    mov byte [mmok],1
-        pop di
+        cmp byte [svesa],0
+        je .ne
+        mov ax,0x0003                   ; /SV: back to text
+        int 0x10
+        call unlockx
+.ne:    pop di
 .x:     ret
+
+; mmopen - interrupts off, CR53 bits 5-3 = 010b: the Trio64-type MMIO window at A8000h-AFFFFh.
+; mmclose - CR53 as found ([cr53]), then the caller's IF ([ifl]). Both keep all registers.
+mmopen: cli
+        push ax
+        push dx
+        mov ah,[cr53]
+        and ah,0xC7
+        or ah,0x10
+        mov al,0x53
+        mov dx,[crtc]
+        out dx,ax
+        pop dx
+        pop ax
+        ret
+mmclose:
+        push ax
+        push dx
+        mov ah,[cr53]
+        mov al,0x53
+        mov dx,[crtc]
+        out dx,ax
+        pop dx
+        pop ax
+        test word [ifl],0x0200
+        jz .x
+        sti
+.x:     ret
+
+; unlockx - CR38 = 48h, CR39 = A5h, SR08 = 06h again after a mode set of /SV (snapshot puts the
+; values it found back at its end). Keeps all registers but the flags.
+unlockx:
+        push ax
+        push dx
+        mov dx,[crtc]
+        mov ax,0x4838
+        out dx,ax
+        mov ax,0xA539
+        out dx,ax
+        mov dx,0x3C4
+        mov ax,0x0608
+        out dx,ax
+        pop dx
+        pop ax
+        ret
 
 ; step - the character in AL alone in the progress cells, white on red (the steps before the
 ; reads: a hang shows the last step reached). Keeps all registers.
@@ -661,6 +721,7 @@ s_use   db 'VGAREGS ',VERSION,' - Trio64-family register snapshot, appended to V
         db '  VGAREGS [label]      one snapshot with an optional label (up to 60 characters)',13,10
         db '  VGAREGS /S [label]   the same, with the Trio64V+ Streams Processor registers',13,10
         db '  VGAREGS /SB [label]  as /S, by byte reads',13,10
+        db '  VGAREGS /SV [label]  as /S, read in VESA mode 101h, then mode 03h',13,10
         db '  VGAREGS /H, /?, /HELP  this help',13,10
         db 'For the Windows 9x desktop use VGAREGSW.EXE (same format).',13,10,'$'
 misc    db 0
@@ -674,6 +735,8 @@ crtc    dw 0x3D4
 cr53    db 0
 sflag   db 0
 sbyte   db 0
+svesa   db 0
+ifl     dw 0
 pgoff   dw 0xFFFF
 pgsave  times 6 dw 0
 mmhave  times 32 db 0
