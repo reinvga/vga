@@ -14,7 +14,7 @@ of them, and the ROM tells them apart by their revision register (CR2F). The 765
 | --- | --- | --- | --- |
 | 86C764-P, Trio64 | Yes | Yes | ECS VI-941B (2 MB), two ECS VI-940 (1 MB) |
 | 86C764X, Trio64 PnP | Yes | Yes | ExpertColor DSP-3364P (2 MB) |
-| 86C765, Trio64V+ | Yes | Yes | STB Powergraph 64, Hercules Terminator 64 (2 MB each) |
+| 86C765, Trio64V+ | Yes | Yes | STB Powergraph 64 (1 MB), Hercules Terminator 64 (2 MB) |
 | 86C775, Trio64V2/DX (86C785 GX) | No | Yes | Gainward GW503A, ST775C |
 | 86C732 Trio32, 86C767 Trio64UV+ | No, no card to test on | Found and named | none |
 
