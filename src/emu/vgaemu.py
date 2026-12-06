@@ -1281,7 +1281,8 @@ class Machine:
                 uc.reg_write(UC_X86_REG_AX, self.keys.pop(0) if self.keys else 0x1C0D)
                 return
             if n == 0x15 and ah == 0x87:
-                self._ret_cf(uc, 1, ax=0x8600)
+                if not self._streams_move(uc):
+                    self._ret_cf(uc, 1, ax=0x8600)
                 return
         if n == 0x1A and ah == 0xB1:
             self._pcibios(uc)
@@ -1363,6 +1364,33 @@ class Machine:
         ax = self._reg(UC_X86_REG_AX)
         uc.reg_write(UC_X86_REG_AX, (ax & 0x00FF) | (0 if ok else 0x8600))
         self._ret_cf(uc, 0 if ok else 1)
+
+    def _streams_move(self, uc: Any) -> bool:
+        """INT 15h AH=87h for one case only: a copy out of the Streams Processor registers in the new
+        MMIO (V+ 15.3.2, table 15-2: BAR0 + 01008180h-010081FFh, while CR53 bits 4-3 = 01b or 11b) of
+        an attach_streams model, to conventional memory. The GDT at ES:SI as the BIOS call takes it
+        (source descriptor at +10h, destination at +18h, base bytes 2-4 and 7), CX words. Returns
+        False for anything else, which stays "not supported" (no linear frame buffer in the model).
+        Reads between the registers of table A-6 count in streams_undef."""
+        st = self.streams
+        if st is None or (self.r['crtc'].get(0x53, 0) >> 3 & 3) not in (1, 3):
+            return False
+        gdt = self._reg(UC_X86_REG_ES) * 16 + self._reg(UC_X86_REG_SI)
+        def base(d: int) -> int:
+            b = bytes(uc.mem_read(gdt + d, 8))
+            return b[2] | b[3] << 8 | b[4] << 16 | b[7] << 24
+        src, dst, n = base(0x10), base(0x18), 2 * self._reg(UC_X86_REG_CX)
+        mm = (self._pci_read(0x10) & 0xFFFFFFF0) + 0x01000000
+        if not (mm + 0x8180 <= src and src + n <= mm + 0x8200 and dst + n <= 0xA0000):
+            return False
+        out = bytearray()
+        for a in range(src - mm, src - mm + n):
+            if a & ~3 not in STREAMS_REGS:
+                self.streams_undef += 1
+            out.append(st[a & ~3] >> 8 * (a & 3) & 0xFF)
+        uc.mem_write(dst, bytes(out))
+        self._ret_cf(uc, 0, ax=self._reg(UC_X86_REG_AX) & 0x00FF)
+        return True
 
     def _ret_cf(self, uc: Any, cf: int | bool, ax: int | None = None) -> None:
         """Return from an emulated call with CF = cf, and AX = ax if given."""

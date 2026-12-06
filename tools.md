@@ -379,7 +379,10 @@ hangs at the first read of MM8180, while `/SV` reads them all. `/SV` makes the r
 set by 4F02h 8101h (our mode set writes 4AE8h = 01h there and no MM81xx register), then sets mode 03h,
 which clears the screen. With 16-bit reads many registers read the same 16 bits in both halves
 (MM81EC 30003000h, its power-on value 00003000h), so the high word may not come through this window;
-`/SVB` reads them by bytes to check. The values are what POST, a mode set or a driver left there: after a power-on
+`/SVB` reads them by bytes to check. The byte reads gave other values again (MM81EC 1FF03000h), the same
+after a reset, so the Trio64-type window does not give these registers reliably. `/SM` reads them the way
+the display driver does, through the new MMIO at BAR0 + 01008180h (CR53 bits 4-3 = 01b and CR58 bit 4 = 1
+for the copies, then as found). A line `MMSRC:` before the MM81xx lines names the path and the reads. The values are what POST, a mode set or a driver left there: after a power-on
 several are undefined (data book section 21). They are only meaningful in plain DOS (after boot, after
 leaving Windows or "Restart in MS-DOS mode"), because in a Windows DOS box A0000h is virtual.
 FFFFFFFFh everywhere means the window did not reach the chip. VGAREGSW does not print these lines,
@@ -392,6 +395,7 @@ against a model of the registers, and that they are read 16 bits at a time.
 | `/S` | on a Trio64V+, the Streams Processor registers MM8180-MM81FC as well (before the label) |
 | `/SV` | as `/S`, the reads in VESA mode 101h (enhanced functions on), then mode 03h; needed on the STB |
 | `/SB`, `/SVB` | as `/S` and `/SV`, by byte reads |
+| `/SM` | as `/SV`, through the new MMIO (BAR0 + 01000000h + offset, Trio64V+ data book 15.3.2) by INT 15h AH=87h copies of two words a register, which a memory manager such as EMM386 carries out |
 | `/H`, `/?`, `/HELP` | the help |
 
 Examples: `VGAREGS before VALIDATE`, `VGAREGS /S after windows`

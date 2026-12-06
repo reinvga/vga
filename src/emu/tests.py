@@ -3714,8 +3714,9 @@ def t_vgaregs_streams(c: Ctx) -> str:
            for k in range(4)]
     check(mm == exp, 'MM81xx lines:\n%s\nexpected\n%s' % ('\n'.join(mm), '\n'.join(exp)))
     pci = next(i for i, l in enumerate(lines) if l.startswith('PCI00:'))
-    check(lines[pci + 1:pci + 5] == exp and lines[pci + 5] == '', 'MM81xx lines not right after PCI00, or no '
-          'empty line after them')
+    check(lines[pci + 1] == 'MMSRC: Trio64-type window A8180, 16-bit reads' and lines[pci + 2:pci + 6] == exp
+          and lines[pci + 6] == '', 'MMSRC and MM81xx lines not right after PCI00, or no empty line after them: %s'
+          % lines[pci + 1:pci + 7])
     check(m.streams == want, 'VGAREGS wrote a Streams Processor register')
     check(m.streams_wide == 0, 'VGAREGS read the Streams Processor registers %d times 32 bits wide (15.3.1: '
           '16-bit reads)' % m.streams_wide)
@@ -3725,6 +3726,20 @@ def t_vgaregs_streams(c: Ctx) -> str:
     check(rb.exit == ('exit', 0) and mmb == exp and m.streams_wide == 0 and m.streams_undef == 0,
           'VGAREGS /SB: exit %s, lines %s, %d wide and %d undefined reads' % (rb.exit, mmb[:1], m.streams_wide,
                                                                              m.streams_undef))
+    # /SM: the new MMIO at BAR0 + 01000000h + offset by INT 15h AH=87h (vgaemu _streams_move), in mode
+    # 101h, then mode 03h; CR53 and CR58 as found
+    rm = m.run_com(com, '/SM newmmio')
+    tm = rm.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
+    src = [l for l in tm if l.startswith('MMSRC:')]
+    check(rm.exit == ('exit', 0) and [l for l in tm if l.startswith('MM81')] == exp and m.streams_undef == 0,
+          'VGAREGS /SM: exit %s, lines %s' % (rm.exit, [l for l in tm if l.startswith('MM')][:2]))
+    check(len(src) == 1 and src[0].startswith('MMSRC: new MMIO ') and src[0].endswith(' by INT 15h AH=87h, in mode 101h')
+          and 'error' not in src[0], 'VGAREGS /SM: MMSRC line %s' % src)
+    # /SM ends with mode 03h by AH=00h, whose mode set writes CR53 = 00h and CR58 bit 4 = 0 itself:
+    # so their values are those of mode 03h, not the 08h planted above
+    check(m.r['crtc'].get(0x53, 0) & 0x18 == 0 and m.r['crtc'].get(0x58, 0) & 0x10 == 0 and m.mem(0x449, 1) == b'\x03',
+          'VGAREGS /SM: CR53 %02Xh, CR58 %02Xh (MMIO or linear addressing left on), mode %s' % (
+              m.r['crtc'].get(0x53, 0), m.r['crtc'].get(0x58, 0), m.mem(0x449, 1).hex()))
     check(b'reading MM8180-MM81FC' in bytes(r.stdout), 'VGAREGS /S printed no "reading MM8180-MM81FC" line')
     check(lines[0].endswith('[streams] DOS'), 'label with /S: %r' % lines[0])
     return '4 MM81xx lines as the model holds them, CR53 08h as found'
