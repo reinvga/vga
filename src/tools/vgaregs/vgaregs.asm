@@ -20,6 +20,7 @@
 ;   VGAREGS /SB [label]    as /S, by byte reads instead of 16-bit reads
 ;   VGAREGS /SV [label]    as /S, the reads in VESA mode 101h (4F02h 8101h, the enhanced functions on),
 ;                          then mode 03h (the screen is cleared)
+;   VGAREGS /SVB [label]   /SV by byte reads
 ;   VGAREGS /H, /?, /HELP  parameter list
 ;   The snapshot is committed (INT 21h AH=68h) and the disk reset (AH=0Dh) before VGAREGS exits.
 ;   Useful places: plain DOS after boot; after "Restart in MS-DOS mode" or exiting Windows (what the
@@ -92,18 +93,18 @@ start:  cld
         jne .lab
         mov byte [sflag],1              ; /S: the Streams Processor registers too (#314)
         add si,2
-        mov al,[si]
+.so:    mov al,[si]                     ; then V and B in any order: /SV, /SB, /SVB
         or al,0x20
         cmp al,'v'
         jne .sb
-        mov byte [svesa],1              ; /SV: in VESA mode 101h (enhanced functions on)
+        mov byte [svesa],1              ; V: in VESA mode 101h (enhanced functions on)
         inc si
-        jmp .sk
+        jmp .so
 .sb:    cmp al,'b'
         jne .sk
-        mov byte [sbyte],1              ; /SB: by byte reads
+        mov byte [sbyte],1              ; B: by byte reads
         inc si
-        jmp .sk
+        jmp .so
 .lab:   mov di,label                    ; copy the label up to CR, 60 characters
         mov cx,60
 .lc:    lodsb
@@ -722,6 +723,7 @@ s_use   db 'VGAREGS ',VERSION,' - Trio64-family register snapshot, appended to V
         db '  VGAREGS /S [label]   the same, with the Trio64V+ Streams Processor registers',13,10
         db '  VGAREGS /SB [label]  as /S, by byte reads',13,10
         db '  VGAREGS /SV [label]  as /S, read in VESA mode 101h, then mode 03h',13,10
+        db '  VGAREGS /SVB [label] /SV by byte reads',13,10
         db '  VGAREGS /H, /?, /HELP  this help',13,10
         db 'For the Windows 9x desktop use VGAREGSW.EXE (same format).',13,10,'$'
 misc    db 0

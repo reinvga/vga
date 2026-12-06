@@ -371,7 +371,15 @@ registers at A8000h + offset; Trio64V+ data book 15.3.1 and section 21), with th
 puts CR53 back at once. It reads each dword as two 16-bit reads: 15.3.1 gives 16-bit reads in that
 window and 32-bit accesses only as writes, and a first build that read whole dwords hung the STB
 Powergraph 64 at start. Before it opens the window it prints `reading MM8180-MM81FC` on the screen,
-so a hang there shows where it stopped. Without `/S` the snapshot is as before. The values are what POST, a mode set or a driver left there: after a power-on
+so a hang there shows where it stopped. Without `/S` the snapshot is as before.
+
+On the STB Powergraph 64 (6 December 2026) the window reaches MM8180-MM81FC only with the enhanced
+functions on: in mode 03h (4AE8h bit 0 = 0) `/S` reads MMFF20 (the control read, corner `F`) and then
+hangs at the first read of MM8180, while `/SV` reads them all. `/SV` makes the reads in VESA mode 101h,
+set by 4F02h 8101h (our mode set writes 4AE8h = 01h there and no MM81xx register), then sets mode 03h,
+which clears the screen. With 16-bit reads many registers read the same 16 bits in both halves
+(MM81EC 30003000h, its power-on value 00003000h), so the high word may not come through this window;
+`/SVB` reads them by bytes to check. The values are what POST, a mode set or a driver left there: after a power-on
 several are undefined (data book section 21). They are only meaningful in plain DOS (after boot, after
 leaving Windows or "Restart in MS-DOS mode"), because in a Windows DOS box A0000h is virtual.
 FFFFFFFFh everywhere means the window did not reach the chip. VGAREGSW does not print these lines,
@@ -382,6 +390,8 @@ against a model of the registers, and that they are read 16 bits at a time.
 | --- | --- |
 | `label` | an optional label for the snapshot, up to 60 characters |
 | `/S` | on a Trio64V+, the Streams Processor registers MM8180-MM81FC as well (before the label) |
+| `/SV` | as `/S`, the reads in VESA mode 101h (enhanced functions on), then mode 03h; needed on the STB |
+| `/SB`, `/SVB` | as `/S` and `/SV`, by byte reads |
 | `/H`, `/?`, `/HELP` | the help |
 
 Examples: `VGAREGS before VALIDATE`, `VGAREGS /S after windows`
