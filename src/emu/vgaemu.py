@@ -426,6 +426,7 @@ class Machine:
         self._frame_cache: Any = None                        # frame() of _retrace, None when registers changed
         self.ddc: DdcLines | None = None                     # the DDC lines, None until attach_ddc()
         self.streams: dict[int, int] | None = None           # MM8180-MM81FC, None until attach_streams()
+        self.streams_wide = 0                                # 32-bit reads of them (attach_streams)
 
     def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
         """Model the serial port register MMFF20 and the board's DDC lines (off by default: a Machine
@@ -467,8 +468,11 @@ class Machine:
         """Model the Trio64V+ Streams Processor registers MM8180-MM81FC (db018 section 21; issue #314) as
         32 dwords of plain storage, keyed by their offset (8180h-81FCh): regs, the others 0. Reachable
         in the Trio64-type MMIO window as MMFF20 is (_mmio_base: A0000h + 8180h-81FFh while CR53 bits
-        4-3 = 10b or 11b, B0000h + offset with bit 5 also set), byte, word or dword. Nothing here acts
-        on the picture. Only on a chip with MMFF20 (the same window); else ValueError."""
+        4-3 = 10b or 11b, B0000h + offset with bit 5 also set), by byte or word. A 32-bit read is
+        counted in streams_wide: the window takes 16-bit reads, 32-bit accesses only as writes (V+
+        15.3.1), and a dword read hung the STB Powergraph 64 (VGAREGS, 6 December 2026); the model
+        still answers it. Nothing here acts on the picture. Only on a chip with MMFF20 (the same
+        window); else ValueError."""
         if not CHIPS[Machine.chip]['mmff20']:
             raise ValueError('%s has no Streams Processor window' % CHIPS[Machine.chip]['name'])
         st = self.streams = {o: 0 for o in range(0x8180, 0x8200, 4)}
@@ -476,6 +480,8 @@ class Machine:
 
         def rd(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
             base = self._mmio_base()
+            if size > 2 and self._streams_hit(addr, size):
+                self.streams_wide += 1
             for a in range(addr, addr + size):
                 o = a - base if base is not None else -1
                 if 0x8180 <= o < 0x8200:

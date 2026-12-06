@@ -248,9 +248,10 @@ Tests
   vgaregs_plain    VGAREGS and VGAREGSW without a Trio64-family PCI device (#269): no SR or CR data
                    register written (no S3 lock touched), SR00-04, CR00-18 and GR00-08 read as the
                    model holds them, "--" for the rest, the same snapshot from both
-  vgaregs_streams  VGAREGS on the Trio64V+ (#314): MM8180-MM81FC from the emulator's Streams Processor
-                   model (vgaemu attach_streams) in four MM81xx lines, as the model holds them; CR53,
-                   the locks and the indexes as found; on the other chips no MM81xx line
+  vgaregs_streams  VGAREGS /S on the Trio64V+ (#314): MM8180-MM81FC from the emulator's Streams
+                   Processor model (vgaemu attach_streams) in four MM81xx lines, as the model holds
+                   them, by 16-bit reads only; CR53, the locks and the indexes as found; without /S,
+                   and on the other chips, no MM81xx line
   ddcread          DDCREAD.COM (issue #282) with the emulator's MMFF20 and DDC2 monitor model (vgaemu
                    attach_ddc, DdcMonitor) on the Trio64V+, V2 and UV+: every pass reads the monitor's
                    128 bytes (sum 00, header ok); with no monitor NACK at A0h in every pass; on a board
@@ -3679,11 +3680,13 @@ def t_vgalog_win(c: Ctx) -> str:
 
 
 def t_vgaregs_streams(c: Ctx) -> str:
-    """VGAREGS reads the Trio64V+ Streams Processor registers MM8180-MM81FC (issue #314) through the
-    Trio64-type MMIO window (CR53 bits 5-3 = 010b, V+ 15.3.1) and prints them as four lines
+    """VGAREGS /S reads the Trio64V+ Streams Processor registers MM8180-MM81FC (issue #314) through the
+    Trio64-type MMIO window (CR53 bits 5-3 = 010b, V+ 15.3.1) by 16-bit reads only (15.3.1: 32-bit
+    accesses there are writes; a dword read hung the STB), and prints them as four lines
     MM8180/MM81A0/MM81C0/MM81E0 of eight dwords, after PCI00. The expected values are those the model
     holds (a pattern unlike any register's reset value), and CR53 (here 08h, a value the snapshot must
-    not leave at 10h), the locks and the indexes are as found. On a chip without the window, no line."""
+    not leave at 10h), the locks and the indexes are as found. Without /S, or on a chip without the
+    window, no line and no access to the window."""
     com = c.tool('VGAREGS.COM')
     m = c.machine()
     vplus = Machine.chip == 'vplus'
@@ -3692,7 +3695,10 @@ def t_vgaregs_streams(c: Ctx) -> str:
         m.attach_streams(want)
     m.r['crtc'][0x53] = 0x08
     before = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39), m.r['crtc'][0x53])
-    r = m.run_com(com, 'streams')
+    plain = m.run_com(com, 'no streams')
+    check(plain.exit == ('exit', 0) and b'\r\nMM81' not in plain.files['VGAREGS.TXT'] and b'MM8180' not in bytes(plain.stdout),
+          'VGAREGS without /S: exit %s, MM81xx lines or the reading line' % (plain.exit,))
+    r = m.run_com(com, '/S streams')
     check(r.exit == ('exit', 0), 'VGAREGS ended with %s' % (r.exit,))
     lines = r.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
     after = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39), m.r['crtc'][0x53])
@@ -3709,6 +3715,10 @@ def t_vgaregs_streams(c: Ctx) -> str:
     check(lines[pci + 1:pci + 5] == exp and lines[pci + 5] == '', 'MM81xx lines not right after PCI00, or no '
           'empty line after them')
     check(m.streams == want, 'VGAREGS wrote a Streams Processor register')
+    check(m.streams_wide == 0, 'VGAREGS read the Streams Processor registers %d times 32 bits wide (15.3.1: '
+          '16-bit reads)' % m.streams_wide)
+    check(b'reading MM8180-MM81FC' in bytes(r.stdout), 'VGAREGS /S printed no "reading MM8180-MM81FC" line')
+    check(lines[0].endswith('[streams] DOS'), 'label with /S: %r' % lines[0])
     return '4 MM81xx lines as the model holds them, CR53 08h as found'
 
 

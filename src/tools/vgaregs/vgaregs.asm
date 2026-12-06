@@ -13,6 +13,9 @@
 ;
 ; Usage
 ;   VGAREGS [label]        append one snapshot with the label (up to 60 characters) to VGAREGS.TXT
+;   VGAREGS /S [label]     the same, and on a Trio64V+ the Streams Processor registers MM8180-MM81FC
+;                          too (below; issue #314). Before it opens the MMIO window it prints
+;                          "reading MM8180-MM81FC" on the screen, so a hang there shows where it stopped
 ;   VGAREGS /H, /?, /HELP  parameter list
 ;   The snapshot is committed (INT 21h AH=68h) and the disk reset (AH=0Dh) before VGAREGS exits.
 ;   Useful places: plain DOS after boot; after "Restart in MS-DOS mode" or exiting Windows (what the
@@ -31,10 +34,13 @@
 ;   GR00-GR08
 ;   PCI configuration 00h-3Fh of the card (the S3 device chipfind finds, src/tools/common/chip.inc),
 ;   read through the PCI BIOS (INT 1Ah B10Ah)
-;   MM8180-MM81FC, the Streams Processor registers (32 dwords), on a Trio64V+ only: read through the
+;   MM8180-MM81FC, the Streams Processor registers (32 dwords), with /S on a Trio64V+ only: read through the
 ;               Trio64-type MMIO window, CR53 bits 5-3 = 010b, which puts them at A8000h + 8180h-81FCh
 ;               (Trio64V+ data book 15.3.1, CR53, section 21; the window DDCREAD uses for MMFF20). CR53
-;               is put back at once, with the interrupts off in between. Issue #314: what POST, a mode
+;               is put back at once, with the interrupts off in between. Each dword is read as two
+;               16-bit reads, the low word first: 15.3.1 allows 16-bit reads in this window and 32-bit
+;               accesses only as writes (BEE8h index E bit 9). A first build read whole dwords and hung
+;               the STB Powergraph 64 at start (6 December 2026). Issue #314: what POST, a mode
 ;               set or a driver leaves there. Only in plain DOS: in a Windows DOS box A0000h is
 ;               virtual. Where the window does not reach the chip the dwords read FFFFFFFFh. In
 ;               Trio64-compatible mode (CR6F bit 0 = 1, not read here, #267) the chip has no Streams
@@ -54,7 +60,7 @@
 ;   CR00: 16 bytes ... CRF0: 16 bytes                  CR38 and CR39 as found; "--" for registers not read
 ;   GR00: GR00 to GR08, 9 bytes
 ;   PCI00: 16 dwords, configuration 00h-3Ch            " n/a" when no Trio64-family card is found
-;   MM8180: 8 dwords, MM81A0, MM81C0, MM81E0 likewise  Trio64V+ only (VGAREGSW never writes them)
+;   MM8180: 8 dwords, MM81A0, MM81C0, MM81E0 likewise  /S on a Trio64V+ only (VGAREGSW never writes them)
 bits 16
 org 0x100
 cpu 386
@@ -76,6 +82,11 @@ start:  cld
         je help
         cmp al,'?'
         je help
+        cmp al,'s'
+        jne .lab
+        mov byte [sflag],1              ; /S: the Streams Processor registers too (#314)
+        add si,2
+        jmp .sk
 .lab:   mov di,label                    ; copy the label up to CR, 60 characters
         mov cx,60
 .lc:    lodsb
@@ -399,8 +410,13 @@ snapshot:
 ; no handler meets the window. Called by snapshot while the S3 registers are unlocked (CR39 = A5h opens
 ; CR53), before it puts the locks and the CRTC index back.
 streams:
+        cmp byte [sflag],0
+        je .x
         cmp byte [chip],CHIP_T64VP
         jne .x
+        mov dx,s_rdmm                   ; on the screen first: a hang below shows where it stopped
+        mov ah,9
+        int 0x21
         mov al,0x53
         call rdcr
         mov [cr53],ah
@@ -416,10 +432,10 @@ streams:
         mov es,ax
         mov bx,0x8180
         mov si,mmbuf
-.r:     mov eax,[es:bx]
-        mov [si],eax
-        add bx,4
-        add si,4
+.r:     mov ax,[es:bx]                  ; 16-bit reads only (V+ 15.3.1)
+        mov [si],ax
+        add bx,2
+        add si,2
         cmp bx,0x8200
         jb .r
         pop es
@@ -488,10 +504,12 @@ s_gr    db 'GR00:',0
 s_pci   db 'PCI00:',0
 s_na    db ' n/a',0
 s_mm    db 'MM81',0
+s_rdmm  db 'VGAREGS ',VERSION,': reading MM8180-MM81FC',13,10,'$'
 s_ok    db 'VGAREGS ',VERSION,': snapshot appended to VGAREGS.TXT',13,10,'$'
 s_ferr  db 'VGAREGS ',VERSION,': cannot write VGAREGS.TXT',13,10,'$'
 s_use   db 'VGAREGS ',VERSION,' - Trio64-family register snapshot, appended to VGAREGS.TXT',13,10
         db '  VGAREGS [label]      one snapshot with an optional label (up to 60 characters)',13,10
+        db '  VGAREGS /S [label]   the same, with the Trio64V+ Streams Processor registers',13,10
         db '  VGAREGS /H, /?, /HELP  this help',13,10
         db 'For the Windows 9x desktop use VGAREGSW.EXE (same format).',13,10,'$'
 misc    db 0
@@ -503,6 +521,7 @@ cr39    db 0
 sr08    db 0
 crtc    dw 0x3D4
 cr53    db 0
+sflag   db 0
 mmok    db 0
 mmbuf   times 32 dd 0
 label   times 62 db 0
