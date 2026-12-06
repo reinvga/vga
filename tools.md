@@ -364,41 +364,35 @@ registers only: SR00-SR04, CR00-CR18 and GR00-GR08. The rest show as `--`, and i
 register, because SR08, CR38 and CR39 may mean something else on another chip (issue #269). VGAREGSW
 does the same.
 
-With `/S` on a Trio64V+, VGAREGS also reads the Streams Processor registers MM8180-MM81FC (issue #314) and
-prints them after `PCI00:` as four lines, `MM8180:`, `MM81A0:`, `MM81C0:` and `MM81E0:`, of eight dwords.
-It reaches them through the Trio64-type MMIO window that DDCREAD uses (CR53 bits 5-3 = 010b, the
-registers at A8000h + offset; Trio64V+ data book 15.3.1 and section 21), with the interrupts off, and
-puts CR53 back at once. It reads each dword as two 16-bit reads: 15.3.1 gives 16-bit reads in that
-window and 32-bit accesses only as writes, and a first build that read whole dwords hung the STB
-Powergraph 64 at start. Before it opens the window it prints `reading MM8180-MM81FC` on the screen,
-so a hang there shows where it stopped. Without `/S` the snapshot is as before.
+With `/M` on a Trio64V+, VGAREGS also reads the Streams Processor registers (issue #314): the 22
+that the Trio64V+ data book lists between MM8180 and MM81FC (table A-6). It prints them after `PCI00:`
+as an `MMSRC:` line with the address, then four lines `MM8180:`, `MM81A0:`, `MM81C0:` and `MM81E0:` of
+eight dwords, with `--------` for the dwords between the registers, which it does not read. It reads
+them the way the display driver reaches them, through the new MMIO at BAR0 + 01000000h + offset (data
+book 15.3.2, table 15-2; E5008180h for MM8180 on the STB Powergraph 64). Each register is copied as two
+words by INT 15h AH=87h, which a memory manager such as EMM386 carries out. For the copies it sets
+VESA mode 101h (the enhanced functions on, the video memory kept) and turns on the new MMIO and linear
+addressing (CR53 bits 4-3 = 01b, CR58 bit 4 = 1, the chip's PCI power-on state). Then it puts CR58
+and CR53 back and sets mode 03h, which clears the screen. Our mode sets write no MM81xx register, so
+the values are the ones found. A failed copy shows as `, error xx` on the `MMSRC:` line, with INT 15h's
+status. The values are what POST, a mode set or a driver left there; after a power-on several are
+undefined. They are only meaningful in plain DOS: after boot, after leaving Windows or "Restart in
+MS-DOS mode". VGAREGSW does not print these lines.
 
-On the STB Powergraph 64 (6 December 2026) the window reaches MM8180-MM81FC only with the enhanced
-functions on: in mode 03h (4AE8h bit 0 = 0) `/S` reads MMFF20 (the control read, corner `F`) and then
-hangs at the first read of MM8180, while `/SV` reads them all. `/SV` makes the reads in VESA mode 101h,
-set by 4F02h 8101h (our mode set writes 4AE8h = 01h there and no MM81xx register), then sets mode 03h,
-which clears the screen. With 16-bit reads many registers read the same 16 bits in both halves
-(MM81EC 30003000h, its power-on value 00003000h), so the high word may not come through this window;
-`/SVB` reads them by bytes to check. The byte reads gave other values again (MM81EC 1FF03000h), the same
-after a reset, so the Trio64-type window does not give these registers reliably. `/SM` reads them the way
-the display driver does, through the new MMIO at BAR0 + 01008180h (CR53 bits 4-3 = 01b and CR58 bit 4 = 1
-for the copies, then as found). A line `MMSRC:` before the MM81xx lines names the path and the reads. The values are what POST, a mode set or a driver left there: after a power-on
-several are undefined (data book section 21). They are only meaningful in plain DOS (after boot, after
-leaving Windows or "Restart in MS-DOS mode"), because in a Windows DOS box A0000h is virtual.
-FFFFFFFFh everywhere means the window did not reach the chip. VGAREGSW does not print these lines,
-because a Win32 program cannot reach the window. The emulator test `vgaregs_streams` checks the lines
-against a model of the registers, and that they are read 16 bits at a time.
+Why not the Trio64-type window (CR53 bits 4-3 = 10b, the registers at A8000h + offset, data book
+15.3.1), which DDCREAD uses for MMFF20. On the STB (6 December 2026), in mode 03h it read MMFF20 but
+hung the machine at the first read of MM8180. In mode 101h it read them, but 16-bit reads repeated the
+low word in the high word, and byte reads gave wrong low bytes (MM81C0 D0C0h against D050h). The new
+MMIO gave the data book's power-on values: MM8180-MM8194 0, K1, K2 and the DDA accumulator 0, MM81EC
+3000h. The emulator test `vgaregs_streams` checks the lines against a model of the registers.
 
 | Option | Meaning |
 | --- | --- |
 | `label` | an optional label for the snapshot, up to 60 characters |
-| `/S` | on a Trio64V+, the Streams Processor registers MM8180-MM81FC as well (before the label) |
-| `/SV` | as `/S`, the reads in VESA mode 101h (enhanced functions on), then mode 03h; needed on the STB |
-| `/SB`, `/SVB` | as `/S` and `/SV`, by byte reads |
-| `/SM` | as `/SV`, through the new MMIO (BAR0 + 01000000h + offset, Trio64V+ data book 15.3.2) by INT 15h AH=87h copies of two words a register, which a memory manager such as EMM386 carries out |
+| `/M` | on a Trio64V+, the Streams Processor registers as well, through the new MMIO (before the label); sets mode 101h, then mode 03h |
 | `/H`, `/?`, `/HELP` | the help |
 
-Examples: `VGAREGS before VALIDATE`, `VGAREGS /S after windows`
+Examples: `VGAREGS before VALIDATE`, `VGAREGS /M after windows`
 
 ### VGAREGSW
 

@@ -431,7 +431,6 @@ class Machine:
         self._frame_cache: Any = None                        # frame() of _retrace, None when registers changed
         self.ddc: DdcLines | None = None                     # the DDC lines, None until attach_ddc()
         self.streams: dict[int, int] | None = None           # MM8180-MM81FC, None until attach_streams()
-        self.streams_wide = 0                                # 32-bit reads of them (attach_streams)
         self.streams_undef = 0                               # reads between them (STREAMS_REGS)
 
     def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
@@ -472,40 +471,15 @@ class Machine:
 
     def attach_streams(self, regs: dict[int, int] | None = None) -> dict[int, int]:
         """Model the Trio64V+ Streams Processor registers MM8180-MM81FC (db018 section 21; issue #314) as
-        32 dwords of plain storage, keyed by their offset (8180h-81FCh): regs, the others 0. Reachable
-        in the Trio64-type MMIO window as MMFF20 is (_mmio_base: A0000h + 8180h-81FFh while CR53 bits
-        4-3 = 10b or 11b, B0000h + offset with bit 5 also set), by byte or word. A 32-bit read is
-        counted in streams_wide: the window takes 16-bit reads, 32-bit accesses only as writes (V+
-        15.3.1), and a dword read hung the STB Powergraph 64 (VGAREGS, 6 December 2026); the model
-        still answers it. Nothing here acts on the picture. Only on a chip with MMFF20 (the same
-        window); else ValueError."""
+        32 dwords of plain storage, keyed by their offset (8180h-81FCh): regs, the others 0. Reached
+        only through the new MMIO by INT 15h AH=87h (_streams_move), as VGAREGS /M reads them; the
+        Trio64-type window is not modelled for them (on the STB it hung in mode 03h and gave wrong
+        bytes in mode 101h, 6 December 2026). Nothing here acts on the picture. Only on a chip with
+        MMFF20 (the V+ family); else ValueError."""
         if not CHIPS[Machine.chip]['mmff20']:
-            raise ValueError('%s has no Streams Processor window' % CHIPS[Machine.chip]['name'])
+            raise ValueError('%s has no Streams Processor' % CHIPS[Machine.chip]['name'])
         st = self.streams = {o: 0 for o in range(0x8180, 0x8200, 4)}
         st.update(regs or {})
-
-        def rd(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
-            base = self._mmio_base()
-            if size > 2 and self._streams_hit(addr, size):
-                self.streams_wide += 1
-            if base is not None and any(0x8180 <= a - base < 0x8200 and (a - base) & ~3 not in STREAMS_REGS
-                                        for a in range(addr, addr + size)):
-                self.streams_undef += 1
-            for a in range(addr, addr + size):
-                o = a - base if base is not None else -1
-                if 0x8180 <= o < 0x8200:
-                    uc.mem_write(a, bytes((st[o & ~3] >> 8 * (o & 3) & 0xFF,)))
-
-        def wr(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
-            base = self._mmio_base()
-            for k in range(size):
-                o = addr + k - base if base is not None else -1
-                if 0x8180 <= o < 0x8200:
-                    sh = 8 * (o & 3)
-                    st[o & ~3] = st[o & ~3] & ~(0xFF << sh) | (val >> 8 * k & 0xFF) << sh
-        for base in (0xA0000, 0xB0000):
-            self.mu.hook_add(UC_HOOK_MEM_READ, rd, None, base + 0x8180 - 3, base + 0x81FF)
-            self.mu.hook_add(UC_HOOK_MEM_WRITE, wr, None, base + 0x8180 - 3, base + 0x81FF)
         return st
 
     def _mmio_base(self) -> int | None:
@@ -521,11 +495,6 @@ class Machine:
         """The linear address of MMFF20 in the Trio64-type MMIO window (CR53), None while it is off."""
         base = self._mmio_base()
         return None if base is None else base | 0xFF20
-
-    def _streams_hit(self, addr: int, size: int) -> bool:
-        """A read of addr..addr+size-1 touches MM8180-MM81FF in the open MMIO window (attach_streams)."""
-        base = self._mmio_base() if self.streams is not None else None
-        return base is not None and addr < base + 0x8200 and base + 0x8180 <= addr + size - 1
 
     def _ddc_hit(self, addr: int, size: int) -> bool:
         """A read of addr..addr+size-1 touches MMFF20 (or FF21h-FF23h) in the open MMIO window."""
@@ -1221,8 +1190,6 @@ class Machine:
         win = self.win
         if self.ddc is not None and self._ddc_hit(addr, size):
             return                                      # MMFF20 in the MMIO window (attach_ddc)
-        if self._streams_hit(addr, size):
-            return                                      # MM8180-MM81FC in the MMIO window (attach_streams)
         if win[0] != 'planar':
             if win[0] == 'off':
                 uc.mem_write(addr, b'\xff' * size)

@@ -248,10 +248,10 @@ Tests
   vgaregs_plain    VGAREGS and VGAREGSW without a Trio64-family PCI device (#269): no SR or CR data
                    register written (no S3 lock touched), SR00-04, CR00-18 and GR00-08 read as the
                    model holds them, "--" for the rest, the same snapshot from both
-  vgaregs_streams  VGAREGS /S on the Trio64V+ (#314): MM8180-MM81FC from the emulator's Streams
-                   Processor model (vgaemu attach_streams) in four MM81xx lines, as the model holds
-                   them, by 16-bit reads only; CR53, the locks and the indexes as found; without /S,
-                   and on the other chips, no MM81xx line
+  vgaregs_streams  VGAREGS /M on the Trio64V+ (#314): the Streams Processor registers of table A-6
+                   from the emulator's model (vgaemu attach_streams) through the new MMIO by INT 15h
+                   AH=87h, an MMSRC line and four MM81xx lines as the model holds them; mode 03h and
+                   the locks as found after; without /M, and on the other chips, no MM line
   ddcread          DDCREAD.COM (issue #282) with the emulator's MMFF20 and DDC2 monitor model (vgaemu
                    attach_ddc, DdcMonitor) on the Trio64V+, V2 and UV+: every pass reads the monitor's
                    128 bytes (sum 00, header ok); with no monitor NACK at A0h in every pass; on a board
@@ -3680,69 +3680,51 @@ def t_vgalog_win(c: Ctx) -> str:
 
 
 def t_vgaregs_streams(c: Ctx) -> str:
-    """VGAREGS /S reads the Trio64V+ Streams Processor registers MM8180-MM81FC (issue #314) through the
-    Trio64-type MMIO window (CR53 bits 5-3 = 010b, V+ 15.3.1) by 16-bit reads only (15.3.1: 32-bit
-    accesses there are writes; a dword read hung the STB), and prints them as four lines
-    MM8180/MM81A0/MM81C0/MM81E0 of eight dwords, after PCI00. The expected values are those the model
-    holds (a pattern unlike any register's reset value), and CR53 (here 08h, a value the snapshot must
-    not leave at 10h), the locks and the indexes are as found. Without /S, or on a chip without the
-    window, no line and no access to the window."""
+    """VGAREGS /M reads the Trio64V+ Streams Processor registers of table A-6 (issue #314) through the
+    new MMIO (V+ 15.3.2, table 15-2: BAR0 + 01000000h + offset) by INT 15h AH=87h copies (vgaemu
+    _streams_move), in VESA mode 101h, and prints an MMSRC line with the address, then four lines
+    MM8180/MM81A0/MM81C0/MM81E0 of eight dwords after PCI00, "--------" for the dwords between the
+    registers, which are not read. The expected values are those the model holds (a pattern unlike any
+    register's reset value). After it: mode 03h, CR53 bits 4-3 and CR58 bit 4 = 0 (mode 03h's own
+    values), the locks and the indexes as found. Without /M, or on a chip without the Streams
+    Processor, no MMSRC or MM81xx line and no copy."""
     com = c.tool('VGAREGS.COM')
     m = c.machine()
     vplus = Machine.chip == 'vplus'
     want = {o: 0x1000_0000 * (o >> 2 & 7) + 0x0101_0101 * (o >> 2 & 0x1F) + o for o in range(0x8180, 0x8200, 4)}
     if vplus:
         m.attach_streams(want)
-    m.r['crtc'][0x53] = 0x08
-    before = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39), m.r['crtc'][0x53])
     plain = m.run_com(com, 'no streams')
-    check(plain.exit == ('exit', 0) and b'\r\nMM81' not in plain.files['VGAREGS.TXT'] and b'MM8180' not in bytes(plain.stdout),
-          'VGAREGS without /S: exit %s, MM81xx lines or the reading line' % (plain.exit,))
-    r = m.run_com(com, '/S streams')
-    check(r.exit == ('exit', 0), 'VGAREGS ended with %s' % (r.exit,))
+    check(plain.exit == ('exit', 0) and b'\r\nMM' not in plain.files['VGAREGS.TXT'] and b'MM8180' not in bytes(plain.stdout),
+          'VGAREGS without /M: exit %s, MM lines or the reading line' % (plain.exit,))
+    before = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39))
+    r = m.run_com(com, '/M streams')
+    check(r.exit == ('exit', 0), 'VGAREGS /M ended with %s' % (r.exit,))
     lines = r.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
-    after = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39), m.r['crtc'][0x53])
-    check(before == after, 'indexes, locks or CR53 changed: %s -> %s' % (before, after))
-    mm = [l for l in lines if l.startswith('MM81')]
     open(os.path.join(c.logs, 'VGAREGS-STREAMS.TXT'), 'wb').write(r.files['VGAREGS.TXT'])
+    after = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39))
+    check(before == after, 'indexes or locks changed: %s -> %s' % (before, after))
+    check(lines[0].endswith('[streams] DOS'), 'label with /M: %r' % lines[0])
+    mm = [l for l in lines if l.startswith('MM')]
     if not vplus:
-        check(not mm, 'MM81xx lines on the %s: %s' % (Machine.chip, mm[:1]))
-        return 'no MM81xx line on the %s' % CHIPS[Machine.chip]['name']
+        check(not mm, 'MM lines on the %s: %s' % (Machine.chip, mm[:1]))
+        return 'no MM line on the %s' % CHIPS[Machine.chip]['name']
     def cell(o: int) -> str:
         return '%08X' % want[o] if o in STREAMS_REGS else '--------'
     exp = ['MM81%02X: ' % (0x80 + 0x20 * k) + ' '.join(cell(0x8180 + 0x20 * k + 4 * i) for i in range(8))
            for k in range(4)]
-    check(mm == exp, 'MM81xx lines:\n%s\nexpected\n%s' % ('\n'.join(mm), '\n'.join(exp)))
     pci = next(i for i, l in enumerate(lines) if l.startswith('PCI00:'))
-    check(lines[pci + 1] == 'MMSRC: Trio64-type window A8180, 16-bit reads' and lines[pci + 2:pci + 6] == exp
-          and lines[pci + 6] == '', 'MMSRC and MM81xx lines not right after PCI00, or no empty line after them: %s'
-          % lines[pci + 1:pci + 7])
+    src = 'MMSRC: new MMIO %08X by INT 15h AH=87h' % ((int(lines[pci].split()[5], 16) & 0xFFFFFFF0) + 0x01008180)
+    check(lines[pci + 1] == src and lines[pci + 2:pci + 6] == exp and lines[pci + 6] == '',
+          'MMSRC and MM81xx lines after PCI00:\n%s\nexpected\n%s' % ('\n'.join(lines[pci + 1:pci + 7]),
+                                                                    '\n'.join([src] + exp)))
     check(m.streams == want, 'VGAREGS wrote a Streams Processor register')
-    check(m.streams_wide == 0, 'VGAREGS read the Streams Processor registers %d times 32 bits wide (15.3.1: '
-          '16-bit reads)' % m.streams_wide)
     check(m.streams_undef == 0, 'VGAREGS read %d times between the registers of table A-6' % m.streams_undef)
-    rb = m.run_com(com, '/SB bytes')
-    mmb = [l for l in rb.files['VGAREGS.TXT'].decode('latin1').split('\r\n') if l.startswith('MM81')]
-    check(rb.exit == ('exit', 0) and mmb == exp and m.streams_wide == 0 and m.streams_undef == 0,
-          'VGAREGS /SB: exit %s, lines %s, %d wide and %d undefined reads' % (rb.exit, mmb[:1], m.streams_wide,
-                                                                             m.streams_undef))
-    # /SM: the new MMIO at BAR0 + 01000000h + offset by INT 15h AH=87h (vgaemu _streams_move), in mode
-    # 101h, then mode 03h; CR53 and CR58 as found
-    rm = m.run_com(com, '/SM newmmio')
-    tm = rm.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
-    src = [l for l in tm if l.startswith('MMSRC:')]
-    check(rm.exit == ('exit', 0) and [l for l in tm if l.startswith('MM81')] == exp and m.streams_undef == 0,
-          'VGAREGS /SM: exit %s, lines %s' % (rm.exit, [l for l in tm if l.startswith('MM')][:2]))
-    check(len(src) == 1 and src[0].startswith('MMSRC: new MMIO ') and src[0].endswith(' by INT 15h AH=87h, in mode 101h')
-          and 'error' not in src[0], 'VGAREGS /SM: MMSRC line %s' % src)
-    # /SM ends with mode 03h by AH=00h, whose mode set writes CR53 = 00h and CR58 bit 4 = 0 itself:
-    # so their values are those of mode 03h, not the 08h planted above
+    check(b'reading MM8180-MM81FC' in bytes(r.stdout), 'VGAREGS /M printed no "reading MM8180-MM81FC" line')
     check(m.r['crtc'].get(0x53, 0) & 0x18 == 0 and m.r['crtc'].get(0x58, 0) & 0x10 == 0 and m.mem(0x449, 1) == b'\x03',
-          'VGAREGS /SM: CR53 %02Xh, CR58 %02Xh (MMIO or linear addressing left on), mode %s' % (
+          'after /M: CR53 %02Xh, CR58 %02Xh (MMIO or linear addressing left on), mode %s' % (
               m.r['crtc'].get(0x53, 0), m.r['crtc'].get(0x58, 0), m.mem(0x449, 1).hex()))
-    check(b'reading MM8180-MM81FC' in bytes(r.stdout), 'VGAREGS /S printed no "reading MM8180-MM81FC" line')
-    check(lines[0].endswith('[streams] DOS'), 'label with /S: %r' % lines[0])
-    return '4 MM81xx lines as the model holds them, CR53 08h as found'
+    return 'MMSRC and 4 MM81xx lines as the model holds them, mode 03h after'
 
 
 def t_vgaregs(c: Ctx) -> str:

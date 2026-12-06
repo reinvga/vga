@@ -13,16 +13,9 @@
 ;
 ; Usage
 ;   VGAREGS [label]        append one snapshot with the label (up to 60 characters) to VGAREGS.TXT
-;   VGAREGS /S [label]     the same, and on a Trio64V+ the Streams Processor registers MM8180-MM81FC
-;                          too (below; issue #314). Before it opens the MMIO window it prints
-;                          "reading MM8180-MM81FC" on the screen, and while it reads it shows the
-;                          register in the top right corner, so a hang there shows where it stopped
-;   VGAREGS /SB [label]    as /S, by byte reads instead of 16-bit reads
-;   VGAREGS /SV [label]    as /S, the reads in VESA mode 101h (4F02h 8101h, the enhanced functions on),
-;                          then mode 03h (the screen is cleared)
-;   VGAREGS /SVB [label]   /SV by byte reads
-;   VGAREGS /SM [label]    as /SV, through the new MMIO (BAR0 + 01000000h + offset) by INT 15h AH=87h
-;                          copies (a memory manager such as EMM386 does them in V86 mode)
+;   VGAREGS /M [label]     the same, and on a Trio64V+ the Streams Processor registers MM8180-MM81FC
+;                          through the new MMIO (below; issue #314). It sets VESA mode 101h for the
+;                          reads and mode 03h after them, so the screen is cleared
 ;   VGAREGS /H, /?, /HELP  parameter list
 ;   The snapshot is committed (INT 21h AH=68h) and the disk reset (AH=0Dh) before VGAREGS exits.
 ;   Useful places: plain DOS after boot; after "Restart in MS-DOS mode" or exiting Windows (what the
@@ -41,19 +34,22 @@
 ;   GR00-GR08
 ;   PCI configuration 00h-3Fh of the card (the S3 device chipfind finds, src/tools/common/chip.inc),
 ;   read through the PCI BIOS (INT 1Ah B10Ah)
-;   MM8180-MM81FC, the Streams Processor registers, with /S (or /SB) on a Trio64V+ only: the 22 the
-;               data book lists (V+ table A-6); the 10 offsets between them print "--------" and are
-;               not read. Through the Trio64-type MMIO window, CR53 bits 5-3 = 010b, which puts them at
-;               A8000h + offset (Trio64V+ data book 15.3.1, CR53, section 21; the window DDCREAD uses
-;               for MMFF20). CR53 is put back at once, with the interrupts off in between. Each
-;               register is two 16-bit reads, the low word first (15.3.1: 16-bit reads in this window,
-;               32-bit accesses only as writes), or with /SB four byte reads. Builds that read all 32
-;               dwords whole, then by 16-bit reads, hung the STB Powergraph 64 (6 December 2026); the
-;               register being read shows in the top right corner of a colour text screen. Issue #314:
-;               what POST, a mode set or a driver leaves there. Only in plain DOS: in a Windows DOS box
-;               A0000h is virtual. Where the window does not reach the chip the registers read
-;               FFFFFFFFh. In Trio64-compatible mode (CR6F bit 0 = 1, not read here, #267) the chip has
-;               no Streams Processor and the values mean nothing
+;   MM8180-MM81FC, the Streams Processor registers, with /M on a Trio64V+ only: the 22 the data book
+;               lists (V+ table A-6); the 10 offsets between them print "--------" and are not read.
+;               Through the new MMIO, the way the display driver reaches them: at BAR0 + 01000000h +
+;               offset (V+ 15.3.2, table 15-2, the little-endian half), each register copied as two
+;               words by INT 15h AH=87h, which a memory manager such as EMM386 carries out for a
+;               program in V86 mode. For the copies VESA mode 101h (4F02h 8101h: the enhanced functions
+;               on, the video memory kept), CR53 bits 4-3 = 01b (new MMIO) and CR58 bit 4 = 1 (linear
+;               addressing), the chip's PCI power-on state; then CR58 and CR53 as found and mode 03h by
+;               AH=00h. Our mode sets write no MM81xx register, so the values are those found. Why not
+;               the Trio64-type window (CR53 bits 4-3 = 10b, A8000h + offset, V+ 15.3.1), on the STB
+;               Powergraph 64 (6 December 2026): in mode 03h the first read of MM8180 hung the machine
+;               (after a good read of MMFF20); in mode 101h 16-bit reads repeated the low word in the
+;               high word and byte reads gave wrong low bytes, while the new MMIO gave the data book's
+;               power-on values. Issue #314: what POST, a mode set or a driver leaves there. Only in
+;               plain DOS. In Trio64-compatible mode (CR6F bit 0 = 1, not read here, #267) the chip
+;               has no Streams Processor and the values mean nothing
 ;   The attribute controller is not read: reading AR00-0F needs the palette address source bit
 ;   cleared, which blanks the screen, and it touches the 3C0h flip-flop a driver may be using.
 ;   The 3C4h, 3CEh and 3D4h index registers are put back.
@@ -69,7 +65,8 @@
 ;   CR00: 16 bytes ... CRF0: 16 bytes                  CR38 and CR39 as found; "--" for registers not read
 ;   GR00: GR00 to GR08, 9 bytes
 ;   PCI00: 16 dwords, configuration 00h-3Ch            " n/a" when no Trio64-family card is found
-;   MMSRC: the path and the reads (window or new MMIO)  /S on a Trio64V+ only, then
+;   MMSRC: new MMIO <address> by INT 15h AH=87h        /M on a Trio64V+ only (", error xx" when a copy
+;                                                      failed: AH of INT 15h), then
 ;   MM8180: 8 dwords, MM81A0, MM81C0, MM81E0 likewise  (VGAREGSW never writes them)
 bits 16
 org 0x100
@@ -92,28 +89,11 @@ start:  cld
         je help
         cmp al,'?'
         je help
-        cmp al,'s'
+        cmp al,'m'
         jne .lab
-        mov byte [sflag],1              ; /S: the Streams Processor registers too (#314)
+        mov byte [mflag],1              ; /M: the Streams Processor registers too (#314)
         add si,2
-.so:    mov al,[si]                     ; then V and B in any order: /SV, /SB, /SVB
-        or al,0x20
-        cmp al,'v'
-        jne .sm
-        mov byte [svesa],1              ; V: in VESA mode 101h (enhanced functions on)
-        inc si
-        jmp .so
-.sm:    cmp al,'m'
-        jne .sb
-        mov byte [smmio],1              ; M: through the new MMIO, in VESA mode 101h
-        mov byte [svesa],1
-        inc si
-        jmp .so
-.sb:    cmp al,'b'
-        jne .sk
-        mov byte [sbyte],1              ; B: by byte reads
-        inc si
-        jmp .so
+        jmp .sk
 .lab:   mov di,label                    ; copy the label up to CR, 60 characters
         mov cx,60
 .lc:    lodsb
@@ -122,7 +102,7 @@ start:  cld
         stosb
         loop .lc
 .ld:    mov byte [di],0
-        cmp byte [sflag],0              ; /S: say so before the snapshot, with the registers as found
+        cmp byte [mflag],0              ; /M: say so before the snapshot, with the registers as found
         je .sn
         mov dx,s_rdmm
         mov ah,9
@@ -413,11 +393,7 @@ snapshot:
 .pe:    call crlf
         cmp byte [mmok],0               ; MM8180-MM81FC, read by streams
         je .ne
-        mov si,s_mmsrc                  ; MMSRC: the path and the reads that gave them
-        call str
-        cmp byte [smmio],0
-        je .ow
-        mov si,s_new
+        mov si,s_mmsrc                  ; MMSRC: where they were read
         call str
         mov eax,[mmbase]
         add eax,0x8180
@@ -425,23 +401,11 @@ snapshot:
         mov si,s_i15
         call str
         cmp byte [mmerr],0
-        je .sd
+        je .se
         mov si,s_i15e
         call str
         mov al,[mmerr]
         call hex2
-        jmp .sd
-.ow:    mov si,s_old
-        call str
-        mov si,s_w16
-        cmp byte [sbyte],0
-        je .ow2
-        mov si,s_w8
-.ow2:   call str
-.sd:    cmp byte [svesa],0
-        je .se
-        mov si,s_m101
-        call str
 .se:    call crlf
         mov si,mmbuf
         mov bl,0x80
@@ -477,137 +441,35 @@ snapshot:
 .ne:    call crlf
         ret
 
-; streams - with /S on a Trio64V+, the Streams Processor registers of the data book (mmtab: 22 of the
-; 32 dwords from MM8180 to MM81FC, V+ table A-6) into mmbuf, [mmhave] = 1 for each, [mmok] = 1.
-; Through the Trio64-type MMIO window: CR53 bits 5-3 = 010b puts them at A000:8180h-81FFh (V+
-; 15.3.1, CR53). Each register as two 16-bit reads (15.3.1: 16-bit reads there; 32-bit accesses only
-; as writes), or with /SB as four byte reads (the access DDCREAD makes to MMFF20 on both V+ boards).
-; The window is opened for one register at a time, with the interrupts off, and closed (CR53 as
-; found) before anything else is touched. First a control read of MMFF20 (DDCREAD's register).
-; Before each step a marker shows in the top right corner of a colour text screen, written to
-; video memory while the window is closed: 1 before the CR53 read, F the MMFF20 control read, then
-; MMxxxx the register; the six cells are put back after the reads. So a hang shows the step it
-; stopped at. Builds that read all 32 dwords at once hung the STB Powergraph 64 (6 December 2026).
-; /SV: the reads in VESA mode 101h, set by 4F02h 8101h (the enhanced functions on, 4AE8h bit 0 =
-; 1; the video memory kept), then mode 03h by AH=00h; no markers there. The mode set writes no
-; MM81xx register. Called by snapshot while the S3 registers are unlocked (CR39 = A5h opens CR53),
-; before it puts the locks and the CRTC index back. Keeps DI.
+; streams - with /M on a Trio64V+, the Streams Processor registers of the data book (mmtab: 22 of the
+; 32 dwords from MM8180 to MM81FC, V+ table A-6) into mmbuf, [mmhave] = 1 for each, [mmok] = 1:
+; VESA mode 101h, the copies (mmnew), mode 03h. The header says why the new MMIO and not the
+; Trio64-type window. Called by snapshot after its reads, while the S3 registers are unlocked,
+; before it puts the locks and the indexes back. Keeps DI.
 streams:
-        cmp byte [sflag],0
+        cmp byte [mflag],0
         je .x
         cmp byte [chip],CHIP_T64VP
         jne .x
         push di
-        pushf                           ; the caller's IF, for mmclose
-        pop ax
-        and ax,0x0200
-        mov [ifl],ax
-        cmp byte [svesa],0
-        je .nv
-        mov ax,0x4F02                   ; /SV: VESA mode 101h, memory kept
+        mov ax,0x4F02                   ; VESA mode 101h, memory kept: the enhanced functions on
         mov bx,0x8101
         int 0x10
         call unlockx                    ; a mode set leaves the locks as found; open them again
-.nv:    mov word [pgoff],0xFFFF         ; the progress cells: colour text modes 02h and 03h only
-        push es
-        xor ax,ax
-        mov es,ax
-        mov al,[es:0x449]
-        mov cx,[es:0x44E]               ; the page's start in B800h
-        pop es
-        cmp byte [svesa],0
-        jne .np
-        cmp al,2
-        jb .np
-        cmp al,3
-        ja .np
-        test byte [misc],1
-        jz .np
-        add cx,2*74                     ; row 0, columns 74-79
-        mov [pgoff],cx
-        mov ax,0xB800
-        mov fs,ax
-        mov si,cx
-        mov di,pgsave
-        mov cx,6
-.sv:    mov ax,[fs:si]
-        mov [di],ax
-        add si,2
-        add di,2
-        loop .sv
-.np:    cmp byte [smmio],0
-        je .old
-        call mmnew                      ; /SM: the new MMIO
-        jmp .rd
-.old:   mov ax,0xA000
-        mov gs,ax
-        mov al,'1'                      ; step 1: before the CR53 read
-        call step
-        mov al,0x53
-        call rdcr
-        mov [cr53],ah
-        mov al,'F'                      ; control: MMFF20, as DDCREAD reads it
-        call step
-        call mmopen
-        mov al,[gs:0xFF20]
-        call mmclose
-        mov si,mmtab
-.r:     lodsw
-        or ax,ax
-        jz .rd
-        mov bx,ax
-        call progress                   ; the window is closed here
-        mov di,bx                       ; DI = its dword in mmbuf
-        sub di,0x8180-mmbuf
-        call mmopen
-        cmp byte [sbyte],0
-        jne .b
-        mov ax,[gs:bx]                  ; 16-bit reads (V+ 15.3.1)
-        mov [di],ax
-        mov ax,[gs:bx+2]
-        mov [di+2],ax
-        jmp .h
-.b:     mov al,[gs:bx]                  ; /SB: byte reads
-        mov [di],al
-        mov al,[gs:bx+1]
-        mov [di+1],al
-        mov al,[gs:bx+2]
-        mov [di+2],al
-        mov al,[gs:bx+3]
-        mov [di+3],al
-.h:     call mmclose
-        sub bx,0x8180
-        shr bx,2
-        mov byte [mmhave+bx],1
-        jmp .r
-.rd:    mov di,[pgoff]                  ; the progress cells back
-        cmp di,0xFFFF
-        je .nr
-        mov si,pgsave
-        mov cx,6
-.rs:    mov ax,[si]
-        mov [fs:di],ax
-        add si,2
-        add di,2
-        loop .rs
-.nr:    mov byte [mmok],1
-        cmp byte [svesa],0
-        je .ne
-        mov ax,0x0003                   ; /SV: back to text
+        call mmnew
+        mov byte [mmok],1
+        mov ax,0x0003                   ; back to text
         int 0x10
         call unlockx
-.ne:    pop di
+        pop di
 .x:     ret
 
-; mmnew - /SM: the registers of mmtab through the new MMIO, at BAR0 + 01000000h + offset (V+ 15.3.2,
-; table 15-2: the Streams Processor registers at 01008180h-010081FFh), the MMIO the display driver
-; uses. Each register is copied as two words by INT 15h AH=87h (xfer), which a memory manager such
-; as EMM386 carries out for a program in V86 mode. For the copies CR53 bits 4-3 = 01b (new MMIO)
-; and CR58 bit 4 = 1 (linear addressing), the chip's PCI power-on state (POST-50 (a), (b)); then
-; both as found. The Trio64-type window gave different values with 16-bit and byte reads of the
-; same state on the STB (6 December 2026), so this path is the check. [mmbase] = BAR0 + 01000000h;
-; [mmerr] = AH of a failed copy (the registers after it are not read), 0 when every copy worked.
-; Keeps DI.
+; mmnew - the registers of mmtab through the new MMIO, at BAR0 + 01000000h + offset (V+ 15.3.2,
+; table 15-2: the Streams Processor registers at 01008180h-010081FFh), each copied as two words by
+; INT 15h AH=87h (xfer). For the copies CR53 bits 4-3 = 01b (new MMIO) and CR58 bit 4 = 1 (linear
+; addressing), the chip's PCI power-on state (POST-50 (a), (b)); then both as found.
+; [mmbase] = BAR0 + 01000000h; [mmerr] = AH of a failed copy (the registers after it are not
+; read), 0 when every copy worked. Keeps DI.
 mmnew:  push di
         mov bx,[chipbx]                 ; BAR0, PCI configuration 10h
         mov di,0x10
@@ -705,36 +567,8 @@ xfer:   push si
         pop si
         ret
 
-; mmopen - interrupts off, CR53 bits 5-3 = 010b: the Trio64-type MMIO window at A8000h-AFFFFh.
-; mmclose - CR53 as found ([cr53]), then the caller's IF ([ifl]). Both keep all registers.
-mmopen: cli
-        push ax
-        push dx
-        mov ah,[cr53]
-        and ah,0xC7
-        or ah,0x10
-        mov al,0x53
-        mov dx,[crtc]
-        out dx,ax
-        pop dx
-        pop ax
-        ret
-mmclose:
-        push ax
-        push dx
-        mov ah,[cr53]
-        mov al,0x53
-        mov dx,[crtc]
-        out dx,ax
-        pop dx
-        pop ax
-        test word [ifl],0x0200
-        jz .x
-        sti
-.x:     ret
-
-; unlockx - CR38 = 48h, CR39 = A5h, SR08 = 06h again after a mode set of /SV (snapshot puts the
-; values it found back at its end). Keeps all registers but the flags.
+; unlockx - CR38 = 48h, CR39 = A5h, SR08 = 06h again after the mode sets of streams (snapshot
+; puts the values it found back at its end). Keeps all registers but the flags.
 unlockx:
         push ax
         push dx
@@ -749,58 +583,6 @@ unlockx:
         pop dx
         pop ax
         ret
-
-; step - the character in AL alone in the progress cells, white on red (the steps before the
-; reads: a hang shows the last step reached). Keeps all registers.
-step:   cmp word [pgoff],0xFFFF
-        je .x
-        push ax
-        push cx
-        push di
-        mov di,[pgoff]
-        mov ah,0x4F
-        mov [fs:di],ax
-        mov ax,0x4F20
-        mov cx,5
-.c:     add di,2
-        mov [fs:di],ax
-        loop .c
-        pop di
-        pop cx
-        pop ax
-.x:     ret
-
-; progress - "MMxxxx" for the offset in BX, white on red, in the six cells at FS:[pgoff] (none
-; when [pgoff] = FFFFh). Keeps all registers.
-progress:
-        cmp word [pgoff],0xFFFF
-        je .x
-        push ax
-        push bx
-        push cx
-        push di
-        mov di,[pgoff]
-        mov ax,0x4F4D                   ; 'M', white on red
-        mov [fs:di],ax
-        mov [fs:di+2],ax
-        add di,4
-        mov cx,4
-.d:     rol bx,4
-        mov al,bl
-        and al,15
-        add al,'0'
-        cmp al,'9'
-        jbe .o
-        add al,7
-.o:     mov ah,0x4F
-        mov [fs:di],ax
-        add di,2
-        loop .d
-        pop di
-        pop cx
-        pop bx
-        pop ax
-.x:     ret
 
 rdcr:   mov dx,[crtc]                   ; CR index AL -> AH (index register left at AL)
         out dx,al
@@ -860,14 +642,9 @@ s_pci   db 'PCI00:',0
 s_na    db ' n/a',0
 s_mm    db 'MM81',0
 s_mmno  db '--------',0
-s_mmsrc db 'MMSRC: ',0
-s_new   db 'new MMIO ',0
+s_mmsrc db 'MMSRC: new MMIO ',0
 s_i15   db ' by INT 15h AH=87h',0
 s_i15e  db ', error ',0
-s_old   db 'Trio64-type window A8180, ',0
-s_w16   db '16-bit reads',0
-s_w8    db 'byte reads',0
-s_m101  db ', in mode 101h',0
 ; the Streams Processor registers of the data book (V+ table A-6), 0 ends
 mmtab   dw 0x8180,0x8184,0x8190,0x8194,0x8198,0x81A0
         dw 0x81C0,0x81C4,0x81C8,0x81CC,0x81D0,0x81D4,0x81D8,0x81DC
@@ -877,11 +654,8 @@ s_ok    db 'VGAREGS ',VERSION,': snapshot appended to VGAREGS.TXT',13,10,'$'
 s_ferr  db 'VGAREGS ',VERSION,': cannot write VGAREGS.TXT',13,10,'$'
 s_use   db 'VGAREGS ',VERSION,' - Trio64-family register snapshot, appended to VGAREGS.TXT',13,10
         db '  VGAREGS [label]      one snapshot with an optional label (up to 60 characters)',13,10
-        db '  VGAREGS /S [label]   the same, with the Trio64V+ Streams Processor registers',13,10
-        db '  VGAREGS /SB [label]  as /S, by byte reads',13,10
-        db '  VGAREGS /SV [label]  as /S, read in VESA mode 101h, then mode 03h',13,10
-        db '  VGAREGS /SVB [label] /SV by byte reads',13,10
-        db '  VGAREGS /SM [label]  as /SV, through the new MMIO (INT 15h AH=87h)',13,10
+        db '  VGAREGS /M [label]   the same, with the Trio64V+ Streams Processor registers',13,10
+        db '                       (new MMIO, INT 15h AH=87h; sets mode 101h, then mode 03h)',13,10
         db '  VGAREGS /H, /?, /HELP  this help',13,10
         db 'For the Windows 9x desktop use VGAREGSW.EXE (same format).',13,10,'$'
 misc    db 0
@@ -893,17 +667,11 @@ cr39    db 0
 sr08    db 0
 crtc    dw 0x3D4
 cr53    db 0
-sflag   db 0
-sbyte   db 0
-svesa   db 0
-smmio   db 0
+mflag   db 0
 mmerr   db 0
 cr58    db 0
 mmbase  dd 0
 gdt     times 48 db 0
-ifl     dw 0
-pgoff   dw 0xFFFF
-pgsave  times 6 dw 0
 mmhave  times 32 db 0
 mmok    db 0
 mmbuf   times 32 dd 0
