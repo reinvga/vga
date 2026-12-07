@@ -147,6 +147,14 @@ most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz
 resolution table (T32/64 1.6) has 1024x768x32 and 1280x1024x16 only interlaced. A mode that needs
 2 MB is listed on a 1 MB card too, with ModeAttributes D0 = 0, and 4F02h refuses it.
 
+A VESA mode's pixel clock goes into SR12/SR13 before MISC selects it (clock select 11b), and the
+SR15 bit 5 pulse then loads it (MODE-121). With SR15 bit 1 = 1 the MISC write loads SR12/SR13 by
+itself, so they hold the mode's values by then, whatever a program left there. Written after
+MISC, as before ROM 0.9.13, the PLL ran for a moment on the old values, 00h/00h after POST; on the
+Hercules Terminator 64 that stopped the PLL (no sync until the next POST) whenever the mode set
+ran slowly, single-stepped by `VGALOG /T` in DOS or under Windows 98 (issue #320). POST also puts
+a valid clock there (the POST table below). Checked by the emulator test `dclk_load`.
+
 The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below the 40 MHz above
 which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
 both stay 0 (spec C open question 18, Q-2026-11-24-5; issue #232; at a pixel clock above 40 MHz
@@ -240,7 +248,7 @@ AX = 004Fh.
 | --- | --- |
 | Power-up pause | Waits at least 2 ms before the first access to the chip |
 | Wake, unlock, identify | Wakes the chip through 3C3h, unlocks the S3 registers and identifies the chip by CR2D-CR2F |
-| Pixel clock PLL | Restarts the PLL: off for at least 10 ms, on, then 10 ms to settle |
+| Pixel clock PLL | Restarts the PLL: off for at least 10 ms, on, then 10 ms to settle (#182). Puts a valid pixel clock in SR12/SR13 (61h/28h, 25.057 MHz), not loaded: the chip leaves 00h/00h there, and a MISC write with clock select 11b loads them (#320) |
 | Memory clock | Loads the build's `MCLK`, after any running graphics engine command has finished |
 | Memory size | Finds 1, 2 or 4 MB, within each chip's data book limits |
 | Sign-on | Two lines: the ROM name, version and commit; then the chip, its revision, the memory size and type, and the memory clock. Held on screen for about 2 s |

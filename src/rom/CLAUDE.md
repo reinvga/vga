@@ -235,6 +235,19 @@ What the cards showed that the data book and the emulators do not; each comes wi
   ROMs that ruled causes out, then the SR14 bit typed in DEBUG. `post_dclk_pll`
   ([post/chip.inc](post/chip.inc)) does it on every chip (owner); the emulator models such a board
   with `Machine.dclk_dead` (rom_test `dclk_pll`). Issue #182.
+- The pixel clock PLL never runs on an invalid SR12/SR13. With SR15 bit 1 = 1 a MISC write with
+  clock select 11b loads SR12/SR13 into the PLL (T64-PLL-1, POST-24). The VESA mode set wrote MISC
+  before the mode's SR12/SR13, so the PLL ran for a moment on what they held, after POST 00h/00h
+  (N = 0, a VCO of about 14 MHz). At full speed that lasted microseconds; single-stepped by
+  `VGALOG /T` (DOS, or Windows 98 with it in AUTOEXEC.BAT) it stopped the Hercules Terminator 64's
+  PLL on almost every 103h mode set: no sync, the monitor's LED amber, and in Windows the machine
+  frozen, until the next POST (as #182). The STB Powergraph 64 never showed it. Found with test ROMs
+  on the card: one per suspect change since the last good Windows run, then `VGALOG /T` and
+  `VBESHOW 103` in plain DOS, then POST writing a valid SR12/SR13 (the picture on every try). Now
+  POST writes 61h/28h there (25.057 MHz, not loaded while MISC selects a fixed clock), and
+  `load_dclk` ([mode/s3regs.inc](mode/s3regs.inc)) writes the mode's own SR12/SR13 before MISC in
+  every VESA mode set (MODE-121's order), whatever a program left there; rom_test `dclk_load`.
+  Issue #320.
 - The mode set touches the graphics engine first (4AE8h, the 9AE8h idle wait, CR40), before MISC
   and the other registers. Under Windows 98 the full-screen DOS box switch calls AX=0083h, and on
   the Trio64V+ (the STB and the Hercules) MISC read Windows' 2Fh (its 40 MHz clock in SR12/SR13)

@@ -804,6 +804,25 @@ class Machine:
             if not v & 1:
                 self.r['dclk_dead'] = False
 
+    def _sr15(self, v: int) -> None:
+        """An SR15 write: bit 5 going to 1 loads the DCLK PLL from SR12/SR13 at once, bit 1 going to 1
+        after a while, both only with MISC clock select 11b (T64-PLL-1, MODE-121)."""
+        old = self.r['seq'].get(0x15, 0)
+        if self.r['misc'] & 0x0C == 0x0C and v & ~old & 0x22:
+            self._dclk_load('SR15 %02Xh' % v)
+
+    def _dclk_load(self, why: str) -> None:
+        """The DCLK PLL loads SR12/SR13. A setting that is no valid PLL setting (N or M 0, PLL-2; the VCO
+        outside 135-270 MHz, PLL-1) goes to Machine.pll_bad with the time and CS:IP: on the Hercules
+        Terminator 64 the PLL stopped on 00h/00h when the next load came late (a single-stepped mode
+        set, issue #320). tests.py fails any test that leaves an entry."""
+        s12, s13 = self.r['seq'].get(0x12, 0), self.r['seq'].get(0x13, 0)
+        n, m = s12 & 0x1F, s13 & 0x7F
+        if n and m and 135 <= 14.31818 * (m + 2) / (n + 2) <= 270:
+            return
+        cs, ip = self.mu.reg_read(UC_X86_REG_CS), self.mu.reg_read(UC_X86_REG_IP)
+        Machine.pll_bad.append('%s loaded SR12/SR13 %02Xh/%02Xh at %04X:%04X' % (why, s12, s13, cs, ip))
+
     def _out_first(self, port: int, size: int, val: int) -> bool:
         """The OUTs _out takes before the card's registers: MMFF20's I/O port (attach_ddc), the
         driver put-back at 4AE8h, the video subsystem enable (3C3h or 46E8h), and the VGA ports while
@@ -869,6 +888,8 @@ class Machine:
                 else:
                     if r['si'] == 0x14:
                         self._sr14(v)
+                    if r['si'] == 0x15:
+                        self._sr15(v)
                     r['seq'][r['si']] = v
                     self._wcfg_cache = None
                     if r['si'] == 4:
@@ -890,7 +911,10 @@ class Machine:
                 elif not (r['ai'] & 0x1F < 0x10 and self._dclk_stopped()):
                     r['atc'][r['ai'] & 0x1F] = v        # no DCLK: AR00-AR0F take no write (765_007)
                 r['aff'] ^= 1
-            elif p == 0x3C2: r['misc'] = v
+            elif p == 0x3C2:
+                r['misc'] = v
+                if v & 0x0C == 0x0C and r['seq'].get(0x15, 0) & 0x02:
+                    self._dclk_load('MISC %02Xh with SR15 bit 1' % v)
             elif p == 0x3C6: r['pel'] = v
             elif p in (0x3DA, 0x3BA): r['feat'] = v
             elif p == 0x3C8:
@@ -1832,6 +1856,7 @@ class Machine:
     setup_3c3 = False                                   # the board's setup register is 3C3h (CR65 = 04h at
                                                         # reset; the DSP-3364P, issue #58): the chip ignores
                                                         # 3B0h-3DFh, reads FFh there, until 3C3h bit 0 = 1
+    pll_bad: list[str] = []                             # invalid DCLK PLL loads seen (_dclk_load, #320)
     dclk_dead = False                                   # the DCLK PLL does not run after power-on until SR14
                                                         # bit 0 goes 1, then 0 (the Hercules Terminator 64 at
                                                         # some power-ons, issue #182): 3DAh stands at 01h,

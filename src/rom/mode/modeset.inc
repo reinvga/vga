@@ -99,6 +99,7 @@ program_mode:
         call s3_vga_writable    ; POST-35
         MOD_SR 0x01, 0x00, 0x20 ; screen off (SR01 bit 5) until the end (MODE-140)
         call load_engine        ; 4AE8h first, before MISC (issue #220; mode/s3regs.inc)
+        call load_dclk          ; a VESA mode's SR12/SR13 before MISC (MODE-121; mode/s3regs.inc)
         call mode_entry         ; ES:SI = the parameter table entry
         call load_seq_misc      ; MISC and the sequencer (MODE-141, B00-8)
         call load_crtc          ; CR00-CR18
