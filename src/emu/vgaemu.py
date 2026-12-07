@@ -321,6 +321,11 @@ class DdcMonitor:
         return self.sda_out
 
 
+# The Streams Processor registers the Trio64V+ data book lists (table A-6); the other dwords from
+# MM8180 to MM81FC are not registers (attach_streams counts reads of them in streams_undef).
+STREAMS_REGS = frozenset((0x8180, 0x8184, 0x8190, 0x8194, 0x8198, 0x81A0) + tuple(range(0x81C0, 0x8200, 4)))
+
+
 class DdcLines:
     """The state of Machine.attach_ddc: mmff20 (the bits written, 13h mask), writes (each value
     written), the monitor (or None) and gate (the board connects the lines only while CR5C bits 1-0
@@ -425,6 +430,8 @@ class Machine:
         self._wcfg_cache: Any = None                         # decoded GC/SR state of _vwrite, None when stale
         self._frame_cache: Any = None                        # frame() of _retrace, None when registers changed
         self.ddc: DdcLines | None = None                     # the DDC lines, None until attach_ddc()
+        self.streams: dict[int, int] | None = None           # MM8180-MM81FC, None until attach_streams()
+        self.streams_undef = 0                               # reads between them (STREAMS_REGS)
 
     def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
         """Model the serial port register MMFF20 and the board's DDC lines (off by default: a Machine
@@ -462,13 +469,32 @@ class Machine:
             self.mu.hook_add(UC_HOOK_MEM_WRITE, wr, None, base - 3, base)
         return d
 
-    def _ddc_mmio(self) -> int | None:
-        """The linear address of MMFF20 in the Trio64-type MMIO window (CR53), None while it is off."""
+    def attach_streams(self, regs: dict[int, int] | None = None) -> dict[int, int]:
+        """Model the Trio64V+ Streams Processor registers MM8180-MM81FC (db018 section 21; issue #314) as
+        32 dwords of plain storage, keyed by their offset (8180h-81FCh): regs, the others 0. Reached
+        only through the new MMIO by INT 15h AH=87h (_streams_move), as VGAREGS /M reads them; the
+        Trio64-type window is not modelled for them (on the STB it hung in mode 03h and gave wrong
+        bytes in mode 101h, 6 December 2026). Nothing here acts on the picture. Only on a chip with
+        MMFF20 (the V+ family); else ValueError."""
+        if not CHIPS[Machine.chip]['mmff20']:
+            raise ValueError('%s has no Streams Processor' % CHIPS[Machine.chip]['name'])
+        st = self.streams = {o: 0 for o in range(0x8180, 0x8200, 4)}
+        st.update(regs or {})
+        return st
+
+    def _mmio_base(self) -> int | None:
+        """The base of the Trio64-type MMIO window (CR53): A0000h or B0000h (the registers at base +
+        their offset), None while it is off."""
         c53 = self.r['crtc'].get(0x53, 0)
         sel = c53 >> 3 & 3
         if sel == 2:
-            return 0xBFF20 if c53 & 0x20 else 0xAFF20
-        return 0xAFF20 if sel == 3 else None
+            return 0xB0000 if c53 & 0x20 else 0xA0000
+        return 0xA0000 if sel == 3 else None
+
+    def _ddc_mmio(self) -> int | None:
+        """The linear address of MMFF20 in the Trio64-type MMIO window (CR53), None while it is off."""
+        base = self._mmio_base()
+        return None if base is None else base | 0xFF20
 
     def _ddc_hit(self, addr: int, size: int) -> bool:
         """A read of addr..addr+size-1 touches MMFF20 (or FF21h-FF23h) in the open MMIO window."""
@@ -1222,7 +1248,8 @@ class Machine:
                 uc.reg_write(UC_X86_REG_AX, self.keys.pop(0) if self.keys else 0x1C0D)
                 return
             if n == 0x15 and ah == 0x87:
-                self._ret_cf(uc, 1, ax=0x8600)
+                if not self._streams_move(uc):
+                    self._ret_cf(uc, 1, ax=0x8600)
                 return
         if n == 0x1A and ah == 0xB1:
             self._pcibios(uc)
@@ -1304,6 +1331,33 @@ class Machine:
         ax = self._reg(UC_X86_REG_AX)
         uc.reg_write(UC_X86_REG_AX, (ax & 0x00FF) | (0 if ok else 0x8600))
         self._ret_cf(uc, 0 if ok else 1)
+
+    def _streams_move(self, uc: Any) -> bool:
+        """INT 15h AH=87h for one case only: a copy out of the Streams Processor registers in the new
+        MMIO (V+ 15.3.2, table 15-2: BAR0 + 01008180h-010081FFh, while CR53 bits 4-3 = 01b or 11b) of
+        an attach_streams model, to conventional memory. The GDT at ES:SI as the BIOS call takes it
+        (source descriptor at +10h, destination at +18h, base bytes 2-4 and 7), CX words. Returns
+        False for anything else, which stays "not supported" (no linear frame buffer in the model).
+        Reads between the registers of table A-6 count in streams_undef."""
+        st = self.streams
+        if st is None or (self.r['crtc'].get(0x53, 0) >> 3 & 3) not in (1, 3):
+            return False
+        gdt = self._reg(UC_X86_REG_ES) * 16 + self._reg(UC_X86_REG_SI)
+        def base(d: int) -> int:
+            b = bytes(uc.mem_read(gdt + d, 8))
+            return b[2] | b[3] << 8 | b[4] << 16 | b[7] << 24
+        src, dst, n = base(0x10), base(0x18), 2 * self._reg(UC_X86_REG_CX)
+        mm = (self._pci_read(0x10) & 0xFFFFFFF0) + 0x01000000
+        if not (mm + 0x8180 <= src and src + n <= mm + 0x8200 and dst + n <= 0xA0000):
+            return False
+        out = bytearray()
+        for a in range(src - mm, src - mm + n):
+            if a & ~3 not in STREAMS_REGS:
+                self.streams_undef += 1
+            out.append(st[a & ~3] >> 8 * (a & 3) & 0xFF)
+        uc.mem_write(dst, bytes(out))
+        self._ret_cf(uc, 0, ax=self._reg(UC_X86_REG_AX) & 0x00FF)
+        return True
 
     def _ret_cf(self, uc: Any, cf: int | bool, ax: int | None = None) -> None:
         """Return from an emulated call with CF = cf, and AX = ax if given."""

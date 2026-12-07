@@ -248,6 +248,10 @@ Tests
   vgaregs_plain    VGAREGS and VGAREGSW without a Trio64-family PCI device (#269): no SR or CR data
                    register written (no S3 lock touched), SR00-04, CR00-18 and GR00-08 read as the
                    model holds them, "--" for the rest, the same snapshot from both
+  vgaregs_streams  VGAREGS /M on the Trio64V+ (#314): the Streams Processor registers of table A-6
+                   from the emulator's model (vgaemu attach_streams) through the new MMIO by INT 15h
+                   AH=87h, an MMSRC line and four MM81xx lines as the model holds them; mode 03h and
+                   the locks as found after; without /M, and on the other chips, no MM line
   ddcread          DDCREAD.COM (issue #282) with the emulator's MMFF20 and DDC2 monitor model (vgaemu
                    attach_ddc, DdcMonitor) on the Trio64V+, V2 and UV+: every pass reads the monitor's
                    128 bytes (sum 00, header ok); with no monitor NACK at A0h in every pass; on a board
@@ -363,7 +367,7 @@ import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, tim
 from typing import Any, Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vgaemu import ComResult, DdcMonitor, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
+from vgaemu import STREAMS_REGS, ComResult, DdcMonitor, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_INSN, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_EBP, UC_X86_REG_IP, UC_X86_REG_SI, UC_X86_REG_DI, UC_X86_REG_BP,
@@ -3675,6 +3679,54 @@ def t_vgalog_win(c: Ctx) -> str:
     return '%d far calls through %04X:%04X, %d records' % (n, rsg, rof, len(far))
 
 
+def t_vgaregs_streams(c: Ctx) -> str:
+    """VGAREGS /M reads the Trio64V+ Streams Processor registers of table A-6 (issue #314) through the
+    new MMIO (V+ 15.3.2, table 15-2: BAR0 + 01000000h + offset) by INT 15h AH=87h copies (vgaemu
+    _streams_move), in VESA mode 101h, and prints an MMSRC line with the address, then four lines
+    MM8180/MM81A0/MM81C0/MM81E0 of eight dwords after PCI00, "--------" for the dwords between the
+    registers, which are not read. The expected values are those the model holds (a pattern unlike any
+    register's reset value). After it: mode 03h, CR53 bits 4-3 and CR58 bit 4 = 0 (mode 03h's own
+    values), the locks and the indexes as found. Without /M, or on a chip without the Streams
+    Processor, no MMSRC or MM81xx line and no copy."""
+    com = c.tool('VGAREGS.COM')
+    m = c.machine()
+    vplus = Machine.chip == 'vplus'
+    want = {o: 0x1000_0000 * (o >> 2 & 7) + 0x0101_0101 * (o >> 2 & 0x1F) + o for o in range(0x8180, 0x8200, 4)}
+    if vplus:
+        m.attach_streams(want)
+    plain = m.run_com(com, 'no streams')
+    check(plain.exit == ('exit', 0) and b'\r\nMM' not in plain.files['VGAREGS.TXT'] and b'MM8180' not in bytes(plain.stdout),
+          'VGAREGS without /M: exit %s, MM lines or the reading line' % (plain.exit,))
+    before = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39))
+    r = m.run_com(com, '/M streams')
+    check(r.exit == ('exit', 0), 'VGAREGS /M ended with %s' % (r.exit,))
+    lines = r.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
+    open(os.path.join(c.logs, 'VGAREGS-STREAMS.TXT'), 'wb').write(r.files['VGAREGS.TXT'])
+    after = (m.r['si'], m.r['gi'], m.r['ci'], m.r['crtc'].get(0x38), m.r['crtc'].get(0x39))
+    check(before == after, 'indexes or locks changed: %s -> %s' % (before, after))
+    check(lines[0].endswith('[streams] DOS'), 'label with /M: %r' % lines[0])
+    mm = [l for l in lines if l.startswith('MM')]
+    if not vplus:
+        check(not mm, 'MM lines on the %s: %s' % (Machine.chip, mm[:1]))
+        return 'no MM line on the %s' % CHIPS[Machine.chip]['name']
+    def cell(o: int) -> str:
+        return '%08X' % want[o] if o in STREAMS_REGS else '--------'
+    exp = ['MM81%02X: ' % (0x80 + 0x20 * k) + ' '.join(cell(0x8180 + 0x20 * k + 4 * i) for i in range(8))
+           for k in range(4)]
+    pci = next(i for i, l in enumerate(lines) if l.startswith('PCI00:'))
+    src = 'MMSRC: new MMIO %08X by INT 15h AH=87h' % ((int(lines[pci].split()[5], 16) & 0xFFFFFFF0) + 0x01008180)
+    check(lines[pci + 1] == src and lines[pci + 2:pci + 6] == exp and lines[pci + 6] == '',
+          'MMSRC and MM81xx lines after PCI00:\n%s\nexpected\n%s' % ('\n'.join(lines[pci + 1:pci + 7]),
+                                                                    '\n'.join([src] + exp)))
+    check(m.streams == want, 'VGAREGS wrote a Streams Processor register')
+    check(m.streams_undef == 0, 'VGAREGS read %d times between the registers of table A-6' % m.streams_undef)
+    check(b'reading MM8180-MM81FC' in bytes(r.stdout), 'VGAREGS /M printed no "reading MM8180-MM81FC" line')
+    check(m.r['crtc'].get(0x53, 0) & 0x18 == 0 and m.r['crtc'].get(0x58, 0) & 0x10 == 0 and m.mem(0x449, 1) == b'\x03',
+          'after /M: CR53 %02Xh, CR58 %02Xh (MMIO or linear addressing left on), mode %s' % (
+              m.r['crtc'].get(0x53, 0), m.r['crtc'].get(0x58, 0), m.mem(0x449, 1).hex()))
+    return 'MMSRC and 4 MM81xx lines as the model holds them, mode 03h after'
+
+
 def t_vgaregs(c: Ctx) -> str:
     """VGAREGS (DOS) and VGAREGSW (Win32, run on the same register model) write the same snapshot of SR, CR,
     GR and PCI, leave indexes and locks as found, and VGAREGSW /W logs register changes."""
@@ -6822,7 +6874,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -6886,7 +6938,7 @@ TAGS = {
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',
