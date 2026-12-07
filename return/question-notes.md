@@ -488,3 +488,24 @@ and 60 MHz is above the limit too.
 
 **Plan while open:** nothing changes in the ROM. Card runs of a 60 MHz pair (bit off and on) on the
 VI-940 and the DSP-3364P gather more evidence for the answer.
+
+### Q-2026-12-07-1: the Trio64V+ overlay after a desktop mode change (open, 7 December 2026)
+
+**Background:** issues #297, #313 and #314. On 7 December 2026 the owner reproduced both faults
+on the STB with ROM 0.9.12 and found neither with the card's own BIOS. Only that pass or fail
+result was used. The VGALOG and VGAREGS files of the stock BIOS run were deleted unread
+([cleanroom-process.md](../cleanroom-process.md): the clean side does not read the results of runs of the vendor BIOSes). The
+#297 bar shows with no INT 10h call at the switch to full screen, so the cause is state the ROM
+leaves, not what it does at that moment. The first suspect is CR53 = 00h in the mode set (MODE-152,
+CONV-15): it turns off the new MMIO (bit 3), through which the driver reaches the Streams
+Processor. Overlay writes the driver makes before it turns it on again would be lost. MODE-152 gives
+its reason for bit 4 only (the MMIO window over A0000h-AFFFFh); the new MMIO sits at the linear base
+plus 16 MB. The other candidates are CR67 bits 3-2 = 00b and the MM8180-MM81FC registers the ROM
+never writes (Q-2026-12-06-1). The VGAREGS `/M` read after Restart in MS-DOS mode that was meant to
+show the Streams Processor after fault B failed (issue #316).
+
+**Plan while open:** no ROM change before the answer or an owner decision. On the card with the
+clean ROM: VGAREGSW `/W` running in Windows during the reproduction, to see whether and when the
+driver sets CR53, CR58 and CR67 again after each mode set; the same steps on the Hercules Terminator
+64. If the driver relies on the new MMIO staying on, a test ROM that keeps CR53 bit 3 as found in a
+VESA mode set while Windows runs (bit 4 still 0) would need an owner decision against MODE-152.
