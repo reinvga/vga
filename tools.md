@@ -138,7 +138,7 @@ S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
-| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; one SKIP line on another chip) |
+| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; in `765` also the Streams Processor registers after POST and after the mode sets, below; one SKIP line on another chip) |
 | `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
 | `/H`, `/?` | the help |
 
@@ -203,6 +203,28 @@ accesses. INFO for a mode the BIOS does not offer or set. On the current ROM eve
 both chips in the emulator and on the Trio64V+ cards (1 MB 765_011, 2 MB 765_012). On the 2 MB Trio64
 cards (764p_013, 764x_003), 107h reads CR54 = 31h after the ROM wrote 30h: WARN 02, cause open
 (issue #311). With /V a D:FIF record a mode. Routine block of `s3_fifo`.
+
+Streams Processor (issue #314): group `765` on the Trio64V+, after its FIFO M lines. S3TESTS reads
+the 22 registers of MM8180-MM81FC as VGAREGS `/M` does (below), through the new MMIO by INT 15h
+AH=87h in a mode with the enhanced functions on; the code is shared
+([src/tools/common/streams.inc](src/tools/common/streams.inc)). It only reads them. The first line,
+`Streams as found, in 101h`, reads them after 4F02h 8101h, as the run before left them, and WARN 01
+when MM81EC is not 3000h, its power-on value, which POST leaves (POST-49; a WARN, as whether a warm
+boot resets it is open question 16). Then one line per mode set, `Streams after mode 03h`, `12h`,
+`13h` (AH=00h, then 4F02h 8101h for the read: in mode 03h a read hung the STB) and `Streams after 4F02
+0101h`, `8111h`, `8114h` (the two a display driver sets at a switch to full screen and back), each
+against the first read: FAIL 01 when MM81EC changed (MODE-153), WARN 02 when another register changed.
+That is a WARN because no rule names the other registers yet (question Q-2026-12-06-1); our ROM
+writes none of them, by POST or by a mode set ([bios.md](bios.md)). Each register is compared in the
+fields the data book defines (section 21): the reserved bits read 1 after a power-on but not always
+later. The line prints `MM81EC=actual(expected)`, and with WARN 02 the first other register that
+changed and how many did. INFO when the mode set is refused or a copy fails (INT 15h's status); after
+an INFO first line, one SKIP line for the mode lines. With /V a D:SPR record a read, with all 22
+values. Expected on the current ROM: PASS on every line. Routine block of `s3_streams`. In the
+emulator the registers start as the STB read them after a power-on (`s3tests.765`), and
+`streams_kept` checks the ROM alone: a pattern in the registers before POST is still there after
+POST and after each of these mode sets, nothing is written through the Trio64-type window either, and
+CR53 is 00h after each.
 
 ### VBESHOW
 
@@ -372,7 +394,8 @@ as an `MMSRC:` line with the address, then four lines `MM8180:`, `MM81A0:`, `MM8
 eight dwords, with `--------` for the dwords between the registers, which it does not read. It reads
 them the way the display driver reaches them, through the new MMIO at BAR0 + 01000000h + offset (data
 book 15.3.2, table 15-2; E5008180h for MM8180 on the STB Powergraph 64). Each register is copied as two
-words by INT 15h AH=87h, which a memory manager such as EMM386 carries out. For the copies it sets
+words by INT 15h AH=87h, which a memory manager such as EMM386 carries out (the code S3TESTS's
+group `765` shares, [src/tools/common/streams.inc](src/tools/common/streams.inc)). For the copies it sets
 VESA mode 101h (the enhanced functions on, the video memory kept) and turns on the new MMIO and linear
 addressing (CR53 bits 4-3 = 01b, CR58 bit 4 = 1, the chip's PCI power-on state). Then it puts CR58
 and CR53 back and sets mode 03h, which clears the screen. Our mode sets write no MM81xx register, so

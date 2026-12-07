@@ -432,6 +432,7 @@ class Machine:
         self.ddc: DdcLines | None = None                     # the DDC lines, None until attach_ddc()
         self.streams: dict[int, int] | None = None           # MM8180-MM81FC, None until attach_streams()
         self.streams_undef = 0                               # reads between them (STREAMS_REGS)
+        self.streams_win_writes = 0                          # bytes written through the Trio64-type window
 
     def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
         """Model the serial port register MMFF20 and the board's DDC lines (off by default: a Machine
@@ -472,14 +473,31 @@ class Machine:
     def attach_streams(self, regs: dict[int, int] | None = None) -> dict[int, int]:
         """Model the Trio64V+ Streams Processor registers MM8180-MM81FC (db018 section 21; issue #314) as
         32 dwords of plain storage, keyed by their offset (8180h-81FCh): regs, the others 0. Reached
-        only through the new MMIO by INT 15h AH=87h (_streams_move), as VGAREGS /M reads them; the
-        Trio64-type window is not modelled for them (on the STB it hung in mode 03h and gave wrong
-        bytes in mode 101h, 6 December 2026). Nothing here acts on the picture. Only on a chip with
-        MMFF20 (the V+ family); else ValueError."""
+        only through the new MMIO by INT 15h AH=87h (_streams_move), as VGAREGS /M and S3TESTS read
+        them; reads through the Trio64-type window are not modelled (on the STB it hung in mode 03h and
+        gave wrong bytes in mode 101h, 6 December 2026). Writes through it are seen: a write to the
+        window's base + 8180h-81FFh while it is open (CR53, _mmio_base) counts each byte in
+        streams_win_writes and lands in the register, so a BIOS that wrote them that way shows (a
+        write through 32-bit addressing is not modelled). Called before post(), it sees POST's
+        writes too. Nothing here acts on the picture. Only on a chip with MMFF20 (the V+ family);
+        else ValueError."""
         if not CHIPS[Machine.chip]['mmff20']:
             raise ValueError('%s has no Streams Processor' % CHIPS[Machine.chip]['name'])
         st = self.streams = {o: 0 for o in range(0x8180, 0x8200, 4)}
         st.update(regs or {})
+
+        def wr(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+            base = self._mmio_base()
+            if base is None:
+                return
+            for a in range(addr, addr + size):
+                o = a - base
+                if 0x8180 <= o < 0x8200:
+                    self.streams_win_writes += 1
+                    sh = 8 * (o & 3)
+                    st[o & ~3] = st[o & ~3] & ~(0xFF << sh) | (val >> 8 * (a - addr) & 0xFF) << sh
+        for b in (0xA8180, 0xB8180):
+            self.mu.hook_add(UC_HOOK_MEM_WRITE, wr, None, b - 3, b + 0x7F)
         return st
 
     def _mmio_base(self) -> int | None:

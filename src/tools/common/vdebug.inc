@@ -64,6 +64,10 @@
 ;                                     predicted refresh (Hz x 10), the total pixels and lines, the
 ;                                     BitsPerPixel, 4F00h's 64 KB blocks, the MCLK (kHz), the bytes
 ;                                     the mode reads (kB/s) and the MCLKs the FIFO lasts (decimal)
+;   D:SPR mode= err= v= ...           S3TESTS's Streams Processor lines (group 765, issue #314), one
+;                                     per read: the mode set before it (below 100h by AH=00h), the
+;                                     status of a failed INT 15h AH=87h copy (00 none), then the 22
+;                                     registers of table A-6 from MM8180 on (-------- not read)
 ;   D:DDC chip= cr55= cr5c= idx= gip=    S3TESTS's DDC wiring probe (Trio32/64/V+, issue #282): the
 ;                                     values found and one General Input Port read (3C8h, CR55 bit 2 = 1);
 ;                                     D:DDCGOP b= gop= g0= gip= g1m= g10m= back= per GOP bit toggled
