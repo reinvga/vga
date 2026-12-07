@@ -252,6 +252,9 @@ Tests
                    from the emulator's model (vgaemu attach_streams) through the new MMIO by INT 15h
                    AH=87h, an MMSRC line and four MM81xx lines as the model holds them; mode 03h and
                    the locks as found after; without /M, and on the other chips, no MM line
+  streams_kept     (emulator only, Trio64V+/V2/UV+ models) the Streams Processor registers (#314) as
+                   found after POST and after AH=00h 03h, 12h, 13h and 4F02h 101h, 8111h, 8114h: none
+                   written (also not through the Trio64-type window), CR53 = 00h after each
   ddcread          DDCREAD.COM (issue #282) with the emulator's MMFF20 and DDC2 monitor model (vgaemu
                    attach_ddc, DdcMonitor) on the Trio64V+, V2 and UV+: every pass reads the monitor's
                    128 bytes (sum 00, header ok); with no monitor NACK at A0h in every pass; on a board
@@ -978,7 +981,17 @@ VALIDATE_GROUPS = ('post', 'core', 'vgamodes', 'biosfn', 'vesamodes', 'vesafn', 
 S3TESTS_GROUPS = ('post', 'core', 'vgamodes', 'vesamodes', 'vesafn', 'bench', 'pass2', '764', '765')
 # S3TESTS's chip groups (issue #293): the model chip each judges; on another chip the group is one SKIP
 CHIP_GROUPS = {'764': ('trio64', r'Group 764: the Trio64 display FIFO M +SKIP: not a Trio64 \(chip\)'),
-               '765': ('vplus', r'Group 765: the Trio64V\+ display FIFO M +SKIP: not a Trio64V\+ \(chip\)')}
+               '765': ('vplus', r'Group 765: the Trio64V\+ display FIFO M, Streams Processor +SKIP: not a Trio64V\+ \(chip\)')}
+# The Trio64V+ Streams Processor registers as the STB Powergraph 64 with the clean ROM read them through
+# the new MMIO after a power-on (VGAREGS /M, 6 and 7 December 2026, the same both times; issue #314):
+# the data book's power-on values where it gives them (V+ 21), but MM8198 = 00000400h and MM81A0 =
+# FFFFFFFFh, and the reserved bits read 1. S3TESTS's group 765 runs on these on the Trio64V+ model
+STREAMS_STB_POWER_ON = {
+    0x8180: 0, 0x8184: 0, 0x8190: 0, 0x8194: 0, 0x8198: 0x0000_0400, 0x81A0: 0xFFFF_FFFF,
+    0x81C0: 0x0FFF_D050, 0x81C4: 0x0FFF_FFFF, 0x81C8: 0x0FFF_01F0, 0x81CC: 0x0FFF_FF00,
+    0x81D0: 0x0FFF_FFFF, 0x81D4: 0x0FFF_FFFF, 0x81D8: 0x0FFF_FFFF, 0x81DC: 0x1FFF_FFFF,
+    0x81E0: 0x1FFF_F800, 0x81E4: 0x1FFF_F800, 0x81E8: 0x1FFF_F000, 0x81EC: 0x1FF0_3000,
+    0x81F0: 0x1FFF_37FF, 0x81F4: 0x1FFF_37FF, 0x81F8: 0x1FFF_37FF, 0x81FC: 0x1FFF_37FF}
 TOOL_GROUPS = {'validate': VALIDATE_GROUPS, 's3tests': S3TESTS_GROUPS}
 GROUP_SKIP = re.compile(r'^\S+ +Group (\w+): .*  SKIP: not selected \(/G\)\r?$', re.M)
 
@@ -1005,6 +1018,8 @@ def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') ->
     tn = tool.upper()
     com = c.tool(tn + '.COM')
     m = c.machine()
+    if tool == 's3tests' and group == '765' and Machine.chip == 'vplus':
+        m.attach_streams(STREAMS_STB_POWER_ON)          # the Streams Processor lines read them
     r = m.run_com(com, '/S /G %s' % group, max_insn=6_000_000_000)
     c.save('%s-%s' % (tn, name.upper()), r)
     check(r.exit and r.exit[0] == 'exit', '%s did not end: %s' % (tn, r.exit))
@@ -1064,7 +1079,8 @@ def chip_group_checks(c: Ctx, out: str, tl: list[tuple[str, str]], group: str, s
     """S3TESTS /G 764 or 765 alone (issue #293): on its chip FIFO M lines, none WARN or FAIL on our ROM
     (INFO for a mode the memory does not hold; on another ROM WARN 01, M above the bound, is no failed
     check: the bound takes the slowest entry cycle), and one SKIP line for the planar and text modes; on another chip the group's SKIP
-    line and nothing else."""
+    line and nothing else. Group 765 on its chip also: the 7 Streams Processor lines (issue #314), read
+    from STREAMS_STB_POWER_ON, all PASS on our ROM, MM81EC = 00003000h on the first."""
     chip, skip = CHIP_GROUPS[group]
     fifo = [l for cat, l in tl if l.startswith('FIFO M ')]
     if Machine.chip != chip:
@@ -1072,12 +1088,18 @@ def chip_group_checks(c: Ctx, out: str, tl: list[tuple[str, str]], group: str, s
               % (group, Machine.chip, skip, len(fifo)))
         return 'one SKIP: not this chip'
     check(fifo, 'S3TESTS /G %s: no FIFO M lines' % group)
+    sp = [l for cat, l in tl if l.startswith('Streams ')]
+    if group == '765':
+        check(len(sp) == 7 and sp[0].startswith('Streams as found, in 101h') and 'MM81EC=00003000(00003000)' in sp[0],
+              'S3TESTS /G 765: the Streams Processor lines: %s' % sp)
     if b'reinVGA-' in c.rom:
+        bad = [l for l in sp if not l.endswith('  PASS')]
+        check(not bad, 'S3TESTS /G %s: Streams Processor lines not PASS on our ROM: %s' % (group, bad[:3]))
         bad = [l for l in fifo if re.search(r'  (WARN|FAIL) [0-9A-F]+$', l)]
         check(not bad, 'S3TESTS /G %s: FIFO M lines WARN or FAIL on our ROM: %s' % (group, bad[:3]))
         check('FIFO M of the planar and text modes' in out, 'S3TESTS /G %s: no SKIP line for the planar and '
               'text modes' % group)
-    return '%d FIFO M lines, %d SKIP' % (len(fifo), skips)
+    return '%d FIFO M lines, %d Streams lines, %d SKIP' % (len(fifo), len(sp), skips)
 
 
 def _group_test(group: str, mb: int = 0, tool: str = 'validate') -> TestFn:
@@ -3725,6 +3747,34 @@ def t_vgaregs_streams(c: Ctx) -> str:
           'after /M: CR53 %02Xh, CR58 %02Xh (MMIO or linear addressing left on), mode %s' % (
               m.r['crtc'].get(0x53, 0), m.r['crtc'].get(0x58, 0), m.mem(0x449, 1).hex()))
     return 'MMSRC and 4 MM81xx lines as the model holds them, mode 03h after'
+
+
+def t_streams_kept(c: Ctx) -> str:
+    """(emulator only) The Trio64V+ Streams Processor registers MM8180-MM81FC after POST and after the
+    mode sets of DOS and of a display driver (issue #314). POST-49 and MODE-153 have POST and a mode set
+    leave MM81EC unwritten; for the others no rule yet (Q-2026-12-06-1), and our ROM writes none
+    (bios.md). The model holds a pattern unlike any power-on value from before POST (attach_streams,
+    which also sees writes through the Trio64-type window); after POST and after AH=00h 03h, 12h, 13h,
+    4F02h 101h, 8111h, 8114h and AH=00h 03h again every register holds it, no byte went through the
+    window, and CR53 = 00h (POST-50 (a), MODE-152: the MMIO window and the new MMIO off)."""
+    if not CHIPS[Machine.chip]['mmff20']:
+        raise Skip('no Streams Processor on the %s model' % CHIPS[Machine.chip]['name'])
+    want = {o: 0x1000_0000 * (o >> 2 & 7) + 0x0101_0101 * (o >> 2 & 0x1F) + o for o in range(0x8180, 0x8200, 4)}
+    m = Machine(c.rom)
+    st = m.attach_streams(want)
+    m.post()
+    steps = [('POST', 0, 0)] + [('AH=00h %02Xh' % a, a, 0) for a in (3, 0x12, 0x13)] + [
+        ('4F02h %04Xh' % b, 0x4F02, b) for b in (0x101, 0x8111, 0x8114)] + [('AH=00h 03h again', 3, 0)]
+    for name, ax, bx in steps:
+        if ax:
+            r = m.int10(ax, bx)
+            check(ax != 0x4F02 or r['ax'] & 0xFFFF == 0x004F, '%s returned AX = %04Xh' % (name, r['ax'] & 0xFFFF))
+        diff = ['MM%04X=%08X(%08X)' % (o, st[o], v) for o, v in want.items() if st[o] != v]
+        check(not diff, 'after %s the Streams Processor registers changed: %s' % (name, ' '.join(diff[:4])))
+        check(m.streams_win_writes == 0, 'after %s %d bytes written through the Trio64-type window at 8180h-81FFh'
+              % (name, m.streams_win_writes))
+        check(m.r['crtc'].get(0x53, 0) == 0, 'after %s CR53 = %02Xh' % (name, m.r['crtc'].get(0x53, 0)))
+    return 'MM8180-MM81FC as found after POST and %d mode sets, none written, CR53 = 00h' % (len(steps) - 1)
 
 
 def t_vgaregs(c: Ctx) -> str:
@@ -6874,7 +6924,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('streams_kept', t_streams_kept), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -6938,7 +6988,7 @@ TAGS = {
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',

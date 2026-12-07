@@ -63,7 +63,10 @@
 ;     764, 765   the chip groups (issue #293): the display FIFO M (CR54) of every packed and direct
 ;                colour VESA mode against the most the FIFO allows, in the Trio64's units (764, on a
 ;                Trio64) or the Trio64V+'s (765, on a Trio64V+, the LPB mode taken); on any other
-;                chip one SKIP line each. Expected on the current ROM: PASS (s3_fifo)
+;                chip one SKIP line each. Expected on the current ROM: PASS (s3_fifo). 765 also reads
+;                the Streams Processor registers MM8180-MM81FC (issue #314) as found and after the
+;                mode sets 03h, 12h, 13h, 101h, 8111h and 8114h: MM81EC 3000h and kept, the others
+;                kept. Expected on the current ROM: PASS (s3_streams)
 ;     pass2      the VGA modes set right after a VESA mode: S3 extensions off
 ;   Setup (the initial S3 state, the mode 03h S3 baseline, VRAM zeroed) and cleanup (mode 03h S3
 ;   registers vs the baseline, the S3 extensions off) run in every run. Every line but the INFO
@@ -1803,7 +1806,7 @@ gskips: test byte [groups],G_POST
         SKIPL C_S3,'Group 764: the Trio64 display FIFO M','not selected (/G)'
 .8:     test word [groups],G_765
         jnz .9
-        SKIPL C_S3,'Group 765: the Trio64V+ display FIFO M','not selected (/G)'
+        SKIPL C_S3,'Group 765: the Trio64V+ display FIFO M, Streams Processor','not selected (/G)'
 .9:     ret
 
 ; ======================================================================
@@ -3038,11 +3041,12 @@ s3_fifo:
         jz .r
         cmp byte [chip],CHIP_T64VP
         je .p
-        SKIPL C_S3,'Group 765: the Trio64V+ display FIFO M','not a Trio64V+ (chip)'
+        SKIPL C_S3,'Group 765: the Trio64V+ display FIFO M, Streams Processor','not a Trio64V+ (chip)'
         jmp .r
 .p:     mov byte [fifo5],1
         PS 13,10,'--- Display FIFO M (CR54): Trio64V+ in LPB mode, MCLKs (db018 7.5) ---',13,10
         call fifo_modes
+        call s3_streams                 ; the Streams Processor registers (#314)
 .r:     ret
 
 fifo_modes:
@@ -3255,6 +3259,247 @@ fifovlog:
 .r:     ret
 
 s_tbf   db 'FIFO M 0000',0              ; fifo_one's name
+
+; ======================================================================
+; The Trio64V+ Streams Processor registers MM8180-MM81FC (group 765, after its FIFO M lines; issue
+; #314), read through the new MMIO by INT 15h AH=87h copies (mmsread, src/tools/common/streams.inc,
+; which says why not the Trio64-type window) in a mode with the enhanced functions on. Only read:
+; nothing is written there. The rules give two expectations: after POST MM81EC holds its power-on
+; value 00003000h, all 24 FIFO slots to the primary stream (POST-49; V+ 21), and a mode set does not
+; write MM81EC (MODE-153). For the other 21 registers no rule says what a BIOS leaves there
+; (Q-2026-12-06-1, open); our ROM writes none of them, by POST or by a mode set (bios.md). The first
+; line reads them in VESA mode 101h (4F02h 8101h), as the run before left them; each other line
+; after one mode set of spmodes, against that first read. After a mode set below 100h (AH=00h) the
+; read takes 4F02h 8101h too: in a VGA mode the enhanced functions are off, and on the STB
+; Powergraph 64 a read in mode 03h hung the machine (streams.inc). Each register is compared in the
+; fields the data book defines (spmask, V+ 21): bits it leaves reserved read 1 after a power-on but
+; not always later (issue #314), so they are no evidence of a write.
+;   Streams as found, in 101h   warn 01  MM81EC (bits 18, 16-0) not 3000h, the power-on value
+;                               (POST-49; a WARN: whether a warm boot resets it is open question 16)
+;   Streams after mode xxh, Streams after 4F02 xxxxh
+;                               fail 01  MM81EC changed (MODE-153)
+;                               warn 02  another register changed: our ROM writes none (bios.md);
+;                                        a WARN, as no rule names them yet (Q-2026-12-06-1)
+; Printed: MM81EC=actual(expected), and with warn 02 the first other register that changed and how
+; many did. INFO when the mode set is refused or a copy fails (the INT 15h AH=87h status: no memory
+; manager or system BIOS that copies from above 16 MB); after an INFO first line the mode lines are
+; one SKIP line. /V: a D:SPR record per read. Expect PASS for every line on the current ROM.
+
+s3_streams:
+        PS 13,10,'--- Streams Processor MM8180-MM81FC: the POST values, kept by the mode sets (db018 21) ---',13,10
+        mov byte [tcat],C_S3
+        TBK 'Streams as found, in 101h'
+        mov word [spmode],0x8101
+        call tdots
+        call spread
+        jc .i0
+        xor bx,bx                       ; the reference for the mode lines
+.c:     mov eax,[mmsbuf+bx]
+        mov [spref+bx],eax
+        add bx,4
+        cmp bx,32*4
+        jb .c
+        mov eax,[mmsbuf+SP_EC]
+        and eax,[spmask+SP_EC]
+        mov ebx,0x3000
+        cmp eax,ebx
+        je .p0
+        WARNB 1
+.p0:    call spec
+        call tend
+        mov word [spi],0
+.l:     mov si,[spi]
+        shl si,1
+        mov ax,[spmodes+si]
+        cmp ax,0xFFFF
+        je .r
+        mov [spmode],ax
+        call sp_one
+        inc word [spi]
+        jmp .l
+.i0:    call spinfo
+        call tend
+        SKIPL C_S3,'Streams after the mode sets','no first read (the line above)'
+.r:     ret
+
+; sp_one - the line of mode [spmode]: its name, the mode set and the read (spread), the compare
+; with spref.
+sp_one: mov ax,[spmode]
+        mov si,s_spa+19                 ; 'Streams after mode xxh'
+        cmp ax,0x100
+        jb .h
+        mov si,s_spv+19                 ; 'Streams after 4F02 xxxxh'
+        xchg al,ah
+        call sphex
+        xchg al,ah
+.h:     call sphex
+        mov si,s_spa
+        cmp word [spmode],0x100
+        jb .n
+        mov si,s_spv
+.n:     mov byte [tcat],C_S3
+        call tbegins
+        call tdots
+        call spread
+        jc .info
+        mov byte [spfirst],0xFF
+        mov word [spn],0
+        xor bx,bx
+.c:     mov eax,[mmsbuf+bx]
+        xor eax,[spref+bx]
+        and eax,[spmask+bx]             ; 0 for the dwords that are no register
+        jz .nx
+        inc word [spn]
+        cmp bx,SP_EC
+        jne .o
+        FAILB 1
+        jmp .nx
+.o:     WARNB 2
+        cmp byte [spfirst],0xFF
+        jne .nx
+        mov [spfirst],bl
+.nx:    add bx,4
+        cmp bx,32*4
+        jb .c
+        mov ebx,[spref+SP_EC]
+        and ebx,[spmask+SP_EC]
+        call spec
+        cmp byte [spfirst],0xFF
+        je .e
+        PS ' MM81'
+        movzx bx,byte [spfirst]
+        lea ax,[bx+0x80]
+        call phex2
+        mov al,'='
+        call putc
+        mov eax,[mmsbuf+bx]
+        and eax,[spmask+bx]
+        call phex8
+        mov al,'('
+        call putc
+        mov eax,[spref+bx]
+        and eax,[spmask+bx]
+        call phex8
+        PS ') '
+        movzx eax,word [spn]
+        call pdec
+        PS ' changed'
+        jmp .e
+.info:  call spinfo
+.e:     call tend
+        ret
+
+; spread - the mode set of [spmode], then the copies (mmsread). Below 100h the mode is set by AH=00h
+; and the read takes 4F02h 8101h (s3_streams says why). Out: CF clear, the registers in mmsbuf; or CF
+; set, AL = 1 (4F02h refused) or 2 (a copy failed, [mmserr]). /V: D:SPR mode= err= v= (the 22
+; registers of mmstab, in its order; a register not read prints as --------).
+spread: mov bx,[spmode]
+        cmp bx,0x100
+        jae .v
+        mov ax,bx                       ; AH = 00h, AL = the mode
+        int 0x10
+        mov bx,0x8101
+.v:     call setm
+        cmp ax,0x004F
+        jne .ref
+        call mmsread
+        pushf
+        call splog
+        popf
+        mov al,2
+        ret
+.ref:   mov al,1
+        stc
+        ret
+
+; spinfo - the detail of an INFO line from spread's AL. Sets [infoflag].
+spinfo: cmp al,1
+        jne .c
+        PS 'mode set refused'
+        jmp .r
+.c:     PS 'INT 15h AH=87h error '
+        mov al,[mmserr]
+        call phex2
+.r:     mov byte [infoflag],1
+        ret
+
+; spec - print MM81EC=actual(EBX) in the fields of spmask.
+spec:   PS 'MM81EC='
+        mov eax,[mmsbuf+SP_EC]
+        and eax,[spmask+SP_EC]
+        call phex8
+        mov al,'('
+        call putc
+        mov eax,ebx
+        call phex8
+        mov al,')'
+        jmp putc
+
+; sphex - AL as two hex digits at SI, SI past them.
+sphex:  push ax
+        shr al,4
+        call .n
+        pop ax
+        push ax
+        and al,0x0F
+        call .n
+        pop ax
+        ret
+.n:     add al,'0'
+        cmp al,'9'
+        jbe .s
+        add al,7
+.s:     mov [si],al
+        inc si
+        ret
+
+; /V: D:SPR mode=xxxx err=xx v=<the 22 registers of mmstab> after each read
+splog:  cmp byte [vflag],1
+        jne .r
+        VS 'D:SPR mode='
+        mov ax,[spmode]
+        call vhex4
+        VS ' err='
+        mov al,[mmserr]
+        call vhex2
+        VS ' v='
+        mov si,mmstab
+.l:     lodsw
+        or ax,ax
+        jz .e
+        sub ax,0x8180
+        mov bx,ax
+        shr bx,2
+        call vsp
+        cmp byte [mmshave+bx],0
+        je .no
+        mov bx,ax
+        mov eax,[mmsbuf+bx]
+        call vhex8
+        jmp .l
+.no:    VS '--------'
+        jmp .l
+.e:     call vnl
+.r:     ret
+
+SP_EC   equ 0x81EC-0x8180               ; MM81EC in mmsbuf, spref and spmask
+; the mode sets of the lines after the first: AH=00h below 100h, else 4F02h; FFFFh ends. 03h, 12h
+; and 13h, the standard modes; 101h; 8111h and 8114h with bit 15 (memory kept), as a display driver
+; calls them at a switch to full screen and back (Q-2026-12-06-1)
+spmodes dw 0x0003,0x0012,0x0013,0x0101,0x8111,0x8114,0xFFFF
+s_spa   db 'Streams after mode 00h',0
+s_spv   db 'Streams after 4F02 0000h',0
+align 4
+; the fields the data book defines in each register (V+ 21), one dword per offset from MM8180; 0 for
+; the dwords that are no register (V+ table A-6)
+spmask  dd 0x77000000,0x17FFFFFF,0,0         ; 8180 PSFC PSIDF; 8184 KC, RGB CC, key low
+        dd 0x77000FFF,0x00FFFFFF,0x07FF07FF,0 ; 8190 SFC SDIF, DDA; 8194 key high; 8198 K1, K2
+        dd 0x07001C1C,0,0,0                   ; 81A0 compose mode, Kp, Ks
+        dd 0,0,0,0
+        dd 0x003FFFFF,0x003FFFFF,0x00000FFF,0x00000077 ; 81C0, 81C4 addresses; 81C8 stride; 81CC LST LSL LIS SBS PBS
+        dd 0x003FFFFF,0x003FFFFF,0x00000FFF,0xDFF81FF8 ; 81D0, 81D4 addresses; 81D8 stride; 81DC OOC TSS, fetch
+        dd 0x000007FF,0x000007FF,0x00000FFF,0x0005FFFF ; 81E0 K1, 81E4 K2, 81E8 DDA; 81EC EWS RP RL, FIFO
+        dd 0x07FF07FF,0x07FF07FF,0x07FF07FF,0x07FF07FF ; 81F0-81FC the window starts and sizes
 
 ; Printed after the refresh: line frequency in kHz, H = total pixels per line (the 'clock' value an
 ; LCD's manual adjustment wants) and V = total lines, from CR00/CR01/CR06/CR07/CR5D/CR5E.
@@ -4841,6 +5086,7 @@ vrclr:  push eax                        ; the sums to 0, the next pattern's erro
 
 %include "vdebug.inc"
 %include "chip.inc"
+%include "streams.inc"
 %include "vtshared.inc"
 %include "vgaref.inc"
 
@@ -4985,6 +5231,12 @@ tmpd2   dd 0
 fi      dw 0                            ; fifo_modes: the index in mlist
 fskip   dw 0                            ; the planar and text modes it leaves out (a count)
 fifo5   db 0                            ; 1: the Trio64V+ rules (group 765)
+spmode  dw 0                            ; s3_streams: the mode set of the line
+spi     dw 0                            ; s3_streams: the index in spmodes
+spn     dw 0                            ; sp_one: the registers that changed
+spfirst db 0                            ; sp_one: the first one but MM81EC (its offset in mmsbuf), FFh none
+align 4
+spref   times 32 dd 0                   ; s3_streams: the first read
 fcr54   db 0
 fcr60   db 0
 fmclk   dd 0                            ; kHz

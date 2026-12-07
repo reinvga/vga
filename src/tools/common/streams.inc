@@ -1,0 +1,149 @@
+; streams.inc - the Trio64V+ Streams Processor registers MM8180-MM81FC, read through the new MMIO by
+; INT 15h AH=87h (issue #314): VGAREGS /M and S3TESTS group 765.
+;
+; The data book lists 22 of the 32 dwords from MM8180 to MM81FC (V+ table A-6, section 21); the
+; other 10 are not registers and are not read. The new MMIO puts them at BAR0 + 01000000h + offset
+; (V+ 15.3.2, table 15-2, the little-endian half), the way the display driver reaches them. A
+; real-mode program cannot address that, so each register is copied as two words by INT 15h AH=87h,
+; which a memory manager such as EMM386 carries out for a program in V86 mode. Why not the
+; Trio64-type window (CR53 bits 4-3 = 10b, A8000h + offset, V+ 15.3.1): on the STB Powergraph 64
+; (6 December 2026) the first read of MM8180 in mode 03h hung the machine (after a good read of
+; MMFF20); in mode 101h 16-bit reads repeated the low word in the high word and byte reads gave
+; wrong low bytes, while the new MMIO gave the data book's power-on values. The reads need the
+; enhanced functions on (a VESA mode such as 101h, which sets 4AE8h bit 0); the callers set one.
+; In Trio64-compatible mode (CR6F bit 0 = 1, which a tool does not read, #267) the chip has no
+; Streams Processor and the values mean nothing.
+; Needs chip.inc ([chipbx]).
+
+; mmsread - on a Trio64V+ in a mode with the enhanced functions on, with the S3 registers unlocked:
+; the registers of mmstab into mmsbuf (one dword per offset from 8180h, 32 in all), [mmshave] = 1 for
+; each one read. For the copies CR53 bits 4-3 = 01b (new MMIO) and CR58 bit 4 = 1 (linear
+; addressing), the chip's PCI power-on state (POST-50 (a), (b)); then both as found. Out: [mmsbase]
+; = BAR0 + 01000000h; [mmserr] = AH of a failed copy (FFh when the call gave none; the registers
+; after it are not read), 0 when every copy worked; CF set when one failed. Keeps DI and BP.
+mmsread:
+        push di
+        mov di,mmshave                  ; nothing read yet
+        mov cx,32
+        xor al,al
+.z:     mov [di],al
+        inc di
+        loop .z
+        mov byte [mmserr],0
+        mov bx,[chipbx]                 ; BAR0, PCI configuration 10h
+        mov di,0x10
+        mov ax,0xB10A
+        int 0x1A
+        and ecx,0xFFFFFFF0
+        add ecx,0x01000000
+        mov [mmsbase],ecx
+        mov dx,0x3D4
+        mov al,0x53
+        out dx,al
+        inc dx
+        in al,dx
+        mov [mmscr53],al
+        dec dx
+        mov al,0x58
+        out dx,al
+        inc dx
+        in al,dx
+        mov [mmscr58],al
+        dec dx
+        mov ah,[mmscr53]
+        and ah,0xE7                     ; bits 4-3 = 01b: the new MMIO
+        or ah,0x08
+        mov al,0x53
+        out dx,ax
+        mov ah,[mmscr58]
+        or ah,0x10                      ; linear addressing on
+        mov al,0x58
+        out dx,ax
+        mov si,mmstab
+.r:     lodsw
+        or ax,ax
+        jz .d
+        mov bx,ax
+        xor edx,edx                     ; destination: its dword in mmsbuf, physical
+        mov dx,ds
+        shl edx,4
+        movzx ecx,bx
+        sub ecx,0x8180
+        add ecx,mmsbuf
+        add edx,ecx
+        movzx eax,bx                    ; source: BAR0 + 01000000h + offset
+        add eax,[mmsbase]
+        mov cx,2
+        push si
+        push bx
+        call mmsxfer
+        pop bx
+        pop si
+        jc .e
+        sub bx,0x8180
+        shr bx,2
+        mov byte [mmshave+bx],1
+        jmp .r
+.e:     or ah,ah                        ; the status; FFh when the call gave none
+        jnz .es
+        mov ah,0xFF
+.es:    mov [mmserr],ah
+.d:     mov dx,0x3D4
+        mov ah,[mmscr58]
+        mov al,0x58
+        out dx,ax
+        mov ah,[mmscr53]
+        mov al,0x53
+        out dx,ax
+        pop di
+        cmp byte [mmserr],1             ; CF = 1 when [mmserr] = 0 (below 1) ...
+        cmc                             ; ... so CF = 1 when a copy failed
+        ret
+
+; mmsxfer - INT 15h AH=87h block move of CX words from physical EAX to physical EDX (as VALIDATE's).
+; The source and destination descriptors take bases bits 23-0 at +2 and bits 31-24 at +7. Out:
+; CF, AH the status. Clobbers AX, CX, DX, DI, the high words of EAX and EDX.
+mmsxfer:
+        push si
+        push es
+        push ds
+        pop es
+        mov di,mmsgdt
+        push cx
+        push eax
+        mov cx,24
+        xor ax,ax
+        rep stosw
+        pop eax
+        pop cx
+        mov word [mmsgdt+0x10],0xFFFF
+        mov [mmsgdt+0x12],ax
+        ror eax,16
+        mov [mmsgdt+0x14],al
+        mov byte [mmsgdt+0x15],0x93
+        mov [mmsgdt+0x17],ah
+        mov word [mmsgdt+0x18],0xFFFF
+        mov [mmsgdt+0x1A],dx
+        ror edx,16
+        mov [mmsgdt+0x1C],dl
+        mov byte [mmsgdt+0x1D],0x93
+        mov [mmsgdt+0x1F],dh
+        mov si,mmsgdt
+        mov ah,0x87
+        int 0x15
+        pop es
+        pop si
+        ret
+
+; the Streams Processor registers of the data book (V+ table A-6), 0 ends
+mmstab   dw 0x8180,0x8184,0x8190,0x8194,0x8198,0x81A0
+        dw 0x81C0,0x81C4,0x81C8,0x81CC,0x81D0,0x81D4,0x81D8,0x81DC
+        dw 0x81E0,0x81E4,0x81E8,0x81EC,0x81F0,0x81F4,0x81F8,0x81FC,0
+mmserr   db 0
+mmscr53  db 0
+mmscr58  db 0
+align 4
+mmsbase  dd 0
+mmsbuf   times 32 dd 0
+mmshave  times 32 db 0
+mmsgdt   times 48 db 0
