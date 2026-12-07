@@ -7087,6 +7087,7 @@ def run_test(c: Ctx, name: str, fn: TestFn, verbose: bool) -> tuple[list[Result]
     (Ctx.sub), each judged against EXPECTED_FAIL; and the seconds it took."""
     t0 = time.time()
     c.subs = []
+    Machine.pll_bad = []
     try:
         tags = TAGS[name].split()
         why = skip_reason(c, name, tags)
@@ -7105,6 +7106,9 @@ def run_test(c: Ctx, name: str, fn: TestFn, verbose: bool) -> tuple[list[Result]
         if verbose:
             import traceback
             traceback.print_exc()
+    if Machine.pll_bad:                 # an invalid DCLK PLL load anywhere in the test (#320)
+        c.subs.append(('%s pll_load' % name, 'FAIL', '%d: %s' % (len(Machine.pll_bad),
+                                                                   '; '.join(Machine.pll_bad[:3]))))
     return [res] + [judge(*r) for r in c.subs], time.time() - t0
 
 
