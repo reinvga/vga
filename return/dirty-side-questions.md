@@ -1332,3 +1332,65 @@ warm boot resets them is still open there. VP-MEM-5 (the streams FIFO).
 **Wanted:** A POST rule and a mode-set rule for MM8180-MM81FC on the Trio64V+: the value of each
 register a program reads after POST (cold and warm) and after a mode set, or that the BIOS leaves
 it as found, with the order of the writes if any.
+
+## Q-2026-12-07-1
+
+**Milestone:** later
+
+**Rules:** MODE-152, CONV-15, CONV-3, POST-50, MODE-153
+
+**Question:** On the STB Powergraph 64 (Trio64V+, CR2F 41h, 1 MB) under Windows 98 with its
+built-in display driver, two faults of windowed video show with the clean ROM and not with the
+card's own BIOS. What must a program see after a mode set so that the driver's overlay works after a
+desktop mode change and a switch to full screen?
+1. After INT 10h 4F02h with a VESA mode and bit 15 set (8105h, 8111h, 8114h), called by the display
+   driver while it has the new MMIO on (CR53 bits 4-3 = 01b) and linear addressing on (CR58 bit 4 =
+   1): what must CR53 bits 4-3, CR58 bit 4 and CR67 bits 3-2 read? In particular, may or must CR53
+   bit 3 (the new MMIO at the linear base plus 16 MB, which does not touch A0000h-AFFFFh) stay as the
+   caller had it, with bit 4 = 0 as MODE-152 requires?
+2. Which INT 10h calls does this driver make at a desktop mode change (640x480 in 64K colours to
+   1024x768 in 256 colours) and at the switch of a video to full screen and back, and does it
+   program the overlay again after each of them? If the driver's calls depend on the BIOS, what in
+   the BIOS's answers a program can see (4F00h, 4F01h, 4F02h) makes the difference?
+3. Does this evidence change the answer to Q-2026-12-06-1 (MM8180-MM81FC after POST, after a warm
+   boot and after a mode set)?
+
+**Observed:** Owner, 7 December 2026, ROM 0.9.12, the same steps with the card's own BIOS and with
+the clean ROM:
+- Fault A (issue #313): change the desktop mode, switch a video to full screen and back. For a while
+  the windowed video is scaled for the old mode, then it is right again. Clean ROM: shows. Card's own
+  BIOS: does not show.
+- Fault B (issue #297): play a video in a window at 640x480 in 64K colours, change the desktop to
+  1024x768 in 256 colours, switch the video to full screen. A garbled bar shows at the bottom of the
+  screen. Clean ROM: shows. Card's own BIOS: does not show. Earlier it was not seen with S3's driver
+  4.10.01.2108-2.41.07 either. The Hercules Terminator 64 (CR2F 54h) has not been tried with these
+  steps.
+
+VGALOG with the clean ROM, loaded before Windows: the driver calls 4F02h 8114h at start, then
+4F00h; 8111h at the desktop change to 640x480, 8105h at the change to 1024x768. At 800x600 it calls
+8111h at every switch to full screen and 8114h on the way back. At 1024x768 in 256 colours the
+switch to full screen makes no INT 10h call, and fault B shows then. The driver calls neither 4F01h
+nor 4F03h. Before each of these calls CR58 reads 11h. The clean ROM's mode sets write CR53 = 00h,
+CR58 bit 4 = 0 (bits 1-0 kept), CR67 bits 3-2 = 00b and nothing in MM8180-MM81FC, the same way in
+every call. While the driver plays a video in full screen at 640x480 it sets SR15 bit 4 (divide DCLK
+by 2).
+
+MM8180-MM81FC read through the new MMIO (BAR0 plus 1008180h) with the clean ROM: after the driver
+played a video at 800x600 in 64K colours, MM8180 = 050000DFh (primary stream RGB-16), MM81F0 =
+00013001h and MM81F4 = 031F3258h (primary window 800x600 at 1,1), MM81F8 = 07FF37FFh and MM81FC =
+00003002h (secondary window 1x2 at 2047,2047). After a reset that followed it, the registers with a
+power-on value in section 21 read that value and the others kept these values. After a power-on
+they read the same values every time.
+
+**Tried:** The Trio64V+ data book 15.3.2 (the new MMIO, "the default for a PCI bus configuration";
+linear addressing and the window size needed with it), CR53, CR58, CR67 (bits 3-2, the Streams
+Processor), SR15, section 10 (the streams and their windows), 13 (basic software functions) and 21
+(power-on values). MODE-152 and CONV-15 (CR53 = 00h after a mode set, for bit 4: the MMIO window
+over A0000h-AFFFFh), POST-50 (a) (CR53 bits 4-3 cleared at POST), CONV-3 (the Trio32/64 driver,
+which programs CR53, CR58 and CR67 itself after the mode set), MODE-153 and POST-49 (MM81EC, MMFF00).
+Q-2026-12-06-1, still open.
+
+**Wanted:** A rule for CR53 bits 4-3, CR58 bit 4 and CR67 bits 3-2 after a VESA mode set made while
+a display driver has them on (a value, or "as found"), with MODE-152 and CONV-15 amended if CR53 bit 3
+may stay; the INT 10h calls of this driver at the two events, as CONV-3 gives them for the Trio32/64
+driver; yes or no for a change to the answer to Q-2026-12-06-1.
