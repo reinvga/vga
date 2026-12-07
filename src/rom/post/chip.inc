@@ -136,9 +136,18 @@ post_linear:
 ;   1. a fixed VGA pixel clock is selected first (MISC bit 3 = 0: 25.175 or 28.322 MHz), so
 ;      the pixel clock stays above half the PCI clock while the MCLK changes (POST-26);
 ;   2. SR15 = 02h (POST-25);
-;   3. SR10, SR11 = the PLL values (POST-23);
-;   4. SR15 bit 0 written 1, then 0, loads them (POST-24);
-;   5. a pause of MCLK_PAUSE, 600 counts of PIT channel 0: at least 250 us, 500 us when channel 0
+;   3. SR12, SR13 = a valid pixel clock, 61h/28h (25.057 MHz, the MODE-119 values of 101h), not
+;      loaded now: MISC selects a fixed clock. With SR15 bit 1 = 1 any later MISC write with clock
+;      select 11b loads SR12/SR13 into the DCLK PLL (T64-PLL-1, POST-24). The cards read 00h/00h
+;      there after POST (every card run), an invalid setting (N = 0, PLL-2; a VCO of about 14 MHz),
+;      and the Hercules Terminator 64's PLL stopped on it when a mode set wrote MISC before SR12
+;      and SR13 slowly enough (single-stepped by VGALOG /T), and started only at the next POST
+;      (issue #320, as #182). The mode set now writes them before MISC (MODE-121, load_dclk in
+;      mode/s3regs.inc); these values keep any other MISC write safe, a program's or the 4F04h
+;      restore's (project choice: POST-36f does not need them in mode 03h);
+;   4. SR10, SR11 = the PLL values (POST-23);
+;   5. SR15 bit 0 written 1, then 0, loads them (POST-24);
+;   6. a pause of MCLK_PAUSE, 600 counts of PIT channel 0: at least 250 us, 500 us when channel 0
 ;      counts by 1 (pit_delay, hw/timer.inc), before the memory test uses the new clock (POST-29).
 ; The pause is a project choice (owner, 28 November 2026, issue #182): no book gives a settling
 ; time, and on the 764-P VI-940 none was needed (spec A, open question 6), but nobody has measured
@@ -146,6 +155,8 @@ post_linear:
 ; Clobbers: AX, BX, CX, DX, DI.
 ; ---------------------------------------------------------------------------
 MCLK_PAUSE equ 600              ; PIT counts: at least 250 us in mode 3, 500 us in mode 2
+DCLK_POST_SR12 equ 0x61         ; SR12: N = 1, R = 3 (step 3)
+DCLK_POST_SR13 equ 0x28         ; SR13: M = 40: 25.057 MHz, VCO 200.5 MHz (MODE-119, PLL-1)
 %ifndef MCLK_SR10
 %define MCLK_SR10 0x41          ; 54.89 MHz (POST-23, the build.py default)
 %define MCLK_SR11 0x2C
@@ -161,6 +172,8 @@ post_mclk:
         mov dx, MISC_WRITE
         out dx, al
         MOD_SR 0x15, 0xFD, 0x02 ; SR15: bit 1 = 1, every other bit 0
+        SET_SR 0x12, DCLK_POST_SR12 ; a valid pixel clock in SR12/SR13, not loaded (step 3)
+        SET_SR 0x13, DCLK_POST_SR13
         SET_SR 0x10, MCLK_SR10  ; N bits 4-0, R bits 6-5
         SET_SR 0x11, MCLK_SR11  ; M bits 6-0
         MOD_SR 0x15, 0x00, 0x01 ; load the new values ...

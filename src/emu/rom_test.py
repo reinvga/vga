@@ -647,6 +647,56 @@ def t_dclk_pll(c: Ctx) -> None:
     c.note('PLL down %.1f ms, next OUT %.1f ms after it' % (down, up))
 
 
+def dclk_ok(sr12: int, sr13: int) -> bool:
+    """SR12/SR13 a valid pixel clock PLL setting: N >= 1 and M >= 1 (PLL-2), the VCO 14.31818 MHz x
+    (M + 2) / (N + 2) within 135-270 MHz (PLL-1, MODE-119)."""
+    n, m = sr12 & 0x1F, sr13 & 0x7F
+    return n >= 1 and m >= 1 and 135 <= 14.31818 * (m + 2) / (n + 2) <= 270
+
+
+def t_dclk_load(c: Ctx) -> None:
+    """The pixel clock PLL gets no setting but a valid one or the mode's own from SR12/SR13 (issue
+    #320). With SR15 bit 1 = 1 a MISC write with clock select 11b loads SR12/SR13 into the PLL
+    (T64-PLL-1, POST-24). POST leaves them at a valid setting while MISC selects a fixed clock, and
+    every VESA mode set that selects 11b has written the mode's own SR12/SR13 when it writes MISC
+    (MODE-121), here from 00h/00h, what POST left there before the fix."""
+    m = Recorder(c.rom)
+    if m.post()[0] != 0xC000:
+        raise Skip('the ROM has no INT 10h handler yet')
+    s12, s13 = m.r['seq'].get(0x12, 0), m.r['seq'].get(0x13, 0)
+    check(dclk_ok(s12, s13), 'SR12/SR13 after POST %02Xh/%02Xh: not a valid PLL setting' % (s12, s13))
+    check(m.r['misc'] & 0x0C != 0x0C, 'MISC %02Xh after POST: clock select 11b' % m.r['misc'])
+    bad, seen = [], 0
+    for mode in FIFO_M:
+        m.r['seq'][0x12] = m.r['seq'][0x13] = 0
+        m.tlog = []
+        m.far_call(b'\xB8\x02\x4F\xBB' + (mode | 0x8000).to_bytes(2, 'little') + b'\xCD\x10\xF4')
+        cur = {0x12: 0, 0x13: 0}
+        loads = []
+        idx = 0
+        for _t, port, size, val in m.tlog:
+            if port == 0x3C4:
+                idx = val & 0xFF
+                if size == 2 and idx in cur:
+                    cur[idx] = val >> 8
+            elif port == 0x3C5 and idx in cur:
+                cur[idx] = val & 0xFF
+            elif port == 0x3C2 and val & 0x0C == 0x0C:
+                loads.append((cur[0x12], cur[0x13]))
+        m.tlog = None
+        final = (m.r['seq'].get(0x12, 0), m.r['seq'].get(0x13, 0))
+        if not loads:
+            continue
+        seen += 1
+        wrong = [ld for ld in loads if ld != final]
+        if wrong:
+            bad.append('%03Xh: MISC loads %s, the mode\'s clock %02Xh/%02Xh'
+                       % (mode, ', '.join('%02Xh/%02Xh' % ld for ld in wrong), final[0], final[1]))
+    check(seen > 0, 'no VESA mode set wrote MISC with clock select 11b')
+    check(not bad, '; '.join(bad))
+    c.note('POST SR12/SR13 %02Xh/%02Xh; %d mode sets with clock select 11b' % (s12, s13, seen))
+
+
 def t_engine_warm(c: Ctx) -> None:
     """A warm boot that finds the graphics engine busy (a command a display driver started): POST
     writes SR10/SR11 (the MCLK) only after the engine reports idle. An engine that never goes idle
@@ -2097,7 +2147,7 @@ def t_int10_stack(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('dclk_load', t_dclk_load), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
