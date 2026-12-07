@@ -223,6 +223,12 @@ The emulator test `vbe_ddc` (`src/emu/tests.py`) reads the EDID of a model monit
 registers left as found, the interrupt flag at each access and SR0D during the transfer. The bus
 times are not judged there: the model's port accesses take longer than a clock phase.
 
+On the card (issue #310, 7 December 2026): with ROM 0.9.12 on the STB Powergraph 64 and the Dell
+2001FP, Windows 98 names the monitor "Dell 2001FP" from its EDID, where it showed only a generic
+Plug and Play monitor before. VGALOG shows Windows calling 4F15h at start-up, after its logo and
+before the display driver's first 4F02h: BL=00h returns AX = 004Fh BX = 0102h, and BL=01h returns
+AX = 004Fh.
+
 ### Image
 
 - A 32 KB PCI option ROM, stored twice in a 64 KB file, so a board may map either half of its
