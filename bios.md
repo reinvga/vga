@@ -105,7 +105,10 @@ The ROM lists every VBE 1.2 mode ([standards/vesa/vbe12.txt](standards/vesa/vbe1
 the data book's clock limits (T32/64 table 8-1, chip rule CLK-1). The registers of each are derived
 by [src/rom/vesaparm.py](src/rom/vesaparm.py) with the formulas of spec B (MODE-104 to MODE-136)
 and written to [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc); `make check` fails when the two
-differ.
+differ. The four DMT timings it uses (`DMT_*`: pixel clock, porches, sync, polarities) and the
+emulator tests' own copy (`VBE12_MODES`) are checked against [src/emu/dmt113.py](src/emu/dmt113.py),
+the values of DMT 1.13 pages 21, 26, 33 and 53 typed in with the borders apart, by the test
+`dmt_timings`.
 
 | Mode | Picture | Colours | Timing | Memory | AH=00h |
 | --- | --- | --- | --- | --- | --- |

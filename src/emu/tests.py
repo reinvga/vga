@@ -29,6 +29,9 @@ Tests
                    clock's (MODE-137); 49.9 and 70.1 MHz are refused (POST-22), so are 55,
                    56 and 57 MHz (POST-23, MCLK-SKIP).
                    SKIP without NASM or build/fonts
+  dmt_timings      the DMT timings of vesaparm.py (DMT_* and the graphics modes using them) and of
+                   VBE12_MODES against dmt113.py, the fixture typed in from VESA DMT 1.13: pixel clock,
+                   porches with the borders, sync, totals, polarities; and the fixture's own sums
   rom.*            every test of rom_test.py (make vbios-test), on a machine of its own
   mode.00h-13h     INT 10h AH=00h for each standard mode: AH=0Fh, the BIOS data area (0040:0049h, 4Ah,
                    84h, 85h), text or graphics and the buffer address (GR06, AR10), the resolution the
@@ -378,6 +381,7 @@ import argparse, fnmatch, os, re, shutil, struct, subprocess, sys, tempfile, tim
 from typing import Any, Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dmt113 import DMT  # noqa: E402
 from vgaemu import STREAMS_REGS, ComResult, DdcMonitor, Machine, Engine, EngineError, REGNAMES, CHIPS, CHIP_CODES, CHIP_CR2F, chip_ids, budget_msg  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_INSN, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,  # noqa: E402
@@ -6162,7 +6166,8 @@ def t_vbe(c: Ctx) -> str:
 # and what each must be, from the public sources and the project's choices, not from the ROM's
 # generator (src/rom/vesaparm.py): XResolution, YResolution (characters in a text mode), the memory
 # model, BitsPerPixel, the timing (pixel clock in MHz, pixels and lines a frame, the polarities of
-# HSYNC and VSYNC) and the cell height. Timings: DMT 1.0 rev. 13 (glenwing.github.io/docs) at 60 Hz, the
+# HSYNC and VSYNC) and the cell height. Timings: DMT 1.0 rev. 13 at 60 Hz (checked against dmt113.py by
+# dmt_timings), the
 # IBM 400- and 350-line timings (VGATEST, bios-rules MODE-11), the 320x200 modes as the 400-line
 # timing at half the pixel clock, double-scanned, and the 132-column text modes on a line of 1240
 # pixels at the pixel clock for spec C's measured 70.53 Hz at 449 lines (open question 1; 132
@@ -6195,6 +6200,46 @@ VBE12_HELD: tuple[int, ...] = ()
 VBE12_LISTED = sorted(set(VBE12_MODES) - set(VBE12_HELD))
 # the colour fields 1Fh-26h (VBE12 6.3): 1:5:5:5, 5:6:5, 8:8:8 with a reserved byte at the top
 VBE12_MASKS = {15: (5, 10, 5, 5, 5, 0, 1, 15), 16: (5, 11, 6, 5, 5, 0, 0, 0), 32: (8, 16, 8, 8, 8, 0, 8, 24)}
+
+
+def t_dmt_timings(c: Ctx) -> str:
+    """The DMT timings are typed in twice, in the ROM's generator (src/rom/vesaparm.py, DMT_*) and in
+    the tests' table (VBE12_MODES: _T480, _T600, _T768, _T1024); both against dmt113.py, the fixture
+    from VESA DMT 1.13 (issue #331). First the fixture's own sums, each value as DMT prints it, so a
+    value typed wrong breaks one; then vesaparm's pixel clock, porches, sync and polarities (DMT's
+    borders counted in the porches) and every graphics mode of vesaparm.modes() of that resolution;
+    then the pixel clock, totals and polarities of every graphics mode of VBE12_MODES of that
+    resolution. Each DMT entry must be used by both."""
+    sys.path.insert(0, os.path.join(REPO, 'src', 'rom'))
+    import vesaparm
+    fixed = {}
+    for (x, y, hz), d in DMT.items():
+        what = 'DMT %dx%d at %d Hz (DMT 1.13 page %d)' % (x, y, hz, d.page)
+        for axis, a, n in (('horizontal', d.h, x), ('vertical', d.v, y)):
+            check(a.addr == n and a.pol in '+-', '%s %s: addressable %d, polarity %r' % (what, axis, a.addr, a.pol))
+            check(a.total == a.addr + a.border_end + a.front + a.sync + a.back + a.border_start,
+                  '%s %s: the total %d is not the sum of its parts %s' % (what, axis, a.total, a[1:7]))
+            check((a.blank_start, a.blank_time, a.sync_start) == (a.addr + a.border_end, a.total - a.addr - a.border_end
+                  - a.border_start, a.addr + a.border_end + a.front), '%s %s: blank start, blank time, sync start '
+                  '%s do not follow from the parts' % (what, axis, (a.blank_start, a.blank_time, a.sync_start)))
+        check(abs(d.clock * 1e3 / d.h.total - d.hfreq) < 0.0006 and abs(d.clock * 1e6 / d.h.total / d.v.total - d.vfreq)
+              < 0.0006, '%s: %.3f kHz, %.3f Hz do not follow from %.3f MHz' % (what, d.hfreq, d.vfreq, d.clock))
+        fixed[(x, y)] = (d.clock, (x, d.h.border_end + d.h.front, d.h.sync, d.h.back + d.h.border_start), d.h.pol,
+                         (y, d.v.border_end + d.v.front, d.v.sync, d.v.back + d.v.border_start), d.v.pol)
+        got = getattr(vesaparm, 'DMT_%d_%d' % (x, y))
+        check(got == fixed[(x, y)], '%s: vesaparm.py DMT_%d_%d is %s, DMT gives %s' % (what, x, y, got, fixed[(x, y)]))
+    rows = [r for r in vesaparm.modes(vesaparm.vgaparm.Sources(vesaparm.vgaparm.VGAREF)) if r[2] != 'text' and (r[3], r[4]) in fixed]
+    for r in rows:
+        check(r[6] == fixed[(r[3], r[4])], 'vesaparm.py %03Xh: timing %s, DMT gives %s' % (r[0], r[6], fixed[(r[3], r[4])]))
+    tab = [(mode, row) for mode, row in VBE12_MODES.items() if row[2] != 0 and (row[0], row[1]) in fixed]
+    for mode, row in tab:
+        d = DMT[(row[0], row[1], 60)]
+        want = (d.clock, d.h.total, d.v.total, d.h.pol, d.v.pol)
+        check(row[4] == want, 'VBE12_MODES %03Xh: timing %s, DMT gives %s' % (mode, row[4], want))
+    for xy in fixed:
+        check(any((r[3], r[4]) == xy for r in rows) and any(row[:2] == xy for _, row in tab),
+              'DMT %dx%d: no graphics mode of vesaparm.py and VBE12_MODES uses it' % xy)
+    return '%d DMT entries; vesaparm.py: %d modes, VBE12_MODES: %d modes' % (len(DMT), len(rows), len(tab))
 
 
 # The horizontal values of spec B's "Later milestones" table (MODE-109 to MODE-114, MODE-112 and
@@ -7089,7 +7134,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
-TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
+TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('dmt_timings', t_dmt_timings), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
@@ -7142,7 +7187,7 @@ CHIP_EXPECTED_FAIL: dict[str, dict[str, str]] = {
 EXPECTED_BITS: dict[str, int] = {}
 
 TAGS = {
-    'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
+    'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean', 'dmt_timings': 'vbe emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
