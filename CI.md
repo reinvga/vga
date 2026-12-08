@@ -88,8 +88,16 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
   logs (`emu-logs/<name>.txt`, `emu-logs/<name>/`); suite.py prints the outputs one after the other,
   then a table of the groups (the counts of each process, `ok` or `FAIL`, so a failure confined to
   the `765` group is seen at once) and one summary line that adds them up.
-- The tests of the DOS tools use the tools from the tools zip (`--build build/tools`); the tests
-  that assemble a cut-down VALIDATE use NASM 3.02.
+- The tests of the DOS tools use the tools from the tools zip, unpacked into `build/` (`--build
+  build`, as `make check`); the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM use
+  NASM 3.02, and `mclk_build`, which builds ROMs at other MCLKs, uses the fonts in `build/fonts`
+  (`make fonts` from the `ci_files` copy of FNTCOL16.ZIP, checked against its SHA-256, as the rom
+  job does).
+- A SKIP on our ROM that `EXPECTED_SKIP` in tests.py does not list is a FAIL (issue #331): a test
+  left out because an input is missing (a tool not built, NASM, the fonts) or because the ROM lost
+  what it needs would otherwise pass unseen; `mclk_build` skipped in CI for want of the fonts until
+  then. `EXPECTED_SKIP` lists the SKIPs of the chip models, memory sizes and images the suite runs,
+  each with why.
 - Tests that need more than the ROM has yet are in `EXPECTED_FAIL` in tests.py and report XFAIL.
   An entry for a VALIDATE line can name the fail bits it covers (`EXPECTED_BITS`): a line that fails
   another bit is a FAIL. A test that judges many checks (VALIDATE's lines, the modes, VGATEST's 18
