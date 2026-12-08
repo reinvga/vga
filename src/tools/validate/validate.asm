@@ -1120,8 +1120,8 @@ vga_pass:
 ;   40 measured refresh does not match the rate predicted from the standard CRTC and clock
 ;      registers (predict: MISC clock select 0 or 1, SR01, CR00, CR06, CR07)
 ;   80 pass 2: 4F02h refused the VESA mode set before, which 4F01h reported as supported (pvchk)
-; Warn bit 1: mode 10h and 0Fh report 21 rows / 16 lines in AH=1Bh because the 8x14 font is missing
-;   (known; IBM's MODE-5 text grid of the 350-line graphics modes is 25 rows / 14 lines); in 07h and
+; Warn bit 1: mode 10h and 0Fh report 21 rows / 16 lines in AH=1Bh, a BIOS without an 8x14 font
+;   (IBM's MODE-5 text grid of the 350-line graphics modes is 25 rows / 14 lines); in 07h and
 ;   0Fh also a default DAC that is not the mono palette (dac_mono: IBM's is not published).
 ; Warn bit 2: a default DAC entry read wrong once, right on the second read (a port read glitch).
 ; Warn bit 4: a default DAC entry wrong on two reads, right after the mode set again (a DAC write
@@ -2027,8 +2027,8 @@ bios_tests:
 ;   AX=1018h/1019h PEL    1 AX=1018h BL=0Fh: 3C6h = 0Fh, 2 AX=1019h returns BL = 0Fh, 4 BL=FFh back
 ;   AX=1100h/1101h fonts  mode 03h: 1 AX=1100h (ES:BP glyph, CX=1, DX=41h, BL=0, BH=16): plane 2 at
 ;                         41h * 32 holds the glyph, 2 AX=1101h BL=0: 'A' there is the glyph of the
-;                         8x14 table of AX=1130h BH=2 (CX bytes; this BIOS has no 8x14 font and gives
-;                         the 8x16 one, the known WARN of the font tests; 'A' is overwritten with AAh
+;                         8x14 table of AX=1130h BH=2 (CX bytes, 16 when BH=2 gives the 8x16 table:
+;                         a BIOS without an 8x14 font, the WARN of the font tests; 'A' is overwritten with AAh
 ;                         first, so a call that does nothing fails), 4 AX=1102h: the 8x8 glyph of
 ;                         AX=1130h BH=3, 8 AX=1104h: the 8x16 glyph of BH=6, 10h AX=1110h (8x8 user
 ;                         glyph): in plane 2, 20h and recalculated: BDA 485h = 8, 484h = 49, CR09 = 7,
@@ -2137,7 +2137,7 @@ bios_gaps:
         mov ax,0x1101
         xor bl,bl
         int 0x10
-        mov bh,6                        ; no 8x14 font (known): AX=1130h BH=2 gives the 8x16 table
+        mov bh,6                        ; BH=2 = the 8x16 table: a BIOS without an 8x14 font
         call fptr
         push dx                         ; (not in [tmpd]: fptr uses it)
         push ax
@@ -2449,7 +2449,8 @@ texp:   ; DX pos, BX expected
 ;                              2 1121h: INT 43h, BDA 485h height, 484h rows-1
 ;                              for BL=1-3 (14, 25, 43 rows), 4 BL=0 rows from DL, 8 1122h/1123h/1124h:
 ;                              INT 43h = the 8x14/8x8/8x16 table of AX=1130h, height 14/8/16 and 25
-;                              rows; WARN 01: 1122h gives height 16 with the 8x16 table (no 8x14 font)
+;                              rows; WARN 01: 1122h gives height 16 with the 8x16 table (a BIOS
+;                              without an 8x14 font)
 ;   Video save pointer table   a copy of the table with: 1 a dynamic save area that the mode set fills
 ;                              with AR00-0Fh and the overscan (AR11h) of the mode, 2 an alphanumeric
 ;                              character set override (2 user glyphs of 16 lines, mode 03h at 400 lines;
@@ -3027,7 +3028,7 @@ tfont:  TB C_EGA,'AX=1120-1124 graphics fonts'
         jne .d2
         cmp bl,[xh]
         je .d1
-        cmp byte [tmpw],0x22            ; 1122h with the 8x16 table: the known missing 8x14 font
+        cmp byte [tmpw],0x22            ; 1122h with the 8x16 table: a BIOS without an 8x14 font
         jne .d2
         cmp bl,16
         jne .d2
@@ -3852,7 +3853,7 @@ saverest:
 ;   1130 BH=4   1 upper-half 8x8 table blank at glyph 80h; WARN 02 glyph 80h not the IBM design (a
 ;               BIOS with another font)
 ;   1130 BH=6   2 glyph 1 not the IBM 8x16 smiley
-;   1130 BH=2   WARN 01 when the 8x14 pointer equals the 8x16 one (known: no 8x14 font in this ROM)
+;   1130 BH=2   WARN 01 when the 8x14 pointer equals the 8x16 one (a BIOS without an 8x14 font)
 ;   1130 BH=1   1 INT 43h in mode 13h not the 8x8 font
 ;   1111/1112/1114 load   1 BIOS rows/height wrong, 2 CR09 character height wrong
 
@@ -3916,10 +3917,10 @@ fonts:  mov ax,3
         call fptr
         cmp ax,[f16]
         jne .f4
-        PS 'same as 8x16 (known, no 8x14 font)'
+        PS 'same as 8x16 (no 8x14 font)'
         WARNB 1
         call tend
-        SKIPL C_EGA,'8x14 glyphs (AX=1101h, 1111h, 1122h)','no 8x14 font in this ROM: the 8x16 font is checked'
+        SKIPL C_EGA,'8x14 glyphs (AX=1101h, 1111h, 1122h)','no 8x14 font in this BIOS: the 8x16 font is checked'
         jmp .f4b
 .f4:    call tend
 .f4b:
