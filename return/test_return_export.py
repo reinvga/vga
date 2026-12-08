@@ -5,8 +5,9 @@ exporter", each on a small fixture repository.
     python3 -m unittest return/test_return_export.py
     make return-export-test
 
-The fixture's "ROM" is its source file copied (the build command), its "emulator test" prints a
-summary line and writes one log; its fake assembler prints a version line.
+The fixture's "ROM" is its source file copied (the build command), alone in its ROM folder (test 10:
+two images); its emulator tests (EMU) print a summary line and write one log; its fake assembler prints
+a version line.
 """
 from __future__ import annotations
 
@@ -20,8 +21,11 @@ import unittest
 import zipfile
 
 EXPORTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'return_export.py')
+RULER = '; ' + '-' * 40               # a line of punctuation: not compared by RX-16 (issue #323)
 SOURCE = ('; the fixture ROM source, a line long enough to compare\n'
-          'mov al, 03h            ; set the mode the fixture sets\n')
+          'mov al, 03h            ; set the mode the fixture sets\n' + RULER + '\n')
+# the stand-in for the emulator tests (DEFAULT_EMU's "tests", tests.py): a summary line and one log
+EMU = 'tests=echo "1 passed, 0 failed, 0 skipped"; echo PASS > {logs}/T.LOG'
 QUESTIONS = """# Questions
 
 ## Q-2026-11-22-1
@@ -32,7 +36,7 @@ QUESTIONS = """# Questions
 
 **Question:** What must a program read in GR05 after AH=00h sets mode 0Dh?
 
-**Observed:** GR05 = 00h (logs/emu/emu.txt:1).
+**Observed:** GR05 = 00h (logs/emu/rom/tests.txt:1).
 
 **Tried:** Ferraro Table 9.6.
 
@@ -67,7 +71,9 @@ class ReturnExport(unittest.TestCase):
         git(self.repo, 'init', '-q')
         git(self.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.')
         git(self.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'fixture')
-        self.rom = os.path.join(self.tmp, 'rom.bin')
+        self.romdir = os.path.join(self.tmp, 'roms')
+        os.makedirs(self.romdir)
+        self.rom = os.path.join(self.romdir, 'rom.vbi')
         shutil.copyfile(os.path.join(self.repo, 'src', 'rom', 'rom.asm'), self.rom)
         self.nasm = os.path.join(self.tmp, 'nasm')
         with open(self.nasm, 'w') as f:
@@ -78,11 +84,11 @@ class ReturnExport(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp)
 
-    def export(self, *extra: str, questions: str | None = None) -> subprocess.CompletedProcess[str]:
-        args = [sys.executable, EXPORTER, '--dir', self.out, '--rom', self.rom,
-                '--nasm', self.nasm, '--rom-name', 'rom.bin',
-                '--build-cmd', 'cp src/rom/rom.asm {out}',
-                '--emu-cmd', 'emu=echo "1 passed, 0 failed, 0 skipped"; echo PASS > {logs}/T.LOG',
+    def export(self, *extra: str, questions: str | None = None,
+               emu: str = EMU) -> subprocess.CompletedProcess[str]:
+        args = [sys.executable, EXPORTER, '--dir', self.out, '--romdir', self.romdir,
+                '--nasm', self.nasm, '--build-cmd', 'cp src/rom/rom.asm {out}',
+                '--emu-cmd', emu,
                 '--questions', questions or os.path.join(self.repo, 'questions.md'), *extra]
         return subprocess.run(args, cwd=self.repo, capture_output=True, text=True)
 
@@ -103,7 +109,7 @@ class ReturnExport(unittest.TestCase):
         r = self.export()
         self.assertExit(r, 0)
         manifest = read(os.path.join(self.out, 'MANIFEST.txt'))
-        for rel in ('rom/rom.bin', 'rom/BUILD.txt', 'logs/emu/emu.txt', 'logs/emu/emu/T.LOG',
+        for rel in ('rom/rom.vbi', 'rom/BUILD.txt', 'logs/emu/rom/tests.txt', 'logs/emu/rom/tests/T.LOG',
                     'questions/QUESTIONS.md'):
             p = os.path.join(self.out, rel)
             self.assertIn(hashlib.sha256(read_bytes(p)).hexdigest() + ' ', manifest, rel)
@@ -144,6 +150,10 @@ class ReturnExport(unittest.TestCase):
         shutil.rmtree(os.path.join(self.tmp, 'cards'))
         self.assertExit(self.export('--cardlogs', self.card_run(
             'Identification: reinVGA fixture identification string\n')), 0)
+        shutil.rmtree(os.path.join(self.tmp, 'cards'))
+        shutil.rmtree(self.out)
+        os.remove(self.out + '.zip')
+        self.assertExit(self.export('--cardlogs', self.card_run(RULER + '\n')), 0)     # issue #323
 
     def test_6_home_directory(self) -> None:
         home = os.path.expanduser('~')
@@ -228,6 +238,57 @@ class ReturnExport(unittest.TestCase):
         os.remove(self.out + '.zip')
         commit(os.path.join('src', 'rom', 'rom.asm'), '; a change of the ROM source\n')
         self.assertExit(self.export('--build-cmd', build), 1)
+
+
+    def test_10_every_image_of_the_rom_folder(self) -> None:
+        """Every *.vbi of the ROM folder is exported, each built again with its chip (86c<chip>.vbi)
+        and run in the emulator with its model; a card run may name any of them."""
+        os.remove(self.rom)
+        build = '(cat src/rom/rom.asm; echo chip{ids}) > {out}'
+        for chip, ids in (('764', ' --chip 764'), ('765', ' --chip 765')):
+            with open(os.path.join(self.romdir, '86c%s.vbi' % chip), 'w') as f:
+                f.write(SOURCE + 'chip%s\n' % ids)
+        with open(os.path.join(self.romdir, 'README.txt'), 'w') as f:
+            f.write('not an image\n')
+        self.rom = os.path.join(self.romdir, '86c765.vbi')       # the card run's image
+        r = self.export('--build-cmd', build, '--cardlogs', self.card_run(),
+                        questions=self.write_questions('logs/emu/86c765/tests.txt:1'),
+                        emu='tests=echo model {chip}')
+        self.assertExit(r, 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.out, 'rom'))),
+                         ['86c764.vbi', '86c765.vbi', 'BUILD.txt'])
+        self.assertEqual(read(os.path.join(self.out, 'logs', 'emu', '86c764', 'tests.txt')), 'model 764p\n')
+        self.assertEqual(read(os.path.join(self.out, 'logs', 'emu', '86c765', 'tests.txt')), 'model 765\n')
+        build_txt = read(os.path.join(self.out, 'rom', 'BUILD.txt'))
+        self.assertIn('Image: 86c764.vbi', build_txt)
+        self.assertIn('Image: 86c765.vbi', build_txt)
+        self.assertIn('86c765.vbi tests: exit code 0', read(os.path.join(self.out, 'MANIFEST.txt')))
+        shutil.rmtree(self.out)
+        os.remove(self.out + '.zip')
+        with open(os.path.join(self.romdir, '86c764.vbi'), 'a') as f:    # one image not the build's
+            f.write('x')
+        self.assertExit(self.export('--build-cmd', build), 1)
+
+    def test_11_rom_folder_names(self) -> None:
+        """Without --build-cmd, an image named otherwise than 86c<chip>.vbi, or no image at all,
+        is a usage error."""
+        def export() -> subprocess.CompletedProcess[str]:
+            return subprocess.run([sys.executable, EXPORTER, '--dir', self.out, '--romdir', self.romdir,
+                                   '--nasm', self.nasm, '--no-questions'],
+                                  cwd=self.repo, capture_output=True, text=True)
+        r = export()
+        self.assertExit(r, 2)
+        self.assertIn('86c<chip>.vbi', r.stderr)
+        os.remove(self.rom)
+        r = export()
+        self.assertExit(r, 2)
+        self.assertIn('no *.vbi image', r.stderr)
+
+    def write_questions(self, cite: str) -> str:
+        path = os.path.join(self.tmp, 'q-cite.md')
+        with open(path, 'w') as f:
+            f.write(QUESTIONS.replace('logs/emu/rom/tests.txt:1', cite))
+        return path
 
 
 if __name__ == '__main__':

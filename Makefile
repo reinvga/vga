@@ -17,8 +17,9 @@
 #                 group), and the tests of the ROM's code on that image (765_rom, 765_tools); ROM=<image> and ROM765=<image> run it on other images, CHIP=764x another
 #                 Trio64 model for the other tests)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
-#   make return-export DIR=../out ROM=build/video/rein/86c765.vbi [CARDLOGS=folder] [QUESTIONS=file]
-#                (the return export to the dirty side, return/return_export.py; the questions file
+#   make return-export DIR=../out [ROMDIR=folder] [CARDLOGS=folder] [QUESTIONS=file]
+#                (the return export to the dirty side, return/return_export.py: every *.vbi in
+#                 ROMDIR, by default build/video/rein with both ROMs, built first; the questions file
 #                 is return/dirty-side-questions.md unless QUESTIONS names another; ALLOW_MODIFIED=1
 #                 makes a trial export of a modified tree, not to be handed over)
 #   make fonts   (fetch Gil's FNTCOL16 fonts into build/fonts/ and build the 9x14 and 9x16
@@ -194,13 +195,14 @@ vbios-test: $(VBIOS)
 	python3 src/emu/rom_test.py $(VBIOS764)
 	python3 src/emu/rom_test.py $(VBIOS765) --chip 765
 
-# the return export (cleanroom-facts/s3/cleanroom/return-export.md): the ROM, its build record,
+# the return export (cleanroom-facts/s3/cleanroom/return-export.md): the ROMs (every *.vbi in
+# ROMDIR; without ROMDIR, build/video/rein with both images, built here first), their build record,
 # the emulator test output, the card logs and the questions, checked and packed into $(DIR).zip;
-# VENDOR/DEVICE/PAD/MCLK as the image was built with them, so that the export can build it again
+# VENDOR/DEVICE/PAD/MCLK as the images were built with them, so that the export can build them again
 QUESTIONS ?= return/dirty-side-questions.md
-return-export: $(FONTS) | nasm-check
-	@test -n "$(DIR)" -a -n "$(ROM)" || { echo "return-export: set DIR=<folder> and ROM=<image>"; exit 2; }
-	python3 return/return_export.py --dir "$(DIR)" --rom "$(ROM)" --questions "$(QUESTIONS)" \
+return-export: $(FONTS) $(if $(ROMDIR),,$(VBIOS)) | nasm-check
+	@test -n "$(DIR)" || { echo "return-export: set DIR=<folder>"; exit 2; }
+	python3 return/return_export.py --dir "$(DIR)" --romdir "$(or $(ROMDIR),build/video/rein)" --questions "$(QUESTIONS)" \
 	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) \
 	  $(if $(CARDLOGS),--cardlogs "$(CARDLOGS)") $(if $(ALLOW_MODIFIED),--allow-modified) \
 	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
