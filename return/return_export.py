@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
 """return_export.py - the return export: what the clean side sends back to the dirty side.
 
-    make return-export DIR=<folder> ROM=<image> [CARDLOGS=<folder>] [QUESTIONS=<file>] [ALLOW_MODIFIED=1]
-    python3 return/return_export.py --dir <folder> --rom <image> [--cardlogs <folder>]
+    make return-export DIR=<folder> [ROMDIR=<folder>] [CARDLOGS=<folder>] [QUESTIONS=<file>] [ALLOW_MODIFIED=1]
+    python3 return/return_export.py --dir <folder> --romdir <folder> [--cardlogs <folder>]
                                     [--questions <file>] [--allow-modified] [--nasm PATH] ...
 
 Implements the specification in cleanroom-facts/s3/cleanroom/return-export.md (requirements RX-1 to
-RX-21; the IDs below are its). The export carries outputs and questions only: the ROM image, its
+RX-21; the IDs below are its). The export carries outputs and questions only: the ROM images, their
 build record, the emulator test output, the card logs and the questions file. It never carries
 the ROM's source.
+
+The export carries every ROM image of the clean build: each *.vbi in --romdir (make return-export:
+build/video/rein, 86c764.vbi and 86c765.vbi, built first), where RX-3 names one ROM=<image>; the
+chip of each image is the number in its name, 86c<chip>.vbi (build.py --chip).
 
 The command
 - reads the commit (HEAD) and refuses a working tree with modified tracked files (exit code 2)
   unless --allow-modified, which makes a trial export that says so in its manifest (RX-2);
-- builds the ROM again from the committed source (git archive HEAD) in a temporary folder and
-  requires the image given to be identical, byte for byte (RX-6, RX-15);
-- runs the emulator tests there on the image and keeps their output (RX-9);
-- copies the card run folders, each with its RUN.txt (RX-8), and the questions file (RX-10);
+- builds each ROM image again from the committed source (git archive HEAD) in a temporary folder
+  and requires the image given to be identical, byte for byte (RX-6, RX-15);
+- runs the emulator tests there on each image, with the emulator's model of its chip, and keeps
+  their output in logs/emu/<image>/ (RX-9);
+- copies the card run folders, each with its RUN.txt naming one of the images (RX-8), and the
+  questions file (RX-10);
 - checks the export: allowed files only (RX-14), no source line (RX-16), no path, user or host
   name of this machine (RX-17), the questions' format and no code in them (RX-18, RX-19);
 - writes MANIFEST.txt (RX-11) and <folder>.zip, the file that is handed over (RX-1);
@@ -46,16 +52,19 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+from typing import NamedTuple
 
 # the build: placeholders {nasm} {fonts} {out} {sha8} {pad} {ids}, run in the committed tree;
 # {sha8} is the last commit that changed src/rom (the sign-on's commit, build.py), not the export's
 DEFAULT_BUILD = ('python3 src/rom/build.py --nasm {nasm} --fonts {fonts} -o {out} --sha {sha8}'
                  ' --pad {pad}{ids}')
-# the image's name by chip (build.py --chip, the Makefile's build/video/rein/86c<chip>.vbi)
-ROM_NAME = '86c%s.vbi'
+# the images in --romdir, and the chip in the name the build gives one (build.py --chip, the
+# Makefile's build/video/rein/86c<chip>.vbi)
+ROM_EXT = '.vbi'
+ROM_NAME = re.compile(r'86c(\d+)\.vbi', re.I)
 # the emulator tests: NAME=command, placeholders {nasm} {rom} {logs} {jobs} {chip} (the emulator's model:
-# 764p for the 86c764.vbi image, 765 for 86c765.vbi); output to logs/emu/NAME.txt,
-# the files the command writes to {logs} to logs/emu/NAME/
+# 764p for the 86c764.vbi image, 765 for 86c765.vbi); output to logs/emu/<image>/NAME.txt,
+# the files the command writes to {logs} to logs/emu/<image>/NAME/ (<image>: 86c764 for 86c764.vbi)
 DEFAULT_EMU = [
     'rom_test=python3 src/emu/rom_test.py {rom} --chip {chip}',
     'tests=make -s tools NASM={nasm} && python3 src/emu/tests.py --nasm {nasm} --rom {rom} --chip {chip}'
@@ -90,6 +99,14 @@ class CheckFailed(Exception):
 
 class Usage(Exception):
     """A usage error: exit code 2."""
+
+
+class Image(NamedTuple):
+    """A ROM image of --romdir: its path, its file name and its chip (None: not a name the
+    build gives, which only a --build-cmd export takes)."""
+    path: str
+    name: str
+    chip: str | None
 
 
 def sha256(path: str) -> str:
@@ -152,13 +169,12 @@ def rom_commit(repo: str, commit: str) -> str:
     return git(repo, 'log', '-1', '--format=%H', commit, '--', 'src/rom') or commit
 
 
-def build_rom(a: argparse.Namespace, tree: str, export: str, commit: str, rom_name: str) -> None:
-    """RX-5, RX-6, RX-7, RX-15: the image as given, BUILD.txt, and the fresh build compared."""
-    source = rom_commit(a.repo, commit)
-    out_rel = os.path.join('build', 'video', 'rein', rom_name) if a.build_cmd is None \
-        else os.path.join('build', 'return-export-rebuild', rom_name)
+def build_image(a: argparse.Namespace, tree: str, export: str, source: str, image: Image) -> list[str]:
+    """RX-5, RX-6, RX-7, RX-15: one image as given, its fresh build compared, its BUILD.txt lines."""
+    out_rel = os.path.join('build', 'video', 'rein', image.name) if a.build_cmd is None \
+        else os.path.join('build', 'return-export-rebuild', image.name)
     ids = ''.join(' --%s %s' % (k, shlex.quote(v)) for k, v in
-                  (('chip', a.chip if a.chip != '764' else None), ('vendor', a.vendor), ('device', a.device),
+                  (('chip', image.chip), ('vendor', a.vendor), ('device', a.device),
                    ('mclk', a.mclk)) if v)
     values = dict(nasm=a.nasm, fonts=os.path.abspath(a.fonts), out=out_rel, sha8=source[:8],
                   pad=str(a.pad), ids=ids)
@@ -167,29 +183,35 @@ def build_rom(a: argparse.Namespace, tree: str, export: str, commit: str, rom_na
     os.makedirs(os.path.join(tree, os.path.dirname(out_rel)), exist_ok=True)
     code, output = run(cmd, tree, tmp=os.path.join(tree, 'build', 'return-export', 'tmp'))
     if code:
-        raise CheckFailed('RX-15: the build of commit %s failed (exit code %d):\n%s'
-                          % (commit[:8], code, output))
-    fresh = os.path.join(tree, out_rel)
-    with open(a.rom, 'rb') as f:
+        raise CheckFailed('RX-15: the build of %s failed (exit code %d):\n%s'
+                          % (image.name, code, output))
+    with open(image.path, 'rb') as f:
         given = f.read()
-    with open(fresh, 'rb') as f:
+    with open(os.path.join(tree, out_rel), 'rb') as f:
         built = f.read()
     if given != built:
         first = next((i for i, (x, y) in enumerate(zip(given, built)) if x != y),
                      min(len(given), len(built)))
         raise CheckFailed('RX-15: %s is not the image commit %s builds (%d and %d bytes, first'
-                          ' difference at offset %Xh)' % (a.rom, commit[:8], len(given),
+                          ' difference at offset %Xh)' % (image.path, source[:8], len(given),
                                                           len(built), first))
+    shutil.copyfile(image.path, os.path.join(export, 'rom', image.name))
+    lines = ['Image: %s, %d bytes, SHA-256 %s' % (image.name, len(given), hashlib.sha256(given).hexdigest()),
+             '  Build command: %s' % cmd,
+             '  Rebuild: the image is identical to a fresh build of the commit (RX-15)',
+             '  Build result:']
+    return lines + ['    ' + line for line in output.splitlines() if line.strip()]
+
+
+def build_rom(a: argparse.Namespace, tree: str, export: str, commit: str) -> None:
+    """RX-5 to RX-7, RX-15: every image of --romdir in rom/, and rom/BUILD.txt for them all."""
+    source = rom_commit(a.repo, commit)
     os.makedirs(os.path.join(export, 'rom'))
-    shutil.copyfile(a.rom, os.path.join(export, 'rom', rom_name))
     _, nasm_version = run('%s -v' % shlex.quote(a.nasm), tree)
     lines = [
         'Clean commit: %s' % commit,
         'ROM source commit: %s (the last commit that changed src/rom, named in the sign-on)' % source,
-        'Build command: %s' % cmd,
         'Assembler: %s' % (nasm_version.strip() or 'unknown'),
-        'Image: %s, %d bytes, SHA-256 %s' % (rom_name, len(given), hashlib.sha256(given).hexdigest()),
-        'Rebuild: the image is identical to a fresh build of the commit (RX-15)',
     ]
     if a.build_cmd is None:
         lines.append('Fonts (build input, %s):' % os.path.relpath(a.fonts, a.repo))
@@ -197,38 +219,41 @@ def build_rom(a: argparse.Namespace, tree: str, export: str, commit: str, rom_na
             p = os.path.join(a.fonts, name)
             if os.path.isfile(p):
                 lines.append('  %s %d bytes SHA-256 %s' % (name, os.path.getsize(p), sha256(p)))
-    lines.append('Build result:')
-    lines += ['  ' + line for line in output.splitlines() if line.strip()]
+    for image in a.images:
+        lines += build_image(a, tree, export, source, image)
     with open(os.path.join(export, 'rom', 'BUILD.txt'), 'w') as f:
         f.write('\n'.join(lines) + '\n')
 
 
 def emu_tests(a: argparse.Namespace, tree: str, export: str) -> list[str]:
-    """RX-9: run the emulator tests on the image; their output and the files they write."""
-    rom = os.path.join(tree, 'build', 'return-export', os.path.basename(a.rom_name))
-    os.makedirs(os.path.dirname(rom), exist_ok=True)
-    shutil.copyfile(a.rom, rom)
-    emu_dir = os.path.join(export, 'logs', 'emu')
-    os.makedirs(emu_dir)
+    """RX-9: run the emulator tests on each image; their output and the files they write, in
+    logs/emu/<image>/."""
     summary = []
-    for spec in (a.emu_cmd if a.emu_cmd is not None else DEFAULT_EMU):
-        name, _, template = spec.partition('=')
-        if not name or not template:
-            raise Usage('--emu-cmd needs NAME=command, not %r' % spec)
-        logs = os.path.join(tree, 'build', 'return-export', 'logs', name)
-        os.makedirs(logs, exist_ok=True)
-        cmd = fill(template, nasm=a.nasm, rom=rom, logs=logs, jobs=str(os.cpu_count() or 1),
-                   chip='765' if a.chip == '765' else '764p')
-        code, _ = run(cmd, tree, os.path.join(emu_dir, name + '.txt'),
-                      tmp=os.path.join(tree, 'build', 'return-export', 'tmp'))
-        summary.append('%s: exit code %d' % (name, code))
-        if os.listdir(logs):
-            shutil.copytree(logs, os.path.join(emu_dir, name))
+    for image in a.images:
+        stem = os.path.splitext(image.name)[0]
+        rom = os.path.join(tree, 'build', 'return-export', image.name)
+        os.makedirs(os.path.dirname(rom), exist_ok=True)
+        shutil.copyfile(image.path, rom)
+        emu_dir = os.path.join(export, 'logs', 'emu', stem)
+        os.makedirs(emu_dir)
+        for spec in (a.emu_cmd if a.emu_cmd is not None else DEFAULT_EMU):
+            name, _, template = spec.partition('=')
+            if not name or not template:
+                raise Usage('--emu-cmd needs NAME=command, not %r' % spec)
+            logs = os.path.join(tree, 'build', 'return-export', 'logs', stem, name)
+            os.makedirs(logs, exist_ok=True)
+            cmd = fill(template, nasm=a.nasm, rom=rom, logs=logs, jobs=str(os.cpu_count() or 1),
+                       chip='765' if image.chip == '765' else '764p')
+            code, _ = run(cmd, tree, os.path.join(emu_dir, name + '.txt'),
+                          tmp=os.path.join(tree, 'build', 'return-export', 'tmp'))
+            summary.append('%s %s: exit code %d' % (image.name, name, code))
+            if os.listdir(logs):
+                shutil.copytree(logs, os.path.join(emu_dir, name))
     return summary
 
 
-def card_logs(a: argparse.Namespace, export: str, rom_sha: str) -> None:
-    """RX-8: each run folder as the DOS tools wrote it, with a RUN.txt naming this image."""
+def card_logs(a: argparse.Namespace, export: str, rom_shas: set[str]) -> None:
+    """RX-8: each run folder as the DOS tools wrote it, with a RUN.txt naming one of the images."""
     src = a.cardlogs
     runs = [src] if os.path.isfile(os.path.join(src, 'RUN.txt')) else \
         sorted(os.path.join(src, d) for d in os.listdir(src) if os.path.isdir(os.path.join(src, d)))
@@ -250,9 +275,9 @@ def card_logs(a: argparse.Namespace, export: str, rom_sha: str) -> None:
         missing = [k for k in RUN_KEYS if not fields.get(k)]
         if missing:
             raise CheckFailed('RX-8: %s/RUN.txt lacks %s' % (name, ', '.join(missing)))
-        if fields['ROM SHA-256'].lower() != rom_sha:
-            raise CheckFailed('RX-8: run %s was made with ROM SHA-256 %s, not the exported image %s'
-                              % (name, fields['ROM SHA-256'], rom_sha))
+        if fields['ROM SHA-256'].lower() not in rom_shas:
+            raise CheckFailed('RX-8: run %s was made with ROM SHA-256 %s, not an exported image (%s)'
+                              % (name, fields['ROM SHA-256'], ', '.join(sorted(rom_shas))))
         dest = os.path.join(export, 'logs', 'card', name)
         for root, _, files in os.walk(run_dir):
             for f in files:
@@ -272,14 +297,15 @@ def export_files(export: str) -> list[str]:
                   for r, _, fs in os.walk(export) for f in fs)
 
 
-def check_allowed(export: str, rom_name: str) -> None:
+def check_allowed(export: str, rom_names: list[str]) -> None:
     """RX-14: every file under rom/, logs/, questions/ or MANIFEST.txt, of an allowed kind."""
     bad = []
     for rel in export_files(export):
         parts = rel.split(os.sep)
         low = parts[-1].lower()
-        ok = (rel in (os.path.join('rom', rom_name), os.path.join('rom', 'BUILD.txt'),
-                      os.path.join('questions', 'QUESTIONS.md'), 'MANIFEST.txt')
+        ok = (rel in [os.path.join('rom', n) for n in rom_names]
+              or rel in (os.path.join('rom', 'BUILD.txt'), os.path.join('questions', 'QUESTIONS.md'),
+                         'MANIFEST.txt')
               or (parts[0] == 'logs' and (low.endswith(TEXT_EXT[:3])
                                           or (low.startswith('vgalog') and low.endswith('.bin')))))
         if not ok:
@@ -304,18 +330,26 @@ def source_lines(tree: str, source_dirs: list[str]) -> set[str]:
                     continue                    # a binary file (a font): no text lines
                 for line in data.decode('utf-8', 'replace').splitlines():
                     line = line.strip()
-                    if len(line) >= MIN_LINE:
+                    if comparable(line):
                         lines.add(line)
     return lines
 
 
+def comparable(line: str) -> bool:
+    """RX-16: a line that is compared: 20 or more characters, at least one a letter or digit. A
+    line of punctuation alone (a Markdown table separator, a ruler of dashes) carries nothing of
+    the ROM and may occur in any document (issue #323)."""
+    return len(line) >= MIN_LINE and any(c.isalnum() for c in line)
+
+
 def check_no_source(export: str, lines: set[str]) -> None:
-    """RX-16: no exported text line of 20 or more characters is a whole source line."""
+    """RX-16: no exported text line of 20 or more characters, with a letter or digit, is a whole
+    source line."""
     hits = []
     for rel in text_files(export):
         for n, line in enumerate(read_text(os.path.join(export, rel)).splitlines(), 1):
             line = line.strip()
-            if len(line) >= MIN_LINE and line in lines:
+            if comparable(line) and line in lines:
                 hits.append('%s:%d' % (rel, n))
     if hits:
         raise CheckFailed('RX-16: lines of the ROM source in the export: %s' % ', '.join(hits[:20]))
@@ -433,7 +467,8 @@ def tag(repo: str, commit: str, date: str) -> str:
 def parse() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description='the return export (return-export.md)')
     ap.add_argument('--dir', required=True, help='the export folder: new or empty, outside the repository')
-    ap.add_argument('--rom', required=True, help='the ROM image as built')
+    ap.add_argument('--romdir', required=True, help='the ROM images as built: every *%s in the folder'
+                    % ROM_EXT)
     ap.add_argument('--cardlogs', help='the card runs: a run folder, or a folder of run folders')
     ap.add_argument('--questions', help='the questions file (default %s)' % DEFAULT_QUESTIONS)
     ap.add_argument('--no-questions', action='store_true', help='export no questions file')
@@ -445,18 +480,30 @@ def parse() -> argparse.Namespace:
     ap.add_argument('--mclk', help='the MCLK in MHz the image was built with (build.py --mclk;'
                     ' not given: the default)')
     ap.add_argument('--pad', type=int, default=64, help='build.py --pad (default 64)')
-    ap.add_argument('--chip', choices=('764', '765'), help='the image (build.py --chip; default: 765 when'
-                    ' the --rom file name has 765 in it, else 764)')
-    ap.add_argument('--rom-name', help='the name the build gives the image (default 86c<chip>.vbi)')
     ap.add_argument('--build-cmd', help='the build, run in the committed tree: placeholders {nasm}'
                     ' {fonts} {out} {sha8} {pad} {ids}')
     ap.add_argument('--emu-cmd', action='append', help='NAME=command, repeatable: placeholders {nasm}'
                     ' {rom} {logs} {jobs} {chip}')
     ap.add_argument('--source', action='append', help='the ROM source folders for RX-16 (default src/rom)')
-    a = ap.parse_args()
-    a.chip = a.chip or ('765' if '765' in os.path.basename(a.rom) else '764')
-    a.rom_name = a.rom_name or ROM_NAME % a.chip
-    return a
+    return ap.parse_args()
+
+
+def rom_images(a: argparse.Namespace) -> list[Image]:
+    """The images of --romdir, each with the chip its name gives (86c<chip>.vbi)."""
+    if not os.path.isdir(a.romdir):
+        raise Usage('ROMDIR %s is not a folder' % a.romdir)
+    images = []
+    for name in sorted(os.listdir(a.romdir)):
+        path = os.path.join(a.romdir, name)
+        if not name.lower().endswith(ROM_EXT) or not os.path.isfile(path):
+            continue
+        m = ROM_NAME.fullmatch(name)
+        if not m and a.build_cmd is None:
+            raise Usage('%s: not a name the build gives an image (86c<chip>%s)' % (path, ROM_EXT))
+        images.append(Image(path, name, m.group(1) if m else None))
+    if not images:
+        raise Usage('ROMDIR %s has no *%s image' % (a.romdir, ROM_EXT))
+    return images
 
 
 def main() -> int:
@@ -473,8 +520,7 @@ def main() -> int:
             raise Usage('%s is not a new or empty folder' % a.dir)
         if os.path.exists(export + '.zip'):
             raise Usage('%s.zip exists already' % a.dir)
-        if not os.path.isfile(a.rom):
-            raise Usage('ROM %s not found' % a.rom)
+        a.images = rom_images(a)
         if a.cardlogs and not os.path.isdir(a.cardlogs):
             raise Usage('CARDLOGS %s is not a folder' % a.cardlogs)
         if not a.no_questions:
@@ -500,14 +546,14 @@ def main() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix='return-export-') as tree:
             unpack_commit(a.repo, commit, tree)
-            build_rom(a, tree, export, commit, a.rom_name)
+            build_rom(a, tree, export, commit)
             emu = emu_tests(a, tree, export)
             if a.cardlogs:
-                card_logs(a, export, sha256(a.rom))
+                card_logs(a, export, {sha256(i.path) for i in a.images})
             if a.questions and not a.no_questions:
                 os.makedirs(os.path.join(export, 'questions'))
                 shutil.copyfile(a.questions, os.path.join(export, 'questions', 'QUESTIONS.md'))
-            check_allowed(export, a.rom_name)
+            check_allowed(export, [i.name for i in a.images])
             check_no_source(export, source_lines(tree, a.source or [os.path.join('src', 'rom')]))
             scrub_and_check_paths(export, [tree, os.path.realpath(tree), a.repo,
                                            os.path.realpath(a.repo)])
