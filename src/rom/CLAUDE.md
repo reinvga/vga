@@ -199,7 +199,10 @@ What the cards showed that the data book and the emulators do not; each comes wi
   from 16 and 32 bits a pixel. Clearing CR53 with DEBUG before `mode co80` gave a clean prompt
   (VGAREGS on the 764X: CR53 10h before, 00h after). 86Box loads the font either way, so only a
   card run shows it; the emulator turns the A0000h window off while CR53 bit 4 or 4AE8h bit 5 is
-  1 (rom_test `int10_cr53`). Issue #153.
+  1 (rom_test `int10_cr53`). Issue #153. POST turns it off too, before the memory test
+  (`post_mmio_off`, [post/s3state.inc](post/s3state.inc)): a warm boot reaches POST before any
+  mode set, and with it on no size held and a 2 MB card got the 1 MB code (rom_test `memsize`,
+  issue #330).
 - The display FIFO M (CR54 bits 7-3) of a VESA mode is checked with drawing traffic, not on a still
   picture. MODE-136's M = 31 and its 9 + 2M MCLK method passed `VBESHOW` on the cards but streaked
   under Windows 98 when the mouse moved, on every 764 card, worst on the 1 MB VI-940 (32-bit bus,

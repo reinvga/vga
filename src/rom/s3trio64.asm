@@ -293,6 +293,7 @@ init:   pusha
         call post_pci           ; POST-1, POST-9; CF = 1: not our device
         call post_linear        ; POST-11, POST-13
         call post_engine_wait   ; project choice: a warm boot's engine command ends first
+        call post_mmio_off      ; POST-40, POST-31, POST-36r: A0000h is video memory (#330)
         call post_mclk          ; POST-21 to POST-27, POST-29
         call mem_size           ; POST-41, POST-14 to POST-17
         call post_engine        ; POST-30 to POST-33

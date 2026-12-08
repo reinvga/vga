@@ -3,8 +3,9 @@
 ; on standard registers (POST-30 to POST-33, POST-36, POST-37, POST-8, CONV-14).
 ; The order of all the steps is in post/chip.inc.
 ;
-; Routines: post_engine_wait (before the memory clock, post/chip.inc), post_engine, engine_close
-; (also the end of every VGA mode set, MODE-149), post_s3_state, post_bda, post_lock.
+; Routines: post_engine_wait and post_mmio_off (before the memory clock, post/chip.inc),
+; post_engine, engine_close (also the end of every VGA mode set, MODE-149), post_s3_state,
+; post_bda, post_lock.
 
 ; ---------------------------------------------------------------------------
 ; post_engine_wait: let a command the graphics engine may still be running end before the memory
@@ -26,7 +27,23 @@ post_engine_wait:
 .idle:  ret
 
 ; ---------------------------------------------------------------------------
-; post_engine: the graphics engine (POST-30 to POST-33; T32/64 section 13 and the command
+; post_mmio_off: memory-mapped I/O off before mem_size reaches video memory through A0000h
+; (POST-40: usable addressing before memory accesses). A warm boot can find a display driver's
+; values: the Windows 98 S3 driver leaves CR53 = 10h (issue #153). With CR53 bit 4 or 4AE8h bit 5
+; (ORed with it) = 1, CPU accesses to A0000h-A7FFFh reach the engine, not video memory (T32/64
+; 13.3.1, CR53, 4AE8h), so no memory size would hold and the 1 MB code would be kept (issue #330).
+; 4AE8h = 0000h is POST-31's value (enhanced functions, linear addressing and MMIO off), CR53 =
+; 00h POST-36r's (with POST-50a's bits 4-3 on the Trio64V+); post_engine and post_s3_state write
+; them again. Needs CR40 bit 0 = 1 and an idle engine, as post_engine_wait leaves them.
+; Clobbers: AX, DX.
+; ---------------------------------------------------------------------------
+post_mmio_off:
+        OUTW S3_ADV_FUNC, 0x0000
+        SET_CR 0x53, 0x00
+        ret
+
+; ---------------------------------------------------------------------------
+; post_engine:the graphics engine (POST-30 to POST-33; T32/64 section 13 and the command
 ; registers of section 18; primary extract trio32-64-enhanced-mode-graphics-engine.md).
 ; CR40 bit 0 = 1 opens the engine registers. The engine is reset (42E8h bits 15-14 = 10b), then
 ; enabled (01b), with its interrupts off (bits 11-8 = 0) and their status cleared (bits 3-0 = 1);
