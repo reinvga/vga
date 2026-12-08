@@ -433,6 +433,7 @@ class Machine:
         self.streams: dict[int, int] | None = None           # MM8180-MM81FC, None until attach_streams()
         self.streams_undef = 0                               # reads between them (STREAMS_REGS)
         self.streams_win_writes = 0                          # bytes written through the Trio64-type window
+        self.streams_on_copy: Callable[[int], None] | None = None  # after each Streams copy: its first offset
 
     def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
         """Model the serial port register MMFF20 and the board's DDC lines (off by default: a Machine
@@ -1380,7 +1381,9 @@ class Machine:
         an attach_streams model, to conventional memory. The GDT at ES:SI as the BIOS call takes it
         (source descriptor at +10h, destination at +18h, base bytes 2-4 and 7), CX words. Returns
         False for anything else, which stays "not supported" (no linear frame buffer in the model).
-        Reads between the registers of table A-6 count in streams_undef."""
+        Reads between the registers of table A-6 count in streams_undef. After the copy streams_on_copy,
+        when set, gets the offset it started at (8180h-81FCh), so a test can change a register between
+        reads, as a register without a power-on value does on the STB (#325)."""
         st = self.streams
         if st is None or (self.r['crtc'].get(0x53, 0) >> 3 & 3) not in (1, 3):
             return False
@@ -1399,6 +1402,8 @@ class Machine:
             out.append(st[a & ~3] >> 8 * (a & 3) & 0xFF)
         uc.mem_write(dst, bytes(out))
         self._ret_cf(uc, 0, ax=self._reg(UC_X86_REG_AX) & 0x00FF)
+        if self.streams_on_copy is not None:
+            self.streams_on_copy(src - mm)
         return True
 
     def _ret_cf(self, uc: Any, cf: int | bool, ax: int | None = None) -> None:

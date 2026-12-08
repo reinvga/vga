@@ -66,7 +66,8 @@
 ;                chip one SKIP line each. Expected on the current ROM: PASS (s3_fifo). 765 also reads
 ;                the Streams Processor registers MM8180-MM81FC (issue #314) as found and after the
 ;                mode sets 03h, 12h, 13h, 101h, 8111h and 8114h: MM81EC 3000h and kept, the others
-;                kept. Expected on the current ROM: PASS (s3_streams)
+;                with a power-on value kept; those without one (undefined, V+ 21) on an INFO line
+;                (issue #325). Expected on the current ROM: PASS and the INFO line (s3_streams)
 ;     pass2      the VGA modes set right after a VESA mode: S3 extensions off
 ;   Setup (the initial S3 state, the mode 03h S3 baseline, VRAM zeroed) and cleanup (mode 03h S3
 ;   registers vs the baseline, the S3 extensions off) run in every run. Every line but the INFO
@@ -3273,17 +3274,27 @@ s_tbf   db 'FIFO M 0000',0              ; fifo_one's name
 ; read takes 4F02h 8101h too: in a VGA mode the enhanced functions are off, and on the STB
 ; Powergraph 64 a read in mode 03h hung the machine (streams.inc). Each register is compared in the
 ; fields the data book defines (spmask, V+ 21): bits it leaves reserved read 1 after a power-on but
-; not always later (issue #314), so they are no evidence of a write.
+; not always later (issue #314), so they are no evidence of a write. The mode lines judge only the
+; fields with a power-on value (sppow): a register the book leaves undefined after a power-on
+; (MM81C0-MM81C8, MM81D0-MM81D8, MM81F0-MM81FC, MM81CC bits 31-8, MM81DC bits 29-0) can change
+; with no write: on the STB MM81C0 bit 4 read 0, 1 and 0 again over the seven reads of one run
+; (765_016, issue #325). Those fields get one INFO line after the mode lines.
 ;   Streams as found, in 101h   warn 01  MM81EC (bits 18, 16-0) not 3000h, the power-on value
 ;                               (POST-49; a WARN: whether a warm boot resets it is open question 16)
 ;   Streams after mode xxh, Streams after 4F02 xxxxh
 ;                               fail 01  MM81EC changed (MODE-153)
-;                               warn 02  another register changed: our ROM writes none (bios.md);
-;                                        a WARN, as no rule names them yet (Q-2026-12-06-1)
+;                               warn 02  another register with a power-on value changed: our ROM
+;                                        writes none (bios.md); a WARN, as no rule names them yet
+;                                        (Q-2026-12-06-1)
+;   Streams without a power-on value
+;                               INFO     in how many of the mode lines' reads a field without a
+;                                        power-on value differs from the first read, and the first
+;                                        such change: the mode set before it, MM81xx=actual(first)
 ; Printed: MM81EC=actual(expected), and with warn 02 the first other register that changed and how
 ; many did. INFO when the mode set is refused or a copy fails (the INT 15h AH=87h status: no memory
 ; manager or system BIOS that copies from above 16 MB); after an INFO first line the mode lines are
-; one SKIP line. /V: a D:SPR record per read. Expect PASS for every line on the current ROM.
+; one SKIP line. /V: a D:SPR record per read. Expect PASS for every line on the current ROM, and
+; the INFO line.
 
 s3_streams:
         PS 13,10,'--- Streams Processor MM8180-MM81FC: the POST values, kept by the mode sets (db018 21) ---',13,10
@@ -3308,22 +3319,26 @@ s3_streams:
 .p0:    call spec
         call tend
         mov word [spi],0
+        mov word [spuc],0               ; for the INFO line: no read, no change yet
+        mov word [spur],0
+        mov byte [spufirst],0xFF
 .l:     mov si,[spi]
         shl si,1
         mov ax,[spmodes+si]
         cmp ax,0xFFFF
-        je .r
+        je .u
         mov [spmode],ax
         call sp_one
         inc word [spi]
         jmp .l
+.u:     jmp sp_undef
 .i0:    call spinfo
         call tend
         SKIPL C_S3,'Streams after the mode sets','no first read (the line above)'
 .r:     ret
 
 ; sp_one - the line of mode [spmode]: its name, the mode set and the read (spread), the compare
-; with spref.
+; with spref in the fields with a power-on value (sppow); a change in the others goes to spund.
 sp_one: mov ax,[spmode]
         mov si,s_spa+19                 ; 'Streams after mode xxh'
         cmp ax,0x100
@@ -3344,20 +3359,29 @@ sp_one: mov ax,[spmode]
         jc .info
         mov byte [spfirst],0xFF
         mov word [spn],0
+        inc word [spur]
+        mov byte [spuchg],0
         xor bx,bx
 .c:     mov eax,[mmsbuf+bx]
         xor eax,[spref+bx]
         and eax,[spmask+bx]             ; 0 for the dwords that are no register
         jz .nx
+        test eax,[sppow+bx]             ; a field with a power-on value changed
+        jz .u
         inc word [spn]
         cmp bx,SP_EC
         jne .o
         FAILB 1
-        jmp .nx
+        jmp .u
 .o:     WARNB 2
         cmp byte [spfirst],0xFF
-        jne .nx
+        jne .u
         mov [spfirst],bl
+.u:     mov edx,[sppow+bx]              ; one without: for the INFO line
+        not edx
+        test eax,edx
+        jz .nx
+        call spund
 .nx:    add bx,4
         cmp bx,32*4
         jb .c
@@ -3373,12 +3397,12 @@ sp_one: mov ax,[spmode]
         mov al,'='
         call putc
         mov eax,[mmsbuf+bx]
-        and eax,[spmask+bx]
+        and eax,[sppow+bx]
         call phex8
         mov al,'('
         call putc
         mov eax,[spref+bx]
-        and eax,[spmask+bx]
+        and eax,[sppow+bx]
         call phex8
         PS ') '
         movzx eax,word [spn]
@@ -3388,6 +3412,70 @@ sp_one: mov ax,[spmode]
 .info:  call spinfo
 .e:     call tend
         ret
+
+; spund - in the read of sp_one a field without a power-on value changed in the register at BX (its
+; offset in mmsbuf): the read counts once in [spuc]; the first such change of the run is kept for
+; sp_undef (the mode set, the register, its value and the first read's in those fields). Keeps BX.
+spund:  cmp byte [spuchg],0
+        jne .f
+        mov byte [spuchg],1
+        inc word [spuc]
+.f:     cmp byte [spufirst],0xFF
+        jne .r
+        mov [spufirst],bl
+        mov ax,[spmode]
+        mov [spumode],ax
+        mov edx,[sppow+bx]
+        not edx
+        and edx,[spmask+bx]
+        mov eax,[mmsbuf+bx]
+        and eax,edx
+        mov [spuact],eax
+        mov eax,[spref+bx]
+        and eax,edx
+        mov [spuref],eax
+.r:     ret
+
+; sp_undef - the INFO line after the mode lines (s3_streams): in how many of their reads a field
+; without a power-on value differed from the first read, and the first such change:
+; 'n of m reads changed, first after mode xxh: MM81xx=actual(first)'.
+sp_undef:
+        mov byte [tcat],C_S3
+        TBK 'Streams without a power-on value'
+        call tdots
+        movzx eax,word [spuc]
+        call pdec
+        PS ' of '
+        movzx eax,word [spur]
+        call pdec
+        PS ' reads changed'
+        cmp byte [spufirst],0xFF
+        je .e
+        PS ', first after '
+        mov ax,[spumode]
+        cmp ax,0x100
+        jae .v
+        PS 'mode '
+        call phex2
+        jmp .m
+.v:     PS '4F02 '
+        call phex4
+.m:     PS 'h: MM81'
+        movzx ax,byte [spufirst]
+        add ax,0x80
+        call phex2
+        mov al,'='
+        call putc
+        mov eax,[spuact]
+        call phex8
+        mov al,'('
+        call putc
+        mov eax,[spuref]
+        call phex8
+        mov al,')'
+        call putc
+.e:     mov byte [infoflag],1
+        jmp tend
 
 ; spread - the mode set of [spmode], then the copies (mmsread). Below 100h the mode is set by AH=00h
 ; and the read takes 4F02h 8101h (s3_streams says why). Out: CF clear, the registers in mmsbuf; or CF
@@ -3500,6 +3588,18 @@ spmask  dd 0x77000000,0x17FFFFFF,0,0         ; 8180 PSFC PSIDF; 8184 KC, RGB CC,
         dd 0x003FFFFF,0x003FFFFF,0x00000FFF,0xDFF81FF8 ; 81D0, 81D4 addresses; 81D8 stride; 81DC OOC TSS, fetch
         dd 0x000007FF,0x000007FF,0x00000FFF,0x0005FFFF ; 81E0 K1, 81E4 K2, 81E8 DDA; 81EC EWS RP RL, FIFO
         dd 0x07FF07FF,0x07FF07FF,0x07FF07FF,0x07FF07FF ; 81F0-81FC the window starts and sizes
+; the fields of spmask with a power-on value in the data book (V+ 21), which the mode lines judge:
+; MM8180-MM81A0 and MM81E0-MM81EC whole, MM81CC bits 7-0 (xxxxxx00h) and MM81DC bits 31-30 (00b);
+; 0 for the registers whose power-on value is undefined (MM81C0-MM81C8, MM81D0-MM81D8,
+; MM81F0-MM81FC; the INFO line) and for the dwords that are no register
+sppow   dd 0x77000000,0x17FFFFFF,0,0         ; 8180, 8184
+        dd 0x77000FFF,0x00FFFFFF,0x07FF07FF,0 ; 8190, 8194, 8198
+        dd 0x07001C1C,0,0,0                   ; 81A0
+        dd 0,0,0,0
+        dd 0,0,0,0x00000077                   ; 81CC LST LSL LIS SBS PBS
+        dd 0,0,0,0xC0000000                   ; 81DC OOC (bit 31) and bit 30
+        dd 0x000007FF,0x000007FF,0x00000FFF,0x0005FFFF ; 81E0 K1, 81E4 K2, 81E8 DDA; 81EC
+        dd 0,0,0,0
 
 ; Printed after the refresh: line frequency in kHz, H = total pixels per line (the 'clock' value an
 ; LCD's manual adjustment wants) and V = total lines, from CR00/CR01/CR06/CR07/CR5D/CR5E.
@@ -5235,7 +5335,14 @@ spmode  dw 0                            ; s3_streams: the mode set of the line
 spi     dw 0                            ; s3_streams: the index in spmodes
 spn     dw 0                            ; sp_one: the registers that changed
 spfirst db 0                            ; sp_one: the first one but MM81EC (its offset in mmsbuf), FFh none
+spur    dw 0                            ; sp_undef: the mode lines' reads
+spuc    dw 0                            ; sp_undef: those with a field without a power-on value changed
+spumode dw 0                            ; sp_undef: the mode set before the first such change
+spuchg  db 0                            ; spund: this read counted in spuc
+spufirst db 0                           ; spund: the register of the first (offset in mmsbuf), FFh none
 align 4
+spuact  dd 0                            ; spund: its value and the first read's, in the fields
+spuref  dd 0                            ; without a power-on value
 spref   times 32 dd 0                   ; s3_streams: the first read
 fcr54   db 0
 fcr60   db 0
