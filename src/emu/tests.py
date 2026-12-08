@@ -213,6 +213,9 @@ Tests
                    fails with bit 80h), with 0111h reported without windowed access (D6, its lines
                    fall back to 0101h) and with a refusal of the second mode set of the mode 13h DAC
                    check (that line fails with bit 80h); these two fixtures share one run
+  validate_resident_font  the environment check: with a resident INT 10h hook (a font loader as
+                   DISPLAY.SYS in run 765_013; also behind VGALOG; in S3TESTS) an error that names
+                   it, no test and exit code 2; with VGALOG alone 'Environment check OK'
   vgalog           VGALOG installs, writes the file header with the chip and ROM block (CR2D-CR30, CR36,
                    ROM size, SR10/SR11, the ROM version: what follows the sign-on's "reinVGA-") and
                    logs 32 bytes per call, returns the BIOS results with the caller's interrupt flag;
@@ -1032,6 +1035,8 @@ def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') ->
     check(r.exit and r.exit[0] == 'exit', '%s did not end: %s' % (tn, r.exit))
     out = r.stdout.decode('latin1')
     check('Passed:' in out, 'no summary line')
+    # no resident program hooks INT 10h here: the environment check passes (validate_resident_font)
+    check(ENV_OK in out.split('Group ', 1)[0], '%s: no %r after the header' % (tn, ENV_OK))
     tl = tagged(out, tn)
     left = GROUP_SKIP.findall(out)
     check(sorted(left) == sorted(g for g in TOOL_GROUPS[tool] if g != group),
@@ -2019,6 +2024,117 @@ def t_validate_pass2(c: Ctx) -> str:
     check(not bad, 'D6 and retry fixtures: other lines than mode 13h with fail bit 80h:\n    ' + '\n    '.join(bad))
     res.append('retry: refused once')
     return ', '.join(res)
+
+
+# A resident INT 10h handler as DOS code page switching makes one (DISPLAY.SYS with MODE CON CP
+# SELECT, run 765_013): after every text mode set it loads a font through AH=11h, here the BIOS's
+# own 8x16 font (AX=1130h BH=06h, then AX=1100h)
+FONT_TSR = """bits 16
+org 0x100
+        cli
+        xor ax,ax
+        mov es,ax
+        mov eax,[es:0x40]
+        mov [old10],eax
+        mov word [es:0x40],hook10
+        mov [es:0x42],cs
+        sti
+        mov dx,(theend-$$+0x100+15)/16
+        mov ax,0x3100
+        int 0x21
+hook10: or ah,ah
+        jz .set
+        jmp far [cs:old10]
+.set:   pushf
+        call far [cs:old10]
+        pusha
+        push es
+        and al,0x7F
+        cmp al,3
+        jbe .load
+        cmp al,7
+        jne .r
+.load:  mov ax,0x1130
+        mov bh,6
+        int 0x10
+        mov ax,0x1100
+        mov bx,0x1000
+        mov cx,0x100
+        xor dx,dx
+        int 0x10
+.r:     pop es
+        popa
+        iret
+old10   dd 0
+theend:
+"""
+ENV_OK = 'Environment check OK'
+ENV_ERROR = re.compile(r'^Environment check: ERROR, INT 10h is hooked by a program resident in DOS at '
+                       r'([0-9A-F]{4}):[0-9A-F]{4}(\r\n\(behind VGALOG, which RUNTESTS loads and the check allows\))?\.\r?$', re.M)
+
+
+def env_failed(out: str, exit_: Any, what: str, seg: str, behind: bool) -> None:
+    """The environment check failed: the error names the handler at segment seg (behind VGALOG when
+    behind), no test ran (no result line, no summary) and the exit code is 2."""
+    e = ENV_ERROR.search(out)
+    check(e is not None, '%s: no environment check error' % what)
+    assert e is not None
+    check(e.group(1) == seg and bool(e.group(2)) == behind,
+          '%s: the error names %s%s (%s%s expected)' % (what, e.group(1), ' behind VGALOG' if e.group(2) else '',
+                                                        seg, ' behind VGALOG' if behind else ''))
+    check('No test was run.' in out and 'Passed:' not in out and not re.search(RESULT_RE, out, re.M),
+          '%s: tests ran after the error' % what)
+    check(exit_ == ('exit', 2), '%s: exit %s, 2 expected' % (what, exit_))
+
+
+def t_validate_resident_font(c: Ctx) -> str:
+    """The environment check (envchk, src/tools/common/toolbox.inc): INT 10h must lead to the video
+    BIOS with no resident program in between but VGALOG, else an error that names the handler, no
+    test and exit code 2. Cases, each in a fresh machine:
+    - FONT_TSR resident (a font load after every text mode set, as DISPLAY.SYS in run 765_013),
+      VALIDATE /G biosfn: the error names 2000h, also on stderr;
+    - VGALOG /M resident (as RUNTESTS loads it), VALIDATE /G post: 'Environment check OK', the tests run;
+    - FONT_TSR at 1000h, then VGALOG /M: the error names 1000h, behind VGALOG;
+    - FONT_TSR resident, S3TESTS /G post: the same error.
+    Without a resident program every tool run says 'Environment check OK' (validate_group_run)."""
+    nasm = need_nasm()
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, 'fonttsr.asm')
+        open(src, 'w').write(FONT_TSR)
+        out = os.path.join(tmp, 'FONTTSR.COM')
+        subprocess.run([nasm, '-f', 'bin', '-o', out, src], check=True)
+        tsr = open(out, 'rb').read()
+    vgalog = c.tool('VGALOG.COM')
+
+    def resident(m: Machine, com: bytes, seg: int, tail: str = '') -> None:
+        r = m.run_com(com, tail, seg=seg)
+        check(r.exit is not None and r.exit[0] == 'tsr', 'not resident at %04Xh: %s' % (seg, r.exit))
+        m.com = None
+    m = c.machine()
+    resident(m, tsr, 0x2000)
+    r = m.run_com(c.tool('VALIDATE.COM'), '/S /G biosfn', seg=0x4000, max_insn=6_000_000_000)
+    c.save('VALIDATE-ENV-FONT', r)
+    env_failed(r.stdout.decode('latin1'), r.exit, 'VALIDATE, font loader', '2000', False)
+    check(b'ERROR: INT 10h is hooked by a program resident in DOS' in r.stderr, 'VALIDATE: no error on stderr')
+    m = c.machine()
+    resident(m, vgalog, 0x2000, '/M')
+    r = m.run_com(c.tool('VALIDATE.COM'), '/S /G post', seg=0x4000, max_insn=6_000_000_000)
+    c.save('VALIDATE-ENV-VGALOG', r)
+    out = r.stdout.decode('latin1')
+    check(ENV_OK in out and 'Passed:' in out and r.exit == ('exit', 0),
+          'VALIDATE under VGALOG: %s, exit %s' % ('no ' + ENV_OK if ENV_OK not in out else 'no summary', r.exit))
+    m = c.machine()
+    resident(m, tsr, 0x1000)
+    resident(m, vgalog, 0x2000, '/M')
+    r = m.run_com(c.tool('VALIDATE.COM'), '/S /G post', seg=0x4000, max_insn=6_000_000_000)
+    c.save('VALIDATE-ENV-BEHIND', r)
+    env_failed(r.stdout.decode('latin1'), r.exit, 'VALIDATE, font loader behind VGALOG', '1000', True)
+    m = c.machine()
+    resident(m, tsr, 0x2000)
+    r = m.run_com(c.tool('S3TESTS.COM'), '/S /G post', seg=0x4000, max_insn=6_000_000_000)
+    c.save('S3TESTS-ENV-FONT', r)
+    env_failed(r.stdout.decode('latin1'), r.exit, 'S3TESTS, font loader', '2000', False)
+    return '4 cases: a resident hook, VGALOG alone (OK), a hook behind VGALOG, S3TESTS'
 
 
 def t_validate_bench(c: Ctx) -> str:
@@ -6975,7 +7091,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
+         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -7037,6 +7153,7 @@ TAGS = {
     's3tests_engine_fill': 's3 card cleanroom clean',
     's3tests_mclk_board': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
+    'validate_resident_font': 'ega tools card cleanroom clean',
     's3tests_vlog': 'vbe s3 tools card vram cleanroom clean', 's3tests_vbe': 's3 vbe card vram cleanroom clean',
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
@@ -7069,7 +7186,7 @@ TAGS.update({'%s.%s_%dmb' % (tool, g, mb): TAGS['%s.%s' % (tool, g)] for tool in
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
             'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 's3tests.vesamodes': 50,
-            's3tests.vesafn': 60, 's3tests.pass2': 20, 's3tests.vgamodes': 10, 's3tests_vlog': 30, 's3tests_vbe': 40, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 's3tests_nochip': 30, 's3tests_engine_fill': 10, 's3tests_mclk_board': 30, 'validate_pass2': 120, 'validate_vbe': 70, 'validate_winb': 10, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
+            's3tests.vesafn': 60, 's3tests.pass2': 20, 's3tests.vgamodes': 10, 's3tests_vlog': 30, 's3tests_vbe': 40, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 's3tests_nochip': 30, 's3tests_engine_fill': 10, 's3tests_mclk_board': 30, 'validate_pass2': 120, 'validate_resident_font': 40, 'validate_vbe': 70, 'validate_winb': 10, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
             'vgatest': 40}
 
 

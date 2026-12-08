@@ -155,6 +155,8 @@ org 0x100
 start:  jmp init
 old10   dd 0
 sig     db 'VGALOG01'           ; identifies a resident copy (see the header)
+; old10 at 103h and sig at 107h: the environment check of VALIDATE and S3TESTS passes a resident
+; VGALOG by them (envchk, src/tools/common/toolbox.inc); keep both offsets
 SIGLEN  equ 8
 indos   dd 0
 mypsp   dw 0

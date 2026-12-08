@@ -1,6 +1,7 @@
 ; toolbox.inc - the test framework of VALIDATE.COM and S3TESTS.COM (macros: testkit.mac)
 ;
-; Everything both tools need identically: tk_main (options, start notice, /V, summary, exit code),
+; Everything both tools need identically: tk_main (options, start notice, the environment check
+; envchk/envrep, /V, summary, exit code),
 ; the output buffer (obuf, written to stdout by the tool's main or flushed per test when stdout is a
 ; file), the print helpers, the PIT helpers, the PASS/FAIL/WARN/INFO/SKIP result machinery with the
 ; per-category counts, the BIOS tick run time, the register reads and snapshots of the standard VGA
@@ -503,7 +504,8 @@ tk_main:
         jne .go
         mov ax,0x4C00
         int 0x21
-.go:    cmp byte [vreq],1               ; /V: debug log in the tool's .DBG (s_vname)
+.go:    call envchk                     ; INT 10h as found, before /V hooks it (envrep reports)
+        cmp byte [vreq],1               ; /V: debug log in the tool's .DBG (s_vname)
         jne .gs
         mov ax,cs
         add ax,0x4000
@@ -531,6 +533,8 @@ tk_main:
 .pv:    mov ax,0x0003
         int 0x10
         call tool_done                  ; the tool's own end (S3TESTS: the S3 locks back)
+        cmp byte [enverr],1             ; the environment check failed: no test ran, no summary
+        je .ne
         PS 13,10,'Passed: '
         movzx eax,word [npass]
         call pdec
@@ -551,14 +555,17 @@ tk_main:
         PS 'Time spent: '         ; run time (own line, so logs compare without it)
         call runtime
         PS ' s',13,10
-        call restore_screen             ; before the console write, so the summary lands below the old screen
+.ne:    call restore_screen             ; before the console write, so the summary lands below the old screen
         call hout                       ; console: the lines held by flush are printed now, in text mode
         mov byte [tofile],1
         call flush                      ; writes the rest, commits the log when stdout is a file
         call vdone
         mov ah,0x0D                     ; SMARTDRV: the log and the .DBG file
         int 0x21
-        mov ax,0x4C00
+        mov ax,0x4C02                   ; 2: the environment check failed
+        cmp byte [enverr],1
+        je .x
+        mov al,0
         cmp word [nfail],0
         je .x
         mov al,1
@@ -1519,7 +1526,109 @@ ps:     push bp
         ret
 
 
+; ---- the environment check
+; envchk: the tests call the video BIOS through INT 10h and judge what it does, so no program
+; resident in DOS may sit between them and the BIOS: such a handler can change what a mode set or a
+; font call does. Seen in run 765_013 (8 December 2026): with MODE CON CP SELECT, DISPLAY.SYS loaded
+; its code page font after every mode set (AX=1100h, 1103h), and VALIDATE's video save pointer test
+; failed with bits 2 and 8 on a ROM that had passed it on the same card.
+; It follows the INT 10h chain from the vector, before the tool hooks INT 10h itself (/V, S3TESTS
+; /O): a handler in the video ROM (C0000h up to the size byte at C000:0002; a shadowed or cached
+; ROM stays at that address) or at the INT 6Dh vector (the BIOS's own entry, where it sets one) ends
+; it; a resident VGALOG (RUNTESTS loads it: 'VGALOG01' at offset 107h of the handler's segment, the
+; vector it hooked at 103h, src/tools/vgalog/vgalog.asm) is passed; any other handler, or more than
+; 8 VGALOGs, fails it. Called by tk_main before /V. Out: [enverr] 1 on a failure, [envvec] the
+; handler that ended the walk, [envvgl] the VGALOGs passed. Keeps the segment registers.
+envchk: push es
+        mov ax,0xC000
+        mov es,ax
+        movzx eax,byte [es:2]           ; the ROM size in 512-byte blocks
+        shl eax,9
+        add eax,0xC0000
+        mov [envtop],eax
+        xor ax,ax
+        mov es,ax
+        mov ebx,[es:0x6D*4]
+        mov eax,[es:0x10*4]
+        mov cx,8
+.l:     mov [envvec],eax
+        mov edx,eax                     ; the handler's linear address
+        shr edx,16
+        shl edx,4
+        movzx esi,ax
+        add edx,esi
+        cmp edx,0xC0000
+        jb .n
+        cmp edx,[envtop]
+        jb .ok                          ; in the video ROM
+.n:     cmp eax,ebx
+        je .ok                          ; the INT 6Dh entry
+        ror eax,16
+        mov es,ax
+        cmp dword [es:0x107],'VGAL'
+        jne .bad
+        cmp dword [es:0x10B],'OG01'
+        jne .bad
+        inc byte [envvgl]
+        mov eax,[es:0x103]              ; the vector VGALOG hooked
+        dec cx
+        jnz .l
+.bad:   mov byte [enverr],1
+.ok:    pop es
+        ret
+
+; envrep: the result of envchk, after the tool's header (tool_run): 'Environment check OK', or the
+; error, also on stderr; /V: D:ENV ENVCHK. Out: CF = 1 on the error (the tool runs no test, tk_main
+; skips the summary and exits with 2).
+envrep: VS 'D:ENV ENVCHK ok='
+        mov al,[enverr]
+        xor al,1
+        call vhex2
+        VS ' vgalog='
+        mov al,[envvgl]
+        call vhex2
+        VS ' last='
+        mov eax,[envvec]
+        call vhex8
+        call vnl
+        cmp byte [enverr],1
+        je .e
+        PS 'Environment check OK',13,10
+        clc
+        ret
+.e:     mov dx,s_enverr                 ; on the screen too, when the log goes to a file
+        mov cx,s_enverr_len
+        mov bx,2
+        mov ah,0x40
+        int 0x21
+        PS 'Environment check: ERROR, INT 10h is hooked by a program resident in DOS at '
+        mov ax,[envvec+2]
+        call phex4
+        mov al,':'
+        call putc
+        mov ax,[envvec]
+        call phex4
+        cmp byte [envvgl],0
+        je .t
+        PS 13,10,'(behind VGALOG, which RUNTESTS loads and the check allows)'
+.t:     PS '.',13,10
+        PS 'The tests call the video BIOS through INT 10h and judge what it does: a resident program',13,10
+        PS 'in between can change it. DOS code page switching does (DISPLAY.SYS with MODE CON CP',13,10
+        PS 'loads its own font after every mode set). MEM /C lists the resident programs: remove the',13,10
+        PS 'one that hooks INT 10h from CONFIG.SYS or AUTOEXEC.BAT, restart and run the tests again.',13,10
+        PS 'No test was run.',13,10
+        call flush
+        stc
+        ret
+
+
 ; ---- data shared by both tools ----
+s_enverr db 'ERROR: INT 10h is hooked by a program resident in DOS, no test was run: see the log.',13,10
+s_enverr_len equ $-s_enverr
+envtop  dd 0                            ; the end of the video ROM, linear
+envvec  dd 0                            ; the INT 10h handler that ended the walk (offset, segment)
+envvgl  db 0                            ; the VGALOGs passed
+enverr  db 0                            ; 1: the environment check failed (no test runs, exit code 2)
 s_pass  db '  PASS',13,10,'$'
 s_fail  db '  FAIL',13,10,'$'
 s_info  db '  INFO',13,10,'$'

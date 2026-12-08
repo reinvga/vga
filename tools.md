@@ -41,7 +41,9 @@ without `TOOLS.ZIP`; `make clean` removes `build/`.
 1. Copy the files of the tools zip (`tools-<version>.zip` from
    [Releases](https://github.com/reinvga/vga/releases), or `build/TOOLS.ZIP`) to one folder on the
    DOS machine, `C:\TOOLS` for one.
-2. Boot DOS. Use an LCD or a multisync CRT ("Monitor warning" below).
+2. Boot plain DOS with no resident program that hooks INT 10h (no DISPLAY.SYS or `MODE CON CP`;
+   "Environment check" under VALIDATE below).
+   Use an LCD or a multisync CRT ("Monitor warning" below).
 3. In that folder, type `RUNTESTS` and a label naming the card: `RUNTESTS MY-CARD`.
 4. The results go to a new archive, `RESULTS\<chip>_<nnn>.ZIP` (`RESULTS\764P_001.ZIP` for the
    first run on a 764-P); RUNTESTS prints its name at the end. `VALIDATE.LOG` and `S3TESTS.LOG` in
@@ -83,6 +85,19 @@ VALIDATE [/V] [/S] [/G tag[,tag...]] > VALIDATE.LOG
 | `/H`, `/?` | the help |
 
 Example, the run RUNTESTS.BAT makes: `VALIDATE /V /S > VALIDATE.LOG`
+
+Environment check: VALIDATE and S3TESTS call the video BIOS through INT 10h and judge what it does,
+so no program resident in DOS may sit between them and the BIOS. In run 765_013 (8 December 2026)
+DISPLAY.SYS with `MODE CON CP SELECT` loaded its code page font after every mode set, and the video
+save pointer test failed with bits 2 and 8 on a ROM that had passed it on the same card. Before the
+tests, and before a tool hooks INT 10h itself (`/V`, S3TESTS `/O`), both follow the INT 10h chain
+(`envchk`, [src/tools/common/toolbox.inc](src/tools/common/toolbox.inc)): it must end in the video
+ROM (C0000h up to its size; a shadowed or cached ROM stays at that address) or at the INT 6Dh entry
+the BIOS sets, passing only VGALOG, which RUNTESTS loads. Then the log says
+`Environment check OK` after the header. Otherwise it names the handler in the way and says how to
+find and remove it (`MEM /C`), the error goes to stderr too, no test runs and the exit code is 2.
+With `/V` a `D:ENV ENVCHK` record gives the result. The emulator checks it with a resident
+INT 10h hook of its own, alone and behind VGALOG (`validate_resident_font`).
 
 AH=0Eh text in the 256-colour and direct colour modes (issues #74, #77): one line `AH=0Eh text in
 mode xxxx` for each packed mode at 8 bits a pixel and each direct colour mode the BIOS lists and
