@@ -90,7 +90,9 @@
 ;   /G tag[,tag...]  run only these test groups (above); /G may be given more than once, an unknown
 ;   tag is a bad argument. A group left out is one SKIP line.
 ;   When stdout is a file, every test line is written and committed before the next test starts.
-;   Exit code 0 = no FAIL, 1 = at least one FAIL.
+;   Exit code 0 = no FAIL, 1 = at least one FAIL, 2 = the environment check failed (no test ran):
+;   INT 10h must lead to the video BIOS with no resident program in between but VGALOG (envchk,
+;   src/tools/common/toolbox.inc; 'Environment check OK' after the header).
 ;   Monitor: the test sets line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh
 ;   test) and 75 kHz (1600x1200 at 60 Hz), and the DPMS test stops the syncs for a moment. LCDs
 ;   refuse what they cannot show; an old fixed-frequency or low-end CRT can be damaged by a line
@@ -135,11 +137,13 @@ tool_run:
         PS 'Category column: S3 (chip data books and registers), VBE (VESA).',13,10
         PS 'Values in detail lines: REG=actual(expected), masked to the bits under test.',13,10
         PS 'This tool holds only public-source checks; the chip-free ones are VALIDATE.',13,10
+        call envrep                     ; the environment check (toolbox.inc): failed, no test
+        jc .r
         call ovprint                    ; /O: the overrides, one line
         call gskips
         call phase1
         call compat_run
-        ret
+.r:     ret
 
 ; tool_done: the S3 locks as the card had them before the run. mset_hook: after each VGA mode set
 ; (vtshared.inc), the S3 registers unlocked for the reads.
@@ -5232,7 +5236,8 @@ s_help  db 'S3TESTS ',VERSION,' - S3 Trio64-family video BIOS tests against the 
         db '                      =value writes it, +bits sets them, -bits clears them (hex;',13,10
         db '                      AR only =); up to 8, repeat /O. A bench switch, not a test.',13,10
         db '  /H, /?              this help',13,10
-        db 'About 1 minute; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
+        db 'About 1 minute; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL,',13,10
+        db '2 = a resident program hooks INT 10h (no test run).',13,10
         db 'The chip-free VGA and VESA checks are in VALIDATE.',13,10
         db 'Monitor: line frequencies up to 91 kHz (1280x1024 at 85 Hz in the 4F14 refresh test)',13,10
         db 'and 75 kHz (1600x1200 at 60 Hz). An LCD shows out of range and takes no harm; an old',13,10

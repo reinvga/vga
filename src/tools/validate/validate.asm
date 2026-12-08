@@ -17,6 +17,9 @@
 ; its header lists what moved there from VALIDATE on 2 December 2026, with nothing left out).
 ;
 ; What runs (one run, two phases):
+;   First, after the header: the environment check (envchk, src/tools/common/toolbox.inc), not a
+;     result line. INT 10h must lead to the video BIOS with no resident program in between but
+;     VGALOG: 'Environment check OK', or the error, no test run and exit code 2.
 ;   Phase 1: the 8-bit checksum of C000:0000-7FFF, the VGA mode-set clear, font load, mode 13h/text/
 ;     planar scrolls, AH=09h and the INFO timing lines.
 ;   Phase 2: the IBM reference comparisons of every VGA mode (62 registers + AH=1Bh blocks per mode,
@@ -55,7 +58,7 @@
 ;   (The 2 MB VRAM test and its /Q moved to S3TESTS; a /Q given to VALIDATE is ignored.)
 ;   When stdout is a file, every test line is written and committed (INT 21h AH=40h then AH=68h)
 ;   before the next test starts, so after a freeze the last line in the log names the hung test.
-;   Exit code 0 = no FAIL, 1 = at least one FAIL.
+;   Exit code 0 = no FAIL, 1 = at least one FAIL, 2 = the environment check failed (no test ran).
 ;   Every test or step left out prints a line with its name, "SKIP:" and the reason, not counted as
 ;   a result; the summary line counts them ("Skipped: N").
 ;   Monitor: the test sets every listed VESA mode at its default rate (75 kHz at 1600x1200 at 60 Hz)
@@ -90,10 +93,12 @@ tool_run:
         PS 'Category column: ROM (image), MDA CGA EGA VGA (IBM BIOS standards), VBE (VESA).',13,10
         PS 'Values in detail lines: REG=actual(expected), masked to the bits under test.',13,10
         PS 'This tool holds only public-source checks; the chip checks are in the chip tool (S3TESTS).',13,10
+        call envrep                     ; the environment check (toolbox.inc): failed, no test
+        jc .r
         call gskips                     ; /G: a SKIP line per group left out
         call phase1
         call compat_run                 ; phase 2
-        ret
+.r:     ret
 
 ; tool_done: nothing of VALIDATE's own to put back (it changes no lock). mset_hook: nothing after a
 ; VGA mode set (vtshared.inc vmset).
@@ -7740,7 +7745,8 @@ s_help  db 'VALIDATE ',VERSION,' - VGA / SVGA / VESA conformance test for video 
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
         db '                      biosfn vesamodes vesafn bench pass2',13,10
         db '  /H, /?              this help',13,10
-        db 'About 1 minute; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL.',13,10
+        db 'About 1 minute; a key starts it, Esc cancels. Exit code 0 = no FAIL, 1 = a FAIL,',13,10
+        db '2 = a resident program hooks INT 10h (no test run).',13,10
         db 'The chip checks are in the chip tool (S3TESTS for the S3 Trio64 family).',13,10
         db 'Monitor: line frequencies up to 75 kHz (1600x1200 at 60 Hz). An LCD shows out of',13,10
         db 'range and takes no harm; an old fixed-frequency or low-end CRT can be damaged by a',13,10

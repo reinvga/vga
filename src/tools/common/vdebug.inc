@@ -37,6 +37,9 @@
 ;   D:PPG bank= exp= got=             VALIDATE planar pages past 256 KB/plane: every bank's dword read
 ;                                     back after the 4F05
 ;   D:PPG bank= CR6A=                 S3TESTS planar pages: CR6A after the 4F05 of every bank
+;   D:ENV ENVCHK ok= vgalog= last=   VALIDATE and S3TESTS, after the header: the environment check
+;                                     (envchk, toolbox.inc), 01 passed, the VGALOGs passed in the INT
+;                                     10h chain, the handler that ended it (segment, offset)
 ;   D:DSW a2= off= a3= on=            VALIDATE AH=12h BL=35h display switch: AL after AX=1202h, the
 ;                                     SR index read back while off (01h: still decoding), AL after
 ;                                     AX=1203h, the SR index read back after it
