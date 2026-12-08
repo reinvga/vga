@@ -213,18 +213,27 @@ when MM81EC is not 3000h, its power-on value, which POST leaves (POST-49; a WARN
 boot resets it is open question 16). Then one line per mode set, `Streams after mode 03h`, `12h`,
 `13h` (AH=00h, then 4F02h 8101h for the read: in mode 03h a read hung the STB) and `Streams after 4F02
 0101h`, `8111h`, `8114h` (the two a display driver sets at a switch to full screen and back), each
-against the first read: FAIL 01 when MM81EC changed (MODE-153), WARN 02 when another register changed.
-That is a WARN because no rule names the other registers yet (question Q-2026-12-06-1); our ROM
-writes none of them, by POST or by a mode set ([bios.md](bios.md)). Each register is compared in the
-fields the data book defines (section 21): the reserved bits read 1 after a power-on but not always
-later. The line prints `MM81EC=actual(expected)`, and with WARN 02 the first other register that
+against the first read: FAIL 01 when MM81EC changed (MODE-153), WARN 02 when another register with a
+power-on value changed. That is a WARN because no rule names the other registers yet (question
+Q-2026-12-06-1); our ROM writes none of them, by POST or by a mode set ([bios.md](bios.md)). Each
+register is compared in the fields the data book defines (section 21): the reserved bits read 1 after
+a power-on but not always later. The mode lines judge only the fields with a power-on value: MM8180
+to MM81A0 and MM81E0 to MM81EC, MM81CC bits 7-0 and MM81DC bits 31-30. The book leaves the others
+undefined after a power-on (MM81C0-MM81C8, MM81D0-MM81D8, MM81F0-MM81FC and the rest of MM81CC and
+MM81DC), and they can change with no write: on the STB MM81C0 bit 4 read 0, then 1 five times, then
+0 again in one run (765_016, issue #325). They get one INFO line after the mode lines, `Streams
+without a power-on value`: in how many of the 6 reads one of them differed from the first read, and
+the first such change (`5 of 6 reads changed, first after mode 03h: MM81C0=003FD050(003FD040)`).
+A mode line prints `MM81EC=actual(expected)`, and with WARN 02 the first other register that
 changed and how many did. INFO when the mode set is refused or a copy fails (INT 15h's status); after
 an INFO first line, one SKIP line for the mode lines. With /V a D:SPR record a read, with all 22
-values. Expected on the current ROM: PASS on every line. Routine block of `s3_streams`. In the
+values. Expected on the current ROM: PASS on every line and the INFO line. Routine block of
+`s3_streams`. In the
 emulator the registers start as the STB read them after a power-on (`s3tests.765`), and
 `streams_kept` checks the ROM alone: a pattern in the registers before POST is still there after
 POST and after each of these mode sets, nothing is written through the Trio64-type window either, and
-CR53 is 00h after each.
+CR53 is 00h after each. `s3tests_streams_drift` changes a register between the reads with no write:
+MM81C0 bit 4 as on the STB (every line PASS, the INFO line 5 of 6) and MM8180 bit 24 (WARN 02).
 
 ### VBESHOW
 
