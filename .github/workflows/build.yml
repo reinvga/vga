@@ -167,10 +167,12 @@ jobs:
           if-no-files-found: error
 
   # The emulator suite (src/emu/tests.py, every test), on the two artifacts the tools and rom jobs
-  # published, unpacked: the ROM from the rom zip, and the tools from the tools zip (--build
-  # build/tools); the tests that assemble a cut-down VALIDATE or S3TESTS use NASM 3.02. A test or
-  # check listed in tests.py EXPECTED_FAIL (none now) reports XFAIL, so only a new failure (FAIL or
-  # XPASS) fails the build. src/emu/suite.py splits the
+  # published, unpacked: the ROM from the rom zip, and the tools from the tools zip into build/ (--build
+  # build, as make check), with the fonts (make fonts from the ci_files copy of FNTCOL16.ZIP) in
+  # build/fonts for mclk_build; the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM use
+  # NASM 3.02. A test or check listed in tests.py EXPECTED_FAIL reports XFAIL, and a SKIP that
+  # EXPECTED_SKIP does not list is a FAIL (a test that stopped running for a missing input), so only
+  # a new failure (FAIL or XPASS) fails the build. src/emu/suite.py splits the
   # tests over 34 emulator processes (each VALIDATE and S3TESTS test group, tests.py validate.<tag> and
   # s3tests.<tag>, /G;
   # the slow tests outside them, the longest alone; the rest), cores + 1 of them at a time (suite.py's
@@ -191,12 +193,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Fetch NASM 3.02
+      # NASM for the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM (mclk_build), the
+      # fonts for mclk_build's ROMs (build.py --fonts build/fonts, as make check has them)
+      - name: Fetch NASM 3.02 and Gil's FNTCOL16
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$NASM_SUM"
-          sha256sum -c "$NASM_SUM"
+          gh release download ci_files -R "$GITHUB_REPOSITORY" -p "$NASM_TGZ" -p "$NASM_SUM" -p "$FONT_ZIP" -p "$FONT_SUM"
+          sha256sum -c "$NASM_SUM" "$FONT_SUM"
           tar xzmf "$NASM_TGZ"
           nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
@@ -206,6 +210,9 @@ jobs:
 
       - name: Install the emulator dependencies
         run: pip install .
+
+      - name: Build the fonts
+        run: make fonts FONTZIP="$FONT_ZIP"
 
       # download-artifact unpacks a zip artifact into path
       - name: Fetch the ROM the rom job built
@@ -218,13 +225,13 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.tools.outputs.zip }}
-          path: build/tools
+          path: build
 
       - name: Run the emulator suite
         run: |
           set -o pipefail
           python3 src/emu/suite.py --out emu-logs --rom765 build/rom/86c765.vbi -- --nasm nasm/nasm-3.02/nasm --rom build/rom/86c764.vbi \
-            --chip 764p --build build/tools 2>&1 | tee emu-suite.txt
+            --chip 764p --build build 2>&1 | tee emu-suite.txt
 
       # the result lines of every process (suite.py prints their outputs one after the other): a
       # test's at the start of the line, its checks indented by two spaces; the last line is the

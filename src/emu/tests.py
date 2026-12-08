@@ -15,7 +15,9 @@ below it, indented, under the check's own name (validate.vga.mode_03h, vgatest.0
 EXPECTED_FAIL names the tests and checks (fnmatch patterns) that need more than the ROM has now:
 their failures report XFAIL with what they need, and one that passes XPASS. The exit code is 1 when
 a test or check FAILs or XPASSes, so only a new failure, or a fix still listed there, fails the run;
-the last line counts the results. The emulator models the VGA/S3 registers, the card's video memory (1, 2 or 4 MB)
+the last line counts the results. On our ROM a SKIP that EXPECTED_SKIP does not list (the chip
+model's, the memory size's and the tools' own SKIPs) is a FAIL too: a missing input (a tool not built,
+NASM, build/fonts) does not leave a test out unseen. The emulator models the VGA/S3 registers, the card's video memory (1, 2 or 4 MB)
 behind the banked A0000 window, and a virtual clock that drives the PIT, the BIOS tick and the
 retrace bit (see vgaemu.py). It has no linear frame buffer (INT 15h AH=87h) and no real bus speed,
 so the LFB lines and the banked write throughput stay with the hardware runs.
@@ -28,7 +30,7 @@ Tests
                    MHz and 0 from 60 MHz on (issue #186), the FIFO M of 105h (2 MB) after 4F02h that
                    clock's (MODE-137); 49.9 and 70.1 MHz are refused (POST-22), so are 55,
                    56 and 57 MHz (POST-23, MCLK-SKIP).
-                   SKIP without NASM or build/fonts
+                   Needs NASM and build/fonts (make fonts): without them a SKIP, a FAIL on our ROM
   dmt_timings      the DMT timings of vesaparm.py (DMT_* and the graphics modes using them) and of
                    VBE12_MODES against dmt113.py, the fixture typed in from VESA DMT 1.13: pixel clock,
                    porches with the borders, sync, totals, polarities; and the fixture's own sums
@@ -7261,6 +7263,43 @@ CHIP_EXPECTED_FAIL: dict[str, dict[str, str]] = {
 # the ROM, and VALIDATE runs its 4F09h check only on a VBE 2.0 BIOS.
 EXPECTED_BITS: dict[str, int] = {}
 
+# The SKIPs a run on our ROM may give, as fnmatch patterns over "<test or check>: <reason>", each with
+# why. On our ROM (its sign-on has reinVGA-) any other SKIP is a FAIL (issue #331): a test left out
+# because an input is missing (a tool not built, NASM, build/fonts, a file of the checkout) or because
+# the ROM lost what the test needs would otherwise pass unseen; mclk_build skipped in CI for want of
+# the fonts. The list covers both images on every --chip and --vram (a sweep of 8 December 2026). On
+# another ROM (--stock, the dirty side's) a SKIP describes that BIOS and is not judged.
+EXPECTED_SKIP = {
+    # the chip model (--chip): a rule, a register or a device of other chips
+    '775_writes: Trio64V2 rules (--chip 775)': 'the Trio64V2 rules',
+    'v2_subsys: Trio64V2 PCI rule V2-PCI-1 (--chip 775)': 'the Trio64V2 rules',
+    'engine_init: Trio64V+ family rule (--chip 765, 767 or 775)': 'the Trio64V+ family rules',
+    'sr8_readback: Trio64 SR8 readback (--chip 764, 764x or 764p)': 'the Trio64 rules',
+    's3tests_mclk_board: the board policy is for the Trio64 (--chip 764, 764x or 764p)': 'the Trio64 rules',
+    's3tests_nochip: the * model is no PCI device 8811h': 'S3TESTS without the chip it knows needs a model '
+                                                          'with the Trio64 PCI ID',
+    'streams_kept: no Streams Processor on the * model': 'the Streams Processor is the Trio64V+ family\'s',
+    's3tests_streams_drift: no Streams Processor lines on the * model (group 765)': 'group 765 is the Trio64V+\'s',
+    'vbe_ddc: no serial port register MMFF20 on the * model *': 'DDC through MMFF20 is the Trio64V+ family\'s; '
+                                                                 'the other DDC lines are not modelled',
+    'vgaregs_pci: no extra PCI device for the * model': 'the model has a second PCI function only on some chips',
+    # the tools' own SKIP lines for another chip (src/tools/CLAUDE.md: a SKIP, not a silent gap)
+    's3tests.*.group_764_the_trio64_display_fifo_m: not a Trio64 (chip)': 'S3TESTS group 764 on another chip',
+    's3tests.*.group_765_the_trio64v_display_fifo_m_streams_processor: not a Trio64V+ (chip)':
+        'S3TESTS group 765 on another chip',
+    's3tests.post.s3.pci_subsystem_id_rom_40h_cr81_84: CR81-CR84 are Trio64V2 registers': 'a Trio64V2 rule',
+    's3tests.post.s3.sr1a_bit_4_fctd_set_at_post: SR1A is a Trio64V2 register': 'a Trio64V2 rule',
+    's3tests.vesamodes*.standard_modes_listed_trio64v2_rule: a Trio64V2 rule': 'a Trio64V2 rule',
+    's3tests.vesamodes*.vesa_lines_rules_of_other_chips: *': 'the VESA mode registers of the chips this is not',
+    # the tools' own SKIP lines by design or for the memory size
+    's3tests.*.fifo_m_of_the_planar_and_text_modes: the VGA memory path, not this bound':
+        'the FIFO M bound is for the packed and direct colour modes',
+    '*.planar_102h_pages*: no page past 256 KB/plane (4F00)': '102h has no second page with 1 MB',
+    # what the ROM does not have yet
+    'validate.vesafn*.banked_window_and_lfb_same_memory: no linear frame buffer in 101h (4F01)':
+        'no linear frame buffer (issue #224)',
+}
+
 TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean', 'dmt_timings': 'vbe emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
@@ -7346,6 +7385,8 @@ def vendor_checks(c: Ctx, test: str, **data: Any) -> None:
 
 # --stock: read by the dirty-side hooks (the tests tagged patch also run on a ROM that is not ours)
 STOCK = False
+# our ROM is under test (main): a SKIP must be listed in EXPECTED_SKIP (judge)
+SKIP_STRICT = False
 
 
 def expected(name: str) -> str | None:
@@ -7358,7 +7399,13 @@ def expected(name: str) -> str | None:
 
 def judge(name: str, status: str, detail: str) -> Result:
     """A result against EXPECTED_FAIL: a FAIL it names is XFAIL, a PASS it names XPASS; a FAIL whose
-    VALIDATE bit mask has a bit EXPECTED_BITS does not cover stays a FAIL."""
+    VALIDATE bit mask has a bit EXPECTED_BITS does not cover stays a FAIL. On our ROM (SKIP_STRICT) a
+    SKIP that EXPECTED_SKIP does not list is a FAIL."""
+    if status == 'SKIP':
+        listed = any(fnmatch.fnmatchcase('%s: %s' % (name, detail), pat) for pat in EXPECTED_SKIP)
+        if SKIP_STRICT and not listed:
+            return name, 'FAIL', 'unexpected SKIP: %s (not in EXPECTED_SKIP)' % detail
+        return name, status, detail
     why = expected(name)
     if why and status == 'FAIL':
         cover = next((b for pat, b in EXPECTED_BITS.items() if fnmatch.fnmatchcase(name, pat)), None)
@@ -7386,7 +7433,7 @@ def run_test(c: Ctx, name: str, fn: TestFn, verbose: bool) -> tuple[list[Result]
         note = fn(c)
         res = judge(name, 'PASS', note or '')
     except Skip as e:
-        res = (name, 'SKIP', str(e))
+        res = judge(name, 'SKIP', str(e))
     except Exception as e:  # noqa: BLE001 - report every kind of failure as a test result
         n = base_only(c, name, str(e))
         if n:
@@ -7446,7 +7493,7 @@ def run_parallel(c: Ctx, tests: list[tuple[str, TestFn]], a: argparse.Namespace,
 # ---------------------------------------------------------------- the dirty side
 # The tests and expectations that derive from a reference or patched ROM live in dirty-*.py files in
 # this folder and do not cross to the clean side. Each is executed here in this namespace, and its
-# DIRTY_TESTS/DIRTY_TAGS/DIRTY_DURATION/DIRTY_EXPECTED_FAIL merge into ours; dirty-expect.py also
+# DIRTY_TESTS/DIRTY_TAGS/DIRTY_DURATION/DIRTY_EXPECTED_FAIL (and DIRTY_EXPECTED_SKIP) merge into ours; dirty-expect.py also
 # overrides base_only above. A copy of src/emu/ without the dirty-*.py files runs the clean set standalone.
 import glob as _glob
 for _f in sorted(_glob.glob(os.path.join(HERE, 'dirty-*.py'))):
@@ -7461,6 +7508,7 @@ for _f in sorted(_glob.glob(os.path.join(HERE, 'dirty-*.py'))):
         TAGS.update(_g.pop('DIRTY_TAGS'))
         DURATION.update(_g.pop('DIRTY_DURATION'))
         EXPECTED_FAIL.update(_g.pop('DIRTY_EXPECTED_FAIL'))
+        EXPECTED_SKIP.update(_g.pop('DIRTY_EXPECTED_SKIP', {}))
 
 # tag invariants: clean and vendor exclude each other, and every cleanroom-tagged test is
 # tagged clean too, so -t clean selects exactly the crossing set
@@ -7625,8 +7673,9 @@ def main() -> None:
         tests = [(t, byname[t]) for t in a.tests.split(',')]
     tests = [(n, f) for n, f in tests if a.k in n and (not a.t or set(a.t.split(',')) & set(TAGS[n].split()))
              and n not in a.skip.split(',')]
-    global STOCK
+    global STOCK, SKIP_STRICT
     STOCK = a.stock
+    SKIP_STRICT = b'reinVGA-' in c.rom
     describe_rom(c)
 
     if a.j > 1 and not (a.coverage or a.profile or a.calls):
