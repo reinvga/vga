@@ -106,6 +106,10 @@ Tests
                    (_1mb). The chip groups 764 and 765 (issue #293): on another chip one SKIP line
                    alone; on theirs FIFO M lines, none WARN or FAIL on our ROM, and one SKIP line
                    for the planar and text modes
+  tool_summary     every VALIDATE and S3TESTS run of every test (Machine.on_exit, tool_summary): the exit
+                   code is 1 exactly when a line FAILs (2 when the environment check failed), the summary
+                   counts the result lines in all and by category and the SKIP lines; this test shows
+                   that a count one off, a FAIL line, a wrong exit code or a missing summary fails it
   validate_groups  VALIDATE /G: an unknown tag is a bad argument (exit code 1), tags are taken without
                    case, after a colon, as a comma list and from several /G; each group left out is
                    one SKIP line, and only the sections of the groups named run (the selections are
@@ -922,6 +926,43 @@ def skips_counted(text: str, tool: str) -> list[str]:
     return lines
 
 
+# the first line of VALIDATE and S3TESTS (and of the variants the tests build from their source), and
+# their summary line (toolbox.inc)
+TOOL_HEAD = re.compile(rb'(VALIDATE|S3TESTS) [0-9]')
+TOOL_SUMMARY = re.compile(r'^Passed: (\d+)  Failed: (\d+)  Warnings: (\d+)  Info: (\d+)  Skipped: (\d+)\r?$', re.M)
+
+
+def tool_summary(r: ComResult) -> None:
+    """Machine.on_exit, after every program run (issue #331): a VALIDATE or S3TESTS run that ended
+    with AH=4Ch has the exit code of its results (src/tools/CLAUDE.md: 0 when nothing failed, 1
+    otherwise), its summary counts the result lines, in all (PASS, FAIL, WARN, INFO) and by category
+    (tagged), and the SKIP lines (skips_counted). A run without a summary printed no result line, and
+    ended with 2 when its environment check failed (#328). Every run is checked here, the fault
+    runs included, so a test need not ask for it."""
+    hm = TOOL_HEAD.match(bytes(r.stdout))
+    if hm is None or not r.exit or r.exit[0] != 'exit':
+        return
+    tn = hm.group(1).decode()
+    out = r.stdout.decode('latin1')
+    sm = TOOL_SUMMARY.search(out)
+    if sm is None:
+        res = [l for l in out.split('\r\n') if re.search(RESULT_RE, l.rstrip())]
+        check(not res, '%s: %d result lines and no summary, first %r' % (tn, len(res), res[:1]))
+        check(r.exit == ('exit', 2) or not ENV_ERROR.search(out),
+              '%s: the environment check failed, exit %s (expected 2)' % (tn, r.exit[1]))
+        return
+    tl = tagged(out[:sm.start()], tn)
+    got = [sum(1 for _, l in tl if l.endswith('PASS')), sum(1 for _, l in tl if re.search(r'FAIL( [0-9A-F]+)?$', l)),
+           sum(1 for _, l in tl if re.search(r'WARN [0-9A-F]+$', l)), sum(1 for _, l in tl if l.endswith('INFO'))]
+    want = [int(x) for x in sm.groups()[:4]]
+    check(got == want, '%s: summary Passed, Failed, Warnings, Info %s, the result lines give %s' % (tn, want, got))
+    skips_counted(out[:sm.end()], tn)
+    check(r.exit == ('exit', 1 if want[1] else 0), '%s: exit %s with %d FAIL' % (tn, r.exit[1], want[1]))
+
+
+Machine.on_exit = tool_summary
+
+
 VALIDATE_HEAD = re.compile(r'^(ROM|MDA|CGA|EGA|VGA|VBE|S3) +(\S.*)$')
 VALIDATE_STATUS = re.compile(r'\s(PASS|FAIL(?: [0-9A-F]+)?|WARN(?: \S+)?|INFO)\s*$')
 
@@ -1131,6 +1172,48 @@ VALIDATE_TESTS: list[tuple[str, TestFn]] = [
 GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS functions ---',
                'vesamodes': '--- VESA modes (every listed mode', 'vesafn': '--- VESA functions ---',
                'pass2': '--- Pass 2:'}
+
+
+def t_tool_summary(c: Ctx) -> str:
+    """tool_summary (Machine.on_exit) on runs of VALIDATE and S3TESTS /G post: the runs as they are
+    pass it, and each fault fails it (issue #331): a summary count one off (Passed, Failed, Warnings,
+    Info, Skipped), a PASS line turned FAIL with the summary and the exit code left, the exit code
+    1 with no FAIL, the summary gone after the result lines, and the environment check's error with
+    exit code 0."""
+    n = 0
+    for tool in ('VALIDATE', 'S3TESTS'):
+        Machine.on_exit = None                      # the faults are judged here, not at the run
+        try:
+            r = c.machine().run_com(c.tool(tool + '.COM'), '/S /G post')
+        finally:
+            Machine.on_exit = tool_summary
+        tool_summary(r)
+        out = r.stdout.decode('latin1')
+        sm = TOOL_SUMMARY.search(out)
+        check(sm is not None, '%s: no summary line' % tool)
+        assert sm is not None
+        line = sm.group(0).rstrip('\r')
+        faults = []
+        for i, field in enumerate(('Passed', 'Failed', 'Warnings', 'Info', 'Skipped')):
+            v = int(sm.group(i + 1))
+            faults.append(('%s + 1' % field, out.replace(line, line.replace('%s: %d' % (field, v), '%s: %d' % (field, v + 1))),
+                           r.exit))
+        pl = next(l for l in out.split('\r\n') if l.endswith('  PASS'))
+        faults += [('a PASS line FAIL 0001', out.replace(pl, pl[:-4] + 'FAIL 0001', 1), r.exit),
+                   ('exit 1 with no FAIL', out, ('exit', 1)),
+                   ('no summary', out[:sm.start()], ('exit', 1)),
+                   ('environment error, exit 0', out.split('\r\n')[0] + '\r\nEnvironment check: ERROR, INT 10h is '
+                    'hooked by a program resident in DOS at 1234:0000.\r\n', ('exit', 0))]
+        for what, text, ex in faults:
+            f = ComResult()
+            f.stdout, f.exit = bytearray(text.encode('latin1')), ex
+            try:
+                tool_summary(f)
+            except AssertionError:
+                n += 1
+                continue
+            raise AssertionError('%s /G post, %s: tool_summary did not fail it' % (tool, what))
+    return '%d faults found on runs of VALIDATE and S3TESTS /G post' % n
 
 
 def t_validate_groups(c: Ctx) -> str:
@@ -7083,7 +7166,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
+         ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -7137,7 +7220,7 @@ TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
-    'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
+    'tool_summary': 'tools cleanroom clean', 'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe tools card vram cleanroom clean', 'validate_vbe': 'vbe card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
     'validate_vesa_text': 'vbe card vram cleanroom clean',
     'validate_bench': 'vbe tools card vram cleanroom clean',

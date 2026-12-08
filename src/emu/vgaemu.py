@@ -1872,6 +1872,9 @@ class Machine:
                                                         # AR00-AR0F and the DAC take no write, the DAC reads 3Fh
     cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
     engine_strict = True                                            # an engine use engine.py does not model raises EngineError
+    # after each program run (run_com, run_exe), with its ComResult: the tests' checks that hold for
+    # every run of a tool (tests.py tool_summary), wherever a test runs it
+    on_exit: Callable[[ComResult], None] | None = None
 
     def _noop_hook(self, entry: int) -> None:
         """A code hook at the INT 10h entry: record the call (Machine.calls), and return at once from
@@ -1997,6 +2000,8 @@ class Machine:
             c.exit = ('budget', budget_msg('the program', max_insn, 'max_insn',
                                            '%04X:%04X' % (self._reg(UC_X86_REG_CS), self._reg(UC_X86_REG_IP))))
         self.com = None
+        if Machine.on_exit is not None:
+            Machine.on_exit(c)
         return c
 
     def run_com(self, com: bytes, tail: str = '', seg: int = 0x2000, stdout_is_file: bool = True,

@@ -545,6 +545,14 @@ The two tools share their framework ([src/tools/common/toolbox.inc](src/tools/co
 [src/tools/common/testkit.mac](src/tools/common/testkit.mac)) and some test routines
 ([src/tools/validate/vtshared.inc](src/tools/validate/vtshared.inc)).
 
+Every run of VALIDATE or S3TESTS in the suite, whichever test makes it, the fault runs included, is
+also checked for its summary and exit code (`tool_summary`, `Machine.on_exit`, issue #331): the
+`Passed`, `Failed`, `Warnings`, `Info` and `Skipped` counts and the summary by category equal the
+lines the run printed, the exit code is 1 exactly when a line failed, and a run without a summary
+printed no result line (exit code 2 after the environment check's error). The test `tool_summary`
+shows that each of these faults is found. The check found #334: the `Info` total left out the
+INFO lines of the chip, memory and timing lines.
+
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) builds the tools on every pull request (the `tools`
