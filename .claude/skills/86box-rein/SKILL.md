@@ -151,9 +151,8 @@ C0000h.
      clean ROM, and nothing but the two clean ROMs), and the executable's
      `roms/` must exist. The clean ROM's place
      is `video/rein/`: `make` builds them as `build/video/rein/86c764.vbi` and `86c765.vbi`, so `-R build` (this
-     repository's `build/`) is a ROM path with the clean ROM in it, and the only `video/` there. A
-     ROM file of an older build's name (`86c764p-hi.vbi`, `86c764p.vbi`, `86c764_or_765.vbi`)
-     left in `build/video/rein/` fails the check; `make vbios` removes them.
+     repository's `build/`) is a ROM path with the clean ROM in it, and the only `video/` there. Any
+     other file left in `build/video/rein/` fails the check; `make clean` removes it.
    - The VM's config, and the scratch VM's: the board must be one checked to have no onboard video
      (`ninja`, or `k6bv3p_a`, the DFI K6BV3+ with an Award BIOS: `prepare k6bv3p_a`); `gfxcard` must be `none` or the card (the scratch VM: the card), `s3_trio64vplus_pci`
      with the BIOS choice "reinVGA Trio64V+" (`bios = rein_trio64vplus_pci` under

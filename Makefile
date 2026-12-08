@@ -178,11 +178,8 @@ build/FONTS.TXT: src/rom/FONTS.TXT | build
 # the VBIOS, PCI option ROM: the 32 KB image in every 32 KB block of PAD KB (ROM-4), one image per
 # chip, 86c764.vbi and 86c765.vbi (build.py --chip, the number in the name); VENDOR/DEVICE = another
 # card's IDs (the images have the Trio64's, 5333:8811, which the Trio64V+ shares, POST-43).
-# the rm: the file names of older builds (86c764p-hi.vbi, 86c764p.vbi, 86c764_or_765.vbi), a stale
-# copy of which would fail the 86Box ROM check
 build/video/rein/86c%.vbi: src/rom/s3trio64.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt build/mclk.txt | build/video/rein
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --chip $* --pad $(PAD) --mclk $(MCLK) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
-	rm -f $(addprefix build/video/rein/,86c764p-hi.vbi 86c764p.vbi 86c764_or_765.vbi)
 
 vbios: $(VBIOS) $(NOTICE)
 
