@@ -33,7 +33,8 @@ Tests
   memsize      1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the
                size (110b, 100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA
                bit 6 is set only on fast page while 4 MB is tried, and stays 1 only with 4 MB,
-               also when SRA = C0h before POST (a warm boot; EDO clears it, POST-17)
+               also when SRA = C0h before POST (a warm boot; EDO clears it, POST-17); the same
+               size on 1, 2 and 4 MB when a warm boot left CR53 = 10h or 4AE8h bit 5 = 1 (#330)
   post_pci     POST with AX = 0050h, an empty slot: CR59/CR5A left as found; with
                AX = 0048h, the card: CR5A bits 6-0 cleared, bit 7 kept (POST-1, POST-11)
   wake3c3      a board whose setup register is 3C3h (CR65 = 04h, the chip
@@ -464,12 +465,44 @@ def t_signon_chips(c: Ctx) -> None:
     c.note('%d chip IDs named' % len(cases))
 
 
+def _memsize_post(c: Ctx, mb: int, fpm: bool, warm: Callable[[Recorder], None]) -> Recorder:
+    """POST on a card of mb MB, fast page or EDO, on a machine of its own; warm(m) sets up what a warm
+    boot left in the chip before it."""
+    saved = Machine.vram, Machine.fast_page
+    Machine.vram, Machine.fast_page = mb, fpm
+    try:
+        m = Recorder(c.rom)
+        warm(m)
+        m.post()
+    finally:
+        Machine.vram, Machine.fast_page = saved
+    return m
+
+
+def _warm_sra(m: Recorder) -> None:
+    """SRA = C0h, as a warm boot after a 4 MB setting may leave it; every SR/CR write logged."""
+    m.wlog = []                                  # every SR/CR write with its old value
+    m.r['seq'][0x0A] = 0xC0
+
+
+def _warm_cr53(m: Recorder) -> None:
+    """CR53 = 10h, memory-mapped I/O on, as the Windows 98 S3 driver leaves it (issue #153)."""
+    m.r['crtc'][0x53] = 0x10
+
+
+def _warm_4ae8(m: Recorder) -> None:
+    """4AE8h bit 5 = 1, memory-mapped I/O on through the register ORed with CR53 bit 4."""
+    m.advfunc = 0x20
+
+
 def t_memsize(c: Ctx) -> None:
     """1 MB and 2 MB EDO, 2 MB and 4 MB fast page cards: POST sets CR36 bits 7-5 to the size (110b,
     100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA bit 6 is set only on
     fast page while 4 MB is tried, and stays 1 only with 4 MB, also when a warm boot left SRA = C0h.
     On the Trio64V+ (--chip 765, always 1-cycle EDO in the model) 4 MB is tried with EDO too
-    (POST-48), and the sign-on names the type "1-cycle EDO" (POST-47)."""
+    (POST-48), and the sign-on names the type "1-cycle EDO" (POST-47). A warm boot that left
+    memory-mapped I/O on (CR53 bit 4 or 4AE8h bit 5) gives the same size on 1, 2 and 4 MB: POST
+    turns it off before the memory test (POST-40, issue #330)."""
     # (MB, fast page, CR36 bits 7-5): the 4 MB candidate is tried on fast page memory only, with SRA
     # bit 6 = 1, which stays 1 exactly when 4 MB holds (POST-15, POST-17); a 2 MB fast page board
     # tries it, fails and goes on to 2 MB with SRA bit 6 = 0 again; EDO never sets it, and clears it
@@ -477,26 +510,26 @@ def t_memsize(c: Ctx) -> None:
     # 2026, issue #189). The Trio64V+ tries 4 MB with EDO as well (POST-48, VP-MEM-4)
     vplus = Machine.chip == 'vplus'
     for mb, fpm, code in ((1, False, 0x6), (2, False, 0x4), (2, True, 0x4), (4, True, 0x0)):
-        saved = Machine.vram, Machine.fast_page
-        Machine.vram, Machine.fast_page = mb, fpm  # the card's memory, on a machine of its own
-        try:
-            m = Recorder(c.rom)
-            sra: list[Any] = []
-            m.wlog = sra                         # every SR/CR write with its old value
-            m.r['seq'][0x0A] = 0xC0              # as a warm boot after a 4 MB setting may leave it
-            m.post()
-        finally:
-            Machine.vram, Machine.fast_page = saved
+        m = _memsize_post(c, mb, fpm, _warm_sra)
         card = '%d MB %s card' % (mb, 'fast page' if fpm else 'EDO')
         got = m.r['crtc'].get(0x36, 0) >> 5
         check(got == code, '%s: CR36 bits 7-5 = %d, expected %d' % (card, got, code))
         check(b', %dMB ' % mb in m.tty, '%s: sign-on %r' % (card, bytes(m.tty)))
         bit6 = m.r['seq'].get(0x0A, 0) & 0x40
         check(bool(bit6) == (mb == 4), '%s: SRA bit 6 = %d after POST' % (card, bool(bit6)))
-        set6 = any(w[0] == 'SR' and w[1] == 0x0A and w[2] & 0x40 for w in sra)
+        set6 = any(w[0] == 'SR' and w[1] == 0x0A and w[2] & 0x40 for w in m.wlog or [])
         check(set6 == (fpm or vplus), '%s: SRA bit 6 %s during POST' % (card, 'set' if set6 else 'never set'))
         if vplus:
             check(b'MB 1-cycle EDO ' in m.tty, '%s: sign-on %r, expected 1-cycle EDO (POST-47)' % (card, bytes(m.tty)))
+    # memory-mapped I/O left on: A0000h-A7FFFh is the engine's (T32/64 13.3.1), so a memory test
+    # through it finds no size and keeps the 1 MB code (A-5b); the model's CR36 bits 7-5 read back
+    # as written, so a wrong code shows in the sign-on as on a card
+    for warm, what in ((_warm_cr53, 'CR53 = 10h'), (_warm_4ae8, '4AE8h bit 5 = 1')):
+        for mb, fpm, code in ((1, False, 0x6), (2, False, 0x4), (4, True, 0x0)):
+            m = _memsize_post(c, mb, fpm, warm)
+            got = m.r['crtc'].get(0x36, 0) >> 5
+            check(got == code and b', %dMB ' % mb in m.tty, '%d MB card, %s before POST: CR36 bits 7-5 = %d, '
+                  'expected %d; sign-on %r (issue #330)' % (mb, what, got, code, bytes(m.tty)))
 
 
 def t_post_pci(c: Ctx) -> None:

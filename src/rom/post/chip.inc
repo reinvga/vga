@@ -10,7 +10,8 @@
 ;   post_pci       turn on the card's PCI I/O and memory decoding  (POST-1, POST-9)
 ;   post_linear    linear addressing off                            (POST-11, POST-13)
 ;   post_engine_wait  wait for a running engine command (warm boot) (project choice)
-;                  post/s3state.inc
+;   post_mmio_off  memory-mapped I/O off (warm boot, issue #330)    (POST-40, POST-31, POST-36r)
+;                  the last two: post/s3state.inc
 ;   post_mclk      program the memory clock, then a pause           (POST-21 to POST-27, POST-29)
 ;   mem_size       DRAM power-up, find the memory size              (POST-41, POST-14 to POST-17)
 ;                  post/memsize.inc
