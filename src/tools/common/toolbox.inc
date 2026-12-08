@@ -11,7 +11,8 @@
 ; Output: putc appends AL to the buffer at [bp_] (obuf is its start) and tracks the column in
 ; [col]; puts prints a '$' string at DX; putz a 0-terminated string at SI. result AL=1 PASS, 0 FAIL;
 ; ccount AL = 0 pass, 1 fail, 2 info, counted by category into catcnt (the category is the 5-column
-; field at the start of the current line, [lst]); skip prints a SKIP line (DX text, SI reason).
+; field at the start of the current line, [lst]), an info in the total ninfo too (result counts
+; npass and nfail); skip prints a SKIP line (DX text, SI reason).
 ; flush writes the buffer to stdout and commits it when [tofile], or on the console moves it to the
 ; hold segment [hseg] for hout to write at the end, then restarts the buffer.
 
@@ -60,6 +61,7 @@ ccount: pusha
         cmp al,2
         jne .b
         mov bx,3                         ; info is the 4th word
+        inc word [ninfo]                 ; and in the summary's total, as tend does (#334)
 .b:     shl bx,1
         xor cx,cx
 .c:     mov si,cx

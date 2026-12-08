@@ -42,7 +42,7 @@ REST_PARTS = {
     'validate_dac_retry': ('validate_dac_retry',),                 # whole VALIDATE runs, one a process
     'validate_pass2': ('validate_pass2',),
     'validate_vga': ('validate_vga',),
-    'validate_runs': ('validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench'),  # the other VALIDATE runs
+    'validate_runs': ('tool_summary', 'validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench'),  # the other VALIDATE runs
     's3tests_runs': ('s3tests_nochip', 's3tests_vlog', 's3tests_vbe', 's3tests_winb'),       # and S3TESTS runs
     'vgatest': ('vgatest',),                                       # IBM's VGATEST
     'vgalog_post': ('vgalog_post',),                               # VGALOG's POST trace
