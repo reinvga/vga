@@ -140,9 +140,8 @@ Tests
   validate_vga     VALIDATE's VGA, Mode X and VGA BIOS function parts (built with nasm from the source
                    with the rest cut out): every test passes (registers, BIOS data, refresh, planar
                    memory, palettes, AH=01h-1Ch, AH=13h, CGA scroll, graphics XOR, AX=1120h-1124h, the
-                   video save pointer table), only the known 8x14 font warnings (mode 10h, AX=1130h
-                   BH=2, AX=1120h-1124h), and of the mono palette in modes 07h and 0Fh; with /V the
-                   output is the same and VALIDATE.DBG is well formed
+                   video save pointer table), only the known warnings of the mono palette in modes
+                   07h and 0Fh; with /V the output is the same and VALIDATE.DBG is well formed
   validate_dac_retry VALIDATE's DAC checks with one DAC access corrupted by the model (vgaemu dac_fault):
                    AX=101Bh entry 39h read wrong once WARN 02, its write lost once WARN 04 (right after
                    the call again), lost every time FAIL 0001 ("again same"); mode 13h entry 68h lost
@@ -367,9 +366,8 @@ Tests
                    the repository; SKIP without it) runs with its IBM
                    reference tables (.COL/.MON)
                    on the disk and a colour display attached: all 18 tests with -f, error file OUT.TXT.
-                   One check per test (vgatest.01-18): its error lines must stay inside the two known
-                   groups, test 12's mode 10h lines on a ROM without the 8x14 font and test 13's model
-                   lines (3C2h read bits, ISR1/retrace timing; the model delivers no INT 8); the summary
+                   One check per test (vgatest.01-18): only test 13 may have error lines, the model's
+                   (3C2h read bits, ISR1/retrace timing; the model delivers no INT 8); the summary
                    line counts the tests with errors. No-op controls for AH=00h/06h/09h must fail
                    tests 1/5/6, so the suite drives the mode set, the scroll and the char write/read-back
                    that bios-rules B00-5, B06-8 and B09-6 cite
@@ -729,8 +727,6 @@ def t_vga_registers(c: Ctx) -> str:
         for j, (a, e) in enumerate(zip(sb, ds)):
             off = j + 4
             if off in (0x26, 0x2D):                          # model artefacts (equipment, flags)
-                continue
-            if mode in (0x10, 0x0F) and off in (0x22, 0x23):  # known: 8x14 font missing in the ROM
                 continue
             if a != e:
                 errs.append('DS+%02X=%02X(%02X)' % (off, a, e))
@@ -2456,8 +2452,7 @@ def t_validate_vesa_text(c: Ctx) -> str:
 def t_validate_vga(c: Ctx) -> str:
     """VALIDATE's VGA modes, Mode X and VGA BIOS function parts alone (build_validate_vga): each mode
     line in the category of its mode, at least 21 mode and 35 function lines, every line PASS but
-    the known WARN 01 lines (mode 10h and AX=1130h BH=2, AX=1120h-1124h: no 8x14 font; modes 07h and
-    0Fh: the mono palette), one check each (validate_vga.<category>.<check>); with /V the same output
+    the known WARN 01 lines (modes 07h and 0Fh: the mono palette), one check each (validate_vga.<category>.<check>); with /V the same output
     as /S and VALIDATE.DBG with a D:TEST record per test. The INT 1Fh vector is the same before and
     after the run (#288: the AX=1120h test left it pointing into VALIDATE)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -2485,13 +2480,10 @@ def t_validate_vga(c: Ctx) -> str:
     check(len(vga) >= 15 + 6, 'only %d VGA/Mode X lines' % len(vga))
     check(len(func) >= 35, 'only %d VGA BIOS function lines' % len(func))
     # lines that may give WARN/INFO instead of PASS, each with its public or project source:
-    # the 8x14 font is missing in the current ROMs and that is accepted (src/tools/CLAUDE.md: a
-    # WARN, never a FAIL); in the mono modes a palette other than the mono formula (VALIDATE
-    # dac_mono) is a WARN, as IBM's is not published (other BIOSes may load another); the Chip ID
-    # line is INFO by design (no tolerance here rests on a vendor BIOS's values)
+    # in the mono modes a palette other than the mono formula (VALIDATE dac_mono) is a WARN, as
+    # IBM's is not published (other BIOSes may load another); the Chip ID line is INFO by design (no tolerance here rests on a vendor BIOS's values)
     # (INFO lines are no checks); one check each, validate_vga.<category>.<check>
-    known = (('Mode 10h', 'WARN 01'), ('AX=1130 BH=2', 'WARN 01'), ('AX=1120-1124', 'WARN 01'),
-             ('Mode 07h', 'WARN 01'), ('Mode 0Fh', 'WARN 01'))
+    known = (('Mode 07h', 'WARN 01'), ('Mode 0Fh', 'WARN 01'))
     validate_subs(c, 'validate_vga', r0.stdout.decode('latin1'),
                   lambda cat, name, st: st == 'PASS' or any(name.startswith(a) and st == b for a, b in known))
     if v:
@@ -3371,8 +3363,7 @@ def t_dos_exe(c: Ctx) -> str:
 def t_vgatest(c: Ctx) -> str:
     """VGATEST.EXE, the shipped EXE of standards/VGATEST2.ZIP (allowlisted public material), runs in
     the emulator with its IBM reference tables (.COL/.MON) on the disk: all
-    18 tests with -f, error file OUT.TXT. Its lines must stay inside the two known groups: test 12's
-    mode 10h lines on a ROM without the 8x14 font (accepted), and test 13's lines that are the model's
+    18 tests with -f, error file OUT.TXT. Only test 13 may have error lines, those that are the model's
     (the 3C2h read, which the model keeps at 10h where IBM reads 70h, the ISR1 bits and the retrace/interrupt counts: the model delivers no INT 8 and
     a tick read moves the virtual clock only 40 counts), one check per test (vgatest.01-18). The
     summary line counts the tests with error lines, and the exit code is not 0 when there are any.
@@ -3391,6 +3382,9 @@ def t_vgatest(c: Ctx) -> str:
     old_noop = Machine.noop
     m = c.machine(keys=[])              # the no-op runs below run POST themselves (Machine.noop)
     r = m.run_exe(exe, 'OUT.TXT -f', max_insn=8_000_000_000, files=tables)
+    for f in os.listdir(c.logs):        # tables an older save kept (before c67d516): not this run's
+        if f.startswith('VGATEST-') and f.endswith(('.COL', '.MON')):
+            os.remove(os.path.join(c.logs, f))
     c.save('VGATEST', r)
     kept = sorted(f for f in os.listdir(c.logs) if f.startswith('VGATEST-') and f.endswith(('.COL', '.MON')))
     check(not kept, 'the input tables kept in the logs: %s (RX-14 refuses them in the return export)' % kept)
@@ -3409,13 +3403,11 @@ def t_vgatest(c: Ctx) -> str:
             sect = None                     # the summary line ends the sections
         elif l and sect is not None:
             errs[sect].append(l)
-    known12 = re.compile(r'Mode 10h, Dynamic State -- ')       # the 8x14 font missing in mode 10h
     known13 = (re.compile(r'Mode ..h, General -- Input Status 0: IBM=70h\s+Current=1.h'),
                re.compile(r'(Display Enable Not|Vertical Retrace) bit in ISR1 does not toggle'),
                re.compile(r'Expected vertical (retrace|interrupt) 35-40 times in 1/2 sec; got \d+\.'))
     for n in range(1, 19):              # one check per VGATEST test: its lines outside the known groups
-        bad = [l for l in errs.get(n, []) if not (n == 12 and known12.match(l))
-               and not (n == 13 and any(p.match(l) for p in known13))]
+        bad = [l for l in errs.get(n, []) if not (n == 13 and any(p.match(l) for p in known13))]
         c.sub('vgatest.%02d' % n, 'FAIL' if bad else 'PASS',
               '%d error lines, first: %s' % (len(bad), '; '.join(bad[:3])) if bad else '')
     told = re.search(r'There (?:were|was) (\d+) tests? that had errors', out)
