@@ -259,6 +259,9 @@ Tests
   vgaregs_plain    VGAREGS and VGAREGSW without a Trio64-family PCI device (#269): no SR or CR data
                    register written (no S3 lock touched), SR00-04, CR00-18 and GR00-08 read as the
                    model holds them, "--" for the rest, the same snapshot from both
+  vgaregsw_engine  VGAREGSW /E (#342): GP_STAT, SUBSYS_STAT, SR09 and the eleven BEE8h read-back registers
+                   as the model holds them, with SR09 = 80h (MMIO only) cleared for the reads and put back;
+                   a busy engine is not read back, a closed one (CR40 bit 0 = 0) not touched
   vgaregs_streams  VGAREGS /M on the Trio64V+ (#314): the Streams Processor registers of table A-6
                    from the emulator's model (vgaemu attach_streams) through the new MMIO by INT 15h
                    AH=87h, an MMSRC line and four MM81xx lines as the model holds them; mode 03h and
@@ -3913,6 +3916,52 @@ def t_vgalog_win(c: Ctx) -> str:
     return '%d far calls through %04X:%04X, %d records' % (n, rsg, rof, len(far))
 
 
+def t_vgaregsw_engine(c: Ctx) -> str:
+    """VGAREGSW /E (issue #342): an ENGINE line with GP_STAT, SUBSYS_STAT and SR09 as found, and a BEE8RD
+    line with the eleven READ_SEL reads of BEE8h (index 0-4, A, E, 9AE8h, 42E8h, 46E8h, D; T32/64 and V+
+    READ_SEL), as the Windows 98 driver leaves the card: CR40 bit 0 = 1, the new MMIO on (CR53 = 08h)
+    and SR09 = 80h (MMIO only on the V+ family, so the reads need SR09 bit 7 cleared; vgaemu
+    _mmio_only). The expected values are the ones the model holds. SR09, CR40, the locks and the
+    indexes are as found afterwards. A busy engine: GP_STAT, no BEE8h read; CR40 bit 0 = 0: "closed",
+    no engine port touched. Without /E no ENGINE line."""
+    exe = c.tool('VGAREGSW.EXE')
+    m = c.machine()
+    m.int10(0x4F02, bx=0x0101)
+    vals = {0: 0x05A, 1: 0x000, 2: 0x000, 3: 0x257, 4: 0x31F, 0xA: 0x000, 0xE: 0x003, 0xD: 0x011}
+    m.engine.bee8.update(vals)
+    m.r['crtc'][0x40] = m.r['crtc'].get(0x40, 0) | 1
+    m.r['crtc'][0x53], m.r['seq'][9] = 0x08, 0x80
+    key8 = lambda mm: mm.r['seq'].get(8, 0) & 0x0F
+    state = lambda mm: (mm.r['si'], mm.r['gi'], mm.r['ci'], mm.r['crtc'].get(0x38), mm.r['crtc'].get(0x39),
+                        key8(mm), mm.r['seq'].get(9), mm.r['crtc'].get(0x40))
+    before = state(m)
+
+    def eng(r: Any) -> list[str]:
+        check(r.exit == ('exit', 0), 'VGAREGSW ended with %s' % (r.exit,))
+        return [l for l in r.files['VGAREGS.TXT'].decode('latin1').split('\r\n') if l.startswith(('ENGINE:', 'BEE8RD:'))]
+    got = eng(m.run_pe32(exe, 'VGAREGSW.EXE /E idle'))
+    check(state(m) == before, 'indexes, locks, SR09 or CR40 changed: %s -> %s' % (before, state(m)))
+    rd = ' '.join('%s=%04X' % (n, v) for n, v in zip(('0', '1', '2', '3', '4', 'A', 'E', '9AE8', '42E8', '46E8', 'D'),
+                  [i << 12 | vals[i] for i in (0, 1, 2, 3, 4, 0xA, 0xE)] + [m.engine.last_cmd & 0x1FFF, 0, 0, 0xD000 | vals[0xD]]))
+    want = ['ENGINE: GP_STAT=0400 SUBSYS_STAT=0470 SR09=80', 'BEE8RD: ' + rd]
+    check(got == want, 'idle engine: %s, expected %s' % (got, want))
+    m.engine.stuck = True
+    got = eng(m.run_pe32(exe, 'VGAREGSW.EXE /e busy'))
+    want = ['ENGINE: GP_STAT=FAFF SUBSYS_STAT=0470 SR09=80',
+            'BEE8RD: not read, the engine busy (GP_STAT=FAFF after 1000 reads)']
+    check(got == want, 'busy engine: %s, expected %s' % (got, want))
+    check(m.engine.bee8.get(0xF) is None or m.engine.bee8[0xF] == 0xB, 'busy engine: READ_SEL written')
+    m.engine.stuck = False
+    m.r['crtc'][0x40] &= 0xFE
+    m.engine.bee8.pop(0xF, None)
+    got = eng(m.run_pe32(exe, 'VGAREGSW.EXE /W 1 /E closed'))
+    want = ['ENGINE: closed (CR40 bit 0 = 0), not read'] * 2
+    check(got == want, 'closed engine (/W 1 /E, two snapshots): %s, expected %s' % (got, want))
+    check(0xF not in m.engine.bee8, 'closed engine: READ_SEL written')
+    check(eng(m.run_pe32(exe, 'VGAREGSW.EXE plain')) == [], 'without /E: an ENGINE line')
+    return 'idle: 11 BEE8h reads; busy: GP_STAT only; closed: not read'
+
+
 def t_vgaregs_streams(c: Ctx) -> str:
     """VGAREGS /M reads the Trio64V+ Streams Processor registers of table A-6 (issue #314) through the
     new MMIO (V+ 15.3.2, table 15-2: BAR0 + 01000000h + offset) by INT 15h AH=87h copies (vgaemu
@@ -7254,7 +7303,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -7357,7 +7406,7 @@ TAGS = {
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',

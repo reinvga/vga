@@ -456,9 +456,32 @@ The same snapshot as VGAREGS, in the same format, from a Windows 9x console (a W
 | --- | --- |
 | `label` | an optional label for the snapshot |
 | `/W n` | the snapshot, then every register change for `n` seconds, checked every 100 ms |
+| `/E` | the graphics engine's state as well, two more lines in each snapshot (below); goes with `/W` |
 | `/H`, `/?` | the help |
 
-Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`
+Examples: `VGAREGSW desktop 1024x768`, `VGAREGSW /W 30 mode switch`, `VGAREGSW /E bad desktop`
+
+With `/E` (issue #342) each snapshot ends in two more lines after `PCI00:`:
+
+```
+ENGINE: GP_STAT=0400 SUBSYS_STAT=0000 SR09=80
+BEE8RD: 0=0000 1=0000 2=0000 3=0257 4=031F A=0000 E=0000 9AE8=0400 42E8=0000 46E8=0000 D=0000
+```
+
+`ENGINE:` gives GP_STAT (9AE8h) and SUBSYS_STAT (42E8h) as found, and SR09. `BEE8RD:` gives the
+registers the engine reads back through READ_SEL (BEE8h index Fh = 0, then eleven reads of BEE8h; data
+books T32/64 and V+, RD_REG_DT and READ_SEL): BEE8h index 0 (MIN_AXIS_PCNT), 1-4 (the scissors top,
+left, bottom, right), A (PIX_CNTL), E (MULT_MISC), then 9AE8h, 42E8h, 46E8h and BEE8h index D
+(MULT_MISC2). The MB fields that decide where the engine draws and reads on a 2 MB card are in
+MULT_MISC2 (bits 2-0 destination, 6-4 source) and in MULT_MISC (bits 1-0 and 3-2).
+
+Only with the engine registers open (CR40 bit 0 = 1, as a display driver leaves them); otherwise the
+line reads `ENGINE: closed (CR40 bit 0 = 0), not read` and no engine port is touched. The Windows 98
+driver on the Trio64V+ sets SR09 bit 7 (MMIO only: the engine ignores port I/O while MMIO is on, V+
+SR9), so VGAREGSW clears that bit for the reads and puts it back; the driver's MMIO keeps working.
+The read-back waits for an idle engine with its FIFO empty (9AE8h bit 9 = 0, bit 10 = 1, at most
+1000 reads), else the line says `not read, the engine busy` with the last GP_STAT. Writing READ_SEL
+is the only write to the engine.
 
 ### NEXTNAME
 

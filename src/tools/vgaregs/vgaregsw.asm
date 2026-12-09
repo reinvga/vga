@@ -13,6 +13,8 @@
 ;                            (FlushFileBuffers before the handle is closed)
 ;   VGAREGSW /W n [label]    snapshot, then watch for n seconds (1-3600, every 100 ms), appending one
 ;                            line per changed register: "+<ms> CRxx old->new"; then a closing snapshot
+;   VGAREGSW /E [label]      the snapshot with two more lines, ENGINE and BEE8RD: the graphics engine's
+;                            state (issue #342; "engine" below); /E and /W go together, in any order
 ;   VGAREGSW /H, /?          parameter list
 ;   Exit code 0 = written, 1 = error.
 ;
@@ -32,6 +34,15 @@
 ;   index registers are put back. Watch mode ignores CR46-CR4F (hardware cursor position and pattern
 ;   address, they follow the mouse), their mirrors CRC6-CRCF, and SR17 (the clock synthesizer test
 ;   counter, which runs).
+;   /E (engine): only on a Trio64-family card whose engine registers are open (CR40 bit 0 = 1, as the
+;   display driver leaves them); with CR40 bit 0 = 0 the line says "closed" and no engine port is
+;   touched. SR09 bit 7 (MMIO only, 80h under the Windows 98 driver on the Trio64V+) is cleared for the
+;   port reads and put back. GP_STAT (9AE8h) and SUBSYS_STAT (42E8h) are read as found. Once GP_STAT
+;   shows the engine idle with its FIFO empty (bit 9 = 0, bit 10 = 1; at most 1000 reads), READ_SEL
+;   (BEE8h index Fh) = 0 is written and BEE8h read eleven times: BEE8h index 0 (MIN_AXIS_PCNT), 1-4
+;   (the scissors T, L, B, R), A (PIX_CNTL), E (MULT_MISC), then 9AE8h, 42E8h, 46E8h and BEE8h index D
+;   (MULT_MISC2) (T32/64 and V+ RD_REG_DT, READ_SEL). The READ_SEL write is the only write to the
+;   engine; a busy engine is not read back.
 ;   Windows 9x lets a Win32 program use the I/O ports unless a virtual device traps them; a display
 ;   driver that traps the VGA ports for DOS boxes does not trap them for the desktop, so the desktop
 ;   values are real.
@@ -117,7 +128,7 @@ entry:  cld
         jne .bare
         jmp .args
 .args0: dec esi
-.args:  call skipsp
+.args:  call skipsp                     ; options in any order, then the label
         cmp byte [esi],'/'
         jne .label
         mov al,[esi+1]
@@ -126,7 +137,12 @@ entry:  cld
         je help
         cmp al,'?'
         je help
-        cmp al,'w'
+        cmp al,'e'
+        jne .w
+        mov byte [eng],1                ; /E
+        add esi,2
+        jmp .args
+.w:     cmp al,'w'
         jne help
         add esi,2                       ; /W n
         call skipsp
@@ -144,7 +160,7 @@ entry:  cld
         cmp ecx,3600
         ja help
         mov [watch_s],ecx
-        call skipsp
+        jmp .args
 .label: mov edi,label                   ; up to 60 characters
         mov ecx,60
 .lc:    lodsb
@@ -560,8 +576,150 @@ snapshot:
 .na:    mov esi,s_na
         call str
 .pe:    call crlf
-        call crlf
+        cmp byte [eng],0
+        je .ne
+        call engine
+.ne:    call crlf
         ret
+
+; /E: the graphics engine's state as "ENGINE:" and "BEE8RD:" lines at EDI (advanced), issue #342.
+; Only on a Trio64-family card with CR40 bit 0 = 1 (the engine registers open, as a display driver
+; leaves them); nothing is opened. SR09 bit 7 (MMIO only, set by the Windows 98 driver) is cleared
+; for the port reads and put back, so programmed I/O reaches the registers while the driver keeps
+; its MMIO (V+ SR9). GP_STAT (9AE8h) and SUBSYS_STAT (42E8h) are read as found. Once the engine is
+; idle with its FIFO empty (9AE8h bit 9 = 0, bit 10 = 1, at most 1000 reads), READ_SEL (BEE8h index
+; Fh) = 0 and eleven reads of BEE8h give BEE8h index 0-4, A, E, then 9AE8h, 42E8h, 46E8h and BEE8h
+; index D (V+ and T32/64 RD_REG_DT and READ_SEL); a busy engine is not read. The READ_SEL write is
+; the one write to the engine. SR08, CR38, CR39 and the indexes are put back.
+engine: mov esi,s_eng
+        call str
+        cmp dword [pcia],0
+        jne .card
+        mov esi,s_na
+        call str
+        jmp crlf
+.card:  push edi
+        mov dx,0x3C4                    ; save indexes and locks, unlock
+        in al,dx
+        mov [sri],al
+        mov dx,[crtc]
+        in al,dx
+        mov [cri],al
+        mov al,0x38
+        call rdcr
+        mov [cr38],ah
+        mov al,0x39
+        call rdcr
+        mov [cr39],ah
+        mov dx,0x3C4
+        mov al,0x08
+        out dx,al
+        inc dx
+        in al,dx
+        mov [sr08],al
+        mov al,0x06
+        out dx,al
+        mov dx,[crtc]
+        mov ax,0x4838
+        out dx,ax
+        mov ax,0xA539
+        out dx,ax
+        mov byte [engst],0              ; 0 = closed
+        mov al,0x40
+        call rdcr
+        test ah,1
+        jz .rest
+        mov dx,0x3C4                    ; SR09 bit 7 off for the port reads
+        mov al,0x09
+        out dx,al
+        inc dx
+        in al,dx
+        mov [sr09],al
+        and al,0x7F
+        out dx,al
+        mov dx,0x9AE8
+        in ax,dx
+        mov [gpst],ax
+        mov dx,0x42E8
+        in ax,dx
+        mov [sust],ax
+        mov byte [engst],1              ; 1 = busy
+        mov dx,0x9AE8
+        mov ecx,1000
+.idle:  in ax,dx
+        mov [gpst2],ax
+        and ax,0x0600
+        cmp ax,0x0400
+        je .rd
+        loop .idle
+        jmp .sr9
+.rd:    mov byte [engst],2              ; 2 = read
+        mov dx,0xBEE8
+        mov ax,0xF000                   ; READ_SEL = 0
+        out dx,ax
+        mov edi,rdv
+        mov ecx,11
+.rl:    in ax,dx
+        stosw
+        loop .rl
+.sr9:   mov dx,0x3C4
+        mov al,0x09
+        mov ah,[sr09]
+        out dx,ax
+.rest:  mov dx,[crtc]                   ; locks and indexes back
+        mov al,0x39
+        mov ah,[cr39]
+        out dx,ax
+        mov al,0x38
+        mov ah,[cr38]
+        out dx,ax
+        mov al,[cri]
+        out dx,al
+        mov dx,0x3C4
+        mov al,0x08
+        mov ah,[sr08]
+        out dx,ax
+        mov al,[sri]
+        out dx,al
+        pop edi
+        cmp byte [engst],0
+        jne .open
+        mov esi,s_closed
+        call str
+        jmp crlf
+.open:  mov esi,s_gpst
+        call str
+        mov ax,[gpst]
+        call hex4
+        mov esi,s_sust
+        call str
+        mov ax,[sust]
+        call hex4
+        mov esi,s_sr09
+        call str
+        mov al,[sr09]
+        call hex2
+        call crlf
+        mov esi,s_rd
+        call str
+        cmp byte [engst],2
+        je .vals
+        mov esi,s_busy
+        call str
+        mov ax,[gpst2]
+        call hex4
+        mov esi,s_busy2
+        call str
+        jmp crlf
+.vals:  mov esi,s_rdn
+        xor ebx,ebx
+.vl:    call str
+        mov ax,[rdv+ebx*2]
+        call hex4
+        inc ebx
+        cmp ebx,11
+        jb .vl
+        jmp crlf
 
 ; The card: PCI 5333h, the Trio64 family (the header), mechanism 1, bus 0 -> [pcia] = its configuration
 ; address (80000000h + device << 11), 0 when none is found. CF8h restored.
@@ -735,11 +893,21 @@ s_snap  db 0
 s_watch db 'WATCH ',0
 s_watch2 db ' s, changes as +<ms> REG old->new (CR46-4F, CRC6-CF not compared):',13,10,0
 s_end   db 'END OF WATCH',13,10,0
+s_eng   db 'ENGINE:',0
+s_closed db ' closed (CR40 bit 0 = 0), not read',0
+s_gpst  db ' GP_STAT=',0
+s_sust  db ' SUBSYS_STAT=',0
+s_sr09  db ' SR09=',0
+s_rd    db 'BEE8RD:',0
+s_busy  db ' not read, the engine busy (GP_STAT=',0
+s_busy2 db ' after 1000 reads)',0
+s_rdn   db ' 0=',0,' 1=',0,' 2=',0,' 3=',0,' 4=',0,' A=',0,' E=',0,' 9AE8=',0,' 42E8=',0,' 46E8=',0,' D=',0
 s_ok    db 'VGAREGSW ',VERSION,': written to VGAREGS.TXT',13,10,0
 s_ferr  db 'VGAREGSW ',VERSION,': cannot write VGAREGS.TXT',13,10,0
 s_use   db 'VGAREGSW ',VERSION,' - Trio64-family register snapshot from the Windows 9x desktop, appended to VGAREGS.TXT',13,10
         db '  VGAREGSW [label]       one snapshot with an optional label',13,10
         db '  VGAREGSW /W n [label]  snapshot, then log every register change for n seconds (every 100 ms)',13,10
+        db '  VGAREGSW /E [label]    with the graphics engine state (GP_STAT, BEE8h read-back); with /W too',13,10
         db '  VGAREGSW /H, /?        this help',13,10,0
         align 4
 watch_s dd 0
@@ -758,6 +926,14 @@ cri     db 0
 cr38    db 0
 cr39    db 0
 sr08    db 0
+eng     db 0                            ; 1 = /E
+engst   db 0                            ; /E: 0 = engine closed, 1 = busy, 2 = read
+sr09    db 0
+        align 2
+gpst    dw 0                            ; /E: GP_STAT and SUBSYS_STAT as found
+sust    dw 0
+gpst2   dw 0                            ; GP_STAT at the last idle check
+rdv     times 11 dw 0                   ; the BEE8h reads
 vp6f    db 0                            ; 1 = a Trio64V+: CR6F and CREF not read (#267)
 label   times 64 db 0
 
