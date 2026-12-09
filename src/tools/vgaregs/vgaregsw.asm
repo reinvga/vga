@@ -41,8 +41,10 @@
 ;   shows the engine idle with its FIFO empty (bit 9 = 0, bit 10 = 1; at most 1000 reads), READ_SEL
 ;   (BEE8h index Fh) = 0 is written and BEE8h read eleven times: BEE8h index 0 (MIN_AXIS_PCNT), 1-4
 ;   (the scissors T, L, B, R), A (PIX_CNTL), E (MULT_MISC), then 9AE8h, 42E8h, 46E8h and BEE8h index D
-;   (MULT_MISC2) (T32/64 and V+ RD_REG_DT, READ_SEL). The READ_SEL write is the only write to the
-;   engine; a busy engine is not read back.
+;   (MULT_MISC2) (T32/64 and V+ RD_REG_DT, READ_SEL). On the Hercules Terminator 64 the read-back
+;   9AE8h is the last command written, not GP_STAT, and each BEE8h register has its index in bits
+;   15-12 (tools.md). The READ_SEL write is the only write to the engine; a busy engine is not read
+;   back.
 ;   Windows 9x lets a Win32 program use the I/O ports unless a virtual device traps them; a display
 ;   driver that traps the VGA ports for DOS boxes does not trap them for the desktop, so the desktop
 ;   values are real.

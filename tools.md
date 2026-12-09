@@ -475,6 +475,13 @@ left, bottom, right), A (PIX_CNTL), E (MULT_MISC), then 9AE8h, 42E8h, 46E8h and 
 (MULT_MISC2). The MB fields that decide where the engine draws and reads on a 2 MB card are in
 MULT_MISC2 (bits 2-0 destination, 6-4 source) and in MULT_MISC (bits 1-0 and 3-2).
 
+What the Hercules Terminator 64 (86C765) read under the Windows 98 driver at 800x600 in 64K colours,
+idle (9 December 2026, ten snapshots, issue #342): each BEE8h register comes back with its index in
+bits 15-12 (`1=1000`, `E=E000`, `D=D000`), and the scissors at the whole 2 MB (`3=351D`: bottom
+1309, the last of 1310 lines of 1600 bytes; `4=431F`: right 799). The value under `9AE8=` is the
+last command written (`00B3`, `00F3`, `13B3`, bits 15-13 cleared), not GP_STAT, which read `0400` at
+the same time. SUBSYS_STAT read `0470`; the `42E8=` and `46E8=` read-backs `0000`.
+
 Only with the engine registers open (CR40 bit 0 = 1, as a display driver leaves them); otherwise the
 line reads `ENGINE: closed (CR40 bit 0 = 0), not read` and no engine port is touched. The Windows 98
 driver on the Trio64V+ sets SR09 bit 7 (MMIO only: the engine ignores port I/O while MMIO is on, V+

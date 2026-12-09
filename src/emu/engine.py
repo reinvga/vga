@@ -58,10 +58,13 @@ Card observations and model defaults (no data book gives them)
     busy (the Trio32's 8 FIFO slots, the smallest of the family); more is an error.
   - The power-on values: MULT_MISC2 D000h and MULT_MISC E000h on the Trio32/Trio64 (T32/64 18);
     every other register, and those two on the Trio64V+ family (ENG-1), unset until written.
-  - The reads (VGAREGSW /E, issue #342): SUBSYS_STAT (42E8h) reads 0000h, no interrupt status (the
-    model raises none) and bit 7 (pixel length) 0. RD_REG_DT (BEE8h) gives the register READ_SEL
-    selects, bits 11-0 with 0 above, 0000h for one never written; READ_SEL 8 and 9 (42E8h, 46E8h)
-    read 0000h. Neither data book gives bits 15-12 of a read-back BEE8h register.
+  - The reads (VGAREGSW /E, issue #342), as the Hercules Terminator 64 (86C765) read them under the
+    Windows 98 driver, idle (9 December 2026, ten snapshots): SUBSYS_STAT (42E8h) reads 0470h, no
+    interrupt status (the model raises none). RD_REG_DT (BEE8h) gives the register READ_SEL selects
+    with its index in bits 15-12 (BEE8h index 1 read 1000h, E E000h, D D000h on the card), 0000h for
+    one never written. READ_SEL 7, which the data books name 9AE8h, gave the last command written
+    (00B3h, 00F3h, 13B3h with bits 15-13 cleared), not GP_STAT (0400h at the same time); READ_SEL 8
+    and 9 (42E8h, 46E8h) read 0000h.
 Not modelled, an EngineError when used (strict, the default; Machine.engine_strict = False records it
 in skipped and drops the command): a byte or doubleword
 access but a PIX_TRANS byte in an 8-bit transfer, a read of any engine port but 9AE8h, 42E8h and BEE8h, the ports
@@ -117,6 +120,7 @@ class Engine:
         self.busy_until = 0                     # the virtual clock (Machine.t) the last command ends at
         self.stuck = False                      # never idle, runs no command (module docstring)
         self.queued = 0                         # register writes since the busy command started
+        self.last_cmd = 0                       # the last word written to CMD (9AE8h), for READ_SEL 7
         self.done: list[tuple[str, int]] = []   # the commands run: (name, bytes written)
         self.xfer: dict[str, Any] | None = None   # the colour expansion waiting for PIX_TRANS data
         self.skipped: list[str] = []            # what Machine.engine_strict = False let pass
@@ -130,7 +134,7 @@ class Engine:
             self.fail(m, 'read of %04Xh (%d bytes): not modelled' % (port, size))
             return 0xFFFF
         if port == SUBSYS_CTRL:
-            return 0x0000                       # SUBSYS_STAT: no interrupt raised (module docstring)
+            return 0x0470                       # SUBSYS_STAT as the card reads it (module docstring)
         if port == BEE8:
             return self.read_reg(m)
         return self.gp_stat(m)
@@ -147,14 +151,14 @@ class Engine:
         sel = self.bee8.get(0xF, 0) & 0xF
         self.bee8[0xF] = (sel + 1) & 0xF
         if sel == 7:
-            return self.gp_stat(m) & 0x1FFF     # bits 15-13 forced to 0
+            return self.last_cmd & 0x1FFF       # the last CMD written, bits 15-13 forced to 0
         if sel in (8, 9):
             return 0x0000                       # 42E8h, 46E8h (module docstring)
         if sel > 10:
             self.fail(m, 'RD_REG_DT with READ_SEL %X: no register' % sel)
             return 0xFFFF
         i = (0, 1, 2, 3, 4, 0xA, 0xE, 0, 0, 0, 0xD)[sel]
-        return self.bee8.get(i, 0)
+        return i << 12 | self.bee8[i] if i in self.bee8 else 0x0000
 
     def write(self, m: Any, port: int, size: int, val: int) -> None:
         """OUT to an engine port while CR40 bit 0 = 1."""
@@ -186,6 +190,7 @@ class Engine:
         if port == BEE8:
             self.bee8[val >> 12] = val & 0xFFF
         elif port == CMD:
+            self.last_cmd = val
             self.command(m, val)
         else:
             self.regs[REGS[port]] = val
