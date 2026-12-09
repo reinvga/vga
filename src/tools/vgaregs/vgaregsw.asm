@@ -31,7 +31,9 @@
 ;   lock register is written: SR08, CR38 and CR39 may mean something else on another chip (#269). The
 ;   Trio3D (8904h) and Trio3D/2X (8A13h) count as found, as in chipfind (src/tools/common/chip.inc).
 ;   The 3C4h, 3CEh and 3D4h
-;   index registers are put back. Watch mode ignores CR46-CR4F (hardware cursor position and pattern
+;   index registers are put back. The display driver uses the same index ports, so after each data
+;   read the index is read back, and the read is made again (at most 8 times) while the driver has
+;   moved it (rdreg, issue #344). Watch mode ignores CR46-CR4F (hardware cursor position and pattern
 ;   address, they follow the mouse), their mirrors CRC6-CRCF, and SR17 (the clock synthesizer test
 ;   counter, which runs).
 ;   /E (engine): only on a Trio64-family card whose engine registers are open (CR40 bit 0 = 1, as the
@@ -356,10 +358,8 @@ readstate:
 .sr0:   xor ebx,ebx                     ; SR00-1F (ECX of them) -> +0
 .sr:    mov dx,0x3C4
         mov al,bl
-        out dx,al
-        inc dx
-        in al,dx
-        mov [edi+ebx],al
+        call rdreg
+        mov [edi+ebx],ah
         inc ebx
         cmp ebx,ecx
         jb .sr
@@ -404,10 +404,8 @@ readstate:
 .gr0:   xor ebx,ebx                     ; GR00-08 -> +288
 .gr:    mov dx,0x3CE
         mov al,bl
-        out dx,al
-        inc dx
-        in al,dx
-        mov [edi+288+ebx],al
+        call rdreg
+        mov [edi+288+ebx],ah
         inc ebx
         cmp ebx,9
         jb .gr
@@ -438,10 +436,31 @@ readstate:
         ret
 
 rdcr:   mov dx,[crtc]                   ; CR index AL -> AH
+
+; Register AL behind the index port DX (3C4h, 3CEh, 3D4h) -> AH; DX kept, the index left at AL.
+; The display driver uses the same index ports on the Windows desktop: if it moves the index between
+; the index write and the data read, the value is another register's. So the index is read back after
+; the data; while it no longer holds AL the read is made again, at most 8 times (issue #344). The
+; Trio32/Trio64 decode CRTC index bits 6-0 only (#74), so AL with bit 7 cleared counts as unchanged.
+rdreg:  push ecx
+        mov ch,al
+        mov cl,8
+.try:   mov al,ch
         out dx,al
         inc dx
         in al,dx
+        dec dx
         mov ah,al
+        in al,dx                        ; the index back
+        cmp al,ch
+        je .ok
+        or al,0x80                      ; bit 7 dropped (Trio32/Trio64 CRTC, #74)
+        cmp al,ch
+        je .ok
+        dec cl
+        jnz .try
+.ok:    mov al,ch
+        pop ecx
         ret
 
 ; Full snapshot text at EDI (advanced): header, MISC FEAT PEL TICK, SR, CR, GR, PCI. Reads into stateA.
