@@ -240,8 +240,9 @@ MM81DC), and they can change with no write: on the STB MM81C0 bit 4 read 0, then
 without a power-on value`: in how many of the 6 reads one of them differed from the first read, and
 the first such change (`5 of 6 reads changed, first after mode 03h: MM81C0=003FD050(003FD040)`).
 A mode line prints `MM81EC=actual(expected)`, and with WARN 02 the first other register that
-changed and how many did. INFO when the mode set is refused or a copy fails (INT 15h's status); after
-an INFO first line, one SKIP line for the mode lines. With /V a D:SPR record a read, with all 22
+changed and how many did. INFO when the mode set is refused or a copy fails (INT 15h's status), or
+when nothing answers at the new MMIO (`no answer at the new MMIO (MM81EC FFFFFFFFh)`, issue #316);
+after an INFO first line, one SKIP line for the mode lines. With /V a D:SPR record a read, with all 22
 values. Expected on the current ROM: PASS on every line and the INFO line. Routine block of
 `s3_streams`. In the
 emulator the registers start as the STB read them after a power-on (`s3tests.765`), and
@@ -424,8 +425,12 @@ VESA mode 101h (the enhanced functions on, the video memory kept) and turns on t
 addressing (CR53 bits 4-3 = 01b, CR58 bit 4 = 1, the chip's PCI power-on state). Then it puts CR58
 and CR53 back and sets mode 03h, which clears the screen. Our mode sets write no MM81xx register, so
 the values are the ones found. A failed copy shows as `, error xx` on the `MMSRC:` line, with INT 15h's
-status. The values are what POST, a mode set or a driver left there; after a power-on several are
-undefined. They are only meaningful in plain DOS: after boot, after leaving Windows or "Restart in
+status. When every copy works but nothing answers at the address, MM81EC reads FFFFFFFFh. That cannot
+be a register value: its FIFO allocation 11111b is reserved and must not be programmed (data book
+21-13). The `MMSRC:` line then ends in `, no answer (MM81EC FFFFFFFFh)` and every MM81xx dword shows
+`--------`. This happened on the STB after "Restart in MS-DOS mode" from Windows 98 (issue #316).
+S3TESTS gives an INFO line for this case. The values are what POST, a mode set or a driver left
+there; after a power-on several are undefined. They are only meaningful in plain DOS: after boot, after leaving Windows or "Restart in
 MS-DOS mode". VGAREGSW does not print these lines.
 
 Why not the Trio64-type window (CR53 bits 4-3 = 10b, the registers at A8000h + offset, data book

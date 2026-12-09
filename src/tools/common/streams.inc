@@ -20,7 +20,12 @@
 ; each one read. For the copies CR53 bits 4-3 = 01b (new MMIO) and CR58 bit 4 = 1 (linear
 ; addressing), the chip's PCI power-on state (POST-50 (a), (b)); then both as found. Out: [mmsbase]
 ; = BAR0 + 01000000h; [mmserr] = AH of a failed copy (FFh when the call gave none; the registers
-; after it are not read), 0 when every copy worked; CF set when one failed. Keeps DI and BP.
+; after it are not read), 0 when every copy worked; [mmsnone] = 1 when every copy worked but MM81EC
+; read FFFFFFFFh: nothing answered at the address (issue #316), and mmsbuf holds no register values;
+; CF set in both cases. Why MM81EC: its bits 4-0 = 11111b is a FIFO allocation the data book
+; reserves ("must not be programmed", V+ 21-13; power-on 00003000h), so it is no register value. On
+; the STB Powergraph 64 after "Restart in MS-DOS mode" from Windows 98 (7 December 2026) every copy
+; reported success and every register read FFFFFFFFh. Keeps DI and BP.
 mmsread:
         push di
         mov di,mmshave                  ; nothing read yet
@@ -30,6 +35,7 @@ mmsread:
         inc di
         loop .z
         mov byte [mmserr],0
+        mov byte [mmsnone],0
         mov bx,[chipbx]                 ; BAR0, PCI configuration 10h
         mov di,0x10
         mov ax,0xB10A
@@ -96,8 +102,14 @@ mmsread:
         mov al,0x53
         out dx,ax
         pop di
-        cmp byte [mmserr],1             ; CF = 1 when [mmserr] = 0 (below 1) ...
-        cmc                             ; ... so CF = 1 when a copy failed
+        cmp byte [mmserr],0
+        jne .f                          ; a copy failed
+        cmp dword [mmsbuf+0x81EC-0x8180],0xFFFFFFFF
+        jne .k                          ; every copy worked, so MM81EC was read
+        mov byte [mmsnone],1            ; FIFO allocation 11111b: nothing answered (#316)
+.f:     stc
+        ret
+.k:     clc
         ret
 
 ; mmsxfer - INT 15h AH=87h block move of CX words from physical EAX to physical EDX (as VALIDATE's).
@@ -140,6 +152,7 @@ mmstab   dw 0x8180,0x8184,0x8190,0x8194,0x8198,0x81A0
         dw 0x81C0,0x81C4,0x81C8,0x81CC,0x81D0,0x81D4,0x81D8,0x81DC
         dw 0x81E0,0x81E4,0x81E8,0x81EC,0x81F0,0x81F4,0x81F8,0x81FC,0
 mmserr   db 0
+mmsnone  db 0
 mmscr53  db 0
 mmscr58  db 0
 align 4
