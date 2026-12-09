@@ -63,7 +63,8 @@
 ;     764, 765   the chip groups (issue #293): the display FIFO M (CR54) of every packed and direct
 ;                colour VESA mode against the most the FIFO allows, in the Trio64's units (764, on a
 ;                Trio64) or the Trio64V+'s (765, on a Trio64V+, the LPB mode taken); on any other
-;                chip one SKIP line each. Expected on the current ROM: PASS (s3_fifo). 765 also reads
+;                chip one SKIP line each. Expected on the current ROM: PASS (s3_fifo), but INFO for
+;                107h on the 2 MB Trio64 cards, whose chip shows CR54 bit 0 there (issue #311). 765 also reads
 ;                the Streams Processor registers MM8180-MM81FC (issue #314) as found and after the
 ;                mode sets 03h, 12h, 13h, 101h, 8111h and 8114h: MM81EC 3000h and kept, the others
 ;                with a power-on value kept; those without one (undefined, V+ 21) on an INFO line
@@ -3026,11 +3027,15 @@ svga_one:
 ;   warn 01  M is above the bound: the FIFO may run empty while the CPU or the engine draws (on the
 ;            764 cards: streaks under Windows 98, issue #156); a WARN, as the bound takes the
 ;            slowest entry cycle and the card's may be faster
-;   warn 02  764: CR54 bits 2-0 (reserved) not 0
+;   warn 02  764: CR54 bits 2-0 (reserved) not 0 and stored: written back with them 0 (fifo_res),
+;            CR54 reads them 0, so the mode set wrote them
 ;   fail 02  765: CR54 bits 1-0 not 0: CPU accesses byte-swapped in a VESA mode on a PC
-; INFO when 4F01h fails, the mode is not supported, 4F02h refuses it, or no refresh is predicted.
+; INFO when 4F01h fails, the mode is not supported, 4F02h refuses it, or no refresh is predicted;
+; INFO too on the Trio64 when CR54 bits 2-0 read set even after they were written 0, the chip shows
+; them whatever the BIOS wrote (' chip sets bits 2-0' on the line; WARN 01 still comes first): the 2 MB
+; Trio64 cards in 107h (issue #311), see fifo_res.
 ; The planar and text modes read through the VGA path, not this bound: one SKIP line for them.
-; Expect PASS for every line on the current ROM, on either chip.
+; Expect PASS for every line on the current ROM, on either chip; on the 2 MB Trio64 cards 107h INFO.
 
 s3_fifo:
         test word [groups],G_764
@@ -3130,6 +3135,7 @@ fifo_one:
         call linecalc
         RC 0x54
         mov [fcr54],al
+        mov byte [fresc],0
         RC 0x60
         mov [fcr60],al
         call mclkrd
@@ -3165,7 +3171,13 @@ fifo_one:
         mov ecx,31
         test byte [fcr54],7
         jz .bd
+        push eax
+        call fifo_res
+        pop eax
+        jnc .chp
         WARNB 2
+        jmp .bd
+.chp:   mov byte [fresc],1              ; the chip shows them: INFO below
         jmp .bd
 .vp:    mov ax,bx                       ; 765: M = bits 2, 7-3, bound = B - 9, at most 63
         shr bx,3
@@ -3218,12 +3230,44 @@ fifo_one:
         mov al,[fcr60]
         call phex2
         call fifovlog
-        jmp .end
+        cmp byte [fresc],0
+        je .end
+        PS ' chip sets bits 2-0'
+        cmp word [warns],0              ; WARN 01, M above the bound, is the line's verdict
+        jne .end
 .info:  mov byte [infoflag],1
 .end:   call tend
         ret
 
-; /V: D:FIF mode= cr54= cr60= phz= h= v= bpp= banks= mclk= rate= b= (rate in kB/s, b in MCLKs)
+; fifo_res: on the Trio64, CR54 bits 2-0 (reserved, T32/64 CR54) read set after the mode set. Did
+; the mode set write them, or does the chip show them? CR54 is written again with them 0 and read:
+; 0 now, they were stored, so the BIOS wrote them (WARN 02); still set, the chip shows them whatever
+; is written (INFO). Seen on the 2 MB Trio64 cards (VI-941B, DSP-3364P) in 107h only (issue #311):
+; the ROM writes CR54 = 30h once in that mode set (VGALOG /T), as in 112h, which reads back 30h;
+; 107h reads 31h, also with 30h written after the mode set (S3TESTS /O CR54=30) and with SR18 bit 7
+; (clock doubling) 0 or CR3A = 17h (3 refreshes a line, as 112h). Which state of 107h makes the
+; chip show bit 0 is not known. CR54 is written back as found, so the mode is left as the BIOS set it.
+; In: [fcr54] with bits 2-0 not 0, the S3 registers unlocked and the colour CRTC ports (setm, a
+; graphics mode). Out: CF = 1 when the bits were stored, CF = 0 when the chip shows them;
+; [fcr54w] = CR54 read after the write. Clobbers AX, DX.
+fifo_res:
+        mov dx,0x3D4
+        mov al,0x54
+        mov ah,[fcr54]
+        and ah,0xF8
+        out dx,ax
+        inc dx
+        in al,dx
+        mov [fcr54w],al
+        mov al,[fcr54]                  ; as found
+        out dx,al
+        test byte [fcr54w],7            ; clears CF
+        jnz .r
+        stc
+.r:     ret
+
+; /V: D:FIF mode= cr54= cr54w= cr60= phz= h= v= bpp= banks= mclk= rate= b= (rate in kB/s, b in
+; MCLKs; cr54w= CR54 read again after fifo_res wrote it with bits 2-0 0, -- when not done)
 fifovlog:
         cmp byte [vflag],1
         jne .r
@@ -3233,6 +3277,16 @@ fifovlog:
         VS ' cr54='
         mov al,[fcr54]
         call vhex2
+        VS ' cr54w='
+        mov al,[fcr54w]
+        cmp byte [fifo5],0              ; fifo_res ran: the Trio64, bits 2-0 set
+        jne .nw
+        test byte [fcr54],7
+        jnz .w
+.nw:    VS '--'
+        jmp .c60
+.w:     call vhex2
+.c60:
         VS ' cr60='
         mov al,[fcr60]
         call vhex2
@@ -5356,6 +5410,8 @@ spuact  dd 0                            ; spund: its value and the first read's,
 spuref  dd 0                            ; without a power-on value
 spref   times 32 dd 0                   ; s3_streams: the first read
 fcr54   db 0
+fcr54w  db 0                            ; fifo_res: CR54 read after writing bits 2-0 0
+fresc   db 0                            ; fifo_one: the chip shows CR54 bits 2-0 (fifo_res)
 fcr60   db 0
 fmclk   dd 0                            ; kHz
 frate   dd 0                            ; kB/s the mode reads

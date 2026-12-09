@@ -438,6 +438,9 @@ class Machine:
         self.streams_undef = 0                               # reads between them (STREAMS_REGS)
         self.streams_win_writes = 0                          # bytes written through the Trio64-type window
         self.streams_on_copy: Callable[[int], None] | None = None  # after each Streams copy: its first offset
+        # bits a chip shows in a CRTC read whatever was written, by index, from the register state
+        # (the 2 MB Trio64 cards show CR54 bit 0 in 107h, issue #311); empty: every CR reads as written
+        self.cr_shown: dict[int, Callable[[dict[str, Any]], int]] = {}
 
     def attach_ddc(self, monitor: DdcMonitor | None = None, gate: bool = False) -> DdcLines:
         """Model the serial port register MMFF20 and the board's DDC lines (off by default: a Machine
@@ -715,7 +718,8 @@ class Machine:
             # CR22: the CPU latch GR04 bits 1-0 select, read only (T32/64 14-32)
             fixed = {0x2D: c[0], 0x2E: c[1], 0x2F: c[2], 0x30: c[3], 0x36: cr36,
                      0x22: self.latch[r['gc'].get(4, 0) & 3]}
-            return fixed.get(i, r['crtc'].get(i, 0))
+            v = fixed.get(i, r['crtc'].get(i, 0))
+            return v | self.cr_shown[i](r) if i in self.cr_shown else v
         if port == 0x3CF: return r['gc'].get(r['gi'], 0)
         if port == 0x3C1: return r['atc'].get(r['ai'] & 0x1F, 0)
         if port == 0x3C0: return r['ai']

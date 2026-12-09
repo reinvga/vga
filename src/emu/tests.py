@@ -215,6 +215,9 @@ Tests
                    is INFO with 'board max 70000' (T64-MEM-7, the owner's decision of 25 November
                    2026), 72.4 MHz and 70 MHz with CR2F 02h (86C764-P) WARN 02, 50 MHz PASS. SKIP on
                    the other chip models
+  s3tests_cr54_reserved  S3TESTS group 764 when the reserved CR54 bits 2-0 read set (issue #311): a model
+                   that shows bit 0 in 107h gives that line INFO with 'chip sets bits 2-0', /O CR54+01
+                   (written, stored) WARN 02 on every FIFO M line. SKIP on the other chip models
   validate_pass2   VALIDATE's pass 2 alone, each VGA and Mode X line exactly once, with 4F02h a no-op
                    (every line names the refused call and fails with bit 80h), with 4F01h a no-op
                    (every line says no VESA mode was offered, pass 2 makes no 4F02h call and no line
@@ -1986,6 +1989,51 @@ def t_s3tests_mclk_board(c: Ctx) -> str:
         chip['dev'], chip['ids'], Machine.cr2f = 0x8811, ids, old_cr2f
     return '%d cases' % len(cases)
 
+
+def t_s3tests_cr54_reserved(c: Ctx) -> str:
+    """S3TESTS group 764 when CR54 bits 2-0, reserved on the Trio64 (T32/64 CR54), read back set (issue
+    #311). fifo_res writes CR54 again with them 0 and reads it: (1) a model that shows bit 0 in 107h
+    whatever is written (CR67 = 10h, 107h's colour mode alone; the 2 MB Trio64 cards read 31h after
+    the ROM's 30h): the 107h line is INFO with ' chip sets bits 2-0', its D:FIF record cr54=31
+    cr54w=31, the other lines PASS with cr54w=--; (2) /O CR54+01, bit 0 written and stored: every
+    FIFO M line WARN 02 without the note, cr54w with bits 2-0 0. Only on the Trio64 model, 2 MB."""
+    if Machine.chip != 'trio64':
+        raise Skip('group 764 is the Trio64 FIFO M (--chip 764, 764x or 764p)')
+    com = c.tool('S3TESTS.COM')
+    saved = Machine.vram
+    Machine.vram = 2
+    try:
+        res = []
+        for shown, tail in ((True, ''), (False, ' /O CR54+01')):
+            m = c.machine()
+            if shown:
+                m.cr_shown[0x54] = lambda r: 1 if r['crtc'].get(0x67, 0) == 0x10 else 0
+            r = m.run_com(com, '/S /V /G 764' + tail, max_insn=6_000_000_000)
+            what = 'S3TESTS /G 764' + tail + (' (bit 0 shown in 107h)' if shown else '')
+            c.save('S3CR54R' if shown else 'S3CR54W', r)
+            check(r.exit is not None and r.exit[0] == 'exit', '%s did not end: %s' % (what, r.exit))
+            fifo = [l.rstrip() for cat, l in tagged(r.stdout.decode('latin1'), 'S3TESTS') if l.startswith('FIFO M ')]
+            fif = {l.split()[1][5:]: l for l in check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG')
+                   if l.startswith('D:FIF ')}
+            check(len(fifo) > 1 and '0107' in fif, '%s: FIFO M lines %s, D:FIF modes %s' % (what, fifo, sorted(fif)))
+            for l in fifo:
+                mode = l.split()[2]
+                rec = fif.get(mode, '')
+                if shown and mode == '0107':
+                    check(l.endswith(' chip sets bits 2-0  INFO'), '%s: 107h line %r' % (what, l))
+                    check(' cr54=31 cr54w=31 ' in rec, '%s: 107h record %r' % (what, rec))
+                elif shown:
+                    check(l.endswith('  PASS') and ' cr54w=-- ' in rec, '%s: %r, %r' % (what, l, rec))
+                else:
+                    w = re.search(r'  WARN ([0-9A-F]{2})$', l)
+                    cw = re.search(r' cr54w=([0-9A-F]{2}) ', rec)
+                    check(w is not None and int(w.group(1), 16) & 2 and 'chip sets' not in l,
+                          '%s: expected WARN 02: %r' % (what, l))
+                    check(cw is not None and not int(cw.group(1), 16) & 7, '%s: record %r' % (what, rec))
+            res.append(len(fifo))
+    finally:
+        Machine.vram = saved
+    return '%d and %d FIFO M lines' % tuple(res)
 
 def build_validate_pass2(tmp: str) -> bytes:
     """VALIDATE with only setup, pass 2 (every VGA mode and the Mode X family set right after a VESA
@@ -7353,7 +7401,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('dmt_timings', t_dmt_timings), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
+         ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -7416,6 +7464,7 @@ EXPECTED_SKIP = {
     'engine_init: Trio64V+ family rule (--chip 765, 767 or 775)': 'the Trio64V+ family rules',
     'sr8_readback: Trio64 SR8 readback (--chip 764, 764x or 764p)': 'the Trio64 rules',
     's3tests_mclk_board: the board policy is for the Trio64 (--chip 764, 764x or 764p)': 'the Trio64 rules',
+    's3tests_cr54_reserved: group 764 is the Trio64 FIFO M (--chip 764, 764x or 764p)': 'the Trio64 rules',
     's3tests_nochip: the * model is no PCI device 8811h': 'S3TESTS without the chip it knows needs a model '
                                                           'with the Trio64 PCI ID',
     'streams_kept: no Streams Processor on the * model': 'the Streams Processor is the Trio64V+ family\'s',
@@ -7452,6 +7501,7 @@ TAGS = {
     's3tests_nochip': 's3 card cleanroom clean',
     's3tests_engine_fill': 's3 card cleanroom clean',
     's3tests_mclk_board': 's3 card cleanroom clean',
+    's3tests_cr54_reserved': 's3 card cleanroom clean',
     'validate_pass2': 'vga vbe card cleanroom clean',
     'validate_resident_font': 'ega tools card cleanroom clean',
     's3tests_vlog': 'vbe s3 tools card vram cleanroom clean', 's3tests_vbe': 's3 vbe card vram cleanroom clean',
@@ -7486,7 +7536,7 @@ TAGS.update({'%s.%s_%dmb' % (tool, g, mb): TAGS['%s.%s' % (tool, g)] for tool in
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
             'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 's3tests.vesamodes': 50,
-            's3tests.vesafn': 60, 's3tests.pass2': 20, 's3tests.vgamodes': 10, 's3tests_vlog': 30, 's3tests_vbe': 40, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 's3tests_nochip': 30, 's3tests_engine_fill': 10, 's3tests_mclk_board': 30, 'validate_pass2': 120, 'validate_resident_font': 40, 'validate_vbe': 70, 'validate_winb': 10, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
+            's3tests.vesafn': 60, 's3tests.pass2': 20, 's3tests.vgamodes': 10, 's3tests_vlog': 30, 's3tests_vbe': 40, 'validate_groups': 20, 'validate_bench': 30, 'validate_vlog': 20, 's3tests_nochip': 30, 's3tests_engine_fill': 10, 's3tests_mclk_board': 30, 's3tests_cr54_reserved': 10, 'validate_pass2': 120, 'validate_resident_font': 40, 'validate_vbe': 70, 'validate_winb': 10, 'vbeshow': 60, 'vgashow': 60, 'egashow': 60, 'cgashow': 60, 'stdshow_gfx': 60, 'validate_vga': 30,
             'vgatest': 40}
 
 
