@@ -508,7 +508,7 @@ def t_memsize(c: Ctx) -> None:
     # tries it, fails and goes on to 2 MB with SRA bit 6 = 0 again; EDO never sets it, and clears it
     # when a warm boot left it set (SRA = C0h before POST: the dirty side's finding of 28 November
     # 2026, issue #189). The Trio64V+ tries 4 MB with EDO as well (POST-48, VP-MEM-4)
-    vplus = Machine.chip == 'vplus'
+    vplus = Machine.chip == 'vplus'                 # the S3 86C765 (Trio64V+); 'trio64' is the 86C764
     for mb, fpm, code in ((1, False, 0x6), (2, False, 0x4), (2, True, 0x4), (4, True, 0x0)):
         m = _memsize_post(c, mb, fpm, _warm_sra)
         card = '%d MB %s card' % (mb, 'fast page' if fpm else 'EDO')
@@ -760,7 +760,8 @@ def t_engine_warm(c: Ctx) -> None:
 
 
 def t_vplus(c: Ctx) -> None:
-    """The Trio64V+ rows of POST, built into 86c765.vbi (CHIP_765) and run on the Trio64V+ model
+    """rom.vplus: vplus is the S3 86C765 (Trio64V+), trio64 the S3 86C764 (Trio64; vgaemu.CHIPS).
+    The Trio64V+ rows of POST, built into 86c765.vbi (CHIP_765) and run on the Trio64V+ model
     (--chip 765) with CR2F 40h, 41h, 54h and CR6F bit 0 = 0 and 1: POST never reads CR6F (#267),
     so the Trio64-compatible mode takes the same rows. 3C3h = 01h is written after the unlock even
     though the chip answered the 46E8h wake-up (POST-46); CR65 bits 4-3 cleared from 18h

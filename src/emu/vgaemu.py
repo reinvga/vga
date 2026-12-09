@@ -136,12 +136,14 @@ PCI_ADDR = 0x0048                   # the card: bus 0 (AH), device 9 function 0 
 # chip has the serial port register MMFF20 for the DDC lines (Trio64V+ data book 12.6 and MMFF20,
 # inherited by the Trio64V2; the Trio64UV+ data book's SPCLK and SPD pins; the Trio32/Trio64 data book
 # has neither: cleanroom-facts/s3/chip-rules.md VP-DDC-1, V2-DDC-1, UV-DDC-1, T64-DDC-1).
+# The keys name the chips by their S3 part numbers (CHIP_CODES below), as the tests use them
+# (Machine.chip, rom.vplus, the 764 and 765 groups):
 CHIPS: dict[str, dict[str, Any]] = {
-    'v2':     dict(name='Trio64V2/DX', dev=0x8901, ids=(0x89, 0x01, 0x06, 0xE1), r3=True, mmff20=True),
-    'vplus':  dict(name='Trio64V+', dev=0x8811, ids=(0x88, 0x11, 0x40, 0xE1), r3=False, mmff20=True),
-    'trio64': dict(name='Trio64', dev=0x8811, ids=(0x88, 0x11, 0x00, 0xE1), r3=False, mmff20=False),
-    'trio32': dict(name='Trio32', dev=0x8811, ids=(0x88, 0x10, 0x00, 0xE1), r3=False, mmff20=False),
-    'uvplus': dict(name='Trio64UV+', dev=0x8814, ids=(0x88, 0x14, 0x00, 0xE1), r3=False, mmff20=True),
+    'v2':     dict(name='Trio64V2/DX', dev=0x8901, ids=(0x89, 0x01, 0x06, 0xE1), r3=True, mmff20=True),     # S3 86C775
+    'vplus':  dict(name='Trio64V+', dev=0x8811, ids=(0x88, 0x11, 0x40, 0xE1), r3=False, mmff20=True),     # S3 86C765
+    'trio64': dict(name='Trio64', dev=0x8811, ids=(0x88, 0x11, 0x00, 0xE1), r3=False, mmff20=False),     # S3 86C764
+    'trio32': dict(name='Trio32', dev=0x8811, ids=(0x88, 0x10, 0x00, 0xE1), r3=False, mmff20=False),     # S3 86C732
+    'uvplus': dict(name='Trio64UV+', dev=0x8814, ids=(0x88, 0x14, 0x00, 0xE1), r3=False, mmff20=True),   # S3 86C767
 }
 # The chip codes the command lines take (--chip, CHIP=): the S3 part numbers, mapped to the CHIPS keys.
 # The command-line aliases for the Trio64 select the same register model (T64-ID-1).

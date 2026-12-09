@@ -686,7 +686,7 @@ def t_mclk_build(c: Ctx) -> str:
         # the Trio64V+ image (--chip 765) counts M in MCLKs (issue #293): 117h with 2 MB, M =
         # floor(128 x MCLK / 130.30 MB/s) - 9, from 40 at 50.11 MHz to 59 at 70 MHz
         saved = Machine.chip, Machine.vram
-        Machine.chip, Machine.vram = 'vplus', 2
+        Machine.chip, Machine.vram = 'vplus', 2      # vplus: the S3 86C765; trio64: the 86C764 (vgaemu.CHIPS)
         try:
             for mhz, fifo_m in ((50, 40), (70, 59)):
                 subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out, '--chip', '765',
