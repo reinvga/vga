@@ -89,6 +89,12 @@ Tests
                0Dh/0Eh, CX=2000h gives 1Eh/00h (cursor off); AH=06h/07h scroll a window up and down (only the
                window changes, blanks in BH's attribute, AL=0 clears it);
                AH=05h sets the page, its start and CR0Ch/0Dh
+  int10_pages  in mode 03h, pages other than 0: AH=02h BH=1 with page 0 active
+               leaves CR0E/0F alone, AH=03h BH=1 returns page 1's cursor, AH=05h
+               moves the hardware cursor to the new page's cursor and keeps video
+               memory; with page 1 active AH=0Eh (BH=0 given) writes, moves the
+               cursor and scrolls on page 1, AH=06h/07h scroll page 1, page 0
+               kept; a mode set clears all 8 cursors, the page and the start
   int10_chars  in mode 03h: AH=09h writes CX cells from the cursor across
                the row end without moving it, AH=0Ah keeps the attributes,
                AH=08h reads a cell, control codes are written as
@@ -1078,6 +1084,89 @@ def t_int10_window(c: Ctx) -> None:
           % (m.mem(0x462, 1)[0], m.mem(0x44E, 2), start))
     m.far_call(i10x(0x05, al=0) + b'\xF4')
     check((cr.get(0x0C, 0), cr.get(0x0D, 0)) == (0, 0), 'AH=05h AL=0 did not go back to page 0')
+
+
+def t_int10_pages(c: Ctx) -> None:
+    """In mode 03h, the text pages other than 0: AH=02h BH=1 with page 0 active changes only the BIOS
+    data (B02-3), AH=03h BH=1 returns page 1's cursor (B03-2), AH=05h moves the hardware cursor to
+    the new page's cursor and keeps video memory (B05-3, B05-4); with page 1 active AH=0Eh (BH=0
+    given) writes and scrolls page 1 (B0E-2) and AH=06h/07h scroll page 1 (B06-5), page 0 kept; a
+    mode set puts all eight cursors, the page and the start back to 0 (B00-17)."""
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    if m.mem(0x449, 1)[0] != 3:
+        raise Skip('no mode 03h set yet')
+    cr = m.r['crtc']
+
+    def hw() -> int:
+        """The hardware cursor, CR0Eh:CR0Fh."""
+        return (cr.get(0x0E, 0) << 8) | cr.get(0x0F, 0)
+
+    def cursor(page: int) -> int:
+        """The cursor of a page in the BIOS data, row:column."""
+        return int.from_bytes(m.mem(0x450 + 2 * page, 2), 'little')
+
+    m.far_call(i10x(0x02, bh=0, dx=0x0305) + i10x(0x02, bh=1, dx=0x0A14) + b'\xF4')
+    check(cursor(0) == 0x0305 and cursor(1) == 0x0A14, 'AH=02h: cursors %04X %04X in the BIOS data, '
+          'expected 0305h 0A14h' % (cursor(0), cursor(1)))
+    check(hw() == 3 * 80 + 5, 'AH=02h BH=1 with page 0 active moved the hardware cursor: CR0E/0F = %d, '
+          'expected %d (B02-3)' % (hw(), 3 * 80 + 5))
+    for page, want in ((1, 0x0A14), (0, 0x0305)):
+        m.far_call(i10x(0x03, bh=page) + b'\xF4')
+        dx = m.mu.reg_read(UC_X86_REG_EDX) & 0xFFFF
+        check(dx == want, 'AH=03h BH=%d: DX %04X, expected %04X (B03-2)' % (page, dx, want))
+    # page 0 rows 'A' + r, page 1 (4 KB on) rows 'a' + r, all in attribute 07h
+    m.mu.mem_write(0xB8000, b''.join(bytes([65 + r, 7]) * 80 for r in range(25)))
+    m.mu.mem_write(0xB9000, b''.join(bytes([97 + r, 7]) * 80 for r in range(25)))
+    page0, page1 = m.mem(0xB8000, 4000), m.mem(0xB9000, 4000)
+    m.far_call(i10x(0x05, al=1) + b'\xF4')
+    check(hw() == 0x800 + 10 * 80 + 20, 'AH=05h AL=1: CR0E/0F = %04Xh, expected %04Xh, page 1\'s cursor '
+          '(B05-3)' % (hw(), 0x800 + 10 * 80 + 20))
+    check(m.mem(0xB8000, 4000) == page0 and m.mem(0xB9000, 4000) == page1, 'AH=05h changed video memory (B05-4)')
+    pages_active1(m, page0)
+    m.far_call(i10x(0x05, al=0) + b'\xF4')
+    check(hw() == 3 * 80 + 5, 'AH=05h AL=0: CR0E/0F = %d, expected page 0\'s cursor %d (B05-3)'
+          % (hw(), 3 * 80 + 5))
+    m.far_call(b''.join(i10x(0x02, bh=p, dx=0x0101 * (p + 1)) for p in range(8))
+               + i10x(0x05, al=2) + b'\xB8\x03\x00\xCD\x10\xF4')
+    check(m.mem(0x450, 16) == bytes(16), 'mode 03h left the cursors %s (B00-17)' % m.mem(0x450, 16).hex())
+    check(m.mem(0x462, 1)[0] == 0 and m.mem(0x44E, 2) == b'\x00\x00' and (cr.get(0x0C), cr.get(0x0D)) == (0, 0),
+          'mode 03h after page 2: page %d, start %r, CR0C/0D %02X/%02X (B00-17)'
+          % (m.mem(0x462, 1)[0], m.mem(0x44E, 2), cr.get(0x0C, 0), cr.get(0x0D, 0)))
+
+
+def pages_active1(m: Recorder, page0: bytes) -> None:
+    """t_int10_pages with page 1 active (rows 'a' + r, page 0's cursor at 0305h): AH=0Eh with BH=0
+    writes, moves the cursor and scrolls on page 1 (B0E-2); AH=06h/07h scroll a window of page 1
+    (B06-5); page 0 stays as page0."""
+    cr = m.r['crtc']
+
+    def ch(row: int, col: int) -> str:
+        """The character at row, column of page 1."""
+        return chr(m.mem(0xB9000 + 2 * (row * 80 + col), 1)[0])
+
+    m.far_call(i10x(0x02, bh=1, dx=0x0500) + i10x(0x0E, al=ord('H'), bh=0) + i10x(0x0E, al=ord('i'), bh=0)
+               + b'\xF4')
+    hw = (cr.get(0x0E, 0) << 8) | cr.get(0x0F, 0)
+    check(ch(5, 0) + ch(5, 1) == 'Hi', 'AH=0Eh with page 1 active: page 1 row 5 starts %r, expected Hi (B0E-2)'
+          % (ch(5, 0) + ch(5, 1)))
+    check(m.mem(0x452, 2) == b'\x02\x05' and m.mem(0x450, 2) == b'\x05\x03',
+          'AH=0Eh: cursors page 0 %r page 1 %r, expected page 1 at row 5 column 2, page 0 kept'
+          % (m.mem(0x450, 2), m.mem(0x452, 2)))
+    check(hw == 0x800 + 5 * 80 + 2, 'AH=0Eh on page 1: CR0E/0F = %04Xh, expected %04Xh' % (hw, 0x800 + 5 * 80 + 2))
+    # the last cell of page 1, then one more: page 1 scrolls up a line
+    m.far_call(i10x(0x02, bh=1, dx=0x184F) + i10x(0x0E, al=ord('X')) + i10x(0x0E, al=ord('Y')) + b'\xF4')
+    check(ch(23, 79) == 'X' and ch(24, 0) == 'Y' and ch(4, 0) == 'H' and ch(0, 0) == 'b',
+          'AH=0Eh past the last cell of page 1 did not scroll page 1: %r %r %r %r, expected X Y H b'
+          % (ch(23, 79), ch(24, 0), ch(4, 0), ch(0, 0)))
+    check(m.mem(0xB8000, 4000) == page0, 'AH=0Eh on page 1 changed page 0')
+    m.far_call(i10x(0x06, al=1, bh=0x1E, cx=0x020A, dx=0x0513) + b'\xF4')   # rows 2-5, cols 10-19
+    check(ch(2, 10) == 'e' and ch(2, 9) == 'd' and ch(5, 10) == ' ', 'AH=06h with page 1 active: page 1 '
+          'row 2 %r %r, row 5 %r, expected e d and a blank (B06-5)' % (ch(2, 10), ch(2, 9), ch(5, 10)))
+    m.far_call(i10x(0x07, al=2, bh=0x2F, cx=0x020A, dx=0x0513) + b'\xF4')
+    check(ch(4, 10) == 'e' and ch(2, 10) == ' ' and ch(6, 10) == 'h', 'AH=07h with page 1 active: page 1 '
+          'rows 2, 4, 6 %r %r %r, expected a blank, e, h (B06-5)' % (ch(2, 10), ch(4, 10), ch(6, 10)))
+    check(m.mem(0xB8000, 4000) == page0, 'AH=06h/07h on page 1 changed page 0')
 
 
 def t_int10_chars(c: Ctx) -> None:
@@ -2186,7 +2275,8 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
-    ('int10_window', t_int10_window), ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
+    ('int10_window', t_int10_window), ('int10_pages', t_int10_pages),
+    ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
