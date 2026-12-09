@@ -213,11 +213,19 @@ bound floor(B / 9) - 1, at most 31; on the Trio64V+ M is a count of MCLKs with b
 bit (db018 CR54, 7.5), bound floor(B) - 9, at most 63, the LPB mode taken (a tool may not read CR6F,
 #267). WARN 01: M above the bound, the FIFO may run empty while the CPU or the engine draws (the
 764 cards streaked under Windows 98, #156); a WARN, as the bound takes the slowest entry cycle.
-WARN 02 (Trio64): the reserved bits 2-0 set; FAIL 02 (Trio64V+): bits 1-0 swap the bytes of CPU
-accesses. INFO for a mode the BIOS does not offer or set. On the current ROM every line passes on
-both chips in the emulator and on the Trio64V+ cards (1 MB 765_011, 2 MB 765_012). On the 2 MB Trio64
-cards (764p_013, 764x_003), 107h reads CR54 = 31h after the ROM wrote 30h: WARN 02, cause open
-(issue #311). With /V a D:FIF record a mode. Routine block of `s3_fifo`.
+WARN 02 (Trio64): the reserved bits 2-0 set and written by the mode set; FAIL 02 (Trio64V+): bits
+1-0 swap the bytes of CPU accesses. When bits 2-0 read set on the Trio64, S3TESTS writes CR54 again
+with them 0, reads it, and puts the value found back: bits that read 0 then were stored, so the mode
+set wrote them (WARN 02); bits still set are shown by the chip whatever is written, and the line is
+INFO with `chip sets bits 2-0` (WARN 01 still comes first). INFO also for a mode the BIOS does not
+offer or set. Issue #311: on the 2 MB Trio64 cards (VI-941B, DSP-3364P) 107h reads CR54 = 31h. The
+ROM writes 30h once in that mode set (VGALOG /T), as in 112h, which reads back 30h; 107h still read
+31h with 30h written after the mode set (`/O CR54=30`), with clock doubling off (`/O SR18-80`) and
+with 3 refreshes a line (`/O CR3A=17`) (764x_005, CR54TEST.BAT on the share). The chip shows bit 0
+in some state of 107h not yet found; the ROM writes no reserved bit. On the current ROM every line
+passes on both chips in the emulator and on the Trio64V+ cards (1 MB 765_011, 2 MB 765_012), and on the
+2 MB Trio64 cards every line but 107h, which is INFO. With /V a D:FIF record a mode, its `cr54w=` the
+read after that write (`--` when not made). Routine blocks of `s3_fifo` and `fifo_res`.
 
 Streams Processor (issue #314): group `765` on the Trio64V+, after its FIFO M lines. S3TESTS reads
 the 22 registers of MM8180-MM81FC as VGAREGS `/M` does (below), through the new MMIO by INT 15h
