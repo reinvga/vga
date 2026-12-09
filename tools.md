@@ -452,6 +452,13 @@ Examples: `VGAREGS before VALIDATE`, `VGAREGS /M after windows`
 
 The same snapshot as VGAREGS, in the same format, from a Windows 9x console (a Win32 program).
 
+The display driver uses the same index ports (3C4h, 3CEh, 3D4h) on the desktop, and may move an
+index between VGAREGSW's index write and its data read; the value read is then another register's.
+So VGAREGSW reads the index back after each data read and reads again, at most 8 times, while it no
+longer holds the index written (issue #344). Before that fix a `/W` watch on the Hercules Terminator 64
+logged changes that never happened, for one sample each: `CRD4 FC->E1` (CR30's value) and CRF1-CRFF
+`FF->C0`.
+
 | Option | Meaning |
 | --- | --- |
 | `label` | an optional label for the snapshot |

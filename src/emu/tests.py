@@ -259,6 +259,8 @@ Tests
   vgaregs_plain    VGAREGS and VGAREGSW without a Trio64-family PCI device (#269): no SR or CR data
                    register written (no S3 lock touched), SR00-04, CR00-18 and GR00-08 read as the
                    model holds them, "--" for the rest, the same snapshot from both
+  vgaregsw_index_race VGAREGSW (#344): a driver that moves the SR, CR or GR index between the tool's index
+                   write and data read does not put another register's value in the snapshot or the watch
   vgaregsw_engine  VGAREGSW /E (#342): GP_STAT, SUBSYS_STAT, SR09 and the eleven BEE8h read-back registers
                    as the model holds them, with SR09 = 80h (MMIO only) cleared for the reads and put back;
                    a busy engine is not read back, a closed one (CR40 bit 0 = 0) not touched
@@ -3916,6 +3918,56 @@ def t_vgalog_win(c: Ctx) -> str:
     return '%d far calls through %04X:%04X, %d records' % (n, rsg, rof, len(far))
 
 
+def t_vgaregsw_index_race(c: Ctx) -> str:
+    """Issue #344: on the Windows desktop the display driver uses the index ports too. A driver that
+    moves the index between VGAREGSW's index write and its data read (here once each for SR0D, CR54,
+    CRD4 and GR05, to another register with another value) must not put that register's value into the
+    snapshot: the tool reads the index back and reads again. The snapshot holds the model's values,
+    and a /W watch over the same moves logs no change."""
+    exe = c.tool('VGAREGSW.EXE')
+    m = c.machine()
+    m.int10(0x4F02, bx=0x0101)
+    r = m.r
+    r['seq'][0x0D], r['crtc'][0x54], r['gc'][5] = 0x00, 0x5C, 0x40
+    moves = {0x3C5: ('si', 0x0D, 0x01), 0x3CF: ('gi', 0x05, 0x06)}
+    crtc_moves = [0x54, 0xD4]
+    pending: list[tuple[int, str, int, int]] = []
+    plain_in = m._in
+
+    def arm() -> None:
+        pending[:] = [(p, k, i, j) for p, (k, i, j) in moves.items()] + [(0x3D5, 'ci', i, 0x30) for i in crtc_moves]
+
+    def racing_in(uc: Any, port: int, size: int, ud: Any) -> int:
+        for n, (p, key, idx, other) in enumerate(pending):
+            if port == p and r[key] == idx:
+                r[key] = other                  # the driver's index write, between the tool's two accesses
+                del pending[n]
+                break
+        return plain_in(uc, port, size, ud)
+    m._in = racing_in                           # type: ignore[method-assign]
+    want = {'SR00:': ('seq', 0x00), 'CR50:': ('crtc', 0x50), 'CRD0:': ('crtc', 0x50 if Machine.chip in ('trio64', 'trio32') else 0xD0),
+            'GR00:': ('gc', 0x00)}
+    arm()
+    res = m.run_pe32(exe, 'VGAREGSW.EXE race')
+    check(res.exit == ('exit', 0), 'VGAREGSW ended with %s' % (res.exit,))
+    check(not pending, 'the driver moves were not all made: %s' % pending)
+    lines = res.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
+    for row, (bank, base) in want.items():
+        got = [l for l in lines if l.startswith(row)][0].split()[1:]
+        exp = ['%02X' % r[bank].get(base + i, 0) for i in range(len(got))]
+        bad = [(i, g, e) for i, (g, e) in enumerate(zip(got, exp)) if g != e and g != '--']
+        check(not bad, '%s (index, read, model) differ: %s' % (row, bad))
+
+    def hook(ms: int) -> None:
+        if ms == 300:
+            arm()
+    res = m.run_pe32(exe, 'VGAREGSW.EXE /W 1 race', sleep_hook=hook)
+    text = res.files['VGAREGS.TXT'].decode('latin1')
+    ch = text[text.index('WATCH'):text.index('END OF WATCH')].split('\r\n')[1:-1]
+    check(not pending and ch == [], 'watch over the moves: %s (moves left %s)' % (ch, pending))
+    return 'SR0D, CR54, CRD4, GR05 read again after the index moved; watch logs no change'
+
+
 def t_vgaregsw_engine(c: Ctx) -> str:
     """VGAREGSW /E (issue #342): an ENGINE line with GP_STAT, SUBSYS_STAT and SR09 as found, and a BEE8RD
     line with the eleven READ_SEL reads of BEE8h (index 0-4, A, E, 9AE8h, 42E8h, 46E8h, D; T32/64 and V+
@@ -7303,7 +7355,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -7406,7 +7458,7 @@ TAGS = {
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'vgaregsw_index_race': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',
