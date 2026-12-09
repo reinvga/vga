@@ -3296,9 +3296,10 @@ s_tbf   db 'FIFO M 0000',0              ; fifo_one's name
 ;                                        such change: the mode set before it, MM81xx=actual(first)
 ; Printed: MM81EC=actual(expected), and with warn 02 the first other register that changed and how
 ; many did. INFO when the mode set is refused or a copy fails (the INT 15h AH=87h status: no memory
-; manager or system BIOS that copies from above 16 MB); after an INFO first line the mode lines are
-; one SKIP line. /V: a D:SPR record per read. Expect PASS for every line on the current ROM, and
-; the INFO line.
+; manager or system BIOS that copies from above 16 MB), or when every copy works but nothing answers
+; at the new MMIO (MM81EC FFFFFFFFh, streams.inc, issue #316); after an INFO first line the mode
+; lines are one SKIP line. /V: a D:SPR record per read. Expect PASS for every line on the current
+; ROM, and the INFO line.
 
 s3_streams:
         PS 13,10,'--- Streams Processor MM8180-MM81FC: the POST values, kept by the mode sets (db018 21) ---',13,10
@@ -3483,8 +3484,9 @@ sp_undef:
 
 ; spread - the mode set of [spmode], then the copies (mmsread). Below 100h the mode is set by AH=00h
 ; and the read takes 4F02h 8101h (s3_streams says why). Out: CF clear, the registers in mmsbuf; or CF
-; set, AL = 1 (4F02h refused) or 2 (a copy failed, [mmserr]). /V: D:SPR mode= err= v= (the 22
-; registers of mmstab, in its order; a register not read prints as --------).
+; set, AL = 1 (4F02h refused) or 2 (a copy failed, [mmserr], or nothing answered, [mmsnone]). /V:
+; D:SPR mode= err= v= (the 22 registers of mmstab, in its order; a register not read prints as
+; --------).
 spread: mov bx,[spmode]
         cmp bx,0x100
         jae .v
@@ -3509,7 +3511,11 @@ spinfo: cmp al,1
         jne .c
         PS 'mode set refused'
         jmp .r
-.c:     PS 'INT 15h AH=87h error '
+.c:     cmp byte [mmsnone],0
+        je .ce
+        PS 'no answer at the new MMIO (MM81EC FFFFFFFFh)'
+        jmp .r
+.ce:    PS 'INT 15h AH=87h error '
         mov al,[mmserr]
         call phex2
 .r:     mov byte [infoflag],1

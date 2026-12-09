@@ -66,7 +66,10 @@
 ;   GR00: GR00 to GR08, 9 bytes
 ;   PCI00: 16 dwords, configuration 00h-3Ch            " n/a" when no Trio64-family card is found
 ;   MMSRC: new MMIO <address> by INT 15h AH=87h        /M on a Trio64V+ only (", error xx" when a copy
-;                                                      failed: AH of INT 15h), then
+;                                                      failed: AH of INT 15h; ", no answer (MM81EC
+;                                                      FFFFFFFFh)" when every copy worked but nothing
+;                                                      answered, every MM81xx then "--------", #316),
+;                                                      then
 ;   MM8180: 8 dwords, MM81A0, MM81C0, MM81E0 likewise  (VGAREGSW never writes them)
 bits 16
 org 0x100
@@ -406,7 +409,11 @@ snapshot:
         call str
         mov al,[mmserr]
         call hex2
-.se:    call crlf
+.se:    cmp byte [mmsnone],0            ; every copy worked, nothing answered (#316)
+        je .sc
+        mov si,s_none
+        call str
+.sc:    call crlf
         mov si,mmsbuf
         mov bl,0x80
 .ml:    push si
@@ -443,7 +450,8 @@ snapshot:
 
 ; streams - with /M on a Trio64V+, the Streams Processor registers of the data book (mmstab: 22 of
 ; the 32 dwords from MM8180 to MM81FC, V+ table A-6) into mmsbuf, [mmshave] = 1 for each, [mmok] =
-; 1: VESA mode 101h, the copies (mmsread, src/tools/common/streams.inc), mode 03h. The header says
+; 1: VESA mode 101h, the copies (mmsread, src/tools/common/streams.inc), mode 03h; [mmshave] all 0
+; when nothing answered ([mmsnone], #316), so no failed read prints as a value. The header says
 ; why the new MMIO and not the Trio64-type window. Called by snapshot after its reads, while the S3
 ; registers are unlocked, before it puts the locks and the indexes back. Keeps DI.
 streams:
@@ -458,7 +466,13 @@ streams:
         call unlockx                    ; a mode set leaves the locks as found; open them again
         call mmsread                    ; streams.inc
         mov byte [mmok],1
-        mov ax,0x0003                   ; back to text
+        cmp byte [mmsnone],0            ; nothing answered: no register values (#316)
+        je .t
+        mov di,mmshave                  ; DI is restored below
+        mov cx,32
+        xor al,al
+        rep stosb
+.t:     mov ax,0x0003                   ; back to text
         int 0x10
         call unlockx
         pop di
@@ -543,6 +557,7 @@ s_mmno  db '--------',0
 s_mmsrc db 'MMSRC: new MMIO ',0
 s_i15   db ' by INT 15h AH=87h',0
 s_i15e  db ', error ',0
+s_none  db ', no answer (MM81EC FFFFFFFFh)',0
 s_rdmm  db 'VGAREGS ',VERSION,': reading MM8180-MM81FC',13,10,'$'
 s_ok    db 'VGAREGS ',VERSION,': snapshot appended to VGAREGS.TXT',13,10,'$'
 s_ferr  db 'VGAREGS ',VERSION,': cannot write VGAREGS.TXT',13,10,'$'

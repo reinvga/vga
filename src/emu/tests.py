@@ -262,7 +262,8 @@ Tests
   vgaregs_streams  VGAREGS /M on the Trio64V+ (#314): the Streams Processor registers of table A-6
                    from the emulator's model (vgaemu attach_streams) through the new MMIO by INT 15h
                    AH=87h, an MMSRC line and four MM81xx lines as the model holds them; mode 03h and
-                   the locks as found after; without /M, and on the other chips, no MM line
+                   the locks as found after; without /M, and on the other chips, no MM line; all
+                   registers FFFFFFFFh (nothing answers, #316): ", no answer" on MMSRC, no values
   streams_kept     (emulator only, Trio64V+/V2/UV+ models) the Streams Processor registers (#314) as
                    found after POST and after AH=00h 03h, 12h, 13h and 4F02h 101h, 8111h, 8114h: none
                    written (also not through the Trio64-type window), CR53 = 00h after each
@@ -271,6 +272,10 @@ Tests
                    between reads with no write (#325): MM81C0 bit 4 (no power-on value) as on the
                    STB, every line PASS and the INFO line 5 of 6 reads changed; MM8180 bit 24 (a
                    power-on value) WARN 02 on the mode lines it differs in
+  s3tests_streams_none
+                   S3TESTS group 765 on the Trio64V+ model when nothing answers at the new MMIO (#316):
+                   every register FFFFFFFFh gives the INFO line "no answer at the new MMIO (MM81EC
+                   FFFFFFFFh)" and one SKIP line for the mode lines
   ddcread          DDCREAD.COM (issue #282) with the emulator's MMFF20 and DDC2 monitor model (vgaemu
                    attach_ddc, DdcMonitor) on the Trio64V+, V2 and UV+: every pass reads the monitor's
                    128 bytes (sum 00, header ok); with no monitor NACK at A0h in every pass; on a board
@@ -3916,7 +3921,9 @@ def t_vgaregs_streams(c: Ctx) -> str:
     registers, which are not read. The expected values are those the model holds (a pattern unlike any
     register's reset value). After it: mode 03h, CR53 bits 4-3 and CR58 bit 4 = 0 (mode 03h's own
     values), the locks and the indexes as found. Without /M, or on a chip without the Streams
-    Processor, no MMSRC or MM81xx line and no copy."""
+    Processor, no MMSRC or MM81xx line and no copy. When nothing answers at the new MMIO (every
+    register reads FFFFFFFFh, issue #316): the MMSRC line ends in ', no answer (MM81EC FFFFFFFFh)' and
+    every MM81xx dword prints '--------'."""
     com = c.tool('VGAREGS.COM')
     m = c.machine()
     vplus = Machine.chip == 'vplus'
@@ -3953,7 +3960,18 @@ def t_vgaregs_streams(c: Ctx) -> str:
     check(m.r['crtc'].get(0x53, 0) & 0x18 == 0 and m.r['crtc'].get(0x58, 0) & 0x10 == 0 and m.mem(0x449, 1) == b'\x03',
           'after /M: CR53 %02Xh, CR58 %02Xh (MMIO or linear addressing left on), mode %s' % (
               m.r['crtc'].get(0x53, 0), m.r['crtc'].get(0x58, 0), m.mem(0x449, 1).hex()))
-    return 'MMSRC and 4 MM81xx lines as the model holds them, mode 03h after'
+    # nothing answers at the new MMIO (#316): every copy works, every register reads FFFFFFFFh
+    m = c.machine()
+    m.attach_streams({o: 0xFFFF_FFFF for o in range(0x8180, 0x8200, 4)})
+    r = m.run_com(com, '/M')
+    lines = r.files['VGAREGS.TXT'].decode('latin1').split('\r\n')
+    pci = next(i for i, l in enumerate(lines) if l.startswith('PCI00:'))
+    exp = [src + ', no answer (MM81EC FFFFFFFFh)'] + ['MM81%02X: ' % (0x80 + 0x20 * k) + ' '.join(['--------'] * 8)
+                                                   for k in range(4)]
+    check(r.exit == ('exit', 0) and lines[pci + 1:pci + 6] == exp,
+          'VGAREGS /M with no answer: exit %s, lines after PCI00:\n%s\nexpected\n%s' % (
+              r.exit, '\n'.join(lines[pci + 1:pci + 6]), '\n'.join(exp)))
+    return 'MMSRC and 4 MM81xx lines as the model holds them, mode 03h after; no answer: no values'
 
 
 def t_streams_kept(c: Ctx) -> str:
@@ -4025,6 +4043,27 @@ def t_s3tests_streams_drift(c: Ctx) -> str:
           'MM8180 changed: the mode lines: %s' % sp[1:7])
     check(re.match(STREAMS_UNDEF_RE % (0, 6) + r'  INFO$', sp[7]) is not None, 'MM8180 changed: the INFO line: %r' % sp[7])
     return 'MM81C0 bit 4 drifting: PASS and INFO 5 of 6; MM8180 bit 24: WARN 02 on 5 mode lines'
+
+
+def t_s3tests_streams_none(c: Ctx) -> str:
+    """S3TESTS group 765 when nothing answers at the new MMIO (issue #316): every copy works and every
+    Streams Processor register reads FFFFFFFFh, as on the STB after "Restart in MS-DOS mode" from
+    Windows 98. MM81EC = FFFFFFFFh has the reserved FIFO allocation 11111b (V+ 21-13), so it is no
+    register value: the first line is INFO 'no answer at the new MMIO (MM81EC FFFFFFFFh)', not a
+    WARN or FAIL against the power-on value, and the mode lines are one SKIP line."""
+    if Machine.chip != 'vplus':
+        raise Skip('no Streams Processor lines on the %s model (group 765)' % CHIPS[Machine.chip]['name'])
+    m = c.machine()
+    m.attach_streams({o: 0xFFFF_FFFF for o in range(0x8180, 0x8200, 4)})
+    r = m.run_com(c.tool('S3TESTS.COM'), '/S /G 765', max_insn=6_000_000_000)
+    c.save('S3TESTS-NONE', r)
+    check(r.exit is not None and r.exit[0] == 'exit', 'S3TESTS did not end: %s' % (r.exit,))
+    out = r.stdout.decode('latin1')
+    sp = [l for _, l in tagged(out, 'S3TESTS') if l.startswith('Streams ')]
+    check(len(sp) == 1 and re.match(r'Streams as found, in 101h +no answer at the new MMIO \(MM81EC FFFFFFFFh\)  INFO$',
+                                    sp[0]) is not None, 'the Streams lines with no answer: %s' % sp)
+    check(re.search(r'Streams after the mode sets +SKIP: no first read', out) is not None, 'no SKIP line for the mode lines')
+    return 'INFO no answer, the mode lines one SKIP line'
 
 
 def t_vgaregs(c: Ctx) -> str:
@@ -7215,7 +7254,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -7280,6 +7319,7 @@ EXPECTED_SKIP = {
                                                           'with the Trio64 PCI ID',
     'streams_kept: no Streams Processor on the * model': 'the Streams Processor is the Trio64V+ family\'s',
     's3tests_streams_drift: no Streams Processor lines on the * model (group 765)': 'group 765 is the Trio64V+\'s',
+    's3tests_streams_none: no Streams Processor lines on the * model (group 765)': 'group 765 is the Trio64V+\'s',
     'vbe_ddc: no serial port register MMFF20 on the * model *': 'DDC through MMFF20 is the Trio64V+ family\'s; '
                                                                  'the other DDC lines are not modelled',
     'vgaregs_pci: no extra PCI device for the * model': 'the model has a second PCI function only on some chips',
@@ -7317,7 +7357,7 @@ TAGS = {
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',
