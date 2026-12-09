@@ -71,6 +71,12 @@
 ;                                                      answered, every MM81xx then "--------", #316),
 ;                                                      then
 ;   MM8180: 8 dwords, MM81A0, MM81C0, MM81E0 likewise  (VGAREGSW never writes them)
+;   ENGINE: GP_STAT=gggg SUBSYS_STAT=ssss SR09=nn      VGAREGSW /E only (issue #342); " n/a" without a
+;                                                      Trio64-family card, " closed (CR40 bit 0 = 0),
+;                                                      not read" with the engine registers closed
+;   BEE8RD: 0=.. 1=.. 2=.. 3=.. 4=.. A=.. E=.. 9AE8=.. 42E8=.. 46E8=.. D=..   (4 hex digits each) the
+;                                                      READ_SEL reads, or " not read, the engine busy
+;                                                      (GP_STAT=gggg after 1000 reads)
 bits 16
 org 0x100
 cpu 386

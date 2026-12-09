@@ -659,6 +659,14 @@ class Machine:
         f['hits'] = f.get('hits', 0) + 1
         return True
 
+    def _mmio_only(self) -> bool:
+        """SR9 bit 7 = 1 with MMIO on (CR53 bits 4-3): the engine registers answer MMIO only, not
+        programmed I/O (V+ SR9, 15.3; the Windows 98 driver leaves SR09 = 80h, issue #342). The
+        Trio32/Trio64 have no SR9 bit 7."""
+        r = self.r
+        return Machine.chip not in ('trio64', 'trio32') and bool(r['seq'].get(9, 0) & 0x80) \
+            and bool(r['crtc'].get(0x53, 0) & 0x18)
+
     def _in(self, uc: Any, port: int, size: int, ud: Any) -> int:
         """An IN from the CPU: the value the port model reads."""
         r = self.r
@@ -754,8 +762,8 @@ class Machine:
             r['p61'] ^= 0x30
             return r['p61']
         if port in ENGINE_PORTS or port - 1 in ENGINE_PORTS:
-            if not r['crtc'].get(0x40, 0) & 1:          # CR40 bit 0 = 0: the engine registers are closed
-                return 0xFF if size == 1 else 0xFFFF    # (T32/64 CR40, A.5)
+            if not r['crtc'].get(0x40, 0) & 1 or self._mmio_only():  # CR40 bit 0 = 0: the engine registers
+                return 0xFF if size == 1 else 0xFFFF    # are closed (T32/64 CR40, A.5)
             return self.engine.read(self, port, size)
         if port == 0xCF8 and size == 4:
             return r['pci']
@@ -866,7 +874,8 @@ class Machine:
             self.bee8.add((val >> 12) & 0xF)
         elif port == 0xBEE9 and size == 1:
             self.bee8.add((val >> 4) & 0xF)
-        if (port in ENGINE_PORTS or port - 1 in ENGINE_PORTS) and r['crtc'].get(0x40, 0) & 1:
+        if (port in ENGINE_PORTS or port - 1 in ENGINE_PORTS) and r['crtc'].get(0x40, 0) & 1 \
+                and not self._mmio_only():
             self.engine.write(self, port, size, val)
             self.t += 2
             return
