@@ -766,7 +766,7 @@ def t_vplus(c: Ctx) -> None:
     so the Trio64-compatible mode takes the same rows. 3C3h = 01h is written after the unlock even
     though the chip answered the 46E8h wake-up (POST-46); CR65 bits 4-3 cleared from 18h
     (POST-50d); CR66 bit 3 cleared from 88h while bit 7 is still 1, bit 7 after (POST-50e, REG-2);
-    the sign-on names the chip and 1-cycle EDO (POST-44, POST-47). 86c764.vbi on the Trio64 model
+    the sign-on names the chip, the memory size and 1-cycle EDO (POST-44, POST-47). 86c764.vbi on the Trio64 model
     (86C764-P): no 3C3h write, CR65 bit 2 kept (its setup port select, from 1Ch to 04h), the CR66
     order the same."""
     vp = Machine.chip == 'vplus'
@@ -794,7 +794,8 @@ def t_vplus(c: Ctx) -> None:
             check(clear3 is not None and w66[clear3][0] & 0x80, '%s: CR66 writes %s (new, old): bit 3 not '
                   'cleared while bit 7 = 1 (REG-2)' % (what, w66))
             if vp:
-                want = 'S3 Trio64V+ 86C765 rev %02X, 2MB 1-cycle EDO ' % chip_ids()[2]
+                # the size the model has (--vram), which POST finds (rom.memsize, POST-48)
+                want = 'S3 Trio64V+ 86C765 rev %02X, %dMB 1-cycle EDO ' % (chip_ids()[2], Machine.vram)
                 check(want.encode() in m.tty, '%s: sign-on %r, expected %r' % (what, bytes(m.tty), want))
     finally:
         Machine.cr2f = saved
