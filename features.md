@@ -125,7 +125,10 @@ drivers expect. 4F02h takes these numbers too, and the S3 numbers 0201h and 0203
   modes, 102h, the 256-colour modes and the direct colour modes. So DOS output can be seen there.
   In 104h the mode information says the calls are not supported, as VBE 1.2 allows.
 - The graphics engine clears video memory at a VESA mode set and moves the lines of a scroll in
-  the 256-colour and direct colour modes. If the engine does not finish, the CPU does the work.
+  the 256-colour and direct colour modes. If the engine does not finish a clear, the CPU clears
+  instead. A scroll the engine cannot do is left undone, and the text is drawn over the old lines:
+  when the engine does not finish (it is reset), when the line width after 4F06h fits no engine
+  width, or when the window reaches past video memory.
 
 ## The tools
 

@@ -350,7 +350,8 @@ Tests
                    memory first: all of video memory cleared by one graphics engine fill (MODE-151, issue
                    #72), CR50, 4AE8h and CR40 bit 0 afterwards as a set with bit 15 (no clear) leaves
                    them, which keeps memory and runs no fill; with the engine stuck the CPU clears
-                   instead and the engine is reset
+                   instead, the engine is reset and CR6A, CR50, 4AE8h, CR40 bit 0 are as with it
+                   working (101h, 111h, 102h, 104h at 1, 2 and 4 MB)
   -t cga,vbe       run only the tests with one of these categories (TAGS: mda cga ega vga vbe s3 rom
                    patch 765 764 call tools card emu vram cleanroom clean vendor; --list shows them;
                    vram = depends on the memory size; cleanroom/clean = every expected value from a public
@@ -5559,8 +5560,9 @@ def t_engine_clear(c: Ctx) -> str:
     graphics mode of VBE12_LISTED, with 1, 2 and 4 MB, from A5h in all of memory: a set that clears
     leaves memory all 0 after exactly one fill, and CR50, 4AE8h and CR40 bit 0 as a set of the same
     mode with bit 15 (keep memory) leaves them, which runs no fill and keeps the A5h. Then with the
-    engine stuck (engine.py): the set returns, memory is 0 all the same (the CPU clear) and the
-    engine was reset (42E8h)."""
+    engine stuck (engine.py; engine_clear_stuck): the set returns, memory is 0 all the same (the CPU
+    clear), the engine was reset (42E8h), and CR6A, CR50, 4AE8h and CR40 bit 0 are as with it working,
+    in 101h, 111h, 102h and 104h with 1, 2 and 4 MB."""
     saved = Machine.vram
     sets = 0
     try:
@@ -5588,17 +5590,39 @@ def t_engine_clear(c: Ctx) -> str:
                       '%d MB %03Xh: CR50, 4AE8h, CR40 bit 0 %s after the clear, %s with bit 15 (memory kept: %s)'
                       % (mb, mode, after, engine_state(m), kept))
             m.int10(0x0003)
-        vram_a5(m)
-        m.engine.stuck = True
-        n = len(m.engine.done)
-        m.int10(0x4F02, bx=0x101)
-        m.sync()
-        nz = len(m.vram) - m.vram.count(0)
-        check(nz == 0 and not m.engine.stuck and len(m.engine.done) == n,
-              'stuck engine: %d bytes not 0, engine still stuck: %s' % (nz, m.engine.stuck))
+        stuck = engine_clear_stuck(c)
     finally:
         Machine.vram = saved
-    return '%d mode sets, each one fill; stuck engine: the CPU clear' % sets
+    return '%d mode sets, each one fill; stuck engine: the CPU clear in %d' % (sets, stuck)
+
+
+def engine_clear_stuck(c: Ctx) -> int:
+    """t_engine_clear with the engine stuck: in 101h, 111h and the planar 102h and 104h, with 1, 2
+    and 4 MB, 4F02h returns with all of memory 0 (the CPU clear), no fill done, the engine reset, and
+    CR6A, CR50, 4AE8h and CR40 bit 0 as a set of the same mode with the engine working leaves them.
+    Returns the mode sets."""
+    sets = 0
+    for mb in (1, 2, 4):
+        Machine.vram = mb
+        m = c.machine()
+        for mode in (0x101, 0x102, 0x104, 0x111):
+            if m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
+                continue
+            want = engine_state(m) + (m.r['crtc'].get(0x6A, 0),)
+            m.int10(0x0003)
+            vram_a5(m)
+            m.engine.stuck = True
+            n = len(m.engine.done)
+            m.int10(0x4F02, bx=mode)
+            m.sync()
+            nz = len(m.vram) - m.vram.count(0)
+            got = engine_state(m) + (m.r['crtc'].get(0x6A, 0),)
+            check(nz == 0 and not m.engine.stuck and len(m.engine.done) == n and got == want,
+                  'stuck engine, %d MB %03Xh: %d bytes not 0, engine still stuck: %s; CR50, 4AE8h, CR40 bit 0, '
+                  'CR6A %s, with the engine working %s' % (mb, mode, nz, m.engine.stuck, got, want))
+            sets += 1
+            m.int10(0x0003)
+    return sets
 
 
 def t_driver_putback(c: Ctx) -> str:
@@ -7436,6 +7460,75 @@ def t_int10_vesa_text(c: Ctx) -> str:
     return '%d modes' % len(TTY_MODES)
 
 
+def vesa_scroll_case(m: Machine, rows: int, cols: int, fault: Callable[[], None] | None = None) -> tuple[bool, int, bool]:
+    """AX=0601h over rows x cols cells from the top left in the VESA mode set on m, video memory A5h
+    first: -> (memory unchanged, engine commands it wrote, engine still stuck). fault runs just before
+    the call."""
+    m.sync()
+    m.vram[:] = b'\xA5' * len(m.vram)
+    m.reload_window()
+    n = m.ge_cmds
+    if fault:
+        fault()
+    m.int10(0x0601, bx=0x0700, cx=0, dx=(rows - 1) << 8 | (cols - 1))
+    m.sync()
+    return m.vram.count(0xA5) == len(m.vram), m.ge_cmds - n, m.engine.stuck
+
+
+def t_int10_vesa_scroll(c: Ctx) -> str:
+    """The VESA scroll where the engine does not move the lines (gfx/vesascroll.inc, issue #331). The
+    window is left as it was, on purpose, when no CR50 width divides the line (4F06h 1000 pixels in
+    101h: no engine command, memory unchanged) and when the window reaches past video memory (1 MB,
+    4F06h 4096 pixels, 256 lines: the whole screen; a window of rows 0-9, inside it, does scroll). In
+    117h (2048 bytes a line, two engine lines of 1024) an engine stuck after the first piece of the
+    first line: the call returns, the engine is reset, and the bank, CR50, CR40 and the S3 keys are
+    as before. features.md: the CPU does the clear's work, not the scroll's."""
+    saved = Machine.vram
+    try:
+        Machine.vram = 2
+        m = c.machine()
+        m.int10(0x4F02, bx=0x101)
+        r = m.int10(0x4F06, bx=0, cx=1000)
+        check(r['ax'] == 0x004F and r['bx'] == 1000, '4F06h 1000 pixels in 101h: AX %04X BX %d' % (r['ax'], r['bx']))
+        regs = tty_regs(m)
+        kept, cmds, _ = vesa_scroll_case(m, 30, 80)
+        check(kept and cmds == 0 and tty_regs(m) == regs, '1000 bytes a line (no CR50 width divides it): '
+              'memory kept %s, %d engine commands, registers %s, before %s' % (kept, cmds, tty_regs(m), regs))
+        m.int10(0x4F02, bx=0x117)
+        regs = tty_regs(m)
+        kept, cmds, _ = vesa_scroll_case(m, 48, 128)
+        check(not kept and cmds > 2, '117h with the engine working: memory kept %s, %d engine commands, '
+              'expected a line in pieces' % (kept, cmds))
+        write = m.engine.write
+        blts: list[int] = []
+
+        def stick(mm: Any, port: int, size: int, val: int) -> None:
+            write(mm, port, size, val)
+            if port == 0x9AE8 and (val >> 13) == 6:     # a BitBLT: stuck after the first one
+                blts.append(val)
+                mm.engine.stuck = True
+        m.engine.write = stick  # type: ignore[method-assign, assignment]
+        kept, cmds, stuck = vesa_scroll_case(m, 48, 128)
+        m.engine.write = write  # type: ignore[method-assign]
+        check(len(blts) == 1 and not stuck and tty_regs(m) == regs, '117h, the engine stuck after the first '
+              'piece: %d BitBLTs, still stuck %s, registers %s, before %s' % (len(blts), stuck, tty_regs(m), regs))
+        Machine.vram = 1
+        m = c.machine()
+        m.int10(0x4F02, bx=0x101)
+        r = m.int10(0x4F06, bx=0, cx=4096)
+        check(r['ax'] == 0x004F and r['bx'] == 4096 and r['dx'] * 4096 <= len(m.vram),
+              '4F06h 4096 pixels at 1 MB: AX %04X BX %d DX %d' % (r['ax'], r['bx'], r['dx']))
+        kept, cmds, _ = vesa_scroll_case(m, 30, 80)
+        check(kept and cmds == 0, 'a window past video memory (1 MB, 4096 bytes a line, 30 rows): memory kept %s, '
+              '%d engine commands' % (kept, cmds))
+        kept, cmds, _ = vesa_scroll_case(m, 10, 80)
+        check(not kept and cmds > 0, 'rows 0-9 inside video memory (1 MB, 4096 bytes a line): memory kept %s, '
+              '%d engine commands' % (kept, cmds))
+    finally:
+        Machine.vram = saved
+    return 'no width: kept; past memory: kept; 117h stuck after one piece: reset'
+
+
 def vesa_output_mode(m: Machine, mode: int) -> list[str]:
     """The checks of t_int10_vesa_output in one TTY_MODES mode, set on m."""
     err = []
@@ -7738,10 +7831,10 @@ CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn i
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13),
                ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.gfx_page0', t_int10_gfx_page0), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
-               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes), ('vbe_s3_numbers', t_vbe_s3_numbers)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('int10.vesa_scroll', t_int10_vesa_scroll), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes), ('vbe_s3_numbers', t_vbe_s3_numbers)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
-                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output', 'int10.vesa_scroll') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('dmt_timings', t_dmt_timings), ('vga_registers', t_vga_registers),
