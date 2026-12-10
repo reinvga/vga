@@ -2566,10 +2566,10 @@ t13:    mov ax,3
         mov ax,0xB800
         mov es,ax
         cmp word [es:0x1000+(2*80+3)*2],0x7050
-        jne .a7
+        jne .a6p
         cmp word [es:0x1000+(2*80+4)*2],0x7047
+.a6p:   pop es                          ; before the jump: ES off the stack on both paths (#350)
         jne .a7
-        pop es
         push es
         xor ax,ax
         mov es,ax

@@ -104,6 +104,8 @@ Tests
                    test on a BIOS that clears with the graphics engine, which the model does not run;
                    VALIDATE is chip-free: no line in the S3 category (issue #253), and every VGA and
                    Mode X line has a refresh prediction from the standard registers (no 'Hz m/0.0').
+                   And every line judged has a negative control (<tool>.<tag>.negctl): a row of
+                   NEG_CONTROLS, a test of its own (NEG_ELSEWHERE) or a reason none can fail it (NEG_NONE).
                    src/emu/suite.py (CI) runs each of these in a process of its own
   s3tests.<tag>    S3TESTS the same way, one test per group (post core vgamodes vesamodes vesafn bench
                    pass2 764 765; S3TESTS-<TAG>.LOG), one check each (s3tests.<tag>.<category>.<check>):
@@ -111,6 +113,14 @@ Tests
                    (_1mb). The chip groups 764 and 765 (issue #293): on another chip one SKIP line
                    alone; on theirs FIFO M lines, none WARN or FAIL on our ROM, and one SKIP line
                    for the planar and text modes
+  negctl.<tool>.<tag>  the negative controls of VALIDATE's and S3TESTS's lines (issue #331), one test per
+                   group: each fault of the group's NEG_CONTROLS rows in a run of its own (/S /G <tag>):
+                   an INT 10h function a no-op, accepted with nothing done, an S3TESTS /O register
+                   override after the mode sets, or a fixture (the ROM checksum, the MCLK PLL, ...); the
+                   lines each row names are there and FAIL or WARN as it gives. The chip groups run on
+                   their chip; group 765 also in suite.py's 765 group
+  negctl_table     NEG_CONTROLS itself: groups, faults and patterns, and a no-op row for every INT 10h
+                   function the ROM offers (AH=00h-1Ch, 4F00h-4F08h, 4F15h; NEG_NOOP_OK the others)
   tool_summary     every VALIDATE and S3TESTS run of every test (Machine.on_exit, tool_summary): the exit
                    code is 1 exactly when a line FAILs (2 when the environment check failed), the summary
                    counts the result lines in all and by category and the SKIP lines; this test shows
@@ -1121,6 +1131,11 @@ def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') ->
         return not status.startswith('FAIL')
     # the SKIP lines of the groups left out are no checks of this test
     bad = validate_subs(c, tool + '.' + name, GROUP_SKIP.sub('', out), ok)
+    # every line judged has a negative control (NEG_CONTROLS, issue #331)
+    judged = [n for _, n, st, _ in validate_results(GROUP_SKIP.sub('', out)) if st != 'SKIP']
+    un = neg_uncovered(tool, judged)
+    c.sub('%s.%s.negctl' % (tool, name), 'FAIL' if un else 'PASS',
+          'lines without a negative control (NEG_CONTROLS): %s' % '; '.join(un[:5]) if un else '%d lines' % len(judged))
     check(r.exit == ('exit', 0) or (r.exit == ('exit', 1) and (bad or limit)),
           '%s ended with %s, with %d checks FAIL' % (tn, r.exit, bad))
     skips = skips_counted(out, tn)
@@ -1244,6 +1259,307 @@ def t_tool_summary(c: Ctx) -> str:
                 continue
             raise AssertionError('%s /G post, %s: tool_summary did not fail it' % (tool, what))
     return '%d faults found on runs of VALIDATE and S3TESTS /G post' % n
+
+
+# Negative controls of VALIDATE's and S3TESTS's result lines (issue #331): each line is shown to
+# fail (or warn) under a fault of the BIOS, so a check that cannot fail does not pass unseen. One
+# row: the tool, its group (/G), the fault, the lines (re.match on the line's name, validate_results)
+# and the status each of them must then have (re.fullmatch), the chip model the row needs ('' any).
+# Every line the row names must be there under the fault and have that status. The faults (neg_fault):
+#   'AH=0E', 'AX=4F06', 'AX=4F05 BH=02'  INT 10h calls whose registers match return at the entry with
+#                                         nothing done and every register kept (a no-op)
+#   '... ok'                             the same calls return AX = 004Fh at once (accepted, nothing done)
+#   '/O ...'                             S3TESTS's register overrides after every VESA and S3 mode set
+#   '@name'                              NEG_FIXTURES[name], on the machine before the run
+# A row for every INT 10h function the ROM offers is a no-op of it (NEG_FUNCTIONS), so each
+# function, taken away, fails at least one line. The faults are coarse (a whole function gone, a
+# register overwritten after the mode set): they show that a line can fail, not each of its bits.
+NEG_CONTROLS: list[tuple[str, str, str, str, str, str]] = [
+    # VALIDATE post: the ROM checksum, the setup and cleanup of every group
+    ('validate', 'post', '@romsum', r'ROM checksum', r'FAIL', ''),
+    ('validate', 'post', 'AX=4F02', r'Setup: mode 03|Cleanup: VRAM zeroed', r'FAIL 0001', ''),
+    ('validate', 'post', 'AH=00', r'Mode 03 after all tests', r'WARN 01', ''),
+    # core: the mode set clear, the scrolls, AH=09h, the font load
+    ('validate', 'core', 'AH=00', r'VGA mode set clear', r'FAIL.*', ''),
+    ('validate', 'core', 'AH=06', r'Text scroll AH=06h/07h|Planar scroll 12h/0Dh|Mode 13h scroll', r'FAIL.*', ''),
+    ('validate', 'core', 'AH=07', r'Text scroll AH=06h/07h|Planar scroll 12h/0Dh|Mode 13h scroll', r'FAIL.*', ''),
+    ('validate', 'core', 'AH=09', r'AH=09h text char', r'FAIL.*', ''),
+    ('validate', 'core', 'AH=11', r'Font load 8x16', r'FAIL.*', ''),
+    # vgamodes: every mode against the IBM tables; AH=0Fh and AH=1Bh read the mode back
+    ('validate', 'vgamodes', 'AH=00', r'Mode [0-9A-F]{2}h$|Mode X 320x400|Mode Y', r'FAIL.*', ''),
+    ('validate', 'vgamodes', 'AH=0F', r'Mode [0-9A-F]{2}h$', r'FAIL.*', ''),
+    ('validate', 'vgamodes', 'AH=1B', r'Mode [0-9A-F]{2}h$', r'FAIL.*', ''),
+    ('validate', 'vgamodes', 'AH=11', r'Text 80x50', r'FAIL.*', ''),
+    ('validate', 'vgamodes', '@modex', r'Mode X 320x240|Mode X 360x', r'FAIL.*', ''),
+    # biosfn: each function taken away fails its own lines
+    ('validate', 'biosfn', 'AH=01', r'AH=01/02/03 cursor', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=02', r'AH=01/02/03 cursor|AH=08/09/0A/0E text I/O', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=03', r'AH=08/09/0A/0E text I/O|AH=13h write string', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=04', r'AH=04 light pen', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=05', r'AH=05 pages', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=06', r'AH=06/07 scroll full', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=07', r'AH=06/07 ', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=08', r'AH=08/09/0A/0E text I/O|AH=13h write string', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=09', r'AH=09/08 graphics char|AH=09/0A graphics glyph', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=0A', r'AH=08/09/0A/0E text I/O', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=0B', r'AH=0B CGA', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=0C', r'AH=0C/0D pixels', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=0D', r'AH=0C/0D pixels mode (0[46DE]|1[012])|AH=09/0A graphics glyph', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=0E', r'AH=08/09/0A/0E text I/O', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=10', r'AX=10|Video save pointer table', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=11', r'AX=11(00|11|12|20)|AX=1130 BH=[36]', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=00', r'AX=1114|AX=1130 BH=1 ', r'FAIL.*', ''),     # 1114h and INT 43h kept from before
+    ('validate', 'biosfn', 'AH=11', r'AX=1130 BH=[24]', r'WARN 0[12]', ''),
+    ('validate', 'biosfn', 'AH=12', r'AH=12 BL=(10|3)', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=12', r'AH=12 BL=20', r'WARN 01', ''),
+    ('validate', 'biosfn', 'AH=13', r'AH=13h write string', r'FAIL.*', ''),
+    ('validate', 'biosfn', '@ah14', r'AH=14-19 no action', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=1A', r'AH=1A display combination', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=1B', r'AH=1B static functionality', r'FAIL.*', ''),
+    ('validate', 'biosfn', 'AH=1C', r'AH=1C save/restore', r'FAIL.*', ''),
+    ('validate', 'biosfn', '@pel', r'DAC mask/status regs', r'FAIL.*', ''),
+    # vesamodes: 4F00h-4F08h and every VESA mode line
+    ('validate', 'vesamodes', 'AX=4F00', r'4F00 VESA BIOS information', r'FAIL.*', ''),
+    ('validate', 'vesamodes', '@4f00past', r'4F00 VBE2 sig', r'FAIL.*', ''),
+    ('validate', 'vesamodes', '@4f00past', r'4F00 VESA sig', r'WARN 01', ''),
+    ('validate', 'vesamodes', '@4f01past', r'4F01 writes 256 bytes only', r'FAIL.*', ''),
+    ('validate', 'vesamodes', 'AX=4F01', r'VESA 01', r'FAIL.*', ''),
+    ('validate', 'vesamodes', 'AX=4F02', r'VESA 01', r'FAIL.*', ''),
+    ('validate', 'vesamodes', 'AX=4F04', r'4F04 state buffer size', r'FAIL.*', ''),
+    ('validate', 'vesamodes', 'AX=4F06', r'VESA 01[01][0-9A-F] [0-9]+x[0-9]+x(8|15|16|32)$', r'FAIL.*', ''),
+    ('validate', 'vesamodes', 'AX=4F07', r'VESA 01[01][0-9A-F] [0-9]+x[0-9]+x(8|15|16|32)$', r'FAIL.*', ''),
+    ('validate', 'vesamodes', 'AX=4F08', r'4F08 DAC width', r'FAIL.*', ''),
+    # vesafn: the VBE functions, and the AH=0Eh text and BIOS output in the VESA modes
+    ('validate', 'vesafn', 'AX=4F03', r'4F01/4F02 reject|4F02 standard VGA modes|VBE undefined functions', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F02', r'4F02 clear', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F04', r'4F04 save/restore round trip|4F04 state masks', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F05', r'4F05 bank set/get', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F06', r'4F06 logical width', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F07', r'4F07 start set/get', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F08 ok', r'4F00 capabilities vs 4F08', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F05 BH=02 ok', r'VBE invalid subfunctions', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AX=4F15', r'4F15 DDC EDID', r'WARN 02', 'vplus'),
+    ('validate', 'vesafn', 'AH=0E', r'AH=0Eh text in mode', r'FAIL.*', ''),
+    ('validate', 'vesafn', 'AH=08', r'BIOS output in mode', r'FAIL.*', ''),
+    # bench
+    ('validate', 'bench', 'AX=4F05', r'Planar 102h pages', r'FAIL.*', ''),
+    ('validate', 'bench', 'AX=4F07', r'4F07 display start near the end', r'FAIL.*', ''),
+    # pass2: every mode after a VESA mode
+    ('validate', 'pass2', 'AH=00', r'Mode [0-9A-F]{2}h after|Mode X 320x400|Mode Y', r'FAIL.*', ''),
+    ('validate', 'pass2', 'AH=11', r'Text 80x50', r'FAIL.*', ''),
+    ('validate', 'pass2', 'AX=4F02', r'Mode X 320x240|Mode X 360x', r'FAIL.*', ''),
+    # S3TESTS post: the MCLK, the setup and cleanup
+    ('s3tests', 'post', '@mclkfast', r'MCLK SR10 SR11 kHz/chip max', r'WARN 02', ''),
+    ('s3tests', 'post', '@mclkvco', r'MCLK PLL \(SR10/SR11\)', r'FAIL 0001', ''),
+    ('s3tests', 'post', 'AX=4F02', r'Setup: S3 baseline|Cleanup: VRAM zeroed', r'FAIL.*', ''),
+    ('s3tests', 'post', 'AH=00', r'Mode 03 after all tests', r'FAIL.*', ''),
+    # core, vgamodes, pass2: the S3 extensions left on after a standard mode set
+    ('s3tests', 'core', 'AH=07', r'Planar scroll S3 6Ah', r'FAIL.*', ''),
+    ('s3tests', 'vgamodes', 'AH=00', r'Mode |Text 80x50', r'FAIL.*', ''),
+    ('s3tests', 'pass2', 'AH=00', r'Mode |Text 80x50', r'FAIL.*', ''),
+    # vesamodes: the VESA graphics mode lines against the data book, with S3TESTS /O (issue #331):
+    # the vertical display end in CR12 (geometry vs 4F01h, fail 100), the colour mode in CR67 (fail
+    # 200; 1280x1024x8 takes CR67 = 10h, so not 107h). The text modes: NEG_NONE
+    ('s3tests', 'vesamodes', '/O CR12=10', r'VESA 01(0[0-7]|0[D-F]|1[0-7])', r'FAIL 0100', ''),
+    ('s3tests', 'vesamodes', '/O CR67=10', r'VESA 01(0[0-5]|0[D-F]|1[0-7])', r'FAIL 0200', ''),
+    # vesafn and bench: a VBE call accepted with nothing done leaves the S3 registers as they were
+    ('s3tests', 'vesafn', 'AX=4F04 ok', r'4F04 save/restore: S3 registers', r'FAIL.*', ''),
+    ('s3tests', 'vesafn', 'AX=4F06 ok', r'4F06 1024 pitch', r'FAIL.*', ''),
+    ('s3tests', 'vesafn', 'AX=4F07 ok', r'4F07 start in CR0C', r'FAIL.*', ''),
+    # /O CR13 does not reach '4F06 1024 pitch' (4F06h writes CR13 after the mode set) but the start
+    # 4F07h computes from the pitch the mode set left
+    ('s3tests', 'vesafn', '/O CR13=10', r'4F07 start in CR0C', r'FAIL 0001', ''),
+    ('s3tests', 'vesafn', 'AX=4F08', r'4F08 DAC 6 bit only', r'FAIL.*', ''),
+    ('s3tests', 'vesafn', 'AX=4F05', r'VRAM all banks', r'FAIL.*', ''),
+    ('s3tests', 'bench', 'AX=4F07 ok', r'4F07 start near the end', r'FAIL.*', ''),
+    ('s3tests', 'bench', 'AX=4F05', r'Planar 102h pages: CR6A', r'WARN 01', ''),
+    # the chip groups (/O CR54, issue #331): on the Trio64 M = 31 is above the bound of every mode; on
+    # the Trio64V+ M = 63 (bit 2 the high bit) above the bound of the modes that read the most, and
+    # CR54 bits 1-0 (byte swap) fail every mode
+    ('s3tests', '764', '/O CR54=F8', r'FIFO M 01', r'WARN 01', 'trio64'),
+    ('s3tests', '765', '/O CR54=FC', r'FIFO M 01(07|12|15|16|17)', r'WARN 01', 'vplus'),
+    ('s3tests', '765', '/O CR54+03', r'FIFO M 01', r'FAIL 0002', 'vplus'),
+]
+# Lines whose negative controls are in a test of their own (tool, line, the test)
+NEG_ELSEWHERE: list[tuple[str, str, str]] = [
+    ('validate', r'VBE window B', 'validate_winb'),
+    ('s3tests', r'VBE window B', 's3tests_winb'),
+    ('s3tests', r'4F02 00(49|4B)h|AH=00 (49|4B)h|4F02 020[13]h', 's3tests_s3numbers'),
+    ('s3tests', r'Streams ', 's3tests_streams_drift'),
+]
+# Lines no fault of the model can fail, with why
+NEG_NONE: list[tuple[str, str, str]] = [
+    ('validate', r'Banked window and LFB same memory', 'the model has no linear frame buffer'),
+    ('s3tests', r'VESA 010[89A-C] ', 'the VESA text modes: S3TESTS judges their refresh prediction alone, and the '
+                                     "model's refresh follows the registers as the prediction reads them; VALIDATE's "
+                                     'line of each is shown to fail (AX=4F01, AX=4F02)'),
+]
+# The INT 10h functions each of which needs a no-op row (any group), or a reason here why a no-op
+# of it is no fault of our ROM
+NEG_FUNCTIONS = ['AH=%02X' % ah for ah in range(0x1D)] + ['AX=4F%02X' % f for f in (*range(0x0B), 0x10, 0x15)]
+NEG_NOOP_OK = {
+    **{'AH=%02X' % ah: 'reserved, no action (IBM): a no-op is what the BIOS does; '
+                       "VALIDATE's 'AH=14-19 no action' line is shown to fail by @ah14" for ah in range(0x14, 0x1A)},
+    'AX=4F09': 'VBE 2.0, not offered by our ROM (4F00h VBE 1.2): unsupported, as a no-op answers',
+    'AX=4F0A': 'VBE 2.0, not offered by our ROM (4F00h VBE 1.2): unsupported, as a no-op answers',
+    'AX=4F10': 'VBE/PM, not offered by our ROM: unsupported, as a no-op answers',
+}
+
+
+def _neg_noop(m: Machine, pat: dict[str, int], ret: dict[str, int], hits: list[int]) -> None:
+    """A fixture on the INT 10h entry: the calls whose registers match pat return at once with ret
+    set (ret = {}: a no-op); hits[0] counts them."""
+    def f(m: Machine, regs: dict[str, int]) -> dict[str, int] | None:
+        v = {'ax': regs['ax'], 'ah': regs['ax'] >> 8, 'bx': regs['bx'], 'bh': regs['bx'] >> 8, 'bl': regs['bx'] & 0xFF}
+        if all(v[k] == x for k, x in pat.items()):
+            hits[0] += 1
+            return ret
+        return None
+    vbe_fixture(m, f)
+
+
+def _neg_past(fn: int, off: int) -> Callable[[Machine, list[int]], None]:
+    """@4f00past, @4f01past: function fn writes a byte at ES:DI+off, past the block the
+    specification gives it, and then runs as the BIOS has it."""
+    def fix(m: Machine, hits: list[int]) -> None:
+        def f(m: Machine, regs: dict[str, int]) -> None:
+            if regs['ax'] == fn:
+                hits[0] += 1
+                m.mu.mem_write(regs['es'] * 16 + ((regs['di'] + off) & 0xFFFF), b'\x00')
+        vbe_fixture(m, f)
+    return fix
+
+
+def _neg_seq(sr10: int, sr11: int) -> Callable[[Machine, list[int]], None]:
+    """@mclkfast, @mclkvco: SR10/SR11 (the MCLK PLL) set after POST."""
+    def fix(m: Machine, hits: list[int]) -> None:
+        m.r['seq'][0x10], m.r['seq'][0x11] = sr10, sr11
+        hits[0] += 1
+    return fix
+
+
+def _neg_romsum(m: Machine, hits: list[int]) -> None:
+    """@romsum: one bit of the ROM's last byte flipped, C000:7FFFh (the checksum byte, never run)."""
+    m.mu.mem_write(0xC7FFF, bytes([m.mem(0xC7FFF, 1)[0] ^ 1]))
+    hits[0] += 1
+
+
+def _neg_ah14(m: Machine, hits: list[int]) -> None:
+    """@ah14: AH=14h returns at once with BX changed (VALIDATE: registers kept, BX = 1234h)."""
+    _neg_noop(m, {'ah': 0x14}, {'bx': 0x4321}, hits)
+
+
+def _neg_pel(m: Machine, hits: list[int]) -> None:
+    """@pel: the DAC pixel mask 3C6h set to 0Fh, and the mode sets (AH=00h and 4F02h load FFh) and
+    AX=1018h (which sets it) no-ops."""
+    m.r['pel'] = 0x0F
+    for pat in ({'ah': 0x00}, {'ax': 0x4F02}, {'ax': 0x1018}):
+        _neg_noop(m, pat, {}, hits)
+
+
+def _neg_modex(m: Machine, hits: list[int]) -> None:
+    """@modex: mode 13h, which Mode X starts from, a no-op that leaves the dot clock halved (SR01 =
+    09h, as in modes 0Dh and 0Eh)."""
+    def f(m: Machine, regs: dict[str, int]) -> dict[str, int] | None:
+        if regs['ax'] != 0x0013:
+            return None
+        hits[0] += 1
+        m.r['seq'][0x01] = 0x09
+        return {}
+    vbe_fixture(m, f)
+
+
+NEG_FIXTURES: dict[str, Callable[[Machine, list[int]], None]] = {
+    'romsum': _neg_romsum, 'ah14': _neg_ah14, 'pel': _neg_pel, 'modex': _neg_modex,
+    '4f00past': _neg_past(0x4F00, 600), '4f01past': _neg_past(0x4F01, 256),
+    'mclkfast': _neg_seq(0x27, 0x59),       # 72.4 MHz: above every chip's MCLK limit and the 70 MHz board policy
+    'mclkvco': _neg_seq(0x63, 0x7F),        # VCO 14.318 * 129 / 5 = 369 MHz, above the PLL range; MCLK 46 MHz
+}
+
+
+def neg_fault(m: Machine, fault: str, hits: list[int]) -> str:
+    """Put fault (a NEG_CONTROLS fault) on machine m after POST; returns the tool arguments it adds."""
+    if fault.startswith('/O'):
+        hits[0] += 1
+        return fault
+    if fault.startswith('@'):
+        NEG_FIXTURES[fault[1:]](m, hits)
+        return ''
+    words = fault.split()
+    pat = {k.lower(): int(v, 16) for k, v in (w.split('=') for w in words if '=' in w)}
+    _neg_noop(m, pat, {'ax': 0x004F} if 'ok' in words else {}, hits)
+    return ''
+
+
+def neg_rows(tool: str, group: str) -> list[tuple[str, str, str, str, str, str]]:
+    """The rows of NEG_CONTROLS for tool and group (the _1mb runs share their group's) that run on
+    this chip model."""
+    return [r for r in NEG_CONTROLS if r[:2] == (tool, group) and r[5] in ('', Machine.chip)]
+
+
+def neg_uncovered(tool: str, names: list[str]) -> list[str]:
+    """The line names (validate_results) of a tool that no NEG_CONTROLS row, NEG_ELSEWHERE or NEG_NONE
+    entry names."""
+    pats = ([r[3] for r in NEG_CONTROLS if r[0] == tool] + [p for t, p, _ in NEG_ELSEWHERE if t == tool]
+            + [p for t, p, _ in NEG_NONE if t == tool])
+    return [n for n in names if not any(re.match(p, n) for p in pats)]
+
+
+def t_negctl(c: Ctx, tool: str, group: str) -> str:
+    """negctl.<tool>.<group>: the NEG_CONTROLS rows of one group, each fault a run of its own (/S /G
+    <group>; one check per fault, negctl.<tool>.<group>.<fault>): the fault was hit, every line the
+    row names is there and has the row's status. tool_summary judges each run's exit code and counts."""
+    rows = neg_rows(tool, group)
+    if not rows:
+        raise Skip('no negative control of %s group %s on the %s model' % (tool.upper(), group, Machine.chip))
+    com = c.tool(tool.upper() + '.COM')
+    faults = list(dict.fromkeys(r[2] for r in rows))
+    for fault in faults:
+        m = c.machine()
+        if tool == 's3tests' and group == '765' and Machine.chip == 'vplus':
+            m.attach_streams(STREAMS_STB_POWER_ON)
+        hits = [0]
+        args = neg_fault(m, fault, hits)
+        r = m.run_com(com, ('%s /S /G %s' % (args, group)).strip(), max_insn=6_000_000_000)
+        c.save('NEG-%s-%s-%s' % (tool.upper(), group.upper(), slug(fault).upper()), r)
+        res = validate_results(GROUP_SKIP.sub('', r.stdout.decode('latin1')))
+        bad = [] if r.exit and r.exit[0] == 'exit' else ['%s did not end: %s' % (tool.upper(), r.exit)]
+        if not hits[0]:
+            bad.append('the fault was never hit')
+        for _, _, _, line, want, _ in (x for x in rows if x[2] == fault):
+            got = [(n, s) for _, n, s, _ in res if re.match(line, n)]
+            if not got:
+                bad.append('no line %r' % line)
+            bad += ['%r: %s, expected %s' % (n, s, want) for n, s in got if not re.fullmatch(want, s)]
+        c.sub('negctl.%s.%s.%s' % (tool, group, slug(fault)), 'FAIL' if bad else 'PASS', '; '.join(bad[:4]))
+    return '%d faults, %d rows' % (len(faults), len(rows))
+
+
+def _negctl_test(tool: str, group: str) -> TestFn:
+    return lambda c: t_negctl(c, tool, group)
+
+
+NEG_TESTS: list[tuple[str, TestFn]] = [('negctl.%s.%s' % (tool, g), _negctl_test(tool, g))
+                                       for tool, groups in TOOL_GROUPS.items() for g in groups]
+
+
+def t_negctl_table(c: Ctx) -> str:
+    """NEG_CONTROLS itself: every group a tool has, every fault known (NEG_FIXTURES, an /O of S3TESTS
+    alone), every pattern compiles; and every INT 10h function of NEG_FUNCTIONS has a no-op row or a
+    reason in NEG_NOOP_OK (no row and a reason both is an error too)."""
+    for tool, group, fault, line, want, chip in NEG_CONTROLS:
+        check(group in TOOL_GROUPS[tool], '%s has no group %s' % (tool, group))
+        check(not fault.startswith('@') or fault[1:] in NEG_FIXTURES, 'no fixture %s' % fault)
+        check(not fault.startswith('/O') or tool == 's3tests', '/O is S3TESTS\'s: %s' % fault)
+        check(chip in ('', 'trio64', 'vplus', 'uvplus', 'v2', 'trio32'), 'chip %r' % chip)
+        re.compile(line)
+        re.compile(want)
+    noops = {f for _, _, f, _, _, _ in NEG_CONTROLS if re.fullmatch(r'A[HX]=[0-9A-F]+', f)}
+    missing = [f for f in NEG_FUNCTIONS if f not in noops and f not in NEG_NOOP_OK]
+    both = [f for f in NEG_NOOP_OK if f in noops]
+    check(not missing, 'INT 10h functions without a no-op row or a reason: %s' % missing)
+    check(not both, 'a no-op row and a reason in NEG_NOOP_OK: %s' % both)
+    return '%d rows, %d functions with a no-op row' % (len(NEG_CONTROLS), len(noops))
 
 
 def t_validate_groups(c: Ctx) -> str:
@@ -7424,6 +7740,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('window_map', t_window_map)]
 TESTS += CALL_TESTS
 TESTS[4:4] = VALIDATE_TESTS             # after mode_rules
+TESTS += [('negctl_table', t_negctl_table)] + NEG_TESTS
 
 # Categories of each test (tests.py -t, --list): the standard the expected values come from (mda, cga,
 # ega, vga = the IBM BIOS of that adapter; vbe = VESA; s3 = the chip and its datasheet; rom = the image
@@ -7496,6 +7813,9 @@ EXPECTED_SKIP = {
     's3tests.post.s3.sr1a_bit_4_fctd_set_at_post: SR1A is a Trio64V2 register': 'a Trio64V2 rule',
     's3tests.vesamodes*.standard_modes_listed_trio64v2_rule: a Trio64V2 rule': 'a Trio64V2 rule',
     's3tests.vesamodes*.vesa_lines_rules_of_other_chips: *': 'the VESA mode registers of the chips this is not',
+    # the negative controls of the chip groups (NEG_CONTROLS) run on their chip alone
+    'negctl.s3tests.764: no negative control of S3TESTS group 764 on the * model': 'group 764 is the Trio64\'s',
+    'negctl.s3tests.765: no negative control of S3TESTS group 765 on the * model': 'group 765 is the Trio64V+\'s',
     # the tools' own SKIP lines by design or for the memory size
     's3tests.*.fifo_m_of_the_planar_and_text_modes: the VGA memory path, not this bound':
         'the FIFO M bound is for the packed and direct colour modes',
@@ -7546,6 +7866,10 @@ TAGS.update({'s3tests.' + g: tags + ' card cleanroom clean' for g, tags in (
     ('765', 's3 vbe'))})
 TAGS.update({'%s.%s_%dmb' % (tool, g, mb): TAGS['%s.%s' % (tool, g)] for tool in TOOL_GROUPS for g, mb in VALIDATE_MB
              if g in TOOL_GROUPS[tool]})
+# the negative controls of the groups (NEG_CONTROLS): the emulator's faults, so emu, not card
+TAGS.update({'negctl.%s.%s' % (tool, g): TAGS['%s.%s' % (tool, g)].replace('card', 'emu')
+             for tool, groups in TOOL_GROUPS.items() for g in groups})
+TAGS['negctl_table'] = 'tools emu cleanroom clean'
 
 
 # rough run times (s, 2 MB) to start the long tests first when they run in parallel

@@ -603,6 +603,22 @@ printed no result line (exit code 2 after the environment check's error). The te
 shows that each of these faults is found. The check found #334: the `Info` total left out the
 INFO lines of the chip, memory and timing lines.
 
+Every result line of both tools is also shown to fail (issue #331): `NEG_CONTROLS` in
+[src/emu/tests.py](src/emu/tests.py) has a row for each line, a fault of the BIOS and the FAIL or WARN
+the line must then give, and the tests `negctl.<tool>.<tag>` run the group once for each fault. The
+faults: an INT 10h function made a no-op (every function the ROM offers has one: each, taken away,
+fails at least one line), a VBE function that returns 004Fh with nothing done, an S3TESTS `/O`
+override after the mode sets (CR12 and CR67 against the VESA mode lines, CR54 against FIFO M, CR13
+against `4F07 start`; `4F06 pitch` is not reached by `/O`, as 4F06h writes CR13 after the mode set),
+and a few fixtures (the ROM checksum byte, SR10/SR11, the DAC pixel mask). The faults are coarse: they
+show that a line can fail, not each of its bits. A few lines have their controls in a test of their own
+(`validate_winb`, `s3tests_winb`, `s3tests_s3numbers`, `s3tests_streams_drift`), and two have none, with
+the reason: VALIDATE's `Banked window and LFB same memory` (the model has no linear frame buffer) and
+S3TESTS's VESA text mode lines (they judge the refresh prediction alone, which the model's clock
+always meets). Each `validate.<tag>` and `s3tests.<tag>` test checks that every line it judged has
+a control (`<tool>.<tag>.negctl`), so a new line comes with its control. The controls found #350:
+VALIDATE crashed when AH=13h failed on page 1.
+
 ## CI
 
 GitHub Actions (`.github/workflows/build.yml`) builds the tools on every pull request (the `tools`
