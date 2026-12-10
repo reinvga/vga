@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emulator tests for the VBIOS, PCI option ROM (needs python3 and unicorn).
 
-    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764.vbi] [--chip 764p] (86c765.vbi with --chip 765) [-k name] [-v]
+    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764.vbi] [--chip 764p] (86c765.vbi with --chip 765) [-k name] [-v] [-j N, tests at once, default the number of cores]
     make vbios-test   (this, with the Trio64 model and then with --chip 765)
 
 The Machine loads the image at C0000 and post() far-calls C000:0003 like a
@@ -192,6 +192,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 import argparse
+import concurrent.futures
 import copy
 import functools
 import os
@@ -2288,6 +2289,29 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
 ]
 
 
+_W: dict[str, Any] = {}                          # the worker's ROM and POST snapshot cache
+
+
+def _init(chip: str, data: bytes) -> None:
+    Machine.chip = CHIP_CODES[chip]
+    Machine.cr2f = CHIP_CR2F.get(chip)
+    _W.update(data=data, cache={})
+
+
+def _run(name: str, verbose: bool) -> tuple[str, str]:
+    """One test on a machine of its own (POST from the worker's snapshot, as tests.py does)."""
+    c = Ctx(_W['data'], _W['cache'])
+    try:
+        dict(TESTS)[name](c)
+        return 'PASS', '; '.join(c.notes)
+    except Skip as e:
+        return 'SKIP', str(e)
+    except Exception as e:                       # an assertion, or POST that did not return
+        if verbose:
+            traceback.print_exc()
+        return 'FAIL', str(e) or type(e).__name__
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description='emulator tests for the VBIOS, PCI option ROM')
     ap.add_argument('rom', nargs='?', default='build/video/rein/86c764.vbi', help='ROM file')
@@ -2295,28 +2319,22 @@ def main() -> int:
                     help='the chip model (default 764p: the 86C764-P, a Trio64; 765 the Trio64V+)')
     ap.add_argument('-k', action='append', help='run only these tests (repeatable)')
     ap.add_argument('-v', action='store_true', help='print the traceback of a failure')
+    ap.add_argument('-j', type=int, default=os.cpu_count() or 1,
+                    help='tests run at once, each in a process of its own (default: the number of cores)')
     a = ap.parse_args()
-    Machine.chip = CHIP_CODES[a.chip]
-    Machine.cr2f = CHIP_CR2F.get(a.chip)
     with open(a.rom, 'rb') as f:
-        c = Ctx(f.read())
-    tests = [(n, fn) for n, fn in TESTS if not a.k or n in a.k]
-    if a.k and len(tests) != len(set(a.k)):
+        data = f.read()
+    names = [n for n, _ in TESTS if not a.k or n in a.k]
+    if a.k and len(names) != len(set(a.k)):
         ap.error('unknown test in -k; tests: ' + ', '.join(n for n, _ in TESTS))
     counts = {'PASS': 0, 'FAIL': 0, 'SKIP': 0}
-    for name, fn in tests:
-        c.notes = []
-        try:
-            fn(c)
-            res, why = 'PASS', '; '.join(c.notes)
-        except Skip as e:
-            res, why = 'SKIP', str(e)
-        except Exception as e:                   # an assertion, or POST that did not return
-            res, why = 'FAIL', str(e) or type(e).__name__
-            if a.v:
-                traceback.print_exc()
-        counts[res] += 1
-        print('%-4s %-12s %s' % (res, name, why))
+    with concurrent.futures.ProcessPoolExecutor(max(1, min(a.j, len(names))), initializer=_init,
+                                                initargs=(a.chip, data)) as pool:
+        futs = [pool.submit(_run, n, a.v) for n in names]
+        for name, fut in zip(names, futs):       # printed in the order of TESTS
+            res, why = fut.result()
+            counts[res] += 1
+            print('%-4s %-12s %s' % (res, name, why), flush=True)
     print('%d passed, %d failed, %d skipped' % (counts['PASS'], counts['FAIL'], counts['SKIP']))
     return 1 if counts['FAIL'] else 0
 
