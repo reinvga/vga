@@ -315,6 +315,13 @@ Tests
   vbe_ddc_more     (emulator only, --chip 765) a monitor that stretches SCL still gives the EDID, one that
                    holds SCL LOW for good makes BL=01h fail without a hang; 86c765.vbi on the Trio64 model
                    answers as a board without DDC lines (VBE-84, VBE-104)
+  vbeshow_picture  VBESHOW's picture in 101h, 111h, 112h and 102h, with and without /L: the frame, the
+                   16 bars and the checkers, or the 1-pixel lines (issue #331)
+  vbeshow_list     VBESHOW with no argument: every mode of 4F00h's list with its resolution
+  vgaregs_append   a second VGAREGS run keeps the first snapshot and appends one of the same layout
+  runtests_bat     RUNTESTS.BAT read as text: every file it writes zipped and nothing else, the header
+                   names them, every DOS tool runs (RUNTESTS_NOT_RUN apart), VGALOG /M, /D, /U in turn
+  s3tests_q        S3TESTS /Q /G vesafn: the VRAM test one SKIP line, every other line as without /Q
   nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
                    modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
                    ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
@@ -1848,6 +1855,93 @@ def t_vbeshow_text(c: Ctx) -> str:
     return '%d text modes' % len(VBESHOW_TEXT)
 
 
+def vbe_pixel(m: Machine, x: int, y: int, pitch: int, bpp: int) -> int:
+    """The pixel at x, y of a VESA graphics mode from video memory: bpp 4 the planes, else bpp / 8
+    bytes."""
+    v = m.vram
+    if bpp == 4:
+        a = y * pitch + x // 8
+        return sum(((v[4 * a + p] >> (7 - x % 8)) & 1) << p for p in range(4))
+    a = y * pitch + x * (bpp // 8)
+    return int.from_bytes(bytes(v[a:a + bpp // 8]), 'little')
+
+
+def vbeshow_picture_errors(m: Machine, mode: int, lines: bool, pitch: int) -> list[str]:
+    """The VBESHOW picture on m (as it waits for a key), from vbeshow.asm's header: a 1-pixel frame of
+    one colour W on all four edges; without /L 16 distinct bars in the top half (row YRes / 4) and in
+    the bottom half (row 3 YRes / 4, the middle half of the line) single-pixel checkers, each pixel
+    unlike its right neighbour and like the next row's pixel one to the right; with /L rows YRes / 4
+    and 3 YRes / 4 alternate 0 and W inside the frame. pitch: 4F01h's BytesPerScanLine."""
+    x0, y0, _, bpp, _, _ = VBE12_MODES[mode]
+    m.sync()
+
+    def row(y: int) -> list[int]:
+        return [vbe_pixel(m, x, y, pitch, bpp) for x in range(x0)]
+    edges = set(row(0)) | set(row(y0 - 1)) | {vbe_pixel(m, x, y, pitch, bpp) for y in range(y0) for x in (0, x0 - 1)}
+    err = []
+    if len(edges) != 1 or edges == {0}:
+        return ['%03Xh: the frame holds %s' % (mode, sorted(edges)[:4])]
+    w = edges.pop()
+    top, low, low1 = row(y0 // 4), row(3 * y0 // 4), row(3 * y0 // 4 + 1)
+    if lines:
+        bad = [y for y, r in ((y0 // 4, top), (3 * y0 // 4, low))
+               if set(r[1:-1]) != {0, w} or any(r[x] == r[x + 1] for x in range(1, x0 - 2))]
+        if bad:
+            err.append('%03Xh /L: rows %s not alternating 0 and %X' % (mode, bad, w))
+    else:
+        if len(set(top[1:-1])) != 16:
+            err.append('%03Xh: %d colours in row %d, expected the 16 bars' % (mode, len(set(top[1:-1])), y0 // 4))
+        mid = range(x0 // 4, 3 * x0 // 4)
+        if not all(low[x] != low[x + 1] and low[x] == low1[x + 1] for x in mid) or not any(low[x] for x in mid):
+            err.append('%03Xh: no single-pixel checkers in row %d' % (mode, 3 * y0 // 4))
+    return err
+
+
+def t_vbeshow_picture(c: Ctx) -> str:
+    """VBESHOW's picture in the VESA graphics modes (issue #331: only the text modes were checked):
+    packed 101h, direct colour 111h and 112h, planar 102h, with and without /L, judged as VBESHOW
+    waits for its key (vbeshow_picture_errors)."""
+    com = c.tool('VBESHOW.COM')
+    err: list[str] = []
+    for mode in (0x101, 0x111, 0x112, 0x102):
+        for lines in (False, True):
+            m = c.machine()
+            m.int10(0x4F01, cx=mode, es=0x3000)
+            pitch = struct.unpack('<H', m.mem(0x30010, 2))[0]
+            seen: list[list[str]] = []
+
+            def key(m: Machine = m, mode: int = mode, lines: bool = lines, pitch: int = pitch) -> None:
+                if not seen:
+                    seen.append(vbeshow_picture_errors(m, mode, lines, pitch))
+            m.on_key = key
+            r = m.run_com(com, '%X /S%s' % (mode, ' /L' if lines else ''))
+            if r.exit != ('exit', 0) or not seen:
+                err.append('%03Xh%s: VBESHOW ended with %s, %s' % (mode, ' /L' if lines else '', r.exit,
+                                                                 'no key wait' if not seen else 'after the picture'))
+            err += seen[0] if seen else []
+    check(not err, '; '.join(err[:4]))
+    return '4 modes, with and without /L'
+
+
+def t_vbeshow_list(c: Ctx) -> str:
+    """VBESHOW with no argument lists the modes of 4F00h's list, each with its resolution from 4F01h:
+    every mode of the list once, XxYxbpp for a graphics mode, columns x rows x4 text for a text mode,
+    as VBE12_MODES has them; exit code 0."""
+    m = c.machine()
+    r = m.run_com(c.tool('VBESHOW.COM'), '')
+    c.save('VBESHOW-LIST', r)
+    out = r.stdout.decode('latin1').split('Mode  Resolution', 1)
+    check(r.exit == ('exit', 0) and len(out) == 2, 'VBESHOW: exit %s, %s' % (r.exit, 'a list' if len(out) == 2 else 'no list'))
+    got = dict((int(n, 16), res) for n, res in re.findall(r'([0-9A-F]{4}) (\S+(?: text)?)', out[1]))
+    want = {}
+    for mode in VBE12_LISTED:
+        x, y, model, bpp, _, _ = VBE12_MODES[mode]
+        want[mode] = '%dx%dx%d%s' % (x, y, bpp, ' text' if model == 0 else '')
+    check(got == want, 'VBESHOW list: %s' % ['%03X %s/%s' % (k, got.get(k), want.get(k)) for k in sorted(set(got) | set(want))
+                                              if got.get(k) != want.get(k)][:6])
+    return '%d modes' % len(got)
+
+
 def t_vbeshow_tty(c: Ctx) -> str:
     """VBESHOW's AH=0Eh line (issues #74, #77): in direct colour mode 111h and packed mode 101h it prints
     'INT 10h AH=0Eh text' through INT 10h AH=0Eh with BX=000Fh, from the row (YRes / 2 + 32) / cell
@@ -3263,10 +3357,12 @@ def t_s3tests_vlog(c: Ctx) -> str:
     return vlog_run(c, 's3tests', VLOG_GROUPS)
 
 
-def vgalog_dump(m: Machine, com: bytes, what: str = 'VGALOG.BIN has no memory-mode header') -> tuple[ComResult, bytes, int, int, int]:
-    """VGALOG /D on m: its run and VGALOG.BIN of the memory mode, with the header's total calls, record
-    count and flags; what: the failure when there is no such file."""
-    rd = m.run_com(com, '/D', seg=0x4000)
+def vgalog_dump(m: Machine, com: bytes, what: str = 'VGALOG.BIN has no memory-mode header',
+                seg: int = 0x4000) -> tuple[ComResult, bytes, int, int, int]:
+    """VGALOG /D on m, loaded at seg (above the resident copy and its ring: /M /XL at 2000h reaches
+    409Bh): its run and VGALOG.BIN of the memory mode, with the header's total calls, record count and
+    flags; what: the failure when there is no such file."""
+    rd = m.run_com(com, '/D', seg=seg)
     check(rd.exit == ('exit', 0), '/D ended with %s' % (rd.exit,))
     b = rd.files.get('VGALOG.BIN')
     check(b is not None and b[:8] == b'VGALOGM2', what)
@@ -3478,6 +3574,90 @@ def t_nextname(c: Ctx) -> str:
 # 8813h (Trio32/64 vers 3), 8905h-890Fh (the Trio64V+ family, both ends) and 8900h (the 86C755 Trio64V2/DX),
 # all from The PCI ID Repository; 8910h is past the range and must not be found.
 VGAREGS_PCI = {'trio64': (0x8813,), 'trio32': (0x8813,), 'vplus': (0x8905, 0x890F, 0x8910), 'v2': (0x8900,)}
+
+
+# the DOS tools of TOOLS.ZIP that RUNTESTS.BAT does not run, with why (t_runtests_bat)
+RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3TESTS read the DAC themselves',
+                    'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows'}
+RUNTESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'runtests.bat')
+MAKEFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Makefile')
+
+
+def t_runtests_bat(c: Ctx) -> str:
+    """RUNTESTS.BAT, read as text (issue #331; the emulator runs no COMMAND.COM): every file the run
+    writes is packed by a ZIP line (the redirections, the REN targets, the .DBG of each tool run with
+    /V, VGAREGS.TXT, VGALOG.BIN, CARD.TXT) and nothing else is, the header names the same files, every DOS tool of the
+    Makefile's TOOLS runs (RUNTESTS_NOT_RUN apart), and every VGALOG /M is followed by /D and /U."""
+    lines = [l.strip() for l in open(RUNTESTS, encoding='latin1') if l.strip()]
+    head = ' '.join(l[4:] for l in lines if l.lower().startswith('@rem'))
+    body = [l.lstrip('@') for l in lines if not l.lower().startswith('@rem')]
+    zipped = {w.upper() for l in body if l.lower().startswith('zip ') for w in l.split()[3:]}
+    written = {l.split('>')[-1].strip().upper() for l in body if '>' in l and not l.lower().startswith('echo')}
+    written |= {mm.group(1).upper() for l in body for mm in [re.search(r'\bren \S+ (\S+)$', l, re.I)] if mm}
+    written |= {l.split()[0].upper() + '.DBG' for l in body if ' /V' in l.upper()}
+    written |= {'VGAREGS.TXT', 'VGALOG.BIN', 'CARD.TXT'}
+    check(written <= zipped, 'RUNTESTS.BAT writes files no ZIP line packs: %s' % sorted(written - zipped))
+    check(zipped <= written, 'RUNTESTS.BAT packs files the run does not write (stale ones from before): %s'
+          % sorted(zipped - written))
+    named = {w.upper() for w in re.findall(r'\b(\w+\.(?:LOG|DBG|TXT|BIN))\b', head, re.I)}
+    named |= {t + '.DBG' for t in ('VALIDATE', 'S3TESTS', 'VBESHOW', 'VGASHOW', 'EGASHOW', 'CGASHOW')
+              if 'the .DBG files' in head}
+    check(zipped - {'CARD.TXT'} <= named, 'RUNTESTS.BAT header does not name %s' % sorted(zipped - named - {'CARD.TXT'}))
+    tools = re.search(r'^TOOLS = (.*)$', open(MAKEFILE).read(), re.M)
+    assert tools is not None
+    dos = {os.path.splitext(os.path.basename(t))[0].upper() for t in tools.group(1).split()} - {'RUNTESTS'}
+    ran = {l.split()[0].upper() for l in body}
+    missing = sorted(dos - ran - set(RUNTESTS_NOT_RUN))
+    check(not missing, 'RUNTESTS.BAT does not run %s (nor does RUNTESTS_NOT_RUN say why)' % missing)
+    check(not set(RUNTESTS_NOT_RUN) & ran, 'RUNTESTS_NOT_RUN lists tools it runs: %s' % sorted(set(RUNTESTS_NOT_RUN) & ran))
+    vl = [l.split()[1].upper() for l in body if l.lower().startswith('vgalog ')]
+    order = ''.join({'/M': 'M', '/D': 'D', '/U': 'U'}.get(a, '?') for a in vl)
+    check(re.fullmatch(r'(MDU)+', order) is not None, 'VGALOG /M, /D, /U order in RUNTESTS.BAT: %s' % order)
+    return '%d files zipped, %d tools run, %d VGALOG runs' % (len(zipped), len(dos & ran), order.count('M'))
+
+
+def t_s3tests_q(c: Ctx) -> str:
+    """S3TESTS /Q (issue #331: not run anywhere): with /G vesafn the VRAM test is one SKIP line,
+    'VRAM test ... SKIP: option /Q', instead of its PASS line, and every other result line is as in
+    the run without /Q."""
+    com = c.tool('S3TESTS.COM')
+    without = tool_lines(c, com, 's3tests', '/S /G vesafn', 'S3TESTS-NOQ')
+    withq = tool_lines(c, com, 's3tests', '/S /Q /G vesafn', 'S3TESTS-Q')
+    vram = [n for n in without if n.startswith('VRAM all banks')]
+    check(vram and all(without[n] == {'PASS'} for n in vram), 'without /Q: VRAM lines %s' % {n: without[n] for n in vram})
+    check(not any(n in withq for n in vram) and withq.get('VRAM test') == {'SKIP'},
+          'with /Q: VRAM lines %s, VRAM test %s' % ({n: withq.get(n) for n in vram}, withq.get('VRAM test')))
+    rest = {n: st for n, st in without.items() if n not in vram}
+    diff = sorted(n for n in set(withq) | set(rest) if n not in vram and n != 'VRAM test' and withq.get(n) != rest.get(n))
+    check(not diff, 'with /Q other lines differ: %s' % diff[:4])
+    return '%d lines, the VRAM test SKIP' % len(withq)
+
+
+def t_vgaregs_append(c: Ctx) -> str:
+    """VGAREGS appends (issue #331: only a first snapshot into a new file was run): a second run with
+    VGAREGS.TXT already there keeps the first snapshot byte for byte and adds one of the same number
+    of lines, with its own label; the file is committed again."""
+    com = c.tool('VGAREGS.COM')
+    r1 = c.machine().run_com(com, 'first snapshot')
+    first = r1.files.get('VGAREGS.TXT')
+    check(r1.exit == ('exit', 0) and first, 'VGAREGS first run: exit %s, no VGAREGS.TXT' % (r1.exit,))
+    assert first is not None
+    m = c.machine()
+    m.int10(0x0012)                                     # another mode: the second snapshot differs
+    r2 = m.run_com(com, 'second snapshot', files={'VGAREGS.TXT': bytes(first)})
+    c.save('VGAREGS-APPEND', r2)
+    both = r2.files.get('VGAREGS.TXT')
+    check(r2.exit == ('exit', 0) and both is not None and both[:len(first)] == first,
+          'VGAREGS second run: exit %s, the first snapshot %s' % (r2.exit, 'kept' if both and both[:len(first)] == first
+                                                                 else 'changed or gone'))
+    assert both is not None
+    added = bytes(both[len(first):])
+    check(b'second snapshot' in added and b'first snapshot' not in added
+          and added.count(b'\r\n') == bytes(first).count(b'\r\n') and added != bytes(first),
+          'VGAREGS second snapshot: %d lines (the first has %d), label %s'
+          % (added.count(b'\r\n'), bytes(first).count(b'\r\n'), b'second snapshot' in added))
+    check('VGAREGS.TXT' in r2.synced, 'VGAREGS.TXT closed without a commit after the append')
+    return '%d + %d bytes' % (len(first), len(added))
 
 
 def t_vgaregs_pci(c: Ctx) -> str:
@@ -4176,7 +4356,9 @@ def t_vgalog_xl(c: Ctx) -> str:
     1024). The ring starts at its own 16-aligned segment and spans two 64 KB segments with /XL, so the
     test logs 2600 calls - past slot 2048, where a 16-bit ring offset from the PSP used to wrap into the
     resident code and hang the machine (the /XL lockup on the card) - and checks a record from the
-    second segment. /XL without a memory mode is refused with exit code 1."""
+    second segment; then 2000 calls more wrap it, and /D writes the last 4096 calls oldest first. The
+    default ring after 1500 calls holds the last 1024, oldest first. /XL without a memory mode is
+    refused with exit code 1."""
     com = c.tool('VGALOG.COM')
     m = c.machine()
     rx = m.run_com(com, '/XL', seg=0x2000)
@@ -4187,7 +4369,7 @@ def t_vgalog_xl(c: Ctx) -> str:
           '/XL install message without 4096/128 KB: %r' % bytes(r.stdout)[-120:])
     for i in range(2600):
         m.int10(0x0F00)                 # AH=0Fh: logged in memory mode, cheap
-    rd, b, total, n, flags = vgalog_dump(m, com, 'no memory-mode VGALOG.BIN after /M /XL')
+    rd, b, total, n, flags = vgalog_dump(m, com, 'no memory-mode VGALOG.BIN after /M /XL', seg=0x6000)
     check(total == 2600 and n == 2600, '/XL ring did not keep all 2600 calls: total=%d n=%d' % (total, n))
     check(len(b) == 48 + 32 * n + 88, 'VGALOG.BIN is %d bytes for %d records' % (len(b), n))
     # record k = slot k (2600 < 4096, nothing wrapped yet): call number k, AX=0F00h; 2500 is in the
@@ -4197,7 +4379,16 @@ def t_vgalog_xl(c: Ctx) -> str:
               struct.unpack_from('<H', b, 48 + k * 32 + 2)[0] != 0x0F00]
     check(not bad, 'records wrong (call number/AX) at slots %s' % bad)
     vgalog_info(c, m, bytes(b[16:48]), '/M /XL')
-    ru = m.run_com(com, '/U', seg=0x4000)
+    # 2000 calls more: 4600 in all, past the 4096 slots, so the ring wraps; /D writes the last 4096,
+    # oldest first: call numbers 504-4599
+    for i in range(2000):
+        m.int10(0x0F00)
+    _, bw, totalw, nw, _ = vgalog_dump(m, com, 'no VGALOG.BIN after the /XL ring wrapped', seg=0x6000)
+    nums = [struct.unpack_from('<H', bw, 48 + k * 32)[0] for k in range(nw)]
+    check(totalw == 4600 and nw == 4096 and nums == list(range(504, 4600)),
+          '/XL ring after it wrapped: total=%d n=%d, call numbers %s ... %s, expected 504 ... 4599'
+          % (totalw, nw, nums[:3], nums[-3:]))
+    ru = m.run_com(com, '/U', seg=0x6000)
     check(ru.exit == ('exit', 0), '/U ended with %s' % (ru.exit,))
     r = m.run_com(com, '/M', seg=0x2000)
     check(r.exit and r.exit[0] == 'tsr', 'VGALOG /M did not stay resident: %s' % (r.exit,))
@@ -4211,6 +4402,9 @@ def t_vgalog_xl(c: Ctx) -> str:
     assert b2 is not None
     total2, n2, _ = struct.unpack_from('<IHH', b2, 8)
     check(total2 == 1500 and n2 == 1024, 'default /M ring did not cap at 1024: total=%d n=%d' % (total2, n2))
+    nums2 = [struct.unpack_from('<H', b2, 48 + k * 32)[0] for k in range(n2)]
+    check(nums2 == list(range(476, 1500)), 'default /M ring after it wrapped: call numbers %s ... %s, expected '
+          '476 ... 1499, oldest first' % (nums2[:3], nums2[-3:]))
     c.save('VGALOGXL', rd)
     return '/XL kept %d of %d calls, /M caps at %d' % (n, total, n2)
 
@@ -8092,9 +8286,9 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('dmt_timings', t_dmt_timings), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('tool_summary', t_tool_summary), ('memsize_bank', t_memsize_bank), ('validate_groups', t_validate_groups), ('validate_whole', lambda c: t_tool_whole(c, 'validate')), ('s3tests_whole', lambda c: t_tool_whole(c, 's3tests')), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
+         ('tool_summary', t_tool_summary), ('memsize_bank', t_memsize_bank), ('validate_groups', t_validate_groups), ('validate_whole', lambda c: t_tool_whole(c, 'validate')), ('s3tests_whole', lambda c: t_tool_whole(c, 's3tests')), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vbeshow_picture', t_vbeshow_picture), ('vbeshow_list', t_vbeshow_list), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('vbe_ddc_more', t_vbe_ddc_more), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_append', t_vgaregs_append), ('runtests_bat', t_runtests_bat), ('s3tests_q', t_s3tests_q), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('vbe_ddc_more', t_vbe_ddc_more), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -8195,7 +8389,7 @@ TAGS = {
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
     'tool_summary': 'tools cleanroom clean', 'memsize_bank': 'rom emu vram cleanroom clean', 'validate_groups': 'rom vga tools card cleanroom clean',
-    'validate_whole': 'rom vga vbe tools card vram cleanroom clean', 's3tests_whole': 'rom s3 vbe tools card vram cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
+    'validate_whole': 'rom vga vbe tools card vram cleanroom clean', 's3tests_whole': 'rom s3 vbe tools card vram cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vbeshow_picture': 'vbe tools card cleanroom clean', 'vbeshow_list': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe tools card vram cleanroom clean', 'validate_vbe': 'vbe card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
     'validate_vesa_text': 'vbe card vram cleanroom clean',
     'validate_bench': 'vbe tools card vram cleanroom clean',
@@ -8210,7 +8404,7 @@ TAGS = {
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
     'vbe_ddc_more': 'vbe s3 765 call emu cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'vgaregsw_index_race': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_append': 'tools card cleanroom clean', 'runtests_bat': 'tools card cleanroom clean', 's3tests_q': 's3 vbe tools card cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'vgaregsw_index_race': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',

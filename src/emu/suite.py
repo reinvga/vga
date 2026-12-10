@@ -44,11 +44,11 @@ REST_PARTS = {
     'validate_pass2': ('validate_pass2',),
     'validate_vga': ('validate_vga',),
     'validate_runs': ('tool_summary', 'validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench'),  # the other VALIDATE runs
-    's3tests_runs': ('s3tests_nochip', 's3tests_vlog', 's3tests_vbe', 's3tests_winb', 's3tests_whole'),  # and S3TESTS runs
+    's3tests_runs': ('s3tests_nochip', 's3tests_vlog', 's3tests_vbe', 's3tests_winb', 's3tests_whole', 's3tests_q'),  # and S3TESTS runs
     'validate_whole': ('validate_whole',),                         # VALIDATE whole against /G (issue #331)
     'vgatest': ('vgatest',),                                       # IBM's VGATEST
     'vgalog_post': ('vgalog_post',),                               # VGALOG's POST trace
-    'vbeshow': ('vbeshow', 'vgalog_trace'),                        # the other long tool runs
+    'vbeshow': ('vbeshow', 'vgalog_trace', 'vbeshow_picture'),     # the other long tool runs
     'vbe_rom': ('vbe_modes', 'rom.signon_chips', 'rom.memsize', 'vgashow'),
     'stdshow': ('cgashow', 'egashow', 'stdshow_gfx'),              # CGASHOW and EGASHOW /R, the bars
     # the negative controls of the VALIDATE and S3TESTS lines (tests.py NEG_CONTROLS, issue #331): a
