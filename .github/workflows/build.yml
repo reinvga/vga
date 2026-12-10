@@ -185,7 +185,7 @@ jobs:
     needs: [tools, rom]
     runs-on:
       group: Default
-      labels: bigger
+      labels: [bigger]
     steps:
       - uses: actions/checkout@v7
 
