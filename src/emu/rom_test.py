@@ -95,6 +95,13 @@ Tests
                memory; with page 1 active AH=0Eh (BH=0 given) writes, moves the
                cursor and scrolls on page 1, AH=06h/07h scroll page 1, page 0
                kept; a mode set clears all 8 cursors, the page and the start
+  int10_sizes  text sizes other than 80x25 and windows past the screen: AX=0600h
+               DX=184Fh (the common clear screen) in mode 01h, 13h and at 43 and 50
+               rows blanks the screen, or rows 0-24, and nothing else; DX=FFFFh
+               scrolls the whole screen (the corner taken at the screen's edge), AL
+               above the window's height blanks it; AH=0Eh scrolls on the last row
+               at 43 and 50 rows; AH=13h wraps at column 39 in mode 01h and scrolls
+               below the last row
   int10_chars  in mode 03h: AH=09h writes CX cells from the cursor across
                the row end without moving it, AH=0Ah keeps the attributes,
                AH=08h reads a cell, control codes are written as
@@ -1168,6 +1175,138 @@ def pages_active1(m: Recorder, page0: bytes) -> None:
     check(ch(4, 10) == 'e' and ch(2, 10) == ' ' and ch(6, 10) == 'h', 'AH=07h with page 1 active: page 1 '
           'rows 2, 4, 6 %r %r %r, expected a blank, e, h (B06-5)' % (ch(2, 10), ch(4, 10), ch(6, 10)))
     check(m.mem(0xB8000, 4000) == page0, 'AH=06h/07h on page 1 changed page 0')
+
+
+def t_int10_sizes(c: Ctx) -> None:
+    """Text sizes other than 80x25 and windows past the screen: AX=0600h CX=0000h DX=184Fh (the
+    common clear screen) in mode 01h, 13h and at 43 and 50 rows, DX=FFFFh and AL above the window's
+    height (B06-1 to B06-4; a corner past the screen taken at its edge and AL above the height as AL = 0
+    are the ROM's choice, bios-rules.md open questions 10 and 11, i10_scroll in text/text.inc); AH=0Eh scrolls at row 50 after AX=1112h (B0E-10); AH=13h wraps at
+    column 39 in 40 columns and scrolls below the last row (B0E-5, B13-6)."""
+    m, _ = c.hooked()
+    m.far_call(b'\xB8\x01\x00\xCD\x10\xF4')     # mov ax,0001h ; int 10h ; hlt
+    if m.mem(0x449, 1)[0] != 1:
+        raise Skip('no mode 01h set yet')
+    sizes_40(m)
+    for scan, rows in ((1, 43), (2, 50)):
+        sizes_rows(m, scan, rows)
+    sizes_mode13(m)
+
+
+def text_rows(m: Recorder, cols: int, rows: int, size: int = 0x4000) -> bytes:
+    """Fill B800h with row letters: row r of page 0 is cols cells of 'A' + r % 26 in attribute 07h,
+    the rest of the size bytes '#' in 07h. Returns what was written."""
+    data = b''.join(bytes([65 + r % 26, 7]) * cols for r in range(rows))
+    data += b'#\x07' * ((size - len(data)) // 2)
+    m.mu.mem_write(0xB8000, data)
+    return data
+
+
+def sizes_40(m: Recorder) -> None:
+    """t_int10_sizes in mode 01h (40x25): the clear with DL = 4Fh blanks the 40 columns and nothing
+    past the page; AH=13h wraps from column 39 to the next row and scrolls below the last row."""
+    data = text_rows(m, 40, 25)
+    m.far_call(i10x(0x06, al=0, bh=0x1E, cx=0x0000, dx=0x184F) + b'\xF4')
+    check(m.mem(0xB8000, 2000) == b' \x1E' * 1000, 'mode 01h: AX=0600h DX=184Fh did not blank the 40x25 '
+          'screen in 1Eh (B06-1)')
+    check(m.mem(0xB8000 + 2000, 0x4000 - 2000) == data[2000:], 'mode 01h: AX=0600h DX=184Fh wrote past the '
+          'page (a right edge past column 39 not taken at the screen\'s edge, B06-4, open question 11)')
+    text_rows(m, 40, 25)
+    m.mu.mem_write(0x6000, b'abcde')
+
+    def string(dx: int) -> bytes:
+        """AH=13h AL=1 of the 5 characters at 0000:6000h in attribute 4Eh from DX on page 0."""
+        return (b'\x31\xC0\x8E\xC0\xBD\x00\x60\xB3\x4E'    # xor ax,ax ; mov es,ax ; mov bp,6000h ; mov bl,4Eh
+                + i10x(0x13, al=1, bh=0, cx=5, dx=dx) + b'\xF4')
+
+    def cell(row: int, col: int) -> bytes:
+        """Character and attribute at row, column of page 0 (40 columns)."""
+        return m.mem(0xB8000 + 2 * (row * 40 + col), 2)
+
+    def chars(row: int, cols: range) -> bytes:
+        """The characters of row at cols."""
+        return b''.join(cell(row, c)[:1] for c in cols)
+
+    m.far_call(string(0x0326))
+    got = chars(3, range(37, 40)) + chars(4, range(0, 4))
+    check(got == b'DabcdeE', 'mode 01h: AH=13h from row 3 column 38: %r, expected D, ab, then cde on row 4, '
+          'then E (B0E-5)' % got)
+    check(cell(4, 2) == b'e\x4E' and cell(5, 0) == b'F\x07', 'mode 01h: AH=13h: %r %r, expected e in 4Eh, F'
+          % (cell(4, 2), cell(5, 0)))
+    check(m.mem(0x450, 2) == b'\x03\x04', 'mode 01h: AH=13h AL=1 left the cursor %r, expected row 4 column 3'
+          % m.mem(0x450, 2))
+    # from row 24 column 38: c wraps below the last row, the page scrolls up a line (B13-6)
+    m.far_call(string(0x1826))
+    got = chars(23, range(37, 40)) + chars(24, range(0, 3))
+    check(got == b'Yabcde' and cell(24, 3) == b' \x07' and chars(0, range(1)) == b'B',
+          'mode 01h: AH=13h from row 24 column 38: rows 23-24 %r, row 24 column 3 %r, row 0 %r, expected Y ab '
+          'cde, a blank in 07h, B (B13-6)' % (got, cell(24, 3), cell(0, 0)))
+    check(m.mem(0x450, 2) == b'\x03\x18', 'mode 01h: AH=13h on the last row left the cursor %r, expected row 24 '
+          'column 3' % m.mem(0x450, 2))
+
+
+def sizes_rows(m: Recorder, scan: int, rows: int) -> None:
+    """t_int10_sizes in mode 03h at 350 (scan = 1) or 400 lines (2) with the 8x8 font (AX=1112h):
+    rows text rows. The clear with DX=184Fh blanks rows 0-24 only, DX=FFFFh with AL = 1 scrolls
+    every row up (the bottom taken at the last row: open question 11), AL above the window's height
+    blanks it as AL = 0 (B06-2, open question 10), and AH=0Eh on the last row scrolls the whole page (B0E-10)."""
+    m.far_call(bytes([0xB3, 0x30]) + i10x(0x12, al=scan) + b'\xB8\x03\x00\xCD\x10'
+               + bytes([0xB3, 0x00]) + i10x(0x11, al=0x12) + b'\xF4')
+    last = m.mem(0x484, 1)[0]
+    check(last == rows - 1, '%d rows: 0040:0084h = %d after AX=1112h, expected %d' % (rows, last, rows - 1))
+    size = 2 * 80 * rows
+
+    def row(r: int) -> bytes:
+        """The 80 cells of row r of page 0."""
+        return m.mem(0xB8000 + 160 * r, 160)
+
+    data = text_rows(m, 80, rows)
+    m.far_call(i10x(0x06, al=0, bh=0x1E, cx=0x0000, dx=0x184F) + b'\xF4')
+    check(m.mem(0xB8000, 25 * 160) == b' \x1E' * 2000 and m.mem(0xB8000 + 25 * 160, 0x4000 - 25 * 160)
+          == data[25 * 160:], '%d rows: AX=0600h DX=184Fh did not blank rows 0-24 alone' % rows)
+    data = text_rows(m, 80, rows)
+    m.far_call(i10x(0x06, al=1, bh=0x2F, cx=0x0000, dx=0xFFFF) + b'\xF4')
+    check(m.mem(0xB8000, size - 160) == data[160:size] and row(rows - 1) == b' \x2F' * 80
+          and m.mem(0xB8000 + size, 0x4000 - size) == data[size:],
+          '%d rows: AX=0601h DX=FFFFh did not scroll rows 1-%d up and blank row %d in 2Fh alone (B06-4, '
+          'open question 11)'
+          % (rows, rows - 1, rows - 1))
+    data = text_rows(m, 80, rows)
+    m.far_call(i10x(0x07, al=0xC8, bh=0x4E, cx=0x0A05, dx=0x0C14) + b'\xF4')   # 200 lines, rows 10-12
+    want = [bytearray(data[160 * r:160 * r + 160]) for r in range(rows)]
+    for r in (10, 11, 12):
+        want[r][10:42] = b' \x4E' * 16          # columns 5-20 blank in 4Eh
+    bad = [r for r in range(rows) if row(r) != want[r]]
+    check(not bad, '%d rows: AX=07C8h on rows 10-12, columns 5-20 did not blank the window alone: rows %s '
+          '(open question 10)' % (rows, bad))
+    # X in the last cell wraps below the last row (one scroll), the LF scrolls again
+    data = text_rows(m, 80, rows)
+    m.far_call(i10x(0x02, dx=(rows - 1) << 8 | 79) + i10x(0x0E, al=ord('X')) + i10x(0x0E, al=0x0A) + b'\xF4')
+    check(m.mem(0xB8000, size - 480) == data[320:size - 160]
+          and row(rows - 3) == data[size - 160:size - 2] + b'X\x07'
+          and m.mem(0xB8000 + size - 320, 320) == b' \x07' * 160, '%d rows: AH=0Eh past the last cell, then LF: '
+          'the page did not scroll up two lines (B0E-10)' % rows)
+    check(m.mem(0x450, 2) == bytes([0, rows - 1]), '%d rows: AH=0Eh left the cursor %r, expected row %d column 0'
+          % (rows, m.mem(0x450, 2), rows - 1))
+
+
+def sizes_mode13(m: Recorder) -> None:
+    """t_int10_sizes in mode 13h (40x25 cells of 8x8 pixels): AX=0600h DX=184Fh and DX=FFFFh fill the
+    whole screen with BH, and AL = 1 with DX=FFFFh scrolls it up a row (B06-6, B06-7, open question 11)."""
+    m.far_call(b'\xB8\x13\x00\xCD\x10\xF4')
+    if m.mem(0x449, 1)[0] != 0x13:
+        raise Skip('no mode 13h yet')
+    for dx, colour in ((0x184F, 0x2C), (0xFFFF, 0x5A)):
+        m.far_call(i10x(0x06, al=0, bh=colour, cx=0x0000, dx=dx) + b'\xF4')
+        screen = m.mem(0xA0000, 64000)
+        check(screen == bytes([colour]) * 64000, 'mode 13h: AX=0600h DX=%04Xh did not fill the screen with %02Xh: '
+              '%d pixels differ' % (dx, colour, sum(1 for p in screen if p != colour)))
+    m.mu.mem_write(0xA0000 + 8 * 320, b'\x11' * 2560)          # row 1
+    m.mu.mem_write(0xA0000 + 24 * 8 * 320, b'\x77' * 2560)     # row 24
+    m.far_call(i10x(0x06, al=1, bh=0x33, cx=0x0000, dx=0xFFFF) + b'\xF4')
+    check(m.mem(0xA0000, 2560) == b'\x11' * 2560 and m.mem(0xA0000 + 23 * 2560, 2560) == b'\x77' * 2560
+          and m.mem(0xA0000 + 24 * 2560, 2560) == b'\x33' * 2560, 'mode 13h: AX=0601h DX=FFFFh did not scroll '
+          'the screen up a row and fill row 24 with 33h (B06-7, open question 11)')
 
 
 def t_int10_chars(c: Ctx) -> None:
@@ -2278,7 +2417,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
-    ('int10_window', t_int10_window), ('int10_pages', t_int10_pages),
+    ('int10_window', t_int10_window), ('int10_pages', t_int10_pages), ('int10_sizes', t_int10_sizes),
     ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
     ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
