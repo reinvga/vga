@@ -36,7 +36,14 @@ Tests
                also when SRA = C0h before POST (a warm boot; EDO clears it, POST-17); the same
                size on 1, 2 and 4 MB when a warm boot left CR53 = 10h or 4AE8h bit 5 = 1 (#330)
   post_pci     POST with AX = 0050h, an empty slot: CR59/CR5A left as found; with
-               AX = 0048h, the card: CR5A bits 6-0 cleared, bit 7 kept (POST-1, POST-11)
+               AX = 0048h, the card: CR5A bits 6-0 cleared, bit 7 kept (POST-1, POST-11);
+               the PCI command word 0020h or 0001h becomes 0023h or 0003h, written as a
+               word (never the status word), 0003h and an empty slot not written (POST-9)
+  post_state   POST after a warm boot left the POST-36 registers dirty and the locks open:
+               each row of spec A after it (POST-36b to y), the locks (POST-8), CR58 bits
+               7, 4, 3 = 0 (POST-13), 4AE8h = 0 (POST-31), MISC bit 3 = 0 during the MCLK
+               load (POST-26), no write to CR36 bits 4-0, CR37, CR68, CR6D and above
+               (POST-36z, CONV-11), INT 42h = the system BIOS's INT 10h, INT 6Dh = ours (TAB-30)
   wake3c3      a board whose setup register is 3C3h (CR65 = 04h, the chip
                asleep until 3C3h bit 0 = 1; DSP-3364P, issue #58): POST adds
                3C3h = 01h after the 46E8h sequence and reaches the sign-on, and
@@ -549,7 +556,9 @@ def t_memsize(c: Ctx) -> None:
 def t_post_pci(c: Ctx) -> None:
     """POST with AX = 0050h, an empty slot (configuration reads FFFFFFFFh): CR59 and CR5A are left as
     found (the PCI base is unknown), CR5A = 55h stays; with AX = 0048h, the card, CR5A bits 6-0 are
-    cleared and bit 7 kept (POST-1, POST-11). POST-1 names 5333h:8811h alone, so a chip model with
+    cleared and bit 7 kept (POST-1, POST-11). The PCI command word 0020h or 0001h becomes 0023h or
+    0003h with one write of the command word alone, 0003h is not written, and at AX = 0050h nothing
+    is (POST-9). POST-1 names 5333h:8811h alone, so a chip model with
     another device ID (the Trio64V2's 8901h) counts as not ours at 0048h too."""
     ours = CHIPS[Machine.chip]['dev'] == 0x8811
     for ax, pre, want in ((0x0050, 0x55, 0x55), (0x0048, 0x55, 0x00), (0x0048, 0xD5, 0x80)):
@@ -560,6 +569,108 @@ def t_post_pci(c: Ctx) -> None:
         cr59, cr5a = m.r['crtc'].get(0x59, 0), m.r['crtc'].get(0x5A, 0)
         check((cr59, cr5a) == (0xE0, want), 'POST with AX = %04Xh and CR5A = %02Xh: CR59/CR5A %02Xh/%02Xh, '
               'expected E0h/%02Xh (POST-1, POST-11)' % (ax, pre, cr59, cr5a, want))
+    # the command register (POST-9): a system BIOS that left I/O or memory decoding off; POST sets
+    # bits 0 and 1, keeps the others (bit 5, DAC snooping, here) and writes the command word alone,
+    # never the status word above it (write 1 to clear); with both on already, or at AX = 0050h, no
+    # configuration write at all
+    saved = Machine.pci_cmd
+    try:
+        for ax, pre, want in ((0x0048, 0x0020, 0x0023), (0x0048, 0x0001, 0x0003), (0x0048, 0x0003, 0x0003),
+                              (0x0050, 0x0000, 0x0000)):
+            want = want if ours or ax != 0x0048 else pre
+            Machine.pci_cmd = pre
+            m = Recorder(c.rom)
+            m.post(ax=ax)
+            got, writes = m.r['pci_cmd'], m.r['pci_w']
+            check(got == want, 'POST with AX = %04Xh and the command word %04Xh: %04Xh after, expected %04Xh (POST-9)'
+                  % (ax, pre, got, want))
+            check(all(reg == 0x04 and off + size <= 2 for reg, off, size, _ in writes),
+                  'POST with the command word %04Xh wrote configuration space %s: only the command word may '
+                  'be written (POST-9; the status bits are write 1 to clear)'
+                  % (pre, ', '.join('%02Xh+%d (%d bytes) = %Xh' % w for w in writes)))
+            check(bool(writes) == (want != pre), 'POST with AX = %04Xh and the command word %04Xh: %d writes, '
+                  'expected %s' % (ax, pre, len(writes), 'one' if want != pre else 'none'))
+    finally:
+        Machine.pci_cmd = saved
+
+
+# a warm boot's S3 registers (POST-36): every row of spec A at a value a driver or a program may
+# leave, and the locks open. Bits the rows leave to the chip or to open questions are left alone:
+# CR65 bit 2 (the setup port, spec A open question 3), SRA bit 7 (question 5)
+DIRTY_SR = {0x08: 0x06, 0x09: 0x80, 0x0A: 0x3F, 0x0B: 0x13, 0x0D: 0xF1, 0x14: 0x60, 0x15: 0xD1, 0x18: 0xBF}
+DIRTY_CR = {0x31: 0x7A, 0x32: 0x10, 0x33: 0x5A, 0x34: 0x17, 0x35: 0x3F, 0x38: 0x48, 0x39: 0xA5, 0x3A: 0xB8,
+            0x40: 0xD1, 0x42: 0x20, 0x43: 0x84, 0x45: 0x11, 0x50: 0xC1, 0x51: 0x3F, 0x53: 0x19, 0x55: 0x94,
+            0x56: 0x1F, 0x57: 0xFF, 0x58: 0x9B, 0x63: 0xFF, 0x65: 0x18, 0x66: 0xC8, 0x67: 0x50, 0x69: 0x0F,
+            0x6A: 0x3F}
+# after POST: (register, index, mask, value, rule); a register reads value in the bits of mask
+POST_STATE = [('SR', 0x08, 0xFF, 0x00, 'POST-8'), ('CR', 0x38, 0xFF, 0x00, 'POST-8'), ('CR', 0x39, 0xFF, 0x00, 'POST-8'),
+              ('SR', 0x09, 0xFF, 0x00, 'POST-36b'), ('SR', 0x0A, 0x3F, 0x00, 'POST-36c, POST-20'),
+              ('SR', 0x0B, 0xFF, 0x00, 'POST-36d'), ('SR', 0x0D, 0xFF, 0x00, 'POST-36e'),
+              ('SR', 0x14, 0xFF, 0x00, 'POST-36g, POST-28'), ('SR', 0x15, 0xFF, 0x02, 'POST-36g, POST-25'),
+              ('SR', 0x18, 0xBF, 0x00, 'POST-36h'), ('CR', 0x31, 0x7A, 0x00, 'POST-36i'),
+              ('CR', 0x32, 0x10, 0x00, 'POST-36j'), ('CR', 0x33, 0xFF, 0x00, 'POST-36k'),
+              ('CR', 0x35, 0xFF, 0x00, 'POST-36k'), ('CR', 0x34, 0x17, 0x00, 'POST-36l'),
+              ('CR', 0x3A, 0xB8, 0x00, 'POST-36m'), ('CR', 0x40, 0xFF, 0x30, 'POST-36n, POST-8'),
+              ('CR', 0x42, 0x20, 0x00, 'POST-36o'), ('CR', 0x43, 0xFF, 0x00, 'POST-36o'),
+              ('CR', 0x45, 0xFF, 0x00, 'POST-36p'), ('CR', 0x50, 0xFF, 0x00, 'POST-36q'),
+              ('CR', 0x51, 0xFF, 0x00, 'POST-36q'), ('CR', 0x53, 0xFF, 0x00, 'POST-36r, POST-50a'),
+              ('CR', 0x55, 0xFF, 0x00, 'POST-36t'), ('CR', 0x56, 0xFF, 0x00, 'POST-36u'),
+              ('CR', 0x57, 0xFF, 0x00, 'POST-36u'), ('CR', 0x63, 0xFF, 0x00, 'POST-36u'),
+              ('CR', 0x58, 0x98, 0x00, 'POST-13, POST-36v'), ('CR', 0x65, 0x18, 0x00, 'POST-36x, POST-50d'),
+              ('CR', 0x66, 0xC8, 0x00, 'POST-36x, POST-50e'), ('CR', 0x67, 0xF0, 0x00, 'POST-36s'),
+              ('CR', 0x69, 0xFF, 0x00, 'POST-36y'), ('CR', 0x6A, 0xFF, 0x00, 'POST-36y')]
+
+
+def t_post_state(c: Ctx) -> None:
+    """POST after a warm boot that left every S3 register of spec A's POST-36 rows dirty, the locks
+    open (SR08 = 06h, CR38 = 48h, CR39 = A5h, CR40 bit 0 = 1), CR58 bits 7, 4, 3 set, 4AE8h = 0031h
+    and MISC with clock select 11b: after POST each row holds its value (POST-36b to y), the chip is
+    locked (POST-8), CR58 bits 7, 4, 3 = 0 (POST-13), 4AE8h = 0000h (POST-31); MISC bit 3 = 0 at
+    every SR10, SR11 and SR15 write of the MCLK load (POST-26); CR36 bits 4-0 written only as read,
+    and no write to CR37, CR68 or CR6D and above (POST-36z, CONV-11); INT 42h = the system BIOS's
+    INT 10h handler before POST and INT 6Dh = the INT 10h entry (TAB-30)."""
+    m = Recorder(c.rom)
+    m.r['seq'].update(DIRTY_SR)
+    m.r['crtc'].update(DIRTY_CR)
+    m.r['misc'] = 0x6F
+    m.advfunc = 0x0031
+    bios10 = struct.pack('<HH', 0xF065, 0xF000)  # the system BIOS's video entry (Machine: an IRET there)
+    m.mu.mem_write(0x40, bios10)
+    m.wlog, m.tlog = [], []
+    m.post()
+    bad = []
+    for reg, i, mask, want, rule in POST_STATE:
+        got = (m.r['seq'] if reg == 'SR' else m.r['crtc']).get(i, 0)
+        if got & mask != want:
+            bad.append('%s%02X = %02Xh (bits %02Xh should be %02Xh, %s)' % (reg, i, got, mask, want, rule))
+    sra6 = 0x40 if Machine.vram == 4 else 0      # SRA bit 6 = 1 only with 4 MB (POST-17)
+    if m.r['seq'].get(0x0A, 0) & 0x40 != sra6:
+        bad.append('SRA bit 6 = %d with %d MB (POST-17)' % (not sra6, Machine.vram))
+    if m.advfunc:
+        bad.append('4AE8h = %04Xh (POST-31)' % m.advfunc)
+    check(not bad, 'after POST from dirty registers: ' + '; '.join(bad))
+    # the MCLK load with a fixed VGA pixel clock selected (POST-26)
+    misc, idx, late = 0x6F, 0, []
+    for t, port, size, val in m.tlog:
+        if port == 0x3C2:
+            misc = val & 0xFF
+        elif port == 0x3C4:
+            idx = val & 0xFF
+        if (port == 0x3C4 and size == 2 or port == 0x3C5) and idx in (0x10, 0x11, 0x15) and misc & 0x08:
+            late.append('SR%02X with MISC %02Xh' % (idx, misc))
+    check(not late, 'the MCLK load with MISC bit 3 = 1, the programmable pixel clock (POST-26): ' + ', '.join(late))
+    ci = m.r['ci']
+    m.r['ci'] = 0x36
+    strap = m._in(m.mu, 0x3D5, 1, None) & 0x1F   # CR36 bits 4-0, the board's strapping
+    m.r['ci'] = ci
+    wrong = sorted({'CR%02X' % w[1] for w in m.wlog if w[0] == 'CR' and (w[1] in (0x37, 0x68) or w[1] >= 0x6D
+                    or w[1] == 0x36 and w[2] & 0x1F != strap)})
+    check(not wrong, 'POST wrote %s (POST-36z, POST-14, POST-18, CONV-11)' % ', '.join(wrong))
+    v42, v6d, v10 = m.mem(0x42 * 4, 4), m.mem(0x6D * 4, 4), m.mem(0x10 * 4, 4)
+    check(v42 == bios10, 'INT 42h = %04X:%04X, expected the system BIOS\'s INT 10h F000:F065 (TAB-30)'
+          % struct.unpack('<HH', v42)[::-1])
+    check(v6d == v10 and v10[2:] == b'\x00\xC0', 'INT 6Dh = %04X:%04X, INT 10h = %04X:%04X: expected both '
+          'the ROM\'s entry (TAB-30)' % (*struct.unpack('<HH', v6d)[::-1], *struct.unpack('<HH', v10)[::-1]))
 
 
 def t_wake3c3(c: Ctx) -> None:
@@ -2413,7 +2524,7 @@ def t_int10_stack(c: Ctx) -> None:
 
 
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('dclk_load', t_dclk_load), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('post_state', t_post_state), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('dclk_load', t_dclk_load), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
