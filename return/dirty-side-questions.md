@@ -1394,3 +1394,41 @@ Q-2026-12-06-1, still open.
 a display driver has them on (a value, or "as found"), with MODE-152 and CONV-15 amended if CR53 bit 3
 may stay; the INT 10h calls of this driver at the two events, as CONV-3 gives them for the Trio32/64
 driver; yes or no for a change to the answer to Q-2026-12-06-1.
+
+## Q-2026-12-10-1
+
+**Milestone:** later
+
+**Rules:** POST-15, POST-16, POST-55, ROM-1, ROM-6, T64-MEM-3, T64-MEM-5
+
+**Question:** When POST finds that no memory size holds, not even the smallest one the chip takes
+(1 MB on a Trio64, a Trio64V+ or a Trio64V2/DX), what must the system and a program see once the ROM's
+initialisation entry has returned?
+1. Must the ROM stay installed (INT 10h, 1Fh and 43h hooked, the size byte at offset 02h unchanged)
+   with the 1 MB code in CR36 bits 7-5, as decision A-5b in POST-15 says now? Or must it take itself
+   out of the expansion ROM area by writing 00h to the size byte (PCI 2.3 6.3.3.1.2), leaving no
+   vector pointing into that area? Or is there another way to report the failure to the system BIOS?
+2. If the ROM stays installed, must it report the failure where a program or the user can see it?
+   For example, a line in the sign-on, a beep pattern, a VBE 4F00h TotalMemory of only the memory that
+   held (or 0), or a mode set of the modes that need more memory than held failing with AX = 014Fh.
+3. Does the answer change when some memory holds but less than 1 MB, for example 512 KB?
+   With 1 MB written, a program would reach memory that is not there.
+
+**Observed:** The clean ROM tries 4 MB (where T64-MEM-3 or the chip allows it), then 2 MB, then 1 MB.
+If none holds, it writes the 1 MB code (110b) and carries on as for a 1 MB card. It sets mode 03h,
+shows the sign-on with "1 MB", hooks the INT 10h, 1Fh and 43h vectors, keeps the size byte at 40h
+(ROM-6), and reports TotalMemory = 16 in 4F00h. Nothing tells the system BIOS, a program or the user
+that the memory test failed. None of the project's cards has less than 1 MB, so no card run has
+shown this case. A Trio32 (0.5 MB, T64-MEM-5) is not a target.
+
+**Tried:** PCI 2.3 6.3.3.1.1 and 6.3.3.1.2 (and the same text in PCI 2.2): the initialisation entry
+returns no status. After it returns, POST reads the size byte to find how much of the area the ROM
+keeps, and a size of 0 removes the ROM. These sections say nothing of what POST does next for a VGA
+device, whose ROM it must put at C0000h. The PCI BIOS 2.1 specification covers the INT 1Ah services
+only. T32/64 5.1, 7.1 and CR36 (the S3 BIOS sets the size, with no word on a failed test). V+ and
+V2 sections on CR36. VBE 2.0 and 3.0, 4F00h (TotalMemory). RBIL, INT 10h.
+
+**Wanted:** A rule for POST when no memory size holds: stay installed or remove itself through the
+size byte, with the vectors that go with that. Also what a program can see of the failure (sign-on,
+TotalMemory, the mode sets), and yes or no for a different rule when less than 1 MB holds. POST-15's
+fallback is to be amended if the answer changes it.
