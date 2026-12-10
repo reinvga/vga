@@ -251,7 +251,8 @@ class DdcMonitor:
     128-byte EDID (DDC2B and its EDID read: spec C VBE-103; the bus conditions: the I2C-bus
     specification, cleanroom-facts/s3/cleanroom/primary-extracts/i2c-bus-standard-mode.md). A write
     sets the word offset; a read, after a repeated START, sends the bytes from that offset on, the
-    master's ACK asks for the next byte and its NACK ends the transfer. No clock stretching. step()
+    master's ACK asks for the next byte and its NACK ends the transfer. No clock stretching here
+    (scl_out stays 1; a subclass may hold SCL LOW, on_read is called at each read of the lines). step()
     takes the master's line levels after each write to the port (1 = released) and returns the
     monitor's own SDA output (0 = it drives the line low). acks lists the address bytes it
     acknowledged, for the tests. From cleanroom export 94d83ea (issue #282)."""
@@ -260,10 +261,14 @@ class DdcMonitor:
         self.data = bytes(edid)
         assert len(self.data) == 128
         self.state, self.sda_out, self.scl, self.sda = 'idle', 1, 1, 1
+        self.scl_out = 1                               # 0: the device holds SCL LOW (clock stretching)
         self.ptr = 0
         self.acks: list[int] = []
         self.bit = self.sh = self.cur = 0
         self.addr = self.rd = self.mack = False
+
+    def on_read(self) -> None:
+        """Each read of the lines by the master; a device that stretches the clock counts them."""
 
     def _next_byte(self) -> None:
         """Start sending the byte at the word offset: its bit 7 on SDA."""
@@ -557,6 +562,8 @@ class Machine:
         sda = 1 if not v & 0x10 else v >> 1 & 1
         if self._ddc_wired():
             assert d.monitor is not None
+            d.monitor.on_read()
+            scl &= d.monitor.scl_out
             sda &= d.monitor.sda_out
         return v | scl << 2 | sda << 3
 

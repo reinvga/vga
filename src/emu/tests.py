@@ -307,6 +307,9 @@ Tests
                    CR6F as found (part C VBE-100 to VBE-113, VBE-121 to VBE-127); SKIP on the Trio32
                    and Trio64 models and on a BIOS without VBE/DDC. Expected to fail on the V2 and UV+
                    models, which this image does not serve (CHIP_EXPECTED_FAIL)
+  vbe_ddc_more     (emulator only, --chip 765) a monitor that stretches SCL still gives the EDID, one that
+                   holds SCL LOW for good makes BL=01h fail without a hang; 86c765.vbi on the Trio64 model
+                   answers as a board without DDC lines (VBE-84, VBE-104)
   nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
                    modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
                    ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
@@ -3631,6 +3634,73 @@ class HeldSda(DdcMonitor):
         self.scl, self.sda_out = scl_m, 0 if self.held else 1
         self.sda = sda_m & self.sda_out
         return self.sda_out
+
+
+class StretchScl(DdcMonitor):
+    """A monitor that stretches the clock (I2C-bus specification, clock synchronisation): at every
+    `every`-th rise the master asks for, it holds SCL LOW for `reads` reads of the lines, then lets the
+    rise happen; reads < 0: it never lets go. stretched counts the reads it held SCL LOW for."""
+
+    def __init__(self, edid: bytes, every: int, reads: int) -> None:
+        super().__init__(edid)
+        self.every, self.reads, self.rises, self.left, self.stretched = every, reads, 0, 0, 0
+        self.pend: int | None = None                   # the master's SDA of the rise being held
+
+    def step(self, scl_m: int, sda_m: int) -> int:
+        if self.pend is not None:                       # SCL held: the master's writes wait
+            self.pend = sda_m
+            return self.sda_out
+        if scl_m and not self.scl:
+            self.rises += 1
+            if self.rises % self.every == 0:
+                self.pend, self.scl_out, self.left = sda_m, 0, self.reads
+                return self.sda_out
+        return super().step(scl_m, sda_m)
+
+    def on_read(self) -> None:
+        if self.pend is None:
+            return
+        self.stretched += 1
+        self.left -= self.left > 0
+        if self.left == 0:
+            sda, self.pend, self.scl_out = self.pend, None, 1
+            super().step(1, sda)
+
+
+def t_vbe_ddc_more(c: Ctx) -> str:
+    """(emulator only) 4F15h paths t_vbe_ddc does not reach (issue #331). On the Trio64V+ model with
+    86c765.vbi: a monitor that stretches the clock at every ninth rise for 5 reads of the lines (well
+    inside DDC_STRETCH, VBE-104) still gives the 128 bytes with AX = 004Fh; one that holds SCL LOW for
+    good makes BL = 01h fail (AX other than 004Fh, the buffer as it was, the lines released) without
+    hanging. On a Trio64 model (no MMFF20, VBE-84) the same image answers BL = 00h with AX = 004Fh and
+    BX = 0000h (no DDC level) and BL = 01h with AX other than 004Fh, nothing written."""
+    if Machine.chip != 'vplus':
+        raise Skip('the Trio64V+ model with 86c765.vbi (--chip 765)')
+    edid = ddc_edid()
+    m = c.machine()
+    mon = StretchScl(edid, 9, 5)
+    d = m.attach_ddc(mon)
+    ax = vbe_ddc_read(m, d, 'stretching monitor', ddc_found(m), edid, 1)
+    check(mon.stretched > 0, 'the monitor never held SCL LOW while the master read the lines')
+    m = c.machine()
+    stuck = StretchScl(edid, 9, -1)
+    d = m.attach_ddc(stuck)
+    r, buf = vbe_ddc_call(m, d, 'SCL held', ddc_found(m), 1, 0, 0)
+    check(r['ax'] != 0x004F and buf == b'\x55' * 128, 'SCL held LOW for good: AX=%04Xh, buffer %s'
+          % (r['ax'], 'kept' if buf == b'\x55' * 128 else 'written'))
+    saved = Machine.chip
+    try:
+        Machine.chip = 'trio64'
+        m = c.machine()
+        r0 = m.int10(0x4F15, bx=0x0000, es=0x3000, di=0)
+        m.mu.mem_write(0x30000, b'\x55' * 128)
+        r1 = m.int10(0x4F15, bx=0x0001, es=0x3000, di=0)
+        check((r0['ax'], r0['bx']) == (0x004F, 0) and r1['ax'] != 0x004F and m.mem(0x30000, 128) == b'\x55' * 128,
+              'Trio64 model: BL=00h AX=%04Xh BX=%04Xh, BL=01h AX=%04Xh, buffer %s (VBE-84)'
+              % (r0['ax'], r0['bx'], r1['ax'], 'kept' if m.mem(0x30000, 128) == b'\x55' * 128 else 'written'))
+    finally:
+        Machine.chip = saved
+    return 'stretched %d reads: AX=%04X; SCL held: AX=%04X; Trio64: BL=00h BX=0000h' % (mon.stretched, ax, r['ax'])
 
 
 def vbe_ddc_read(m: Machine, d: Any, name: str, found: dict[str, int], edid: bytes, reads: int) -> int:
@@ -7963,7 +8033,7 @@ TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
          ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('vbe_ddc_more', t_vbe_ddc_more), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -8033,6 +8103,7 @@ EXPECTED_SKIP = {
     's3tests_streams_none: no Streams Processor lines on the * model (group 765)': 'group 765 is the Trio64V+\'s',
     'vbe_ddc: no serial port register MMFF20 on the * model *': 'DDC through MMFF20 is the Trio64V+ family\'s; '
                                                                  'the other DDC lines are not modelled',
+    'vbe_ddc_more: the Trio64V+ model with 86c765.vbi (--chip 765)': 'the 86c765.vbi image\'s DDC paths',
     'vgaregs_pci: no extra PCI device for the * model': 'the model has a second PCI function only on some chips',
     # the tools' own SKIP lines for another chip (src/tools/CLAUDE.md: a SKIP, not a silent gap)
     's3tests.*.group_764_the_trio64_display_fifo_m: not a Trio64 (chip)': 'S3TESTS group 764 on another chip',
@@ -8074,6 +8145,7 @@ TAGS = {
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
+    'vbe_ddc_more': 'vbe s3 765 call emu cleanroom clean',
     'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'vgaregsw_index_race': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
