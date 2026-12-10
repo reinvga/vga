@@ -40,6 +40,7 @@ No support for:
 - Monochrome monitors (not planned)
 - Vbe2 
 - Vbe3 (not feasible)
+- The VESA Advanced Feature Connector
 
 
 ### Standard VGA modes
