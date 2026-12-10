@@ -50,6 +50,14 @@ REST_PARTS = {
     'vbeshow': ('vbeshow', 'vgalog_trace'),                        # the other long tool runs
     'vbe_rom': ('vbe_modes', 'rom.signon_chips', 'rom.memsize', 'vgashow'),
     'stdshow': ('cgashow', 'egashow', 'stdshow_gfx'),              # CGASHOW and EGASHOW /R, the bars
+    # the negative controls of the VALIDATE and S3TESTS lines (tests.py NEG_CONTROLS, issue #331): a
+    # run of the group for each fault
+    'negctl_vgamodes': ('negctl.validate.vgamodes',),
+    'negctl_biosfn': ('negctl.validate.biosfn', 'negctl.validate.vesamodes', 'negctl.validate.vesafn'),
+    'negctl_runs': ('negctl.validate.core', 'negctl.validate.pass2', 'negctl.validate.post', 'negctl.validate.bench',
+                    'negctl_table', 'negctl.s3tests.post', 'negctl.s3tests.core', 'negctl.s3tests.vgamodes',
+                    'negctl.s3tests.vesamodes', 'negctl.s3tests.vesafn', 'negctl.s3tests.bench',
+                    'negctl.s3tests.pass2', 'negctl.s3tests.764'),
 }
 # The tests whose result depends on the chip model, in a group (a process) of their own that runs
 # them with --chip <chip> (CI's 764p and 765 runs of the whole suite differed in these alone, run
@@ -62,13 +70,14 @@ REST_PARTS = {
 # the display FIFO M in the Trio64V+'s MCLKs (rom.vbe_fifo_m, S3TESTS's group 765, issue #293), and the
 # Streams Processor registers left alone by POST and the mode sets (streams_kept, issue #314), and
 # S3TESTS's lines when one of them changes between reads (s3tests_streams_drift, #325) or nothing
-# answers at the new MMIO (s3tests_streams_none, #316).
+# answers at the new MMIO (s3tests_streams_none, #316), and the negative controls of group 765 (the
+# Trio64V+ FIFO M, negctl.s3tests.765, and VALIDATE's 4F15h line, negctl.validate.vesafn).
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
     '764': ('764p', ('sr8_readback', 's3tests_mclk_board', 's3tests_cr54_reserved'), ()),
     '765': ('765', ('engine_init',),
             ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'ddcread', 'vbe_ddc', 's3tests_ddcprobe', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
              'rom.signon', 'rom.memsize', 'rom.vbe_fifo_m', 's3tests.765', 's3tests.765_1mb', 'streams_kept', 's3tests_streams_drift',
-             's3tests_streams_none')),
+             's3tests_streams_none', 'negctl.s3tests.765', 'negctl.validate.vesafn')),
     # The 86c765.vbi image's own build: its data (the fonts, the mode and parameter tables, the
     # last 13 KB) is where 86c764.vbi has it, but the CHIP_765 code early in POST (post/chip.inc)
     # moves nearly every routine after it, so the tests that run the ROM's code run once more on
@@ -108,7 +117,7 @@ SECONDS = {'vgatest': 120, '765': 20, '765_rom': 70, '765_tools': 25, '764': 35,
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
            'validate.post': 1, 'validate.bench': 1, 'validate.bench_1mb': 1}
-SECONDS.update({'764_1mb': 16, '765_1mb': 23, 's3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
+SECONDS.update({'negctl_vgamodes': 40, 'negctl_biosfn': 46, 'negctl_runs': 60, '764_1mb': 16, '765_1mb': 23, 's3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
