@@ -121,6 +121,11 @@ Tests
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
                cleared to 0720h; mode 07h at 350 lines is 9x14 (MISC A6h, SR01 bit 0 = 0)
+  int10_modeset AH=00h with AL bit 7 in every standard mode: memory kept (planes 0 and 1
+               in text), 0087h bit 7 and AH=0Fh AL bit 7 (B00-4, B0F-2); AH=12h BL=31h:
+               AR00-0F, AR11 and the DAC kept by a mode set, the defaults back when on
+               again; numbers the ROM does not have (08h-0Ch, 14h-3Fh, 54h-5Fh) change
+               nothing (B00-23)
   int10_ident  AH=04h returns AH = 00h (no light pen, the rest as given);
                AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
                AH kept; AH=12h BL=36h turns the screen off and on (SR01 bit 5
@@ -1535,6 +1540,101 @@ def t_int10_modes(c: Ctx) -> None:
         m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 
+KEEP_MODES = (0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13)
+TEXT_MODES = (0x00, 0x01, 0x02, 0x03, 0x07)
+
+
+def _vram_pattern(m: Recorder) -> bytes:
+    """Video memory filled with a pattern no mode set writes (each byte its offset's low bits XOR
+    5Ah); returns it."""
+    m.sync()
+    pat = bytes((i * 7 ^ 0x5A) & 0xFF for i in range(256)) * (len(m.vram) // 256)
+    m.vram[:] = pat
+    m.reload_window()
+    return pat
+
+
+def t_int10_modeset(c: Ctx) -> None:
+    """AH=00h paths beyond the plain mode set. AL bit 7 (B00-4, B00-6, B0F-2) in every standard mode:
+    video memory kept (in the text modes planes 0 and 1; plane 2 takes the font), 0040:0049h the
+    mode, 0040:0087h bit 7 set and AH=0Fh AL with bit 7; the same mode without bit 7 clears both.
+    AH=12h BL=31h AL=01h (B12.31-2): a mode set keeps AR00-AR0F, AR11 and the DAC; with AL=00h the
+    next mode set loads the defaults again. Mode numbers the ROM does not have (B00-23: 08h-0Ch,
+    14h-3Fh and other vendors' 54h-5Fh where the ROM has no mode): the registers, the BIOS data,
+    video memory and the DAC unchanged, AH=0Fh still the old mode."""
+    m, _ = c.hooked()
+    for mode in KEEP_MODES:
+        m.int10(mode)
+        pat = _vram_pattern(m)
+        m.int10(0x80 | mode)
+        m.sync()
+        what = 'AX=00%02Xh' % (0x80 | mode)
+        if mode in TEXT_MODES:
+            kept = all(m.vram[i::4] == pat[i::4] for i in (0, 1))
+        else:
+            kept = m.vram == pat
+        check(kept, '%s: video memory not kept (%s)' % (what, 'planes 0 and 1' if mode in TEXT_MODES else 'all'))
+        al = m.int10(0x0F00)['ax'] & 0xFF
+        check(m.mem(0x449, 1)[0] == mode and m.mem(0x487, 1)[0] & 0x80 and al == 0x80 | mode,
+              '%s: 0049h %02Xh, 0087h %02Xh, AH=0Fh AL %02Xh (B00-4, B0F-2)' % (what, m.mem(0x449, 1)[0],
+                                                                                 m.mem(0x487, 1)[0], al))
+        m.int10(mode)
+        al = m.int10(0x0F00)['ax'] & 0xFF
+        check(not m.mem(0x487, 1)[0] & 0x80 and al == mode, 'AX=00%02Xh after %s: 0087h %02Xh, AH=0Fh AL %02Xh'
+              % (mode, what, m.mem(0x487, 1)[0], al))
+    _modeset_palette(m)
+    _modeset_unknown(m)
+
+
+def _modeset_palette(m: Recorder) -> None:
+    """t_int10_modeset, AH=12h BL=31h: palette loading off keeps AR00-AR0F, AR11 and the DAC over a
+    mode set of 03h and of 12h; on again, the defaults come back."""
+    for mode in (0x03, 0x12):
+        m.int10(mode)
+        default = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        check(m.int10(0x1201, bx=0x31)['ax'] & 0xFF == 0x12, 'AX=1201h BL=31h: AL not 12h')
+        own = [(i * 5 + 3) & 0x3F for i in range(16)]
+        for i, v in enumerate(own):
+            m.int10(0x1000, bx=v << 8 | i)
+        m.int10(0x1001, bx=0x2A00)
+        m.int10(0x1010, bx=1, cx=0x0A0B, dx=0x0C00)        # DAC entry 1 = 0Ch, 0Bh, 0Ah
+        before = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        m.int10(mode)
+        after = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        check(after == before, 'mode %02Xh with palette loading off: %s changed (B12.31-2)'
+              % (mode, ', '.join(n for n, a, b in zip(('AR00-AR0F', 'AR11', 'the DAC'), after, before) if a != b)))
+        m.int10(0x1200, bx=0x31)
+        m.int10(mode)
+        after = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        check(after == default, 'mode %02Xh with palette loading on again: %s not the defaults'
+              % (mode, ', '.join(n for n, a, b in zip(('AR00-AR0F', 'AR11', 'the DAC'), after, default) if a != b)))
+
+
+def _modeset_unknown(m: Recorder) -> None:
+    """t_int10_modeset, B00-23: AH=00h with a number the ROM does not have changes nothing. The ROM's
+    own extended numbers (AH=0Fh after each VESA mode it lists, S3M-1, and 49h, 4Bh) are left out."""
+    own = {0x49, 0x4B}
+    for mode in range(0x100, 0x120):
+        if m.int10(0x4F02, bx=mode)['ax'] == 0x004F:
+            own.add(m.int10(0x0F00)['ax'] & 0x7F)
+    m.int10(0x0003)
+    m.int10(0x0200, dx=0x0A05)                          # the cursor at row 10, column 5
+    m.int10(0x0E41)
+    for n in [*range(0x08, 0x0D), *range(0x14, 0x40), *range(0x54, 0x60)]:
+        if n in own:
+            continue
+        m.sync()
+        before = m.snapshot(), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes(), dict(m.r['crtc']), dict(m.r['seq'])
+        m.int10(n)
+        m.sync()
+        after = m.snapshot(), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes(), dict(m.r['crtc']), dict(m.r['seq'])
+        ax = m.int10(0x0F00)['ax']
+        diff = [w for w, a, b in zip(('the VGA registers', 'the BIOS data', 'video memory', 'the DAC',
+                                      'the CRTC registers', 'the sequencer'), after, before) if a != b]
+        check(not diff and ax == 0x5003, 'AX=00%02Xh, a mode the ROM does not have: %s changed, AH=0Fh AX %04X '
+              '(B00-23)' % (n, ', '.join(diff) or 'nothing', ax))
+
+
 def t_int10_string(c: Ctx) -> None:
     """In mode 03h: AH=13h writes a string with attribute BL (AL=0, the cursor unchanged) and with
     attribute bytes (AL=3, the cursor left after it); CR and LF act and are not written, a wrap
@@ -2530,7 +2630,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_pages', t_int10_pages), ('int10_sizes', t_int10_sizes),
     ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
-    ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
+    ('int10_modes', t_int10_modes), ('int10_modeset', t_int10_modeset), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
     ('int10_fonts', t_int10_fonts),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
