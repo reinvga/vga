@@ -1432,3 +1432,57 @@ V2 sections on CR36. VBE 2.0 and 3.0, 4F00h (TotalMemory). RBIL, INT 10h.
 size byte, with the vectors that go with that. Also what a program can see of the failure (sign-on,
 TotalMemory, the mode sets), and yes or no for a different rule when less than 1 MB holds. POST-15's
 fallback is to be amended if the answer changes it.
+
+## Q-2026-12-10-2
+
+**Milestone:** later
+
+**Rules:** B00-23, B00-22, B0F-1, B0F-6
+
+**Question:** INT 10h AH=00h with a mode number the BIOS does not have: 08h-0Ch, 14h-3Fh, and numbers
+other vendors use for their extended modes (54h-5Fh, for example) where the BIOS has no mode of that
+number. What must a program see afterwards?
+1. Nothing changed: the registers, the BIOS data area, video memory, the DAC and the font as before,
+   and AH=0Fh still the previous mode?
+2. Or a fallback mode set (mode 03h, or the previous mode again), with the clear?
+3. Are the returned registers (AX in particular) defined?
+
+**Observed:** The clean ROM returns at once and changes nothing: the standard and S3 registers, the
+BIOS data area 0040:0000h-00FFh, video memory and the DAC are as before the call, AX comes back as
+given, and AH=0Fh still reports the previous mode. The new emulator test `rom.int10_modeset` checks
+this for 08h-0Ch, 14h-3Fh and 54h-5Fh (the ROM's own extended numbers left out).
+
+**Tried:** RBIL INT 10/AH=00h (#00010: 08h-0Ch are not VGA modes; the note to verify a mode set
+with AH=0Fh); RBIL INT 10/AH=05h note; Ferraro 11.2.1 and Table 11.2 (the standard modes only);
+the IBM BIOS Interface Technical Reference (AH=00h lists the modes, not what an unknown number does);
+VGADOC VGABIOS.TXT.
+
+**Wanted:** a rule for AH=00h with a number the BIOS does not have: nothing changed, or the mode set
+it falls back to, and what AX holds on return.
+
+## Q-2026-12-10-3
+
+**Milestone:** later
+
+**Rules:** B1012-1, B1012-2, B10-9
+
+**Question:** INT 10h AX=1012h (set a block of DAC registers), BX = first entry, CX = count:
+1. CX = 0: must nothing change, or does a BIOS take it as 65536 or as 256 entries?
+2. CX above 256: must the BIOS write the triples in order with the DAC index wrapping past FFh to
+   00h (so the last triples land on the first entries again), stop at 256 entries, or stop at
+   entry FFh?
+3. A block that starts at BX and runs past entry FFh with CX at most 256 (BX = F0h, CX = 32): is
+   the wrap to entry 00h, which B1012-2 describes for a block written as one run, what a program
+   must see, also with grey summing on (B10-9)?
+
+**Observed:** The clean ROM returns at once for CX = 0. Any other count is written in order, the
+DAC index stepping past FFh to 00h: BX = F0h CX = 32 sets entries F0h-FFh then 00h-0Fh; BX = 0
+CX = 272 leaves entries 00h-0Fh with triples 256-271. With grey summing on the wrapped entries are
+grey as the others. The new emulator test `int10.edges` checks these cases.
+
+**Tried:** Ferraro 11.11.2 ("any number of registers, up to the maximum of 256 ... starting at an
+arbitrary register number"); RBIL INT 10/AX=1012h; VGADOC VGABIOS.TXT and VGAREGS.TXT (3C8h, the
+8-bit index that steps after each triple); the IBM BIOS Interface Technical Reference.
+
+**Wanted:** rules for CX = 0, for CX above 256, and confirmation (or not) of the wrap past entry FFh
+for AX=1012h, with grey summing on and off.

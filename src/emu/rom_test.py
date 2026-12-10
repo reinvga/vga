@@ -80,6 +80,9 @@ Tests
                they found it (BDA-20, issue #86)
   int10_hook   INT 10h hooked into C000h (SKIP while the ROM has no INT 10h
                handler)
+  int10_keep   every call of int10_stack's lists keeps the registers that are no output of it,
+               the high halves, DS, ES, FS, GS and the BIOS data outside the video fields
+               (BDA-20); AH = 1Dh-4Eh and 50h-FFh change nothing at all
   int10_regs   one INT 10h call with an unused AH gives every register (all
                32 bits) and the flags back as given
   int10_segs   FS, GS, DS, ES and bits 31-16 of EAX-EBP come back as given
@@ -2704,6 +2707,111 @@ def t_int10_stack(c: Ctx) -> None:
     check(not over, 'over %d bytes of stack: %s' % (STACK_LIMIT, ', '.join(over[:8])))
 
 
+# KEEP_REGS: the 32-bit registers and segments of a full call (call_all), with the sentinels they get
+KEEP_REGS = {'eax': UC_X86_REG_EAX, 'ebx': UC_X86_REG_EBX, 'ecx': UC_X86_REG_ECX, 'edx': UC_X86_REG_EDX,
+             'esi': UC_X86_REG_ESI, 'edi': UC_X86_REG_EDI, 'ebp': UC_X86_REG_EBP, 'ds': UC_X86_REG_DS,
+             'es': UC_X86_REG_ES, 'fs': UC_X86_REG_FS, 'gs': UC_X86_REG_GS}
+KEEP_HIGH = {'eax': 0xA1A1, 'ebx': 0xB2B2, 'ecx': 0xC3C3, 'edx': 0xD4D4, 'esi': 0xE5E5, 'edi': 0xF6F6,
+             'ebp': 0x1717}
+# the outputs of each call of stack_mode_calls and STACK_CALLS (by their first word), the registers
+# that may change: AX only where the function returns in it (B0F-5 and RBIL for each function); the
+# mode sets (AH=00h, 4F02h) may change AX (RBIL #00010: some BIOSes return AL)
+KEEP_OUT = {'set': ('ax',), '08h': ('ax',), '0Dh': ('ax',), '03h': ('cx', 'dx'),
+            '1130h': ('cx', 'dx', 'es', 'bp'), '1A00h': ('ax', 'bx'), '1B00h': ('ax',),
+            '12h': ('ax', 'bx', 'cx'), '1C01h': ('ax',), '1C02h': ('ax',), '4F00h': ('ax',), '4F01h': ('ax',),
+            '4F03h': ('ax', 'bx'), '4F04h': ('ax', 'bx')}
+# BDA-20: the bytes of 0040:0000h-00FFh the VGA BIOS owns (and 0010h, whose video bits it owns)
+BDA_OWNED = {*range(0x49, 0x67), *range(0x84, 0x8B), *range(0xA8, 0xAC), 0x10}
+
+
+def call_all(m: Recorder, regs: dict[str, int]) -> dict[str, int]:
+    """INT 10h with regs (ax, bx, cx, dx, si, di, bp, es: low 16 bits) and every other register and its
+    high half a sentinel (KEEP_HIGH; DS 1234h, ES 5678h, FS 2345h, GS 3456h unless given); -> every
+    register of KEEP_REGS after it, and 'flags'."""
+    seg = {'ds': 0x1234, 'es': regs.get('es', 0x5678), 'fs': 0x2345, 'gs': 0x3456}
+    for name, r in KEEP_REGS.items():
+        if name in seg:
+            m.mu.reg_write(r, seg[name])
+        else:
+            low = regs.get(name[1:], 0x5A5A if name in ('esi', 'edi', 'ebp') else 0)
+            m.mu.reg_write(r, KEEP_HIGH[name] << 16 | low & 0xFFFF)
+    m.far_call(b'\xCD\x10\xF4', limit=Machine.call_limit)
+    out = {n: m.mu.reg_read(r) for n, r in KEEP_REGS.items()}
+    out['flags'] = m.mu.reg_read(UC_X86_REG_EFLAGS)
+    return out
+
+
+def keep_check(m: Recorder, what: str, fn: str, regs: dict[str, int]) -> list[str]:
+    """One call of t_int10_keep, named what, of the function fn (a key of KEEP_OUT, or none): the
+    registers that are no output of it, the high halves of all, and 0040:0000h-00FFh outside
+    BDA_OWNED as before (BDA-20)."""
+    bda = m.mem(0x400, 0x100)
+    want = {n: (KEEP_HIGH[n] << 16 | regs.get(n[1:], 0x5A5A if n in ('esi', 'edi', 'ebp') else 0) & 0xFFFF)
+            if n in KEEP_HIGH else {'ds': 0x1234, 'es': regs.get('es', 0x5678), 'fs': 0x2345, 'gs': 0x3456}[n]
+            for n in KEEP_REGS}
+    got = call_all(m, regs)
+    outs = KEEP_OUT.get(fn.split()[0], ())
+    err = []
+    for n in KEEP_REGS:
+        mask = 0xFFFF0000 if n in KEEP_HIGH and n[1:] in outs else 0xFFFFFFFF
+        if n in outs and n not in KEEP_HIGH:
+            continue
+        if got[n] & mask != want[n] & mask:
+            err.append('%s: %s %X, expected %X' % (what, n.upper(), got[n], want[n]))
+    after = m.mem(0x400, 0x100)
+    changed = [a for a in range(0x100) if a not in BDA_OWNED and after[a] != bda[a]]
+    if changed:
+        err.append('%s: 0040:%s changed (BDA-20)' % (what, ' '.join('%04Xh' % a for a in changed[:6])))
+    return err
+
+
+def t_int10_keep(c: Ctx) -> None:
+    """Every call of t_int10_stack's lists (the standard and VESA mode sets, stack_mode_calls in each
+    mode, STACK_CALLS in mode 03h) keeps the registers that are no output of it (KEEP_OUT), the high
+    halves of the 32-bit registers, DS, ES, FS and GS, and the BIOS data area outside the video fields
+    (BDA-20). AH = 1Dh-4Eh and 50h-FFh, functions the ROM does not have: every register, the flags,
+    the standard and S3 registers, the BIOS data and video memory as before."""
+    m, _ = c.hooked()
+    err: list[str] = []
+    vesa = sorted(set(FIFO_M) | {0x109, 0x10A, 0x10B, 0x10C})
+    try:
+        for mode in [*range(0x08), *range(0x0D, 0x14), *vesa]:
+            name = ('%03Xh' if mode > 0xFF else '%02Xh') % mode
+            regs = {'ax': 0x4F02, 'bx': mode} if mode > 0xFF else {'ax': mode}
+            err += keep_check(m, '%s set' % name, 'set', regs)
+            if mode > 0xFF and m.mu.reg_read(UC_X86_REG_AX) != 0x004F:
+                continue
+            for what, call in stack_mode_calls(m):
+                err += keep_check(m, '%s %s' % (name, what), what, call)
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+        for what, call in STACK_CALLS:
+            err += keep_check(m, what, what, call)
+        err += keep_unknown(m)
+    finally:
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    check(not err, '%d: %s' % (len(err), '; '.join(err[:6])))
+
+
+def keep_unknown(m: Recorder) -> list[str]:
+    """t_int10_keep: AH = 1Dh-4Eh and 50h-FFh in mode 03h change nothing at all."""
+    err = []
+    for ah in [*range(0x1D, 0x4F), *range(0x50, 0x100)]:
+        m.sync()
+        before = m.snapshot(), dict(m.r['crtc']), dict(m.r['seq']), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes()
+        regs = {'ax': ah << 8 | 0x5A, 'bx': 0x1234, 'cx': 0x2345, 'dx': 0x3456, 'si': 0x4567, 'di': 0x5678, 'bp': 0x6789}
+        got = call_all(m, regs)
+        m.sync()
+        after = m.snapshot(), dict(m.r['crtc']), dict(m.r['seq']), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes()
+        want = {n: (KEEP_HIGH[n] << 16 | regs[n[1:]]) if n in KEEP_HIGH else
+                {'ds': 0x1234, 'es': 0x5678, 'fs': 0x2345, 'gs': 0x3456}[n] for n in KEEP_REGS}
+        bad = [n.upper() for n in KEEP_REGS if got[n] != want[n]]
+        bad += [w for w, a, b in zip(('VGA registers', 'CRTC', 'sequencer', 'BIOS data', 'video memory', 'DAC'),
+                                     after, before) if a != b]
+        if bad:
+            err.append('AH=%02Xh changed %s' % (ah, ', '.join(bad)))
+    return err
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('post_state', t_post_state), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('dclk_load', t_dclk_load), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
@@ -2716,7 +2824,7 @@ TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
     ('int10_fonts', t_int10_fonts), ('int10_fonttabs', t_int10_fonttabs),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
     ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_sra', t_int10_sra), ('int10_cr31', t_int10_cr31), ('int10_cr53', t_int10_cr53), ('vbe_fifo_m', t_vbe_fifo_m),
-    ('int10_stack', t_int10_stack),
+    ('int10_stack', t_int10_stack), ('int10_keep', t_int10_keep),
 ]
 
 
