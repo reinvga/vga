@@ -101,7 +101,7 @@ jobs:
   rom:
     runs-on:
       group: Default
-      labels: bigger
+      labels: [bigger]
     outputs:
       zip: ${{ steps.pack.outputs.zip }}
     steps:
