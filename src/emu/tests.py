@@ -328,8 +328,15 @@ Tests
                    memory, the timer and the keyboard pointers kept), latches and indexes, MISC and the
                    CRTC port of 07h restored in 03h, CX = 0, a buffer that wraps at FFFFh, AX=1C03h
   vbe_state        4F04h: the sizes per CX 0-0Fh, DL=03h refused, a CX=0Fh save and restore in 101h, 103h,
-                   102h and 03h over another mode (VGA and S3 registers, 4AE8h, DAC, BIOS data, timing,
+                   102h, 03h, 107h and the direct colour 10Dh, 112h, 117h (those that fit) over another
+                   mode (VGA and S3 registers with CR67, SR15, SR18, 4AE8h, DAC, BIOS data, timing,
                    the S3 keys as found, SR15 bit 5 pulsed), CX=08h restoring the S3 registers alone
+  vbe_winfunc      the far window function of 4F01h in the planar 102h, 104h and the direct colour 111h,
+                   112h, with 1, 2 and 4 MB: set and get of the first, second and last position (CR6A
+                   x 4 in planar), the registers kept, a position past the last ignored (VBE-56, VBE-54)
+  int10.edges      AH=13h AL=02h/03h (attribute bytes) in modes 12h and 13h: glyphs in their colours,
+                   the cursor (B13-2, B13-9, B13-7); AX=1012h past entry FFh in one run and entry by
+                   entry (CX = 272), with grey summing (B1012-2)
   775_writes        (emulator only, Trio64V2 model) the datasheet rules about writes (docs/chip-rules.md):
                    CR26 = 00h after CR39 = A5h on every mode set, with CR23 = 00h at that moment although
                    CR23 was 5Ah before the mode set (V2-REG-5, p19), CR40 bit 0 and CR66 bit 0 changed
@@ -5154,7 +5161,8 @@ def _s3_regs(m: Machine) -> dict[str, Any]:
 def t_vbe_state(c: Ctx) -> str:
     """VBE 4F04h save/restore state (VBE12 6.6; state/svga.inc, the owner's decision of 24 November
     2026): DL=00h sizes per CX 0-0Fh (the AH=1Ch blocks and 1Fh bytes for the S3 class), reserved CX bits
-    ignored; DL=03h refused with nothing changed (VBE-2); for 101h, 103h, 102h (planar) and 03h, with a
+    ignored; DL=03h refused with nothing changed (VBE-2); for 101h, 103h, 102h (planar), 03h, 107h (CR67
+    10h) and the direct colour modes 10Dh, 112h and 117h (CR67, SR15, SR18; those that fit), with a
     bank, a DAC entry and the cursor of its own, a CX=0Fh save writes no more than BX x 64 bytes and
     changes nothing (registers, S3 registers and keys, indexes, 4AE8h), and after another mode set
     the restore gives the state back: the VGA registers, the S3 registers, 4AE8h, the DAC, the BIOS
@@ -5181,7 +5189,11 @@ def t_vbe_state(c: Ctx) -> str:
     chk('dl3', r['ax'] == 0x014F and vga_state(m) == before, 'DL=03h: AX %04X or the state changed' % r['ax'])
 
     keys = ((0x08, 'seq'), (0x38, 'crtc'), (0x39, 'crtc'))
-    for mode, other in ((0x101, 0x03), (0x103, 0x03), (0x102, 0x101), (0x03, 0x101)):
+    for mode, other in ((0x101, 0x03), (0x103, 0x03), (0x102, 0x101), (0x03, 0x101), (0x107, 0x03), (0x10D, 0x101),
+                        (0x112, 0x03), (0x117, 0x101)):
+        x, y, _, bpp, _, _ = VBE12_MODES.get(mode, (0, 0, 0, 0, 0, 0))
+        if x * y * bpp // 8 > Machine.vram << 20:
+            continue                                    # does not fit this memory size
         if mode == 0x03:
             m.int10(0x03)
         elif m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
@@ -5239,7 +5251,8 @@ def t_vbe_state(c: Ctx) -> str:
                                                            got['bda'] == m03['bda']))
     m.int10(0x03)
     report()
-    return 'sizes, DL=03h, CX=0Fh round trips in 101h, 103h, 102h, 03h, CX=08h alone'
+    return ('sizes, DL=03h, CX=0Fh round trips in 101h, 103h, 102h, 03h, 107h, 10Dh, 112h, 117h (those that fit), '
+            'CX=08h alone')
 
 
 def t_v2_writes(c: Ctx) -> str:
@@ -7215,6 +7228,115 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
         '%s %s (%s)' % (k, now[k], fresh.get(k)) for k in sorted(now) if now[k] != fresh.get(k))[:200])
 
 
+def string_gfx(m: Machine, mode: int, al: int, read: Callable[[int, int], int], h: int) -> list[str]:
+    """t_int10_edges, AH=13h in graphics mode: the string 'A' 0Ch 'B' 0Eh CR LF 'C' 0Ah (CX = 5) at
+    row 2, column 3 with AL (2 or 3); read(x, y) gives a pixel. Each cell holds its glyph of the
+    INT 43h font in its attribute's colour (B13-2, B13-3, B13-9), and the cursor is after 'C' (AL =
+    3) or where it was (AL = 2; B13-7)."""
+    m.int10(mode)
+    m.int10(0x0200, dx=0x0101)
+    m.mu.mem_write(0x6000, b'A\x0CB\x0E\r\nC\x0A')
+    m.int10(0x1300 | al, bx=0x0000, cx=5, dx=0x0203, es=0x0000, bp=0x6000)
+    off, seg = struct.unpack('<HH', m.mem(0x43 * 4, 4))
+    font = m.mem(seg * 16 + off, 256 * h)
+    m.sync()
+    err = []
+    for ch, colour, row, col in ((0x41, 0x0C, 2, 3), (0x42, 0x0E, 2, 4), (0x43, 0x0A, 3, 0)):
+        for y in range(h):
+            bits = font[ch * h + y]
+            got = [read(col * 8 + x, row * h + y) for x in range(8)]
+            want = [colour if bits & (0x80 >> x) else 0 for x in range(8)]
+            if got != want:
+                err.append('mode %02Xh AL=%d: %r line %d %s, expected %s' % (mode, al, chr(ch), y, got, want))
+                break
+    cur = bda(m, 0x50, 2)
+    if cur != (0x0301 if al == 3 else 0x0101):
+        err.append('mode %02Xh AL=%d: cursor %04X' % (mode, al, cur))
+    return err
+
+
+def dac_wrap(m: Machine) -> list[str]:
+    """t_int10_edges, AX=1012h past entry FFh (B1012-2): 32 entries from F0h in one run go on at 00h
+    after FFh; 272 entries from 00h (the entry by entry path, CX > 256) leave entries 00h-0Fh with the
+    last 16 triples; with grey summing on, the 16 entries after FFh are grey."""
+    m.int10(0x0003)
+    err = []
+    tab = bytes(((i * 3 + k) * 5 + 1) & 0x3F for i in range(272) for k in range(3))
+    m.mu.mem_write(0x6000, tab)
+    m.int10(0x1012, bx=0xF0, cx=32, dx=0x6000)
+    want = {(0xF0 + i) & 0xFF: list(tab[3 * i:3 * i + 3]) for i in range(32)}
+    bad = [e for e, v in want.items() if m.dac[e] != v]
+    if bad:
+        err.append('AX=1012h BX=F0h CX=32: entries %s not the table\'s' % ' '.join('%02X' % e for e in bad[:6]))
+    m.int10(0x1012, bx=0, cx=272, dx=0x6000)
+    want = {i & 0xFF: list(tab[3 * i:3 * i + 3]) for i in range(16, 272)}
+    bad = [e for e, v in want.items() if m.dac[e] != v]
+    if bad:
+        err.append('AX=1012h BX=0 CX=272: entries %s not the table\'s' % ' '.join('%02X' % e for e in bad[:6]))
+    m.int10(0x1200, bx=0x33)                            # grey summing on
+    m.int10(0x1012, bx=0xF0, cx=32, dx=0x6000)
+    m.int10(0x1201, bx=0x33)
+    bad = [e for e in range(16) if len(set(m.dac[e])) != 1]
+    if bad:
+        err.append('AX=1012h with grey summing past FFh: entries %s not grey' % ' '.join('%02X' % e for e in bad))
+    m.int10(0x0003)
+    return err
+
+
+def t_int10_edges(c: Ctx) -> str:
+    """Paths no other test runs (issue #331): AH=13h with attribute bytes in the string (AL = 2, 3) in
+    the graphics modes 12h and 13h (string_gfx), and AX=1012h with a count past entry FFh (dac_wrap)."""
+    m = c.machine()
+    err = []
+    for al in (2, 3):
+        err += string_gfx(m, 0x13, al, lambda x, y: m.vram[y * 320 + x], 8)
+        err += string_gfx(m, 0x12, al, lambda x, y: m.int10(0x0D00, cx=x, dx=y)['ax'] & 0xFF, 16)
+    err += dac_wrap(m)
+    check(not err, '; '.join(err[:4]))
+    return 'AH=13h AL=2, 3 in 12h and 13h; AX=1012h past FFh'
+
+
+def t_vbe_winfunc(c: Ctx) -> str:
+    """The far window function (WinFuncPtr of 4F01h, VBE-37, VBE-56) beyond 101h: in the planar 102h and
+    104h (a window position is 64 KB of each plane, 4 CR6A pages, VBE-51) and the direct colour 111h
+    and 112h, with 1, 2 and 4 MB: a far set of the first, second and last position puts it in CR6A
+    (x 4 in the planar modes), a far get returns it, BX, CX, SI, DI, BP, DS, ES and the high halves
+    are kept, IF is left alone; a position past the last leaves the bank (VBE-54)."""
+    saved = Machine.vram
+    calls = 0
+    try:
+        for mb in (1, 2, 4):
+            Machine.vram = mb
+            m = c.machine()
+            for mode in (0x102, 0x104, 0x111, 0x112):
+                if m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
+                    continue
+                m.int10(0x4F01, cx=mode, es=0x3000)
+                off, seg = struct.unpack('<HH', m.mem(0x3000C, 4))
+                planar = VBE12_MODES[mode][2] == 3
+                n = (mb << 4) // (4 if planar else 1)       # 64 KB window positions
+                for bank in (1, n - 1, 0):
+                    r = vbe_far(m, (seg, off), 0, bank)
+                    page = m.r['crtc'].get(0x6A, 0) & 0x3F
+                    check(page == bank * (4 if planar else 1) and r['eax'] >> 16 == 0xA5A5,
+                          '%d MB %03Xh: far set %d: CR6A page %d' % (mb, mode, bank, page))
+                    check((r['ebx'], r['ecx'], r['esi'], r['edi'], r['ebp'], r['ds'], r['es']) ==
+                          (0x11110000, 0x22223333, 0x55556666, 0x77778888, 0x9999AAAA, 0x1234, 0x5678)
+                          and r['edx'] >> 16 == 0x4444 and not r['flags'] & 0x200,
+                          '%d MB %03Xh: far set changed registers: %s' % (mb, mode, {k: hex(v) for k, v in r.items()}))
+                    r = vbe_far(m, (seg, off), 0x0100, 0xFFFF)
+                    check(r['edx'] & 0xFFFF == bank, '%d MB %03Xh: far get %X, expected %X'
+                          % (mb, mode, r['edx'] & 0xFFFF, bank))
+                    calls += 2
+                vbe_far(m, (seg, off), 0, n)
+                check(m.r['crtc'].get(0x6A, 0) & 0x3F == 0, '%d MB %03Xh: far set %d (past the last) changed the '
+                      'bank (VBE-54)' % (mb, mode, n))
+            m.int10(0x0003)
+    finally:
+        Machine.vram = saved
+    return '%d far calls' % calls
+
+
 def vbe_bank_aliases(m: Machine, banks: int) -> list[int]:
     """The banks of the current VESA graphics mode that do not hold their own memory: through 4F05h,
     a CPU byte write of a tag at A000:0000h in every bank, then a CPU read of each, which puts 00h
@@ -7831,10 +7953,10 @@ CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn i
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13),
                ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.gfx_page0', t_int10_gfx_page0), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
-               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('int10.vesa_scroll', t_int10_vesa_scroll), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes), ('vbe_s3_numbers', t_vbe_s3_numbers)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('int10.vesa_scroll', t_int10_vesa_scroll), ('int10.edges', t_int10_edges), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes), ('vbe_s3_numbers', t_vbe_s3_numbers), ('vbe_winfunc', t_vbe_winfunc)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
-                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output', 'int10.vesa_scroll') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'vbe_winfunc', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output', 'int10.vesa_scroll') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('dmt_timings', t_dmt_timings), ('vga_registers', t_vga_registers),

@@ -88,7 +88,7 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
     '765_rom': ('765', (),
                 ('post', 'vga_registers', 'vga_palettes', 'mode_rules', 'mono', 'lines200', 'display_switch',
                  'video_state', 'vbe_state', 'engine_model', 'engine_clear', 'driver_putback', 'window_map',
-                 'vbe', 'vbe_modes', 'vbe_s3_numbers', 'rom.', 'mode.', 'dac.', 'int10.')),
+                 'vbe', 'vbe_modes', 'vbe_s3_numbers', 'vbe_winfunc', 'rom.', 'mode.', 'dac.', 'int10.')),
     '765_tools': ('765', (),
                   ('validate.post', 'validate.core', 'validate.vgamodes', 'validate.biosfn', 'validate.vesafn',
                    's3tests.post', 's3tests.core', 's3tests.vgamodes', 's3tests.vesafn')),
