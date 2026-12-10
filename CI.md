@@ -81,6 +81,11 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
   routine after it, so the code of the 765 image is a build of its own and is tested as one. The
   tests of the tools themselves and the long runs (VGATEST, VBESHOW, the whole VALIDATE runs) stay
   on `86c764.vbi` alone. On the two-core runner the two groups add about 35 s.
+- The tests whose result depends on the video memory size (`VRAM_GROUPS` in suite.py: the VBE
+  functions, CR31 by mode, the sign-on, the clock loads, the BIOS output in the VESA modes, the
+  engine model, VALIDATE's VESA text modes, S3TESTS `/O`) run once more at 1 MB (`--vram 1`), on
+  each image: the `764_1mb` and `765_1mb` groups. The rest of the suite runs at 2 MB only; the
+  VALIDATE and S3TESTS groups of the VESA modes have their own `_1mb` runs.
 - It splits the tests over several emulator processes: each VALIDATE and S3TESTS test group
   (`validate.<tag>`, `s3tests.<tag>`, `/G <tag>`) in one of its own, the longest other tests alone
   or in small parts (`REST_PARTS`), and the rest in one more. It runs cores + 1 of them at a time

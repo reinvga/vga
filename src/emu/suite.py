@@ -16,7 +16,8 @@ test runs once, with --rom on the model --chip names (764p, the default), the Tr
 the 764 group, and only the 765 groups run on the Trio64V+ model, with the --rom765 image when given
 (else --rom): 765, the tests whose result depends on the chip; 765_rom and 765_tools, the tests that
 run the ROM's code (POST, INT 10h, VBE, the modes) alone and through VALIDATE and S3TESTS, since the
-86c765.vbi code is at other addresses than 86c764.vbi's. At most --at-once processes run at a time (default: the number of cores +
+86c765.vbi code is at other addresses than 86c764.vbi's. Each group of VRAM_GROUPS (764_1mb, 765_1mb)
+runs the tests whose result depends on the memory size once more, with --vram 1, on its chip. At most --at-once processes run at a time (default: the number of cores +
 1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
 at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
 the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
@@ -83,6 +84,19 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
                   ('validate.post', 'validate.core', 'validate.vgamodes', 'validate.biosfn', 'validate.vesafn',
                    's3tests.post', 's3tests.core', 's3tests.vgamodes', 's3tests.vesafn')),
 }
+# The tests whose result depends on the video memory size, run once more at 1 MB (tests.py --vram 1)
+# on each image, besides their run at the size the suite is given (issue #331: the whole suite at 1 MB
+# found tests that assumed 2 MB): the VBE functions and the window banks, CR31 by mode, the sign-on,
+# the pixel clock loads and the BIOS output in the VESA modes the memory offers, the engine model,
+# VALIDATE's VESA text modes and S3TESTS's /O mode sets; on the Trio64V+ also rom.vplus's sign-on.
+# Only these: the VALIDATE and S3TESTS groups of the VESA modes already have their _1mb runs
+# (tests.py VALIDATE_MB), and the rest of the suite gives the same result at 1 MB.
+VRAM_GROUPS: dict[str, tuple[str, int, tuple[str, ...]]] = {     # group: (chip, MB, tests)
+    '764_1mb': ('764p', 1, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.dclk_load', 'engine_model', 'int10.vesa_output',
+                            'validate_vbe', 'validate_vesa_text', 's3tests_override')),
+    '765_1mb': ('765', 1, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.vplus', 'rom.dclk_load', 'engine_model',
+                           'int10.vesa_output', 'validate_vbe', 'validate_vesa_text', 's3tests_override')),
+}
 # tests of the other chips' groups that a 765 group leaves out: rom.signon_chips runs every chip
 # model on the one image (its own loop), so a second run on 86c765.vbi adds nothing
 CHIP_SKIP = ('rom.signon_chips',)
@@ -94,7 +108,7 @@ SECONDS = {'vgatest': 120, '765': 20, '765_rom': 70, '765_tools': 25, '764': 35,
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
            'validate.post': 1, 'validate.bench': 1, 'validate.bench_1mb': 1}
-SECONDS.update({'s3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
+SECONDS.update({'764_1mb': 16, '765_1mb': 23, 's3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
@@ -174,6 +188,11 @@ def main() -> None:
             rom = ['--rom', a.rom765] if chip == '765' and a.rom765 else []
             jobs.append((group, ['--tests', ','.join(have), '--chip', chip] + rom))
         named += [t for t in only if t in names]
+    for group, (chip, mb, tests) in VRAM_GROUPS.items():
+        have = pick(tests, names)
+        if have:
+            rom = ['--rom', a.rom765] if chip == '765' and a.rom765 else []
+            jobs.append((group, ['--tests', ','.join(have), '--chip', chip, '--vram', str(mb)] + rom))
     jobs.append(('rest', ['--skip', ','.join(named)]))
     jobs.sort(key=lambda j: -SECONDS.get(j[0], 1e9))
     print('suite: %d processes, %d at a time, slowest first: %s; outputs in %s'

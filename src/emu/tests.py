@@ -663,7 +663,8 @@ def t_mclk_build(c: Ctx) -> str:
     SRA bit 7 (2-MCLK CPU writes) after POST (mode 03h) and after mode 12h is 1 below 57 MHz and 0
     from there on (T32/64 SRA; POST-20; mode/s3regs.inc; issue #186). The display FIFO M after 4F02h
     105h with 2 MB follows the MCLK (MODE-137: floor(128 x MCLK / (9 x 65.15 MHz)) - 1), and in the
-    Trio64V+ image (--chip 765, on that model) the M of 117h in MCLKs (issue #293)."""
+    Trio64V+ image (--chip 765, on that model) the M of 117h in MCLKs (issue #293). The model has 2 MB
+    whatever --vram says: the M values are the 2 MB ones (issue #331)."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
     if not os.path.isdir(fonts):
@@ -673,6 +674,17 @@ def t_mclk_build(c: Ctx) -> str:
     # 105h with 2 MB (MODE-137, 1024x768 at 65.15 MHz, a byte a pixel)
     table = ((50, 0x41, 0x28, '50.1', 0x80, 9), (54.9, 0x41, 0x2C, '54.9', 0x80, 10), (60, 0x42, 0x41, '60.0', 0, 12),
              (69.8, 0x22, 0x25, '69.8', 0, 14), (70, 0x27, 0x56, '70.0', 0, 14))
+    saved_mb = Machine.vram
+    Machine.vram = 2
+    try:
+        _mclk_build_runs(c, nasm, fonts, build, table)
+    finally:
+        Machine.vram = saved_mb
+    return '%d clocks as POST-23, out of range and 55-57 MHz refused' % len(table)
+
+
+def _mclk_build_runs(c: Ctx, nasm: str, fonts: str, build: str, table: tuple[tuple[Any, ...], ...]) -> None:
+    """t_mclk_build's builds and checks, with the model at 2 MB."""
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, 'mclk.vbi')
         for mhz, sr10, sr11, shown, sra7, fifo_m in table:
@@ -698,8 +710,8 @@ def t_mclk_build(c: Ctx) -> str:
                   ' MODE-137)' % (mhz, cr54, fifo_m << 3, fifo_m))
         # the Trio64V+ image (--chip 765) counts M in MCLKs (issue #293): 117h with 2 MB, M =
         # floor(128 x MCLK / 130.30 MB/s) - 9, from 40 at 50.11 MHz to 59 at 70 MHz
-        saved = Machine.chip, Machine.vram
-        Machine.chip, Machine.vram = 'vplus', 2      # vplus: the S3 86C765; trio64: the 86C764 (vgaemu.CHIPS)
+        saved = Machine.chip
+        Machine.chip = 'vplus'      # vplus: the S3 86C765; trio64: the 86C764 (vgaemu.CHIPS)
         try:
             for mhz, fifo_m in ((50, 40), (70, 59)):
                 subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out, '--chip', '765',
@@ -711,13 +723,12 @@ def t_mclk_build(c: Ctx) -> str:
                 check(cr54 == want, '--chip 765 --mclk %s: CR54 = %02Xh after 4F02h 117h, expected %02Xh (FIFO M %d'
                       ' MCLKs, issue #293)' % (mhz, cr54, want, fifo_m))
         finally:
-            Machine.chip, Machine.vram = saved
+            Machine.chip = saved
         for mhz, rule in ((49.9, 'POST-22'), (70.1, 'POST-22'), (55, 'POST-23'), (56, 'POST-23'), (57, 'POST-23')):
             r = subprocess.run([sys.executable, build, '--nasm', nasm, '--fonts', fonts, '-o', out,
                                 '--mclk', str(mhz)], capture_output=True, text=True)
             check(r.returncode != 0 and rule in r.stderr,
                   '--mclk %s: not refused (exit %d, %r)' % (mhz, r.returncode, r.stderr))
-    return '%d clocks as POST-23, out of range and 55-57 MHz refused' % len(table)
 
 
 def read_vgamask() -> list[int]:
@@ -6167,9 +6178,11 @@ def _vbe_set_101(c: Ctx, m: Machine) -> None:
     left = sum(1 for x in m.vram if x)
     check(not left, 'VBE-43: %d of %d bytes of video memory not cleared' % (left, len(m.vram)))
     cr, sr = m.r['crtc'], m.r['seq']
-    # CR54: MODE-136's D8h (M = 27) is for 50.11 MHz; by MODE-137 the default build's 54.89 MHz gives M = 30;
-    # the Trio64V+ image counts M in MCLKs (rom_test.FIFO_M_VPLUS, issue #293): 63 with 1 or 2 MB, CR54 FCh
-    cr54 = rom_test.fifo_cr54(rom_test.FIFO_M_VPLUS[0x101][1]) if Machine.chip == 'vplus' else 0xF0
+    # CR54: MODE-136's D8h (M = 27) is for 50.11 MHz; by MODE-137 the default build's 54.89 MHz gives M = 30
+    # with 2 MB and 14 with 1 MB (rom_test.FIFO_M; issue #331); the Trio64V+ image counts M in MCLKs
+    # (rom_test.FIFO_M_VPLUS, issue #293): 63 with 1 or 2 MB, CR54 FCh
+    fifo_m = (rom_test.FIFO_M_VPLUS if Machine.chip == 'vplus' else rom_test.FIFO_M)[0x101][0 if Machine.vram == 1 else 1]
+    cr54 = rom_test.fifo_cr54(fifo_m or 0)
     # CR31: MODE-127's 09h with bit 2, the 16-bit path (decision CR31-2, Q-2026-12-01-3, issue #186)
     want = {0x31: 0x0D, 0x32: 0x00, 0x13: 0x50, 0x0C: 0, 0x0D: 0, 0x69: 0, 0x6A: 0, 0x50: 0x40, 0x43: 0, 0x67: 0, 0x54: cr54,
             0x60: 0xFF, 0x42: 0, 0x5D: 0, 0x5E: 0x40, 0x3B: 0x5A, 0x18: 0xFF}
@@ -6285,10 +6298,12 @@ def _vbe_current(m: Machine) -> None:
     """4F03h (VBE12 6.5) for t_vbe: BX = the standard number in a standard mode, the VESA number in a
     VESA mode however it was set (4F02h, 4F02h with bit 15, AH=00h with its own number), never the
     memory clear bit; AX = 014Fh and BX kept when 0040:0049h holds a mode this ROM does not set;
-    every other register kept and the video state unchanged."""
+    every other register kept and the video state unchanged. The direct colour mode is 117h, with 1 MB
+    111h (117h needs 2 MB, issue #331)."""
+    direct = 0x0111 if Machine.vram == 1 else 0x0117
     for set_ax, set_bx, want in ((0x0003, 0, 0x0003), (0x0013, 0, 0x0013), (0x0083, 0, 0x0003), (0x4F02, 0x0012, 0x0012),
                                  (0x4F02, 0x8003, 0x0003), (0x4F02, 0x0101, 0x0101),
-                                 (0x4F02, 0x8101, 0x0101), (0x00C0, 0, 0x0101), (0x4F02, 0x0108, 0x0108), (0x4F02, 0x0117, 0x0117)):
+                                 (0x4F02, 0x8101, 0x0101), (0x00C0, 0, 0x0101), (0x4F02, 0x0108, 0x0108), (0x4F02, direct, direct)):
         m.int10(set_ax, bx=set_bx)
         before = vga_state(m)
         r = m.int10(0x4F03, bx=0xAAAA, cx=0x1234, dx=0x5678)
