@@ -7,8 +7,8 @@ tools do. For details, see [bios.md](bios.md) and [tools.md](tools.md).
 ## Chips
 
 Two ROM images, one source: `86c764.vbi` for the Trio64 cards (86C764-P, 86C764X) and `86c765.vbi`
-for the Trio64V+ cards (86C765). The chips share the PCI IDs 5333:8811, so either image runs on any
-of them, and the ROM tells them apart by their revision register (CR2F). The 765 image adds VBE/DDC.
+for the Trio64V+ cards (86C765). The chips share the PCI IDs 5333:8811, and the ROM tells them 
+apart by their revision register (CR2F). The 765 image adds VBE/DDC.
 
 | Chip | ROM | Tools | Test cards |
 | --- | --- | --- | --- |
@@ -38,7 +38,6 @@ chip are noted below.
 No support for: 
 
 - Monochrome monitors (not planned)
-- DDC/EDID on the Trio64 (86C764) boards: none of them wires the DDC lines; DDC1 on any chip  [https://github.com/reinvga/vga/issues/136](#136)
 - Vbe2 
 - Vbe3 (not feasible)
 
