@@ -509,3 +509,19 @@ clean ROM: VGAREGSW `/W` running in Windows during the reproduction, to see whet
 driver sets CR53, CR58 and CR67 again after each mode set; the same steps on the Hercules Terminator
 64. If the driver relies on the new MMIO staying on, a test ROM that keeps CR53 bit 3 as found in a
 VESA mode set while Windows runs (bit 4 still 0) would need an owner decision against MODE-152.
+
+### Q-2026-12-10-1: a ROM that finds too little memory (open, 10 December 2026)
+
+**Background:** the owner asked whether a PCI option ROM can report a failure to the system BIOS
+when the card has less memory than the chip's smallest size. PCI 2.3 6.3.3.1.2 gives one way only:
+setting the size byte to 00h removes the ROM. There is no return code. For the primary VGA that probably leaves
+no video at all, which may be worse than A-5b's 1 MB fallback with a working text console. `mem_size`
+([memsize.inc](../src/rom/post/memsize.inc)) has no failure exit: when the 1 MB candidate fails,
+the code stays and POST goes on. Nothing on the card catches a ROM that finds too little memory.
+S3TESTS's VRAM test stops at TotalMemory. The emulator returns the strapped size whatever CR36
+holds (POST-15's "not checked"), so it cannot show the case either.
+
+**Plan while open:** no ROM change. Once answered: an emulator model whose memory ends at the fitted
+size (reads past it float, as POST-15's row asks for), a rom_test of the answer, and a post-run check
+in the tools that the page above TotalMemory is absent or aliased. If the answer is "remove itself",
+first find out on the test machine with a test ROM what its system BIOS does with a VGA ROM of size 0.
