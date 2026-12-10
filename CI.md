@@ -44,10 +44,16 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 | typecheck | | `make typecheck`: mypy and the function length check ([python-conventions.md](python-conventions.md)) | |
 | tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
 | rom | | ROM version check, `make vbios` | `rom-<version>-<shortsha>.zip` |
-| emu-suite (video bios) | tools, rom | the emulator suite on the two zips above | `emu-suite` (output and logs) |
+| emu-suite (vga), (vbe), (tools) | tools, rom | the emulator suite on the two zips above, one job per domain | `emu-suite-<domain>` (output and logs) |
 
 - typecheck, tools and rom run side by side; emu-suite waits for tools and rom. A mypy error or a
   function over 120 lines fails typecheck, and so the build.
+- emu-suite is three jobs side by side, one per domain (`suite.py --domain`, `DOMAINS`): `vga` (POST,
+  the ROM's own tests, the standard modes and BIOS functions, MDA, CGA and EGA), `vbe` (the VESA BIOS
+  and what depends on the memory size) and `tools` (the DOS tools themselves and the negative
+  controls of their lines). Each test is in one domain, the first that matches its tags, so the
+  three jobs run what one suite run does (`make check` still runs all of it in one), and a red
+  job names the area. One failing job does not cancel the others (`fail-fast: false`).
 - rom does not run `make vbios-test`: the emulator suite has every rom_test.py test as
   `rom.<name>`, on 86c764.vbi with the Trio64 model and on 86c765.vbi with the Trio64V+ model (the
   765_rom group), so emu-suite runs them on the zip rom published.
@@ -119,7 +125,7 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 - Only a new failure fails the job: a FAIL, an XPASS (a test now passes: remove its entry), or a
   process that ended without its summary.
 - The results go to the job summary (the table of the groups and the summary line, then failures,
-  unexpected passes and skips, then every result) and to the `emu-suite` artifact (`emu-suite.txt`, `emu-logs/`), also when the
+  unexpected passes and skips, then every result) and to the `emu-suite-<domain>` artifact (`emu-suite.txt`, `emu-logs/`), also when the
   suite fails.
 
 ## Running it locally

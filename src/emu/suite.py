@@ -2,7 +2,10 @@
 """suite.py - the emulator suite as CI runs it: the tests split over several emulator processes, run
 side by side, then one result from all of them.
 
-    python3 src/emu/suite.py --out emu-logs [--at-once N] [--rom765 IMAGE] -- <tests.py arguments>
+    python3 src/emu/suite.py --out emu-logs [--at-once N] [--rom765 IMAGE] [--domain vga|vbe|tools] -- <tests.py arguments>
+
+--domain runs the tests of one domain alone (DOMAINS below; CI runs one job per domain), each process
+with only its tests of that domain; without it every test runs.
 
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
 each VALIDATE and S3TESTS group (tests.py validate.<tag> and s3tests.<tag>, /G <tag>) as "tests.py
@@ -143,10 +146,38 @@ def cores() -> int:
         return os.cpu_count() or 1
 
 
-def test_names(targs: list[str]) -> list[str]:
-    """The tests that tests.py --list names, in its order."""
+def test_names(targs: list[str]) -> dict[str, list[str]]:
+    """The tests that tests.py --list names, in its order, with their tags."""
     out = subprocess.run([sys.executable, TESTS_PY, '--list'] + targs, capture_output=True, text=True, check=True).stdout
-    return [l.split()[0] for l in out.splitlines() if l and not l.startswith(' ')]
+    return {l.split()[0]: l.split()[1:] for l in out.splitlines() if l and not l.startswith(' ')}
+
+
+# The domains (--domain): CI runs the suite as one job per domain, so that a failure is seen by its
+# area at once and the jobs run side by side. Each test is in one domain, the first that matches
+# its tags (tests.py TAGS): tools, the DOS tools themselves and the negative controls of their lines;
+# vbe, the VESA BIOS and what depends on the memory size; vga, the rest: POST, the ROM's own tests,
+# the standard VGA modes and BIOS functions and what came before (MDA, CGA, EGA).
+DOMAINS = ('vga', 'vbe', 'tools')
+
+
+def domain_of(name: str, tags: list[str]) -> str:
+    """The domain of a test (DOMAINS) from its name and tags."""
+    if 'tools' in tags or name.startswith(('negctl', 'tool_', 'runtests')):
+        return 'tools'
+    if 'vbe' in tags or 'vram' in tags:
+        return 'vbe'
+    return 'vga'
+
+
+def in_domain(jobs: list[tuple[str, list[str]]], tags: dict[str, list[str]], domain: str) -> list[tuple[str, list[str]]]:
+    """jobs with only the tests of domain in their --tests lists; a job left with none is dropped."""
+    out = []
+    for name, extra in jobs:
+        i = extra.index('--tests')
+        keep = [t for t in extra[i + 1].split(',') if domain_of(t, tags.get(t, [])) == domain]
+        if keep:
+            out.append((name, extra[:i + 1] + [','.join(keep)] + extra[i + 2:]))
+    return out
 
 
 def pick(wanted: tuple[str, ...], names: list[str]) -> list[str]:
@@ -192,11 +223,13 @@ def main() -> None:
     ap.add_argument('--at-once', type=int, default=cores(), metavar='N',
                     help='processes run at a time (default: the number of cores, here %d)' % cores())
     ap.add_argument('--rom765', help='the ROM image of the 765 group (86c765.vbi; default: the --rom of tests.py)')
+    ap.add_argument('--domain', choices=DOMAINS, help='run only the tests of this domain (DOMAINS; default: all)')
     ap.add_argument('targs', nargs=argparse.REMAINDER, help='-- then the arguments for tests.py')
     a = ap.parse_args()
     targs = a.targs[1:] if a.targs[:1] == ['--'] else a.targs
     os.makedirs(a.out, exist_ok=True)
-    names = test_names(targs)
+    tags = test_names(targs)
+    names = list(tags)
     jobs = [(g, ['--tests', g]) for g in names if g.startswith(('validate.', 's3tests.'))]
     for part, tests in REST_PARTS.items():
         have = [t for t in tests if t in names]
@@ -216,10 +249,15 @@ def main() -> None:
         if have:
             rom = ['--rom', a.rom765] if chip == '765' and a.rom765 else []
             jobs.append((group, ['--tests', ','.join(have), '--chip', chip, '--vram', str(mb)] + rom))
-    jobs.append(('rest', ['--skip', ','.join(named)]))
+    if a.domain:
+        jobs.append(('rest', ['--tests', ','.join(t for t in names if t not in named)]))
+        jobs = in_domain(jobs, tags, a.domain)
+    else:
+        jobs.append(('rest', ['--skip', ','.join(named)]))
     jobs.sort(key=lambda j: -SECONDS.get(j[0], 1e9))
-    print('suite: %d processes, %d at a time, slowest first: %s; outputs in %s'
-          % (len(jobs), a.at_once, ' '.join(n for n, _ in jobs), a.out), flush=True)
+    print('suite: %s%d processes, %d at a time, slowest first: %s; outputs in %s'
+          % ('domain %s, ' % a.domain if a.domain else '', len(jobs), a.at_once, ' '.join(n for n, _ in jobs), a.out),
+          flush=True)
     with ThreadPoolExecutor(max(1, a.at_once)) as pool:
         futs = [pool.submit(run, n, e + ['-j', '1'], targs, a.out) for n, e in jobs]
         ended = {f.result()[0]: f.result()[1] for f in futs}
