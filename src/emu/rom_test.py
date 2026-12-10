@@ -2078,7 +2078,8 @@ def t_int10_cr31(c: Ctx) -> None:
     13h on the VI-940 (VIDSPEED, issue #186). The packed and direct colour VESA modes leave CR31 =
     0Dh, the bit with the enhanced mapping (MODE-127 allows either value, owner decision CR31-2
     on Q-2026-12-01-3): it doubled their 32-bit writes on the DSP-3364P; each is set after mode 03h,
-    so the test sees the mode set write it."""
+    so the test sees the mode set write it. With 1 MB the modes that need more (FIFO_M None: 107h,
+    112h) are left out (issue #331)."""
     m, _ = c.hooked()
     def vbe(n: int) -> bytes:
         return b'\xB8\x02\x4F\xBB' + struct.pack('<H', n) + b'\xCD\x10\xF4'
@@ -2086,7 +2087,8 @@ def t_int10_cr31(c: Ctx) -> None:
             for n in range(0x14) if n not in (8, 9, 10, 11, 12)]
     sets += [(0x05, 'VBE %03Xh' % n, vbe(n), 0x101, '101h') for n in (0x102, 0x104)]
     sets += [(0x0D, 'VBE %03Xh' % n, vbe(n), 0x03, 'mode 03h')
-             for n in (0x100, 0x101, 0x103, 0x105, 0x107, 0x10E, 0x10F, 0x111, 0x112, 0x114)]
+             for n in (0x100, 0x101, 0x103, 0x105, 0x107, 0x10E, 0x10F, 0x111, 0x112, 0x114)
+             if Machine.vram > 1 or FIFO_M[n][0] is not None]
     for want, name, code, before, bname in sets:
         m.far_call(vbe(before) if before > 0xFF else bytes([0xB8, before, 0x00, 0xCD, 0x10, 0xF4]))
         m.far_call(code)
