@@ -17,8 +17,8 @@ the 764 group, and only the 765 groups run on the Trio64V+ model, with the --rom
 (else --rom): 765, the tests whose result depends on the chip; 765_rom and 765_tools, the tests that
 run the ROM's code (POST, INT 10h, VBE, the modes) alone and through VALIDATE and S3TESTS, since the
 86c765.vbi code is at other addresses than 86c764.vbi's. Each group of VRAM_GROUPS (764_1mb, 765_1mb)
-runs the tests whose result depends on the memory size once more, with --vram 1, on its chip. At most --at-once processes run at a time (default: the number of cores +
-1, 5 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
+runs the tests whose result depends on the memory size once more, with --vram 1, on its chip. At most --at-once processes run at a time (default: the number of
+cores, 4 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
 at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
 the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
 logs to <out>/<name>/ (tests.py --logs).
@@ -175,8 +175,8 @@ def print_groups(rows: list[tuple[str, list[int]]], names: list[str]) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description='the emulator suite split over several processes')
     ap.add_argument('--out', default=os.path.join(HERE, 'logs'), help='folder for the outputs and logs of each process')
-    ap.add_argument('--at-once', type=int, default=cores() + 1, metavar='N',
-                    help='processes run at a time (default: cores + 1, here %d)' % (cores() + 1))
+    ap.add_argument('--at-once', type=int, default=cores(), metavar='N',
+                    help='processes run at a time (default: the number of cores, here %d)' % cores())
     ap.add_argument('--rom765', help='the ROM image of the 765 group (86c765.vbi; default: the --rom of tests.py)')
     ap.add_argument('targs', nargs=argparse.REMAINDER, help='-- then the arguments for tests.py')
     a = ap.parse_args()

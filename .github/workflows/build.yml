@@ -167,8 +167,8 @@ jobs:
   # a new failure (FAIL or XPASS) fails the build. src/emu/suite.py splits the
   # tests over 34 emulator processes (each VALIDATE and S3TESTS test group, tests.py validate.<tag> and
   # s3tests.<tag>, /G;
-  # the slow tests outside them, the longest alone; the rest), cores + 1 of them at a time (suite.py's
-  # default; 3 on a 2-core runner), the slowest first, each with its
+  # the slow tests outside them, the longest alone; the rest), as many at a time as the runner has
+  # cores (suite.py's default), the slowest first, each with its
   # own output and logs (emu-logs/<name>.txt, emu-logs/<name>/); it then prints the outputs and one
   # summary line that adds them up, and fails when any process found a FAIL or an XPASS or ended
   # without its summary. The results go to the job summary and the emu-suite artifact. The suite

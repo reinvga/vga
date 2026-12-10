@@ -91,8 +91,8 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
   VALIDATE and S3TESTS groups of the VESA modes have their own `_1mb` runs.
 - It splits the tests over several emulator processes: each VALIDATE and S3TESTS test group
   (`validate.<tag>`, `s3tests.<tag>`, `/G <tag>`) in one of its own, the longest other tests alone
-  or in small parts (`REST_PARTS`), and the rest in one more. It runs cores + 1 of them at a time
-  (`--at-once`, 3 on the two-core runner), the slowest first. Each process keeps its own output and
+  or in small parts (`REST_PARTS`), and the rest in one more. It runs as many of them at a time as
+  the runner has cores (`--at-once`), the slowest first. Each process keeps its own output and
   logs (`emu-logs/<name>.txt`, `emu-logs/<name>/`); suite.py prints the outputs one after the other,
   then a table of the groups (the counts of each process, `ok` or `FAIL`, so a failure confined to
   the `765` group is seen at once) and one summary line that adds them up.
