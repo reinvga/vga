@@ -48,7 +48,9 @@
 ;   for the register snapshots, which VALIDATE takes of the standard registers.
 ;
 ; What runs (one run, two phases; groups as VALIDATE's):
-;     post       chip ID (INFO), POST MCLK and memory type (phase 1), MCLK PLL, SR1A, PCI subsystem ID
+;     post       chip ID (INFO), POST MCLK and memory type (phase 1), the memory above TotalMemory
+;                (memabove, issue #331: PASS on our ROM; a SKIP line where no larger size exists),
+;                MCLK PLL, SR1A, PCI subsystem ID
 ;     core       engine fill speed (INFO), planar scroll in S3 mode 6Ah
 ;     vgamodes   every VGA mode (vgaref.inc), the Mode X family and 80x50 text: S3 extensions off
 ;     vesamodes  the Trio64V2 mode list rule, every listed VESA mode banked and linear against the
@@ -1409,6 +1411,7 @@ efregs: dw ENG_MULTI,0x1000, ENG_MULTI,0x2000, ENG_MULTI,0x3FFF, ENG_MULTI,0x4FF
 ; ======================================================================
 ; Phase 2: the POST tests
 post_tests:
+        call memabove                   ; the memory size POST found (issue #331)
         call unlock
 ; MCLK PLL check: FAIL 01 for a VCO outside [vcodsmin] to [mvcomax] (PLL-1, PLL-2).
 ; WARN 01 for SR10 bit 7 set or N/M below the specified field ranges.
@@ -1540,6 +1543,182 @@ post_tests:
         FAILB 4
 .p3:    call tend
 .x:     ret
+
+; ---------------- memory above TotalMemory (the POST sizing) ----------------
+; Does the card have more memory than the ROM found? The VRAM test (vram_test) stops at 4F00h's
+; TotalMemory, so a ROM that sized a 2 MB card as 1 MB passed it (issue #331). In mode 101h this
+; sets the next larger size in CR36 bits 7-5 (T32/64 7.1, CR36: 110b 1 MB, 100b 2 MB, 000b 4 MB;
+; for 4 MB SRA bit 6 = 1, pin 50 RAS1, T32/64 SRA) and checks its last 64 KB page as POST does
+; (spec A POST-16): pattern A to the last page, its complement B to the last page of the size found
+; and to page 0, then all three read back, through the A0000h window with the page in CR6A (CR31
+; bits 0 and 3). The last page still A and the others B: the memory is there, FAIL 1. Otherwise
+; the page is absent or aliases, PASS. CR36, SRA, CR31 and CR6A are put back, the three pages
+; zeroed, and mode 03h set. The larger size is tried where the data books give it: 2 MB above
+; 1 MB on every chip but the Trio32 at 2 MB; 4 MB above 2 MB on a Trio64 with fast page memory
+; (CR36 bits 3-2 = 11b, T64-MEM-3) and on a Trio64V+ or UV+ (POST-48); else a SKIP line. Expect
+; PASS on our ROM (an observation: the chip shows its memory or does not).
+memabove:
+        cmp byte [novesa],1
+        jne .v
+        SKIPL C_S3,'Memory above TotalMemory (POST sizing)','no VESA BIOS (4F00)'
+        ret
+.v:     cmp byte [chip],CHIP_NONE
+        jne .c
+        SKIPL C_S3,'Memory above TotalMemory (POST sizing)','no chip classified'
+        ret
+.c:     call unlock
+        mov ax,[banks]
+        cmp ax,16
+        jne .n2
+        mov word [macode],0x1F80        ; 2 MB: CR36 code 100b, last page 31
+        jmp .try
+.n2:    cmp ax,32
+        jne .none
+        cmp byte [chip],CHIP_T64VP
+        je .m4
+        cmp byte [chip],CHIP_T64UVP
+        je .m4
+        cmp byte [chip],CHIP_T64
+        jne .none
+        RC 0x36
+        and al,0x0C
+        cmp al,0x0C                     ; fast page: 4 MB possible on a Trio64 (T64-MEM-3)
+        jne .none
+.m4:    mov word [macode],0x3F00        ; 4 MB: CR36 code 000b, last page 63
+        jmp .try
+.none:  SKIPL C_S3,'Memory above TotalMemory (POST sizing)','no larger size on this chip and memory'
+        ret
+.try:   TB C_S3,'Memory above TotalMemory (POST sizing)'
+        call flush
+        mov bx,0x101
+        call setm
+        cmp ax,0x004F
+        je .set
+        call tdots
+        PS '4F02 101h failed'
+        FAILB 2
+        jmp .end
+.set:   RC 0x36
+        mov [ma36],al
+        RC 0x31
+        mov [ma31],al
+        RC 0x6A
+        mov [ma6a],al
+        RS 0x0A
+        mov [masra],al
+        mov dx,0x3C4
+        mov ah,[masra]
+        cmp byte [macode],0             ; 4 MB: SRA bit 6 = 1 (pin 50 RAS1)
+        jne .s36
+        or ah,0x40
+        mov al,0x0A
+        out dx,ax
+.s36:   mov dx,0x3D4
+        mov ah,[ma36]
+        and ah,0x1F
+        or ah,[macode]
+        mov al,0x36
+        out dx,ax
+        mov ah,[ma31]
+        or ah,0x09                      ; enhanced mapping, the page from CR6A
+        mov al,0x31
+        out dx,ax
+        push es
+        mov ax,0xA000
+        mov es,ax
+        mov ah,[macode+1]               ; the last page: pattern A
+        call .page
+        mov dword [es:0],~0x5AA5C33C
+        mov dword [es:4],~0x0FF0E11E
+        mov ah,[macode+1]               ; the last page of the size found: pattern B
+        inc ah
+        shr ah,1
+        dec ah
+        call .page
+        call .wb
+        xor ah,ah                       ; page 0: pattern B
+        call .page
+        call .wb
+        mov byte [maok],0
+        mov ah,[macode+1]
+        call .page
+        cmp dword [es:0],~0x5AA5C33C
+        jne .rd
+        cmp dword [es:4],~0x0FF0E11E
+        jne .rd
+        mov ah,[macode+1]
+        inc ah
+        shr ah,1
+        dec ah
+        call .page
+        call .isb
+        jne .rd
+        xor ah,ah
+        call .page
+        call .isb
+        jne .rd
+        mov byte [maok],1               ; the larger size holds
+.rd:    mov ah,[macode+1]               ; zero the three pages
+        call .page
+        call .w0
+        mov ah,[macode+1]
+        inc ah
+        shr ah,1
+        dec ah
+        call .page
+        call .w0
+        xor ah,ah
+        call .page
+        call .w0
+        pop es
+        mov dx,0x3D4                    ; put back CR36, CR6A, CR31, SRA
+        mov al,0x36
+        mov ah,[ma36]
+        out dx,ax
+        mov al,0x6A
+        mov ah,[ma6a]
+        out dx,ax
+        mov al,0x31
+        mov ah,[ma31]
+        out dx,ax
+        mov dx,0x3C4
+        mov al,0x0A
+        mov ah,[masra]
+        out dx,ax
+        call tdots
+        movzx eax,word [banks]
+        shl eax,6
+        call pdec
+        PS 'KB found, '
+        movzx eax,word [banks]
+        shl eax,7
+        call pdec
+        PS 'KB tried: '
+        cmp byte [maok],1
+        je .holds
+        PS 'absent'
+        jmp .end
+.holds: PS 'holds'
+        FAILB 1
+.end:   mov ax,3
+        int 0x10
+        call unlock
+        call tend
+        ret
+.page:  mov dx,0x3D4                    ; CR6A = AH
+        mov al,0x6A
+        out dx,ax
+        ret
+.wb:    mov dword [es:0],0x5AA5C33C
+        mov dword [es:4],0x0FF0E11E
+        ret
+.w0:    mov dword [es:0],0
+        mov dword [es:4],0
+        ret
+.isb:   cmp dword [es:0],0x5AA5C33C     ; ZF = 1: pattern B
+        jne .r
+        cmp dword [es:4],0x0FF0E11E
+.r:     ret
 
 ; AL = SR12 (DCLK N and R) -> CF=1 when it holds a reserved R code: on the Trio64V2 ([r3bit]) bit 7 is
 ; the third R bit and only 100b (divide by 16) of the codes with bit 7 set is defined (Trio64V2
@@ -1788,7 +1967,7 @@ gt_765  db '765',0
 ; gskips: one SKIP line for each group /G leaves out. Keeps no registers.
 gskips: test byte [groups],G_POST
         jnz .1
-        SKIPL C_S3,'Group post: chip ID, POST state, MCLK, SR1A, subsystem ID','not selected (/G)'
+        SKIPL C_S3,'Group post: chip ID, POST state, memory size, MCLK, SR1A, subsystem ID','not selected (/G)'
 .1:     test byte [groups],G_CORE
         jnz .2
         SKIPL C_S3,'Group core: engine fill, planar scroll 6Ah','not selected (/G)'
@@ -5352,6 +5531,12 @@ wrapi   db 0                            ; the 4F07 wrap offset under test
 align 4
 wrapofs times 3 dd 0                    ; the 4F07 wrap start offsets
 wrapcur dd 0                            ; the start under test
+macode  dw 0                            ; memabove: CR36 bits 7-5 code (low), last page (high)
+ma36    db 0                            ; memabove: CR36, CR31, CR6A, SRA as found
+ma31    db 0
+ma6a    db 0
+masra   db 0
+maok    db 0                            ; memabove: 1 = the larger size holds
 ppbanks dw 0                            ; the planar bank count (window pages per plane)
 ppmask  db 0                            ; the CR6A bank field mask (5 bits up to 2 MB, 6 with 4 MB)
 ppcr    dd 0                            ; planar pages: banks with CR6A not bank*4

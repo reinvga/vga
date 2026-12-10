@@ -1352,6 +1352,7 @@ NEG_CONTROLS: list[tuple[str, str, str, str, str, str]] = [
     ('s3tests', 'post', '@mclkfast', r'MCLK SR10 SR11 kHz/chip max', r'WARN 02', ''),
     ('s3tests', 'post', '@mclkvco', r'MCLK PLL \(SR10/SR11\)', r'FAIL 0001', ''),
     ('s3tests', 'post', 'AX=4F02', r'Setup: S3 baseline|Cleanup: VRAM zeroed', r'FAIL.*', ''),
+    ('s3tests', 'post', '@memsmall', r'Memory above TotalMemory', r'FAIL 0001', ''),
     ('s3tests', 'post', 'AH=00', r'Mode 03 after all tests', r'FAIL.*', ''),
     # core, vgamodes, pass2: the S3 extensions left on after a standard mode set
     ('s3tests', 'core', 'AH=07', r'Planar scroll S3 6Ah', r'FAIL.*', ''),
@@ -1444,6 +1445,19 @@ def _neg_romsum(m: Machine, hits: list[int]) -> None:
     hits[0] += 1
 
 
+def _neg_memsmall(m: Machine, hits: list[int]) -> None:
+    """@memsmall: a card with more memory than POST found (S3TESTS 'Memory above TotalMemory'): on a
+    larger model CR36 bits 7-5 = 110b (1 MB) after POST, as a ROM whose sizing found too little leaves
+    them, and 4F00h's TotalMemory follows; on the 1 MB model the card's memory doubled behind the
+    1 MB that POST found."""
+    if Machine.vram == 1:
+        m.sync()
+        m.vram.extend(bytes(len(m.vram)))
+    else:
+        m.r['crtc'][0x36] = m.r['crtc'].get(0x36, 0) & 0x1F | 0xC0
+    hits[0] += 1
+
+
 def _neg_ah14(m: Machine, hits: list[int]) -> None:
     """@ah14: AH=14h returns at once with BX changed (VALIDATE: registers kept, BX = 1234h)."""
     _neg_noop(m, {'ah': 0x14}, {'bx': 0x4321}, hits)
@@ -1470,7 +1484,7 @@ def _neg_modex(m: Machine, hits: list[int]) -> None:
 
 
 NEG_FIXTURES: dict[str, Callable[[Machine, list[int]], None]] = {
-    'romsum': _neg_romsum, 'ah14': _neg_ah14, 'pel': _neg_pel, 'modex': _neg_modex,
+    'romsum': _neg_romsum, 'ah14': _neg_ah14, 'memsmall': _neg_memsmall, 'pel': _neg_pel, 'modex': _neg_modex,
     '4f00past': _neg_past(0x4F00, 600), '4f01past': _neg_past(0x4F01, 256),
     'mclkfast': _neg_seq(0x27, 0x59),       # 72.4 MHz: above every chip's MCLK limit and the 70 MHz board policy
     'mclkvco': _neg_seq(0x63, 0x7F),        # VCO 14.318 * 129 / 5 = 369 MHz, above the PLL range; MCLK 46 MHz
@@ -7820,6 +7834,8 @@ EXPECTED_SKIP = {
     's3tests.*.fifo_m_of_the_planar_and_text_modes: the VGA memory path, not this bound':
         'the FIFO M bound is for the packed and direct colour modes',
     '*.planar_102h_pages*: no page past 256 KB/plane (4F00)': '102h has no second page with 1 MB',
+    's3tests.post.s3.memory_above_totalmemory_post_sizing: no larger size on this chip and memory':
+        'no larger size to probe: 4 MB, or 2 MB of EDO memory on a Trio64 (T64-MEM-3)',
     # what the ROM does not have yet
     'validate.vesafn*.banked_window_and_lfb_same_memory: no linear frame buffer in 101h (4F01)':
         'no linear frame buffer (issue #224)',

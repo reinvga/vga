@@ -153,7 +153,7 @@ S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 | `/Q` | skip the 2 MB video memory test |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
-| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; in `765` also the Streams Processor registers after POST and after the mode sets, below; one SKIP line on another chip) |
+| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, the memory above TotalMemory, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; in `765` also the Streams Processor registers after POST and after the mode sets, below; one SKIP line on another chip) |
 | `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
 | `/H`, `/?` | the help |
 
@@ -191,6 +191,18 @@ every chip but the Trio64V2:
   ([return/dirty-side-questions.md](return/dirty-side-questions.md)); the WARN stays until that
   question is answered. The emulator test `s3tests_s3numbers` checks each bit with faults on the
   INT 10h entry.
+
+Memory above TotalMemory (issue #331): the first line of the `post` group's second phase, `Memory
+above TotalMemory (POST sizing)`. The VRAM test stops at 4F00h's TotalMemory, so a ROM that sized a
+2 MB card as 1 MB passed every line. In mode 101h S3TESTS sets the next larger size in CR36 bits 7-5
+(T32/64 7.1; for 4 MB SRA bit 6 = 1) and tests its last 64 KB page as POST does (spec A POST-16):
+pattern A there, its complement in the last page of the size found and in page 0, then all three read
+back through CR6A. FAIL 01: the larger size holds, the card has memory the ROM did not find. FAIL 02:
+4F02h 101h failed. PASS: the page is absent or wraps. The line gives the size found and the size
+tried. CR36, SRA, CR31 and CR6A are put back, the pages zeroed and mode 03h set. 2 MB is tried above
+1 MB, and 4 MB above 2 MB on a Trio64 with fast page memory (T64-MEM-3) and on a Trio64V+ or UV+
+(POST-48); otherwise, and at 4 MB, a SKIP line. The emulator's negative control (`@memsmall`)
+leaves CR36 at 1 MB after POST, or doubles the model's memory behind a 1 MB POST.
 
 Graphics engine fill speed (issue #157): two INFO lines in the `core` group, `Engine fill: column,
 4 KB apart` and `Engine fill: row, one run`, each with the MCLKs a pixel, the time of the best of
