@@ -24,6 +24,11 @@ so the LFB lines and the banked write throughput stay with the hardware runs.
 
 Tests
   post             the ROM initialises and hooks INT 10h into C000
+  memsize_bank     (emulator only) POST after a warm boot that left bank 31 or 63 in the old bank fields
+                   (CR35, CR51): the card's size still found (issue #355; EXPECTED_FAIL until the fix)
+  validate_whole   VALIDATE whole (no /G), as RUNTESTS.BAT runs it, against VALIDATE /G of each group on
+                   machines of their own: the same result lines with the same statuses (issue #331)
+  s3tests_whole    the same for S3TESTS
   mclk_build       build.py --mclk (make MCLK=): the POST-23 examples 50, 54.9, 60, 69.8 and 70 MHz each
                    build an image whose POST loads the SR10/SR11 of that table and signs on with the
                    clock, SRA bit 7 (2-MCLK CPU writes) after POST and after mode 12h 1 at 50 and 54.9
@@ -1230,6 +1235,25 @@ GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS 
                'pass2': '--- Pass 2:'}
 
 
+def t_memsize_bank(c: Ctx) -> str:
+    """Issue #355: a warm boot that left a program's bank in the old bank fields (CR35 bits 3-0 = 0Fh,
+    CR51 bits 3-2 = 01b or 11b: bank 31 or 63) before POST: on 1 and 2 MB EDO, 2 MB fast page and
+    4 MB fast page cards CR36 bits 7-5 must still be the card's size (POST-15). POST's memory test
+    selects its pages through CR6A, and while CR6A is 0 the chip takes the page from those fields."""
+    rc = rom_test.Ctx(c.rom, None)
+    bad = []
+    for mb, fpm in ((1, False), (2, False), (2, True), (4, True)):
+        for cr51 in (0x04, 0x0C):
+            def warm(m: Any, cr51: int = cr51) -> None:
+                m.r['crtc'].update({0x35: 0x0F, 0x51: cr51})
+            m = rom_test._memsize_post(rc, mb, fpm, warm)
+            got = {6: 1, 4: 2, 0: 4}.get(m.r['crtc'].get(0x36, 0) >> 5, 0)
+            if got != mb:
+                bad.append('%d MB %s, CR51 %02Xh: %d MB found' % (mb, 'fast page' if fpm else 'EDO', cr51, got))
+    check(not bad, 'CR35 = 0Fh before POST: ' + '; '.join(bad))
+    return '8 cards'
+
+
 def t_tool_summary(c: Ctx) -> str:
     """tool_summary (Machine.on_exit) on runs of VALIDATE and S3TESTS /G post: the runs as they are
     pass it, and each fault fails it (issue #331): a summary count one off (Passed, Failed, Warnings,
@@ -1585,6 +1609,43 @@ def t_negctl_table(c: Ctx) -> str:
     check(not missing, 'INT 10h functions without a no-op row or a reason: %s' % missing)
     check(not both, 'a no-op row and a reason in NEG_NOOP_OK: %s' % both)
     return '%d rows, %d functions with a no-op row' % (len(NEG_CONTROLS), len(noops))
+
+
+def tool_lines(c: Ctx, com: bytes, tool: str, args: str, save: str) -> dict[str, set[str]]:
+    """One run of tool (VALIDATE or S3TESTS) with args on a machine of its own: {line name: the
+    statuses it had} of its result lines, the SKIP lines of groups left out not counted."""
+    m = c.machine()
+    if tool == 's3tests' and Machine.chip == 'vplus':
+        m.attach_streams(STREAMS_STB_POWER_ON)
+    r = m.run_com(com, args, max_insn=12_000_000_000)
+    c.save(save, r)
+    check(r.exit and r.exit[0] == 'exit', '%s %s did not end: %s' % (tool.upper(), args, r.exit))
+    out: dict[str, set[str]] = {}
+    for _, name, st, _ in validate_results(GROUP_SKIP.sub('', r.stdout.decode('latin1'))):
+        out.setdefault(name, set()).add(st)
+    return out
+
+
+def t_tool_whole(c: Ctx, tool: str) -> str:
+    """<tool>_whole (issue #331): VALIDATE or S3TESTS run whole (no /G), as RUNTESTS.BAT runs them,
+    against the same tool run one group at a time (/G, each on a fresh machine): every result line of
+    the one is in the other, with the same statuses. A line that differs shows a group whose result
+    depends on what an earlier group left (or a test the group runs miss)."""
+    tn = tool.upper()
+    com = c.tool(tn + '.COM')
+    whole = tool_lines(c, com, tool, '/S', '%s-WHOLE' % tn)
+    groups: dict[str, set[str]] = {}
+    for g in TOOL_GROUPS[tool]:
+        for name, st in tool_lines(c, com, tool, '/S /G %s' % g, '%s-WHOLE-G-%s' % (tn, g.upper())).items():
+            groups.setdefault(name, set()).update(st)
+    only_whole = sorted(set(whole) - set(groups))
+    only_groups = sorted(set(groups) - set(whole))
+    differ = sorted(n for n in set(whole) & set(groups) if whole[n] != groups[n])
+    check(not (only_whole or only_groups or differ),
+          '%s whole against /G: only whole %s; only in the group runs %s; statuses differ %s'
+          % (tn, only_whole[:4], only_groups[:4],
+             ['%s %s/%s' % (n, sorted(whole[n]), sorted(groups[n])) for n in differ[:4]]))
+    return '%d lines, the same whole and by group' % len(whole)
 
 
 def t_validate_groups(c: Ctx) -> str:
@@ -8031,7 +8092,7 @@ CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('dmt_timings', t_dmt_timings), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
+         ('tool_summary', t_tool_summary), ('memsize_bank', t_memsize_bank), ('validate_groups', t_validate_groups), ('validate_whole', lambda c: t_tool_whole(c, 'validate')), ('s3tests_whole', lambda c: t_tool_whole(c, 's3tests')), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
          ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('vbe_ddc_more', t_vbe_ddc_more), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
@@ -8063,6 +8124,8 @@ TESTS += [('negctl_table', t_negctl_table)] + NEG_TESTS
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
 # like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. One now: S3M-7's 4F03h.
 EXPECTED_FAIL = {
+    'memsize_bank': 'issue #355: POST sizes the memory with a warm boot\'s bank still in CR35/CR51 (the old bank '
+                    'fields), so a 2 MB card is found as 1 MB and a 4 MB card as 2 MB; to fix in the ROM',
     'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, owner decision S3-2XX-2 of 5 December '
                                 '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
                                 'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
@@ -8131,7 +8194,8 @@ TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean', 'dmt_timings': 'vbe emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
-    'tool_summary': 'tools cleanroom clean', 'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
+    'tool_summary': 'tools cleanroom clean', 'memsize_bank': 'rom emu vram cleanroom clean', 'validate_groups': 'rom vga tools card cleanroom clean',
+    'validate_whole': 'rom vga vbe tools card vram cleanroom clean', 's3tests_whole': 'rom s3 vbe tools card vram cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe tools card vram cleanroom clean', 'validate_vbe': 'vbe card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
     'validate_vesa_text': 'vbe card vram cleanroom clean',
     'validate_bench': 'vbe tools card vram cleanroom clean',

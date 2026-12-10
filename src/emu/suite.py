@@ -16,8 +16,8 @@ test runs once, with --rom on the model --chip names (764p, the default), the Tr
 the 764 group, and only the 765 groups run on the Trio64V+ model, with the --rom765 image when given
 (else --rom): 765, the tests whose result depends on the chip; 765_rom and 765_tools, the tests that
 run the ROM's code (POST, INT 10h, VBE, the modes) alone and through VALIDATE and S3TESTS, since the
-86c765.vbi code is at other addresses than 86c764.vbi's. Each group of VRAM_GROUPS (764_1mb, 765_1mb)
-runs the tests whose result depends on the memory size once more, with --vram 1, on its chip. At most --at-once processes run at a time (default: the number of
+86c765.vbi code is at other addresses than 86c764.vbi's. Each group of VRAM_GROUPS (764_1mb, 765_1mb, 764_4mb, 765_4mb)
+runs the tests whose result depends on the memory size once more, with --vram 1 or 4, on its chip. At most --at-once processes run at a time (default: the number of
 cores, 4 on a four-core machine), each with tests.py -j 1; a process that ends lets the next one start
 at once. They start the slowest first (SECONDS), so that a long one does not start last and hold up
 the end. Each process writes its own output, <out>/<name>.txt (stdout and stderr), and its tool
@@ -44,7 +44,8 @@ REST_PARTS = {
     'validate_pass2': ('validate_pass2',),
     'validate_vga': ('validate_vga',),
     'validate_runs': ('tool_summary', 'validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench'),  # the other VALIDATE runs
-    's3tests_runs': ('s3tests_nochip', 's3tests_vlog', 's3tests_vbe', 's3tests_winb'),       # and S3TESTS runs
+    's3tests_runs': ('s3tests_nochip', 's3tests_vlog', 's3tests_vbe', 's3tests_winb', 's3tests_whole'),  # and S3TESTS runs
+    'validate_whole': ('validate_whole',),                         # VALIDATE whole against /G (issue #331)
     'vgatest': ('vgatest',),                                       # IBM's VGATEST
     'vgalog_post': ('vgalog_post',),                               # VGALOG's POST trace
     'vbeshow': ('vbeshow', 'vgalog_trace'),                        # the other long tool runs
@@ -77,7 +78,11 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
     '765': ('765', ('engine_init', 'vbe_ddc_more'),
             ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'ddcread', 'vbe_ddc', 's3tests_ddcprobe', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
              'rom.signon', 'rom.memsize', 'rom.vbe_fifo_m', 's3tests.765', 's3tests.765_1mb', 'streams_kept', 's3tests_streams_drift',
-             's3tests_streams_none', 'negctl.s3tests.765', 'negctl.validate.vesafn')),
+             's3tests_streams_none', 'negctl.s3tests.765', 'negctl.validate.vesafn', 's3tests_whole', 'memsize_bank')),
+    # the 86C764X (CR2F 20h, the DSP-3364P) on 86c764.vbi: the tests whose result depends on the chip
+    # model (issue #331: CI ran no 764X before; the whole suite on it gave the 764p results)
+    '764x': ('764x', (), ('rom.signon', 'rom.memsize', 'rom.post_state', 'rom.vbe_fifo_m', 's3tests.post', 's3tests.764',
+                          'sr8_readback', 's3tests_mclk_board', 's3tests_cr54_reserved', 's3tests_whole')),
     # The 86c765.vbi image's own build: its data (the fonts, the mode and parameter tables, the
     # last 13 KB) is where 86c764.vbi has it, but the CHIP_765 code early in POST (post/chip.inc)
     # moves nearly every routine after it, so the tests that run the ROM's code run once more on
@@ -93,7 +98,8 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
                   ('validate.post', 'validate.core', 'validate.vgamodes', 'validate.biosfn', 'validate.vesafn',
                    's3tests.post', 's3tests.core', 's3tests.vgamodes', 's3tests.vesafn')),
 }
-# The tests whose result depends on the video memory size, run once more at 1 MB (tests.py --vram 1)
+# The tests whose result depends on the video memory size, run once more at 1 MB (tests.py --vram 1),
+# and at 4 MB (the groups at the end),
 # on each image, besides their run at the size the suite is given (issue #331: the whole suite at 1 MB
 # found tests that assumed 2 MB): the VBE functions and the window banks, CR31 by mode, the sign-on,
 # the pixel clock loads and the BIOS output in the VESA modes the memory offers, the engine model,
@@ -105,6 +111,14 @@ VRAM_GROUPS: dict[str, tuple[str, int, tuple[str, ...]]] = {     # group: (chip,
                             'validate_vbe', 'validate_vesa_text', 's3tests_override')),
     '765_1mb': ('765', 1, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.vplus', 'rom.dclk_load', 'engine_model',
                            'int10.vesa_output', 'validate_vbe', 'validate_vesa_text', 's3tests_override')),
+    # and at 4 MB (issue #331: CI ran nothing at 4 MB; the whole suite at 4 MB differs from 2 MB in
+    # these and in rom.post_state, SRA bit 6 for 4 MB)
+    '764_4mb': ('764p', 4, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.dclk_load', 'rom.post_state', 'engine_model',
+                            'int10.vesa_output', 'validate_vbe', 'validate_vesa_text', 's3tests_override',
+                            's3tests.post', 'validate.vesamodes', 's3tests.vesamodes')),
+    '765_4mb': ('765', 4, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.vplus', 'rom.dclk_load', 'rom.post_state',
+                           'engine_model', 'int10.vesa_output', 'validate_vbe', 'validate_vesa_text', 's3tests_override',
+                           's3tests.post')),
 }
 # tests of the other chips' groups that a 765 group leaves out: rom.signon_chips runs every chip
 # model on the one image (its own loop), so a second run on 86c765.vbi adds nothing
@@ -117,7 +131,7 @@ SECONDS = {'vgatest': 120, '765': 20, '765_rom': 70, '765_tools': 25, '764': 35,
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
            'validate.post': 1, 'validate.bench': 1, 'validate.bench_1mb': 1}
-SECONDS.update({'negctl_vgamodes': 40, 'negctl_biosfn': 46, 'negctl_runs': 60, '764_1mb': 16, '765_1mb': 23, 's3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
+SECONDS.update({'validate_whole': 140, '764x': 40, '764_4mb': 40, '765_4mb': 30, 'negctl_vgamodes': 40, 'negctl_biosfn': 46, 'negctl_runs': 60, '764_1mb': 16, '765_1mb': 23, 's3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 

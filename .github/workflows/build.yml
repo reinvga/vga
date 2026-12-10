@@ -179,8 +179,9 @@ jobs:
   # (suite.py --rom765), the tests of the ROM's code (POST, INT 10h, VBE, the modes; VALIDATE and
   # S3TESTS on the standard modes and BIOS functions) on that image too, in the 765_rom and
   # 765_tools groups, and the Trio64-only tests in the 764 group (suite.py CHIP_GROUPS); the tests
-  # whose result depends on the memory size once more at 1 MB on each image, in the 764_1mb and
-  # 765_1mb groups (suite.py VRAM_GROUPS); the
+  # whose result depends on the memory size once more at 1 MB and at 4 MB on each image, in the
+  # 764_1mb, 765_1mb, 764_4mb and 765_4mb groups (suite.py VRAM_GROUPS); the chip model tests on the
+  # 86C764X model in the 764x group; VALIDATE and S3TESTS whole against their /G runs; the
   # table of the groups at the end of the output shows which group a failure is in.
   emu-suite:
     name: emu-suite (video bios)

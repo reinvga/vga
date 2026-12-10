@@ -87,8 +87,14 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 - The tests whose result depends on the video memory size (`VRAM_GROUPS` in suite.py: the VBE
   functions, CR31 by mode, the sign-on, the clock loads, the BIOS output in the VESA modes, the
   engine model, VALIDATE's VESA text modes, S3TESTS `/O`) run once more at 1 MB (`--vram 1`), on
-  each image: the `764_1mb` and `765_1mb` groups. The rest of the suite runs at 2 MB only; the
+  each image: the `764_1mb` and `765_1mb` groups; and at 4 MB (`--vram 4`) with POST's state and
+  S3TESTS `post`: the `764_4mb` and `765_4mb` groups. The rest of the suite runs at 2 MB only; the
   VALIDATE and S3TESTS groups of the VESA modes have their own `_1mb` runs.
+- The `764x` group runs the tests whose result depends on the chip model on the 86C764X model
+  (`--chip 764x`, CR2F = 20h, the DSP-3364P).
+- `validate_whole` and `s3tests_whole` run each tool whole, as RUNTESTS.BAT does, and compare every
+  result line with the runs of one group at a time (`/G`): a group whose result depends on what
+  another group left shows there (issue #331).
 - It splits the tests over several emulator processes: each VALIDATE and S3TESTS test group
   (`validate.<tag>`, `s3tests.<tag>`, `/G <tag>`) in one of its own, the longest other tests alone
   or in small parts (`REST_PARTS`), and the rest in one more. It runs as many of them at a time as
