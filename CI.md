@@ -43,11 +43,14 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 | --- | --- | --- | --- |
 | typecheck | | `make typecheck`: mypy and the function length check ([python-conventions.md](python-conventions.md)) | |
 | tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
-| rom | | ROM version check, `make vbios`, `make vbios-test` | `rom-<version>-<shortsha>.zip` |
+| rom | | ROM version check, `make vbios` | `rom-<version>-<shortsha>.zip` |
 | emu-suite (video bios) | tools, rom | the emulator suite on the two zips above | `emu-suite` (output and logs) |
 
 - typecheck, tools and rom run side by side; emu-suite waits for tools and rom. A mypy error or a
   function over 120 lines fails typecheck, and so the build.
+- rom does not run `make vbios-test`: the emulator suite has every rom_test.py test as
+  `rom.<name>`, on 86c764.vbi with the Trio64 model and on 86c765.vbi with the Trio64V+ model (the
+  765_rom group), so emu-suite runs them on the zip rom published.
 - The tools version comes from [src/tools/common/version.inc](src/tools/common/version.inc), the ROM
   version from `VERSION` in [src/rom/build.py](src/rom/build.py). Each zip name carries the version
   and the 8-digit SHA its contents print. For the ROM that is the last commit that changed src/rom,

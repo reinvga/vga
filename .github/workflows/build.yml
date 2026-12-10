@@ -4,11 +4,11 @@
 # python-conventions.md; an error fails the build. tools builds the DOS tools
 # (make build/TOOLS.ZIP) and publishes them as
 # tools-<version>-<shortsha>.zip; rom builds the VBIOS (make vbios: build/video/rein/86c764.vbi for
-# the Trio64 and 86c765.vbi, with VBE/DDC, for the Trio64V+), runs them in the emulator (make
-# vbios-test: rom_test.py, 86c764.vbi with the Trio64 model, 86c765.vbi with the Trio64V+ model) and
-# publishes rom-<version>-<shortsha>.zip: the two ROMs (each image in both halves) with
-# Gil's font notice, COPYLEFT.TXT, and FONTS.TXT (which
-# glyphs are his and which are our modification), as the font licence asks. Both zips are uploaded
+# the Trio64 and 86c765.vbi, with VBE/DDC, for the Trio64V+) and publishes
+# rom-<version>-<shortsha>.zip: the two ROMs (each image in both halves) with Gil's font notice,
+# COPYLEFT.TXT, and FONTS.TXT (which glyphs are his and which are our modification), as the font
+# licence asks. rom does not test them: emu-suite runs every rom_test.py test (make vbios-test) on
+# both images, as tests.py rom.<name>, so a run here would repeat it. Both zips are uploaded
 # as they are (not zipped again). emu-suite then runs the emulator suite, src/emu/tests.py, on
 # those two artifacts, through src/emu/suite.py (each VALIDATE and S3TESTS test group in a process of its own,
 # the Trio64-only tests in the 764 group, and on the Trio64V+ model with 86c765.vbi the tests that
@@ -120,9 +120,6 @@ jobs:
           tar xzmf "$NASM_TGZ"   # -m: unpacked now, so make sees nasm/ as newer than the tarball
           nasm/nasm-3.02/nasm -v | grep -q 'version 3\.02'
 
-      - name: Install the emulator dependencies
-        run: pip install .
-
       # a pull request that changes src/rom raises the ROM version (make rom-bump, src/rom/CLAUDE.md);
       # its Markdown files are notes, not ROM code, and do not count
       - name: Check the ROM version
@@ -142,11 +139,6 @@ jobs:
 
       - name: Build the VBIOS
         run: make vbios FONTZIP="$FONT_ZIP"
-
-      # rom_test.py on the Trio64 model, then on the Trio64V+ model (--chip 765): the V+ rows of POST
-      # (POST-44 to POST-50)
-      - name: Run the emulator tests
-        run: make vbios-test
 
       # the ROM and its notices in one flat zip; the version a.b.c and the 8-digit short SHA are the
       # ones the sign-on shows (reinVGA-<version>-<sha>, src/rom/build.py)
