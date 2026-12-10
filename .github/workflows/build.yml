@@ -192,6 +192,7 @@ jobs:
     name: emu-suite (video bios)
     needs: [tools, rom]
     runs-on: bigger
+      group: Default
     steps:
       - uses: actions/checkout@v7
 
