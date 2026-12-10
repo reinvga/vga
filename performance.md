@@ -89,3 +89,35 @@ The dirty side answered Q-2026-12-01-4 in the cleanroom export of 4 December 202
 57 MHz. At the default 54.89 MHz the bit is on. No build loads an MCLK from 55 to 57 MHz (POST-23,
 decision MCLK-SKIP), where the data book asks for SR15 bit 7 with the bit when linear addressing
 is used.
+
+## DRAM timing: no headroom on any test card (issues #186, #294)
+
+The DRAM timing is the board's: POST keeps the strap (spec A POST-18), and nothing in the ROM writes
+CR68, CR58 bit 7 or MM81EC. On every card we have, the strapped timing already uses the DRAM
+close to its minimums at our memory clock, so a shorter setting would run the parts out of spec.
+Times below are at 54.89 MHz, 18.2 ns per MCLK. CR68 bit 2 gives a RAS low time of 4.5 or 3.5
+MCLKs, bit 3 a precharge of 3.5 or 2.5 MCLKs. On the Trio64V+, MM81EC bit 15 shortens RAS low to 2.5
+MCLKs and bit 16 the precharge to 1.5 MCLKs. CR58 bit 7 moves 0.5 MCLK from precharge to RAS low
+and leaves the cycle as long as it was (db018 7.3, CR58, CR68, MM81EC; T32/64 Table 5-2).
+
+- **ECS VI-940 (86C764-P, 1 MB)**, Mitsubishi M5M44260CXX-7 (70 ns fast page): strap CR68 = 00h,
+  RAS low 82 ns, precharge 64 ns. Each shorter CR68 setting puts RAS low (64 ns) or precharge
+  (45 ns) below the part's minimums, although the test image `c68b.vbi` ran clean and raised byte
+  reads 6-21 %. Byte reads stay 7-8 % below the stock ROM in 13h, 12h and the EGA modes (#186).
+- **STB Powergraph 64 and Hercules Terminator 64 (86C765)**, Mosel Vitelic V53C16258H50 (EDO,
+  50 ns: tRAS 50 ns, tRP 30 ns, tRC 90 ns) on both: strap CR36 bits 3-2 = 00b (1-cycle EDO) and
+  CR68 = FFh, already the fastest CR68 timing (RAS low 3.5 MCLKs = 64 ns, precharge 2.5 MCLKs =
+  46 ns, no CAS/OE stretch). MM81EC bit 15 (RAS low 46 ns) and bit 16 (precharge 27 ns) are out of
+  spec and were not run. Both would be in spec only at a memory clock of 50 MHz or less, which costs
+  more speed than they give. CR58 bit 7 (RAS low 73 ns, precharge 36 ns) is in spec but gave
+  nothing (#294, 10 December 2026, ROM 0.9.14, RAS294 with the bench helper RASTIME on the share):
+
+  | | STB 1 MB, strap / CR58 bit 7 | Hercules 2 MB, strap / CR58 bit 7 |
+  |---|---|---|
+  | S3TESTS engine fill, column 4 KB apart | 6.1 / 6.1 MCLK/px | 6.1 / 6.1 MCLK/px |
+  | S3TESTS engine fill, row | 1.2 / 1.2 MCLK/px | 1.2 / 1.2 MCLK/px |
+  | S3TESTS VRAM all banks | PASS / PASS | PASS / PASS |
+  | VIDSPEED, largest change in any video mode | 0.6 % | 0.9 % |
+
+  The engine fill times were equal to the tenth of a microsecond. VIDSPEED changed only in its last
+  digits, up or down.
