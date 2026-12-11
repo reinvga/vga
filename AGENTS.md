@@ -10,14 +10,14 @@ You can pass on questions and your rom to the dirty-side for their (filtered) fe
 The MANIFEST.txt and the crossing allowlist ([cleanroom-facts/s3/cleanroom/allowlist.md](cleanroom-facts/s3/cleanroom/allowlist.md))
 are made by the dirty side. You don't modify them, and a pull request never asks for a new file to be
 added there: the dirty side decides what crosses.
-You are restricted in what information you can use in your code.
+You are restricted in what information you can use in your code and documents.
 Everything in [standards/](standards/) and [datasheets/](datasheets/) is a clean source (owner's decision):
 the public standards (VESA, PCI, RBIL, VGADOC, VGATEST, the IBM reference, Ferraro and the articles
 about them) and the data books (the S3 chips, the card's DRAM). Some of these files are not tracked
 in git; read them from the main checkout.
 Third-party test programs are black boxes: the CGA Compatibility Tester
 (`../CGACompatibilityTester`), CT770R and X-VESA (`../X-VESA`) are run
-in 86Box on our ROM and judged by what they show. Their readme and documentation may be read; their
+in 86Box and real hardware on our ROM and judged by what they show. Their readme and documentation may be read; their
 source code never, not even to look up an option. Explain their results from the ROM, the
 specification and our emulator.
 
@@ -30,7 +30,7 @@ specification and our emulator.
   | Chip | Test cards |
   | --- | --- |
   | 86C764X, Trio64 PnP | ExpertColor DSP-3364P, 2 MB fast page, runs a 70 MHz memory clock (CR2F = 20h). Its strapping pins float too, a fault of that board: CR36, CR37 and CR68 change from boot to boot: 8Eh 0Eh 8Dh in most runs, 9Eh 7Fh FDh, 8Eh 0Fh 8Dh or 9Eh 3Fh 8Dh in others. Only VL-Bus bits (CR36 bit 4, CR37 bits 0 and 4) and monitor ID bits (CR37 bits 6-5, CR68 bits 6-4) change, none used on PCI; the DRAM timing in CR68 bits 3-0 stays Dh. CR69 bits 6-5 and CR6A bit 6, outside their address fields, follow the CR68 monitor ID bits (E0h C0h with FDh, 80h 80h with 8Dh) |
-  | 86C764-P, Trio64 | two ECS VI-940, 1 MB fast page (an early chip revision), and the ECS VI-941B, 2 MB fast page (a late revision); both read CR2F = 02h. The VI-941B leaves the strapping pins floating: CR36 bit 4, CR37 and the DRAM timing in CR68 bits 3-0 change from boot to boot (a fault of that board). The VI-940 floats too in some runs, in bits a PCI board does not use: CR36 bit 4 and CR37 bits 0 and 4 (VL-Bus) and CR37 bits 6-5 (monitor ID), CEh 0Bh, CEh 0Ah, DEh 2Bh, DEh 7Bh or DEh 3Bh; the memory size and type in CR36 (1 MB fast page) and CR68 = 00h stay the same |
+  | 86C764-P, Trio64 | two ECS VI-940, 1 MB fast page (an early chip revision), and the ECS VI-941B, 2 MB fast page (a late revision); both read CR2F = 02h. The VI-941B leaves the strapping pins floating: CR36 bit 4, CR37 and the DRAM timing in CR68 bits 3-0 change from boot to boot (a fault of that board). The VI-940 floats too in some runs, in bits a PCI board does not use: CR36 bit 4 and CR37 bits 0 and 4 (VL-Bus) and CR37 bits 7-5 (monitor ID), CEh 0Bh, CEh 0Ah, DEh 2Bh, DEh 7Bh, DEh 3Bh or DEh FBh; the memory size and type in CR36 (1 MB fast page) and CR68 = 00h stay the same |
   | 86C765, Trio64V+ | STB Powergraph 64 (CR2F 41h, PCI rev 40h), 1 MB from run 765_011 on (CR36 = D2h; 2 MB, CR36 = 92h, in the runs before): it stays at 1 MB, the project's only 1 MB Trio64V+, to test that case on the card. Hercules Terminator 64 (CR2F 54h), 2 MB. |
   | 86C775, Trio64V2/DX (and the 86C785 GX) | Gainward GW503A (board ICUVGA-GW503A, 2 MB EDO 40 ns, PCI 5333:8901) and ST775C rev C (1 MB EDO) |
 
@@ -61,7 +61,7 @@ before opening a file in it (an agent that reads a file there loads it automatic
   and CI runs it.
 
 Builds require NASM. 
-The NASM 3.0.2 version we use is available from ../nasm/ from the repo.
+The NASM 3.0.2 version we use is available from ../nasm/ from the repo, and from the ci_tools build artefact on Github.
 
 ## Bench results
 New results from running tests on physical graphics cards are in /srv/dosshare/rein/results
@@ -163,4 +163,4 @@ What the agent must do:
 
 Github integration:
 
-gh pr edit fails on GitHub's deprecated classic-projects field, so use the REST API.
+gh pr edit fails on GitHub's deprecated classic-projects field, so use the Github REST API instead.
