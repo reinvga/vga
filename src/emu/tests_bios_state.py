@@ -6,10 +6,9 @@ display and how it saves and restores the video state. 4F04h is bios.vbe.
 tests.py runs these tests (its header: every group, the options, how CI splits them).
 
 Tests
-  bios.state.ah1b_03h
-      AH=1Bh: the state block in mode 03h (Ralf Brown's list, table 00040)
   bios.state.ah1b
-      AH=1Bh: the static functionality table, BX other than 0, exactly 64 bytes, a buffer
+      AH=1Bh: the static functionality table, the alternate DCC in mode 03h (26h = 00h; the
+      rest of the state block is bios.mode.ibm_registers), BX other than 0, exactly 64 bytes, a buffer
       that wraps at FFFFh, the scan line code at 200/350/400 lines, the character blocks
       and the save pointer state, the sequencer and CRTC indexes as found
   bios.state.ah1c
@@ -51,28 +50,10 @@ from vgaemu import Machine
 from testkit import Ctx, RomCtx, RomTest, TestFn, bda, check, ega64
 
 
-def t_int10_state(c: Ctx) -> None:
-    """AH=1Bh in mode 03h: AL = 1Bh and the state block (Ralf Brown's list, table 00040; offset 22h
-    holds the rows, 25, as IBM's state blocks do: bios-rules B1B-4)."""
-    m = c.machine()
-    m.int10(0x0003)
-    r = m.int10(0x1B00, bx=0, es=0x0800, di=0)
-    check(r['ax'] & 0xFF == 0x1B, 'AH=1Bh: AL %02Xh, not supported' % (r['ax'] & 0xFF))
-    b = m.mem(0x8000, 64)
-    got = {'mode': b[4], 'columns': struct.unpack_from('<H', b, 5)[0], 'rows': b[0x22],
-           'char height': struct.unpack_from('<H', b, 0x23)[0], 'DCC': b[0x25],
-           'alternate DCC': b[0x26], 'colours': struct.unpack_from('<H', b, 0x27)[0], 'pages': b[0x29], 'scan lines code': b[0x2A]}
-    want = {'mode': 3, 'columns': 80, 'rows': 25, 'char height': 16, 'DCC': 8, 'alternate DCC': 0, 'colours': 16,
-            'pages': 8, 'scan lines code': 2}
-    bad = ['%s %d (expected %d)' % (k, got[k], v) for k, v in want.items() if got[k] != v]
-    check(not bad, 'state block: ' + ', '.join(bad))
-    off, seg = struct.unpack_from('<HH', b, 0)
-    check(m.mem(seg * 16 + off, 1)[0] & 0x08, 'static functionality table %04X:%04X: mode 03h not listed' % (seg, off))
-
-
 def t_int10_state_cases(c: Ctx) -> str:
     """AH=1Bh beyond mode 03h (bios-rules B1B-1 to B1B-14, TAB-1 to TAB-7, CONV-9): the static
-    functionality table; BX other than 0000h returns as it came; exactly 64 bytes are written; a buffer
+    functionality table; the alternate DCC of mode 03h (26h = 00h, no second display; the rest of the
+    block is bios.mode.ibm_registers' <mode>.state); BX other than 0000h returns as it came; exactly 64 bytes are written; a buffer
     at offset FFF0h wraps in its segment; the scan line code of mode 03h at 200, 350 and 400 lines
     (2Ah); the character blocks after AX=1103h (2Bh, 2Ch, 32h bit 0); the save pointer state with a
     RAM save pointer table (32h); the sequencer and CRTC indexes as found."""
@@ -96,6 +77,7 @@ def t_int10_state_cases(c: Ctx) -> str:
     off, seg = struct.unpack_from('<HH', b, 0)
     sft = m.mem(seg * 16 + off, 16)
     want = bytes([0xFF, 0xE0, 0x0F, 0, 0, 0, 0, 0x07, 8, 2, 0xFF, 0x0E, 0, 0, 0x3F, 0])
+    chk('alt_dcc', b[0x26] == 0x00, 'alternate DCC %02Xh, expected 00h' % b[0x26])
     chk('static_table', seg == 0xC000 and sft == want, '%04X:%04X %s (%s)' % (seg, off, sft.hex(' '), want.hex(' ')))
     chk('rest', b[0x2B:0x40] == bytes([0, 0, 0x21 | (0x10 if not m.mem(0x487, 1)[0] & 1 else 0)]) + bytes(3) +
         bytes([(m.mem(0x487, 1)[0] >> 5) & 3]) + bytes(14), '2Bh-3Fh %s' % b[0x2B:0x40].hex(' '))
@@ -125,7 +107,7 @@ def t_int10_state_cases(c: Ctx) -> str:
     m.mu.mem_write(0x4A8, spt_old)
     chk('save_ptr_state', bs[0x32] == 0x0A and b[0x32] == 0x00, '32h %02Xh with the RAM table (0Ah), %02Xh with the ROM\'s (00h)'
         % (bs[0x32], b[0x32]))
-    return '64 bytes, static table, scan lines, blocks, save pointer state'
+    return '64 bytes, alternate DCC, static table, scan lines, blocks, save pointer state'
 
 
 def video_state_misc_cx0(m: Machine, chk: Callable[[str, object, str], None], setup: Callable[[], None],
@@ -457,7 +439,6 @@ def t_int10_alt(c: RomCtx) -> None:
 
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
-    ('bios.state.ah1b_03h', t_int10_state, 'vga emu cleanroom clean'),
     ('bios.state.ah1b', t_int10_state_cases, 'vga emu cleanroom clean'),
     ('bios.state.ah1c', t_video_state, 'vga emu cleanroom clean'),
     ('bios.state.save_pointer_table', t_int10_save_tables, 'vga emu cleanroom clean'),
