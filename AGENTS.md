@@ -112,9 +112,11 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   the ROM (vectors and pointers into C000h, the sign-on length). Include the edge cases the
   change touches (a buffer that wraps the segment, the largest counts, unaligned sources, every
   mode and scan line count); `make check` alone does not reach all of them.
-- Add a test to `src/emu/tests.py` for new behaviour the model can judge. A test or check that needs
-  more than the ROM has yet goes in its `EXPECTED_FAIL`, with what it needs; remove the entry when it
-  passes (an XPASS fails the run).
+- Add a test for new behaviour the model can judge to the module of its group (`src/emu/tests_<group>.py`;
+  the header of [src/emu/tests.py](src/emu/tests.py) lists the groups): the function, a row in the module's
+  `TESTS` (`<area>.<group>.<test>`, the test, its categories) and an entry in the module's header. A test
+  or check that needs more than the ROM has yet goes in `EXPECTED_FAIL` in tests.py, with what it needs;
+  remove the entry when it passes (an XPASS fails the run).
 - Verify locally before every push; CI is the second check, not the first. At least run the
   quick checks: `make` (the ROM and the tools build) and `make typecheck` (mypy and the 120-line
   function limit, [python-conventions.md](python-conventions.md); mypy comes with

@@ -140,7 +140,7 @@ PCI_ADDR = 0x0048                   # the card: bus 0 (AH), device 9 function 0 
 # inherited by the Trio64V2; the Trio64UV+ data book's SPCLK and SPD pins; the Trio32/Trio64 data book
 # has neither: cleanroom-facts/s3/chip-rules.md VP-DDC-1, V2-DDC-1, UV-DDC-1, T64-DDC-1).
 # The keys name the chips by their S3 part numbers (CHIP_CODES below), as the tests use them
-# (Machine.chip, rom.vplus, the 764 and 765 groups):
+# (Machine.chip, rom.post.trio64vplus, the 764 and 765 groups):
 CHIPS: dict[str, dict[str, Any]] = {
     'v2':     dict(name='Trio64V2/DX', dev=0x8901, ids=(0x89, 0x01, 0x06, 0xE1), r3=True, mmff20=True),     # S3 86C775
     'vplus':  dict(name='Trio64V+', dev=0x8811, ids=(0x88, 0x11, 0x40, 0xE1), r3=False, mmff20=True),     # S3 86C765
@@ -716,7 +716,7 @@ class Machine:
             # reserved, and fast page (11b) on the Trio64 with 4 MB, which the data book requires for it
             # (pin 50 as RAS1, T64-MEM-3; tests.py --vram 4 by hand only, make check and CI stop at
             # 2 MB on the Trio64; the Trio32 takes at most 2 MB)
-            if i == 0x6F:                               # counted for the tool_cr6f test (issue #267)
+            if i == 0x6F:                               # counted for tool.common.no_cr6f_read (issue #267)
                 r['cr6f_reads'] = r.get('cr6f_reads', 0) + 1
             c = chip_ids()
             cr36 = {1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram]
@@ -1918,7 +1918,7 @@ class Machine:
     cr2f: int | None = None                                         # CR2F when it is not the PCI revision (CHIP_CR2F)
     engine_strict = True                                            # an engine use engine.py does not model raises EngineError
     # after each program run (run_com, run_exe), with its ComResult: the tests' checks that hold for
-    # every run of a tool (tests.py tool_summary), wherever a test runs it
+    # every run of a tool (testkit.py tool_summary), wherever a test runs it
     on_exit: Callable[[ComResult], None] | None = None
 
     def _noop_hook(self, entry: int) -> None:

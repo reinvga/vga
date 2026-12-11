@@ -1,0 +1,347 @@
+"""tests_tool_misc.py - tool.dacdump, tool.nextname, tool.ddcread, tool.runtests_bat, tool.common: the other tools and what all tools share.
+
+DACDUMP, NEXTNAME, DDCREAD and RUNTESTS.BAT; tool.common: rules every tool keeps
+(the summary line and exit code, the S3 locks, no CR6F read).
+
+tests.py runs these tests (its header: every group, the options, how CI splits them).
+
+Tests
+  tool.dacdump.run
+      DACDUMP.COM prints 3C2h, 3CCh and all 256 DAC entries it reads; the DAC model after POST is
+      the reference, so the printed palette must equal it byte for byte.
+  tool.nextname.run
+      NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
+      modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
+      ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
+  tool.ddcread.run
+      DDCREAD.COM (issue #282) with the emulator's MMFF20 and DDC2 monitor model (vgaemu
+      attach_ddc, DdcMonitor) on the Trio64V+, V2 and UV+: every pass reads the monitor's
+      128 bytes (sum 00, header ok); with no monitor NACK at A0h in every pass; on a board
+      gating the lines with CR5C bits 1-0 only passes 2, 4 and 5 (and 9 on the V2); passes
+      9 and 10 (I/O port) only on the V2, a SKIP line on the V+ and UV+ (CR6F not read,
+      #267); CR38/39/53/5C, SR0D/1C, the 3D4h index and MMFF20 left as found. On the
+      Trio32 and Trio64: nothing probed, exit 1
+  tool.runtests_bat
+      RUNTESTS.BAT read as text: every file it writes zipped and nothing else, the header
+      names them, every DOS tool runs (RUNTESTS_NOT_RUN apart), VGALOG /M, /D, /U in turn
+  tool.common.summary
+      every VALIDATE and S3TESTS run of every test (Machine.on_exit, tool_summary): the exit
+      code is 1 exactly when a line FAILs (2 when the environment check failed), the summary
+      counts the result lines in all and by category and the SKIP lines; this test shows
+      that a count one off, a FAIL line, a wrong exit code or a missing summary fails it
+  tool.common.locks_kept
+      VBESHOW, VGASHOW, EGASHOW and CGASHOW with /V, and VALIDATE and S3TESTS /V /G post,
+      each on a locked card and with the S3 keys open: SR08 bits 3-0, CR38 and CR39 after
+      the run as before it (issue #225: the /V register dump left them unlocked)
+  tool.common.no_cr6f_read
+      no tool reads CR6F on the Trio64V+ (VGAREGS and /V dumps show "--"; issue #267: on the STB
+      Powergraph 64 a CR6F read leaves CR38 = CR39 = 10h until POST); on other models the dumps
+      read it, and chipfind (NEXTNAME) on the Trio64V2 only
+"""
+from __future__ import annotations
+import os, re
+
+from vgaemu import CHIPS, ComResult, DdcMonitor, Machine, chip_ids
+from testkit import Ctx, TOOL_SUMMARY, TestFn, check, ddc_edid, tool_summary
+
+
+def t_dacdump(c: Ctx) -> str:
+    """DACDUMP.COM prints 3C2h, 3CCh and all 256 DAC entries it reads; the DAC model after POST is
+    the reference, so the printed palette must equal it byte for byte."""
+    com = c.tool('DACDUMP.COM')
+    m = c.machine()
+    r = m.run_com(com, '', name='DACDUMP.COM')
+    check(r.exit == ('exit', 0), 'DACDUMP ended with %s, stdout %r' % (r.exit, bytes(r.stdout)[:120]))
+    lines = bytes(r.stdout).replace(b'\r\n', b'\n').split(b'\n')
+    check(lines[0].startswith(b'DACDUMP '), 'title %r' % lines[:1])
+    check(re.fullmatch(rb'3C2h=[0-9A-F]{2} 3CCh=[0-9A-F]{2}', lines[1]), 'header %r' % lines[1])
+    ents = lines[2:2 + 256]
+    pat = re.compile(rb'[0-9A-F]{2}: [0-9A-F]{2} [0-9A-F]{2} [0-9A-F]{2}')
+    check(len(ents) == 256 and all(pat.fullmatch(l) for l in ents),
+          'entry lines malformed: %r' % [l for l in ents if not pat.fullmatch(l)][:3])
+    got = bytes(int(l[4 + 3 * k:6 + 3 * k], 16) for l in ents for k in range(3))
+    want = m.dac_bytes()
+    check(got == want, 'palette differs from the DAC model, first at byte %s' %
+          next((i for i in range(len(want)) if got[i] != want[i]), '?'))
+    h = m.run_com(com, '/H', name='DACDUMP.COM')
+    check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'DACDUMP '),
+          '/H ended with %s, %r' % (h.exit, bytes(h.stdout)[:60]))
+    return '256 entries match the DAC model, header %r' % lines[1]
+
+
+def t_nextname(c: Ctx) -> str:
+    """NEXTNAME.COM writes ZIPNAME.BAT, "set ZIPNAME=RESULTS\\<code>_<nnn>.ZIP": the code of the modelled chip
+    (764X/764P by CR2F 20h/02h on a Trio64, else 764; 765, 775, 732, 767), nnn one more than the highest
+    <code>_<three digits>.ZIP in RESULTS (001 when there is none); other names do not count. With 999 there it
+    ends with exit 1 and leaves no ZIPNAME.BAT, not even a stale one. The file is committed before the exit.
+    On the Trio64V2 model with PCI device 8900h (the 86C755) chipfind names the Trio64V2/DX and the code
+    is 755."""
+    com = c.tool('NEXTNAME.COM')
+    cr2f = chip_ids()[2]
+    code = {'v2': '775', 'vplus': '765', 'trio32': '732', 'uvplus': '767'}.get(
+        Machine.chip, {0x20: '764X', 0x02: '764P'}.get(cr2f, '764'))
+    other = '775' if code != '775' else '765'
+    def run(names: list[str], stale: bool = False) -> tuple[ComResult, str | None]:
+        files = {'RESULTS\\' + n: b'PK' for n in names}
+        if stale:
+            files['ZIPNAME.BAT'] = b'set ZIPNAME=RESULTS\\OLD.ZIP\r\n'
+        r = c.machine().run_com(com, '', name='NEXTNAME.COM', files=files)
+        bat = r.files.get('ZIPNAME.BAT')
+        return r, None if bat is None else bytes(bat).decode('latin1')
+    r, bat = run([])
+    want = 'set ZIPNAME=RESULTS\\%s_001.ZIP\r\n' % code
+    check(r.exit == ('exit', 0) and bat == want, 'empty RESULTS: exit %s, ZIPNAME.BAT %r, expected %r; stdout %r'
+          % (r.exit, bat, want, bytes(r.stdout)))
+    out = bytes(r.stdout).decode('latin1')
+    check(out.startswith('NEXTNAME ') and ', code %s\r\n' % code in out, 'stdout %r: no title or code %s' % (out, code))
+    check('ZIPNAME.BAT' in r.synced, 'ZIPNAME.BAT closed without a commit (AH=68h or AH=0Dh)')
+    r, bat = run(['%s_003.ZIP' % code, '%s_099.ZIP' % code, '%s_12.ZIP' % code, '%s_ABC.ZIP' % code,
+                  '%s_5000.ZIP' % code, '%s_500.ZIP' % other], stale=True)
+    want = 'set ZIPNAME=RESULTS\\%s_100.ZIP\r\n' % code
+    check(r.exit == ('exit', 0) and bat == want, 'after 099: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
+    r, bat = run(['%s_999.ZIP' % code], stale=True)
+    check(r.exit == ('exit', 1) and bat is None, 'with 999: exit %s, ZIPNAME.BAT %r, expected exit 1 and none'
+          % (r.exit, bat))
+    h = c.machine().run_com(com, '/H', name='NEXTNAME.COM')
+    check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'NEXTNAME '), '/H ended with %s' % (h.exit,))
+    if Machine.chip == 'v2':
+        CHIPS['v2']['dev'] = 0x8900
+        try:
+            r, bat = run([])
+        finally:
+            CHIPS['v2']['dev'] = 0x8901
+        want = 'set ZIPNAME=RESULTS\\755_001.ZIP\r\n'
+        check(r.exit == ('exit', 0) and bat == want, 'device 8900h: ZIPNAME.BAT %r, expected %r' % (bat, want))
+        out = bytes(r.stdout).decode('latin1')
+        check('chip: Trio64V2/DX' in out, 'device 8900h: stdout %r does not name the Trio64V2/DX' % out)
+        code += ', 755 on 8900h'
+    return 'code %s: 001, 100 after 099, 999 refused' % code
+
+
+def ddcread_board(c: Ctx, com: bytes, name: str, mon: bool, gate: bool, edids: tuple[int, ...]) -> str:
+    """One DDCREAD run of t_ddcread on a fresh machine with attach_ddc(monitor if mon, gate): the passes
+    in edids read the 128 bytes, every other pass gets NACK at A0h, and the registers are left as
+    found."""
+    edid = ddc_edid()
+    want = ''.join('  EDID %02X: %s\r\n' % (o, ' '.join('%02X' % b for b in edid[o:o + 16])) for o in range(0, 128, 16))
+    v2 = Machine.chip == 'v2'
+    m = c.machine()
+    d = m.attach_ddc(DdcMonitor(edid) if mon else None, gate)
+    cr, sq = m.r['crtc'], m.r['seq']
+    if gate:                        # the board's lines start disconnected (whatever POST left in CR5C)
+        cr[0x5C] = cr.get(0x5C, 0) & ~3
+    before = {k: cr.get(k, 0) for k in (0x38, 0x39, 0x53, 0x5C)}
+    sbefore = {k: sq.get(k, 0) for k in (0x0D, 0x1C)}
+    idx = m.r.get('ci')
+    r = m.run_com(com, '', name='DDCREAD.COM')
+    c.save('DDCREAD-' + name, r)
+    out = bytes(r.stdout).decode('latin1')
+    check(r.exit == ('exit', 0), '%s: exit %s' % (name, r.exit))
+    check(out.startswith('DDCREAD '), '%s: first line %r, expected the version line' % (name, out[:60]))
+    hdr = 'CR6F=%s CR53=%02X CR5C=%02X SR0D=%02X SR1C=%02X\r\n' % (
+        '%02X' % cr.get(0x6F, 0) if v2 else '--', before[0x53], before[0x5C], sbefore[0x0D], sbefore[0x1C])
+    check(hdr in out, '%s: chip line without %r: %r' % (name, hdr, out[:200]))
+    n = 10 if v2 else 8
+    blocks = out.split('Pass ')[1:]
+    check(len(blocks) == n, '%s: %d passes, expected %d' % (name, len(blocks), n))
+    check(v2 or 'Passes 9 and 10 (I/O port) SKIP: CR6F is not read' in out,
+          '%s: no SKIP line for passes 9 and 10 (CR6F not read, #267)' % name)
+    for k, b in enumerate(blocks, 1):
+        if k in edids:
+            check('A0h=ACK 00h=ACK A1h=ACK' in b and want in b and 'EDID sum=00 header=ok' in b,
+                  '%s pass %d: no EDID read:\n%s' % (name, k, b))
+        else:
+            check('A0h=NACK' in b and 'EDID 00:' not in b and 'no answer at A0h' in b,
+                  '%s pass %d: expected NACK at A0h:\n%s' % (name, k, b))
+    check('Summary: %d of %d passes read an EDID' % (len(edids), n) in out, '%s: summary: %r' % (name, out[-80:]))
+    if d.monitor is not None:
+        acks = d.monitor.acks
+        check(acks.count(0xA0) == len(edids) and acks.count(0xA1) == len(edids),
+              '%s: the monitor acknowledged %s, expected A0h and A1h %d times'
+              % (name, ' '.join('%02X' % a for a in acks), len(edids)))
+    after = {k: cr.get(k, 0) for k in before}
+    safter = {k: sq.get(k, 0) for k in sbefore}
+    check(after == before and safter == sbefore and d.mmff20 == 0 and m.r.get('ci') == idx,
+          '%s: left CR38/39/53/5C %s (found %s), SR0D/1C %s (found %s), MMFF20 %02X, 3D4h index %s (found %s)'
+          % (name, after, before, safter, sbefore, d.mmff20, m.r.get('ci'), idx))
+    return '%s %d EDID' % (name, len(edids))
+
+
+def t_ddcread(c: Ctx) -> str:
+    """DDCREAD.COM (issue #282) on a model with the serial port register MMFF20 (Machine.attach_ddc) and
+    a DDC2 monitor on its lines (DdcMonitor, ddc_edid): on the Trio64V+, V2 and UV+ models every pass
+    gets ACK at A0h, 00h and A1h and prints the 128 bytes, the sum 00 and the header ok (MMIO: 1 as
+    found, 2 SR0D bits 1-0 cleared and CR5C bits 1-0 set, 3 SR0D and SR1C bits 1-0 cleared, 4 and 5 one
+    SR0D bit, 6 to 8 CR5C bits 1-0 = 01b, 10b, 00b; on the Trio64V2 also the I/O port E8h: 9 as 2, 10
+    as 3; on the Trio64V+ and UV+ CR6F is not read (#267), so passes 9 and 10 are one SKIP line; the
+    model does not hold the clock with SR0D, so every pass reads); with no monitor every pass prints
+    NACK at A0h and no EDID; on a board that connects the lines only while CR5C bits 1-0 = 11b (a test
+    fixture, which starts with them clear) only passes 2, 4, 5 (and 9) read it. DDCREAD leaves CR53,
+    CR5C, SR0D, SR1C, CR38, CR39, the 3D4h index and MMFF20 as found. On the Trio32 and Trio64 models
+    (no MMFF20, the data books) it probes nothing and exits 1. Every expectation is the EDID the
+    fixture holds, the EDID header and checksum (VESA) and MMFF20 as the data book defines it."""
+    com = c.tool('DDCREAD.COM')
+    h = c.machine().run_com(com, '/H', name='DDCREAD.COM')
+    check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'DDCREAD '),
+          '/H ended with %s, %r' % (h.exit, bytes(h.stdout)[:60]))
+    if not CHIPS[Machine.chip]['mmff20']:
+        r = c.machine().run_com(com, '', name='DDCREAD.COM')
+        c.save('DDCREAD', r)
+        out = bytes(r.stdout).decode('latin1')
+        check(r.exit == ('exit', 1) and 'no serial port register MMFF20' in out,
+              'on %s: exit %s, output %r' % (Machine.chip, r.exit, out[-200:]))
+        check(out.startswith('DDCREAD '), 'first line %r, expected the version line' % out[:60])
+        return 'no MMFF20 on the %s: nothing probed, exit 1' % CHIPS[Machine.chip]['name']
+    v2 = Machine.chip == 'v2'
+    every = tuple(range(1, 11 if v2 else 9))
+    gated = (2, 4, 5, 9) if v2 else (2, 4, 5)
+    return ', '.join(ddcread_board(c, com, name, mon, gate, edids) for name, mon, gate, edids in (
+        ('monitor', True, False, every), ('none', False, False, ()), ('gated', True, True, gated)))
+
+
+# the DOS tools of TOOLS.ZIP that RUNTESTS.BAT does not run, with why (t_runtests_bat)
+RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3TESTS read the DAC themselves',
+                    'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows'}
+
+
+RUNTESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'runtests.bat')
+
+
+MAKEFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Makefile')
+
+
+def t_runtests_bat(c: Ctx) -> str:
+    """RUNTESTS.BAT, read as text (issue #331; the emulator runs no COMMAND.COM): every file the run
+    writes is packed by a ZIP line (the redirections, the REN targets, the .DBG of each tool run with
+    /V, VGAREGS.TXT, VGALOG.BIN, CARD.TXT) and nothing else is, the header names the same files, every DOS tool of the
+    Makefile's TOOLS runs (RUNTESTS_NOT_RUN apart), and every VGALOG /M is followed by /D and /U."""
+    lines = [l.strip() for l in open(RUNTESTS, encoding='latin1') if l.strip()]
+    head = ' '.join(l[4:] for l in lines if l.lower().startswith('@rem'))
+    body = [l.lstrip('@') for l in lines if not l.lower().startswith('@rem')]
+    zipped = {w.upper() for l in body if l.lower().startswith('zip ') for w in l.split()[3:]}
+    written = {l.split('>')[-1].strip().upper() for l in body if '>' in l and not l.lower().startswith('echo')}
+    written |= {mm.group(1).upper() for l in body for mm in [re.search(r'\bren \S+ (\S+)$', l, re.I)] if mm}
+    written |= {l.split()[0].upper() + '.DBG' for l in body if ' /V' in l.upper()}
+    written |= {'VGAREGS.TXT', 'VGALOG.BIN', 'CARD.TXT'}
+    check(written <= zipped, 'RUNTESTS.BAT writes files no ZIP line packs: %s' % sorted(written - zipped))
+    check(zipped <= written, 'RUNTESTS.BAT packs files the run does not write (stale ones from before): %s'
+          % sorted(zipped - written))
+    named = {w.upper() for w in re.findall(r'\b(\w+\.(?:LOG|DBG|TXT|BIN))\b', head, re.I)}
+    named |= {t + '.DBG' for t in ('VALIDATE', 'S3TESTS', 'VBESHOW', 'VGASHOW', 'EGASHOW', 'CGASHOW')
+              if 'the .DBG files' in head}
+    check(zipped - {'CARD.TXT'} <= named, 'RUNTESTS.BAT header does not name %s' % sorted(zipped - named - {'CARD.TXT'}))
+    tools = re.search(r'^TOOLS = (.*)$', open(MAKEFILE).read(), re.M)
+    assert tools is not None
+    dos = {os.path.splitext(os.path.basename(t))[0].upper() for t in tools.group(1).split()} - {'RUNTESTS'}
+    ran = {l.split()[0].upper() for l in body}
+    missing = sorted(dos - ran - set(RUNTESTS_NOT_RUN))
+    check(not missing, 'RUNTESTS.BAT does not run %s (nor does RUNTESTS_NOT_RUN say why)' % missing)
+    check(not set(RUNTESTS_NOT_RUN) & ran, 'RUNTESTS_NOT_RUN lists tools it runs: %s' % sorted(set(RUNTESTS_NOT_RUN) & ran))
+    vl = [l.split()[1].upper() for l in body if l.lower().startswith('vgalog ')]
+    order = ''.join({'/M': 'M', '/D': 'D', '/U': 'U'}.get(a, '?') for a in vl)
+    check(re.fullmatch(r'(MDU)+', order) is not None, 'VGALOG /M, /D, /U order in RUNTESTS.BAT: %s' % order)
+    return '%d files zipped, %d tools run, %d VGALOG runs' % (len(zipped), len(dos & ran), order.count('M'))
+
+
+def t_tool_summary(c: Ctx) -> str:
+    """tool_summary (Machine.on_exit) on runs of VALIDATE and S3TESTS /G post: the runs as they are
+    pass it, and each fault fails it (issue #331): a summary count one off (Passed, Failed, Warnings,
+    Info, Skipped), a PASS line turned FAIL with the summary and the exit code left, the exit code
+    1 with no FAIL, the summary gone after the result lines, and the environment check's error with
+    exit code 0."""
+    n = 0
+    for tool in ('VALIDATE', 'S3TESTS'):
+        Machine.on_exit = None                      # the faults are judged here, not at the run
+        try:
+            r = c.machine().run_com(c.tool(tool + '.COM'), '/S /G post')
+        finally:
+            Machine.on_exit = tool_summary
+        tool_summary(r)
+        out = r.stdout.decode('latin1')
+        sm = TOOL_SUMMARY.search(out)
+        check(sm is not None, '%s: no summary line' % tool)
+        assert sm is not None
+        line = sm.group(0).rstrip('\r')
+        faults = []
+        for i, field in enumerate(('Passed', 'Failed', 'Warnings', 'Info', 'Skipped')):
+            v = int(sm.group(i + 1))
+            faults.append(('%s + 1' % field, out.replace(line, line.replace('%s: %d' % (field, v), '%s: %d' % (field, v + 1))),
+                           r.exit))
+        pl = next(l for l in out.split('\r\n') if l.endswith('  PASS'))
+        faults += [('a PASS line FAIL 0001', out.replace(pl, pl[:-4] + 'FAIL 0001', 1), r.exit),
+                   ('exit 1 with no FAIL', out, ('exit', 1)),
+                   ('no summary', out[:sm.start()], ('exit', 1)),
+                   ('environment error, exit 0', out.split('\r\n')[0] + '\r\nEnvironment check: ERROR, INT 10h is '
+                    'hooked by a program resident in DOS at 1234:0000.\r\n', ('exit', 0))]
+        for what, text, ex in faults:
+            f = ComResult()
+            f.stdout, f.exit = bytearray(text.encode('latin1')), ex
+            try:
+                tool_summary(f)
+            except AssertionError:
+                n += 1
+                continue
+            raise AssertionError('%s /G post, %s: tool_summary did not fail it' % (tool, what))
+    return '%d faults found on runs of VALIDATE and S3TESTS /G post' % n
+
+
+def t_tool_locks(c: Ctx) -> str:
+    """Issue #225: a viewer run with /V leaves the S3 locks as it found them. The /V register dump
+    (common/vdebug.inc vregs) unlocks SR08, CR38 and CR39 for its reads; it puts them back with the
+    index registers. Each viewer runs once on the card as POST leaves it (locked) and once with the
+    keys open (SR08 = 06h, CR38 = 48h, CR39 = A5h); after it SR08 bits 3-0 (the key; bits 7-4 are
+    not stored on the card, T40 bench run on the 764-P) and CR38, CR39 are as before the run. VALIDATE
+    and S3TESTS (/G post, with /V) too: VALIDATE unlocks nothing, S3TESTS puts the locks back at its
+    end (CONV-8, issue #253)."""
+    runs = (('VBESHOW', '101 /S /V'), ('VGASHOW', '03 /S /V'), ('EGASHOW', '10 /S /V'), ('CGASHOW', '04 /S /V'),
+            ('VALIDATE', '/S /V /G post'), ('S3TESTS', '/S /V /G post'))
+    for tool, args in runs:
+        for keys in ((None, None, None), (0x06, 0x48, 0xA5)):
+            m = c.machine()
+            if keys[0] is not None:
+                m.r['seq'][8], m.r['crtc'][0x38], m.r['crtc'][0x39] = keys
+            before = (m.r['seq'].get(8, 0) & 0x0F, m.r['crtc'].get(0x38, 0), m.r['crtc'].get(0x39, 0))
+            r = m.run_com(c.tool(tool + '.COM'), args)
+            check(r.exit == ('exit', 0), '%s %s ended with %s' % (tool, args, r.exit))
+            after = (m.r['seq'].get(8, 0) & 0x0F, m.r['crtc'].get(0x38, 0), m.r['crtc'].get(0x39, 0))
+            check(after == before, '%s %s: SR08 key, CR38, CR39 %02X %02X %02X after the run, %02X %02X %02X '
+                  'before (issue #225)' % ((tool, args) + after + before))
+    return '%d tools, locked and open: the S3 locks as found' % len(runs)
+
+
+def t_tool_cr6f(c: Ctx) -> str:
+    """Issue #267: on the STB Powergraph 64 (Trio64V+, CR2F 41h) a read of CR6F leaves CR38 = CR39 = 10h
+    until the next POST, whatever is written to them (DEBUG probes T38E and T38F on the card). On the
+    Trio64V+ model no tool reads CR6F: VGAREGS and the /V D:REG dump show it as "--". On the other models
+    the dumps read it (VGAREGS, and VALIDATE, S3TESTS, VBESHOW with /V), and chipfind (NEXTNAME, DDCREAD)
+    only on the Trio64V2, for the DX/GX split. The model counts the CR6F reads."""
+    vp, v2 = Machine.chip == 'vplus', Machine.chip == 'v2'
+    runs = (('NEXTNAME', '', v2), ('DDCREAD', '', v2), ('VGAREGS', 'T', True), ('S3TESTS', '/S /V /G post', True),
+            ('VALIDATE', '/S /V /G post', True), ('VBESHOW', '101 /S /V', True))
+    for tool, args, reads in runs:
+        m = c.machine()
+        m.r['cr6f_reads'] = 0                           # counted from here on: the tools' reads alone
+        r = m.run_com(c.tool(tool + '.COM'), args, name=tool + '.COM')
+        n = m.r.get('cr6f_reads', 0)
+        want = reads and not vp
+        check(r.exit is not None and r.exit[0] == 'exit' and (n > 0) == want,
+              '%s %s: %d CR6F reads, expected %s (exit %s)' % (tool, args, n, 'some' if want else 'none', r.exit))
+        if tool == 'VGAREGS':
+            dump = bytes(r.files.get('VGAREGS.TXT', b'')).decode('latin1')
+            rows = [l.split() for l in dump.splitlines() if l.startswith(('CR60:', 'CRE0:'))]
+            check(len(rows) == 2 and all((row[16] == '--') == vp for row in rows),
+                  'VGAREGS: CR6F and CREF %r, expected "--" only on the Trio64V+' % rows)
+    return '%d tools: CR6F %s' % (len(runs), 'read by none (V+)' if vp else 'read by the dumps'
+                                  + (' and chipfind' if v2 else ''))
+
+
+# the tests of this module: name, test, categories (tests.py TAGS)
+TESTS: list[tuple[str, TestFn, str]] = [
+    ('tool.dacdump.run', t_dacdump, 'tools card cleanroom clean'),
+    ('tool.nextname.run', t_nextname, 'tools s3 card cleanroom clean'),
+    ('tool.ddcread.run', t_ddcread, 'vbe s3 tools card cleanroom clean'),
+    ('tool.runtests_bat', t_runtests_bat, 'tools card cleanroom clean'),
+    ('tool.common.summary', t_tool_summary, 'tools cleanroom clean'),
+    ('tool.common.locks_kept', t_tool_locks, 'tools s3 emu cleanroom clean'),
+    ('tool.common.no_cr6f_read', t_tool_cr6f, 'tools s3 emu cleanroom clean'),
+]

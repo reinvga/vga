@@ -98,7 +98,7 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
   VALIDATE and S3TESTS groups of the VESA modes have their own `_1mb` runs.
 - The `764x` group runs the tests whose result depends on the chip model on the 86C764X model
   (`--chip 764x`, CR2F = 20h, the DSP-3364P).
-- `validate_whole` and `s3tests_whole` run each tool whole, as RUNTESTS.BAT does, and compare every
+- `validate.whole` and `s3tests.whole` run each tool whole, as RUNTESTS.BAT does, and compare every
   result line with the runs of one group at a time (`/G`): a group whose result depends on what
   another group left shows there (issue #331).
 - It splits the tests over several emulator processes: each VALIDATE and S3TESTS test group
@@ -110,12 +110,12 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
   the `765` group is seen at once) and one summary line that adds them up.
 - The tests of the DOS tools use the tools from the tools zip, unpacked into `build/` (`--build
   build`, as `make check`); the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM use
-  NASM 3.02, and `mclk_build`, which builds ROMs at other MCLKs, uses the fonts in `build/fonts`
+  NASM 3.02, and `rom.image.mclk_build`, which builds ROMs at other MCLKs, uses the fonts in `build/fonts`
   (`make fonts` from the `ci_files` copy of FNTCOL16.ZIP, checked against its SHA-256, as the rom
   job does).
 - A SKIP on our ROM that `EXPECTED_SKIP` in tests.py does not list is a FAIL (issue #331): a test
   left out because an input is missing (a tool not built, NASM, the fonts) or because the ROM lost
-  what it needs would otherwise pass unseen; `mclk_build` skipped in CI for want of the fonts until
+  what it needs would otherwise pass unseen; `rom.image.mclk_build` skipped in CI for want of the fonts until
   then. `EXPECTED_SKIP` lists the SKIPs of the chip models, memory sizes and images the suite runs,
   each with why.
 - Tests that need more than the ROM has yet are in `EXPECTED_FAIL` in tests.py and report XFAIL.

@@ -108,7 +108,7 @@ and written to [src/rom/vbe/vesaparm.inc](src/rom/vbe/vesaparm.inc); `make check
 differ. The four DMT timings it uses (`DMT_*`: pixel clock, porches, sync, polarities) and the
 emulator tests' own copy (`VBE12_MODES`) are checked against [src/emu/dmt113.py](src/emu/dmt113.py),
 the values of DMT 1.13 pages 21, 26, 33 and 53 typed in with the borders apart, by the test
-`dmt_timings`.
+`rom.image.dmt_timings`.
 
 | Mode | Picture | Colours | Timing | Memory | AH=00h |
 | --- | --- | --- | --- | --- | --- |
@@ -196,7 +196,7 @@ Choices the specification settled, or left to the project, through the questions
   moves the lines with the graphics engine at 1 byte a pixel (one BitBLT where a scan line is one
   engine line, else one a line and piece) and fills the new lines with the CPU.
 
-Every mode is checked in the emulator (`vbe_modes` in [src/emu/tests.py](src/emu/tests.py), with
+Every mode is checked in the emulator (`bios.vbe.modes` in [src/emu/tests_bios_vbe.py](src/emu/tests_bios_vbe.py), with
 1, 2 and 4 MB, and VALIDATE's line per mode), and on the test cards by VALIDATE, S3TESTS and
 `VBESHOW /R` in RUNTESTS.BAT ([tools.md](tools.md)).
 
@@ -230,7 +230,7 @@ those of a board without DDC lines (VBE-84): BL=00h BX = 0000h, BL=01h AX = 014F
 - CR6F is not read: on both V+ boards a CR6F read leaves CR38 = CR39 = 10h until the next POST
   (issue #267). So 4F15h takes any Trio64V+ as being in LPB mode; asked as Q-2026-12-05-2.
 
-The emulator test `vbe_ddc` (`src/emu/tests.py`) reads the EDID of a model monitor and checks the
+The emulator test `bios.vbe.ddc` ([src/emu/tests_bios_vbe.py](src/emu/tests_bios_vbe.py)) reads the EDID of a model monitor and checks the
 registers left as found, the interrupt flag at each access and SR0D during the transfer. The bus
 times are not judged there: the model's port accesses take longer than a clock phase.
 
@@ -256,7 +256,7 @@ AX = 004Fh.
 | Memory size | Finds 1, 2 or 4 MB, within each chip's data book limits. Memory-mapped I/O is turned off first (CR53 = 00h, 4AE8h = 0000h): a warm boot after the Windows 98 S3 driver finds CR53 = 10h, and with it A0000h-A7FFFh reaches the graphics engine, not video memory, so a 2 MB card was sized as 1 MB (#330). The old bank fields (CR35 bits 3-0, CR51 bits 3-2) are cleared too: while CR6A is 0 the chip takes the page from them, and a bank a program left there before a warm boot made a 2 MB card read as 1 MB and a 4 MB card as 2 MB (#355) |
 | Sign-on | Two lines: the ROM name, version and commit; then the chip, its revision, the memory size and type, and the memory clock. Held on screen for about 2 s |
 | Mode 03h | Sets 80x25 text. Every init call, a warm reset too, runs the whole POST |
-| Registers left | The S3 registers locked again; on the Trio64V+ its extra registers set up as well. The Trio64V+ Streams Processor registers (MM8180-MM81FC), the streams FIFO (MM81EC) and the LPB (MMFF00) are not written, by POST or by a mode set (POST-49, MODE-153): after a power-on they hold the chip's own values, several of them undefined, and after a warm boot what the last program left (on the STB a reset puts back those that have a power-on value, V+ 21, and keeps the others). A known state for them is issue #314 (question Q-2026-12-06-1, open: no ROM change before its answer, owner, 7 December 2026), after the windowed video crop on the STB Powergraph 64 (#313). Checked: S3TESTS group `765` (MM81EC 3000h, and no register with a power-on value changed by AH=00h 03h, 12h, 13h or 4F02h 101h, 8111h, 8114h; the undefined ones, which drift by themselves on the STB, on an INFO line, #325) and the emulator test `streams_kept` |
+| Registers left | The S3 registers locked again; on the Trio64V+ its extra registers set up as well. The Trio64V+ Streams Processor registers (MM8180-MM81FC), the streams FIFO (MM81EC) and the LPB (MMFF00) are not written, by POST or by a mode set (POST-49, MODE-153): after a power-on they hold the chip's own values, several of them undefined, and after a warm boot what the last program left (on the STB a reset puts back those that have a power-on value, V+ 21, and keeps the others). A known state for them is issue #314 (question Q-2026-12-06-1, open: no ROM change before its answer, owner, 7 December 2026), after the windowed video crop on the STB Powergraph 64 (#313). Checked: S3TESTS group `765` (MM81EC 3000h, and no register with a power-on value changed by AH=00h 03h, 12h, 13h or 4F02h 101h, 8111h, 8114h; the undefined ones, which drift by themselves on the STB, on an INFO line, #325) and the emulator test `chip.streams_untouched` |
 | BIOS data | Display combination code 0Bh at 0040:008Ah; the inter-application area 0040:00F0h-00FFh left alone |
 
 
