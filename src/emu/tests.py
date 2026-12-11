@@ -25,7 +25,7 @@ so the LFB lines and the banked write throughput stay with the hardware runs.
 Tests
   post             the ROM initialises and hooks INT 10h into C000
   memsize_bank     (emulator only) POST after a warm boot that left bank 31 or 63 in the old bank fields
-                   (CR35, CR51): the card's size still found (issue #355; EXPECTED_FAIL until the fix)
+                   (CR35, CR51): the card's size still found (issue #355)
   validate_whole   VALIDATE whole (no /G), as RUNTESTS.BAT runs it, against VALIDATE /G of each group on
                    machines of their own: the same result lines with the same statuses (issue #331)
   s3tests_whole    the same for S3TESTS
@@ -8318,8 +8318,6 @@ TESTS += [('negctl_table', t_negctl_table)] + NEG_TESTS
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
 # like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. One now: S3M-7's 4F03h.
 EXPECTED_FAIL = {
-    'memsize_bank': 'issue #355: POST sizes the memory with a warm boot\'s bank still in CR35/CR51 (the old bank '
-                    'fields), so a 2 MB card is found as 1 MB and a 4 MB card as 2 MB; to fix in the ROM',
     'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, owner decision S3-2XX-2 of 5 December '
                                 '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
                                 'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
