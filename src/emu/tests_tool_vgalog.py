@@ -194,7 +194,8 @@ def t_vgalog_mem(c: Ctx) -> str:
     # a BIOS may make INT 10h calls of its own inside a call (VGALOG records them with their depth);
     # which calls, if any, is the BIOS's choice: a nested record comes after a depth-0 record
     check(not recs or recs[0][23] == 0, 'the first record is nested (depth %d)' % (recs[0][23] if recs else 0))
-    vendor_checks(c, 'tool.vgalog.memory', nested=nested)
+    # the test's name before 11 December 2026: the dirty side's vendor_checks knows it by that name
+    vendor_checks(c, 'vgalog_mem', nested=nested)
     r101 = next(x for x in recs if x[23] == 0 and struct.unpack_from('<HH', x, 2) == (0x4F02, 0x0101))
     check(struct.unpack_from('<H', r101, 14)[0] == 0x004F and r101[26:31] == after,
           '4F02 101h record: AX out, SR10/11 or CR58/59/5A wrong: %s (registers %s)' % (r101.hex(), after.hex()))

@@ -132,7 +132,8 @@ def t_vbeshow(c: Ctx) -> None:
             bad.append('%03X: %r vs the model %.2f Hz, %.1f kHz, %d lines'
                        % (mode, l, f[0], f[0] * f[3] / 1000, f[3]))
     check(not bad, 'VBESHOW /R lines that do not match the model: %s' % bad[:6])
-    vendor_checks(c, 'tool.vbeshow.run', out=out)
+    # the test's name before 11 December 2026: the dirty side's vendor_checks knows it by that name
+    vendor_checks(c, 'vbeshow', out=out)
     ri = c.machine(keys=[0x011B]).run_com(com, '/I')
     check(ri.exit == ('exit', 0) and b'75 kHz' in ri.stdout and b'Esc to cancel' in ri.stdout,
           'VBESHOW /I: no monitor note before the list (Esc there quits)')

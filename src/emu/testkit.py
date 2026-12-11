@@ -859,7 +859,9 @@ def identify_rom(ctx: Ctx) -> None:
 
 def vendor_checks(c: Ctx, test: str, **data: Any) -> None:
     """Extra checks of the dirty side for a clean test (test = its name, data = what it measured).
-    Clean default: none."""
+    The three tests the dirty side checks pass the names they had before 11 December 2026, which it
+    knows them by: 'validate_vbe' (validate.vesafn), 'vbeshow' (tool.vbeshow.run) and 'vgalog_mem'
+    (tool.vgalog.memory). Clean default: none."""
     if 'vendor_checks' in HOOKS:
         HOOKS['vendor_checks'](c, test, **data)
 
