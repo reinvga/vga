@@ -97,7 +97,7 @@ the BIOS sets, passing only VGALOG, which RUNTESTS loads. Then the log says
 `Environment check OK` after the header. Otherwise it names the handler in the way and says how to
 find and remove it (`MEM /C`), the error goes to stderr too, no test runs and the exit code is 2.
 With `/V` a `D:ENV ENVCHK` record gives the result. The emulator checks it with a resident
-INT 10h hook of its own, alone and behind VGALOG (`validate_resident_font`).
+INT 10h hook of its own, alone and behind VGALOG (`tool.validate.environment_check`).
 
 AH=0Eh text in the 256-colour and direct colour modes (issues #74, #77): one line `AH=0Eh text in
 mode xxxx` for each packed mode at 8 bits a pixel and each direct colour mode the BIOS lists and
@@ -107,7 +107,7 @@ the mode's masks. It covers a cell across a window boundary, the scroll below th
 cursor, and the caller's bank (4F05h). A BIOS that draws nothing gets WARN 1 when ModeAttributes
 D2 = 0 (VBE 1.2 allows it) and FAIL 40h when D2 = 1. The fail bits are in the comment of `dtext` in
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM every line
-passes, in the emulator (`validate_vbe`, negative controls in `validate_vesa_text`) and on the
+passes, in the emulator (`validate.vesafn`, negative controls in `tool.validate.vesa_text`) and on the
 cards.
 
 The other BIOS output calls in the same modes (issue #74): one line `BIOS output in mode xxxx` after
@@ -117,7 +117,7 @@ pixel (its bytes in video memory too), and AH=06h up and AH=07h down on a window
 column, with the new lines' colour BH and the cells beside the window; all read back through the
 bank window, and the caller's bank (4F05h) must survive the calls. The fail bits are in the comment
 of `doone` in [src/tools/validate/validate.asm](src/tools/validate/validate.asm). On the current ROM
-every line passes in the emulator (`validate_vbe`; negative control in `validate_vesa_text`, AH=07h
+every line passes in the emulator (`validate.vesafn`; negative control in `tool.validate.vesa_text`, AH=07h
 a no-op fails every line with 10h) and on the cards.
 
 Window B and VBE calls in a standard mode: one line `VBE window B, 4F05-4F07 in std modes` in the
@@ -129,11 +129,11 @@ VBE-50 and VBE-6). A call that is accepted is a WARN, since VBE 1.2 does not say
 it; a change is a FAIL. PC Player Benchmark sets window B after window A on every bank (VGALOG run
 in 86Box, 1 December 2026), so a program relies on it. A BIOS that offers window B gets the line
 with "window B offered" and only the standard mode part. On the current ROM the line passes in the
-emulator (`validate_vbe`; negative controls in `validate_winb`: WARN 55 and FAIL 00A2) and on the
+emulator (`validate.vesafn`; negative controls in `tool.validate.window_b_faults`: WARN 55 and FAIL 00A2) and on the
 cards. The bits are in the comment of `vesa_more` in
 [src/tools/validate/validate.asm](src/tools/validate/validate.asm). The bank register CR6A and
 CR31, CR35, CR51 after the same calls are S3TESTS's line `VBE window B, std modes: S3 registers`
-(`s3tests_winb`).
+(`tool.s3tests.window_b_faults`).
 
 ### S3TESTS
 
@@ -189,7 +189,7 @@ every chip but the Trio64V2:
   0040:0049h changed by it. Expected on the current ROM: WARN 02. Our ROM returns 0101h or 0103h by
   owner decision S3-2XX-2 ([bios.md](bios.md)), asked back to the dirty side as Q-2026-12-05-1
   ([return/dirty-side-questions.md](return/dirty-side-questions.md)); the WARN stays until that
-  question is answered. The emulator test `s3tests_s3numbers` checks each bit with faults on the
+  question is answered. The emulator test `tool.s3tests.s3_mode_numbers` checks each bit with faults on the
   INT 10h entry.
 
 Memory above TotalMemory (issue #331): the first line of the `post` group's second phase, `Memory
@@ -212,7 +212,7 @@ three runs and the MCLK. In mode 101h with the screen off, the engine fills 8192
 #157 plans for the POST to choose the display FIFO M from; the card runs set its speed classes, so
 nothing is judged. An engine that does not finish within about 27 ms gives `engine did not finish`.
 Routine block of `t_efill` in [src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm).
-In the emulator (`s3tests_engine_fill`) both lines read the same: the model has no memory timing.
+In the emulator (`tool.s3tests.engine_fill`) both lines read the same: the model has no memory timing.
 
 Display FIFO M (issue #293): groups `764` (on the Trio64) and `765` (on the Trio64V+), one line
 `FIFO M mmmm` for every packed and direct colour VESA mode, after a 4F02h of that mode, and one
@@ -266,9 +266,9 @@ after an INFO first line, one SKIP line for the mode lines. With /V a D:SPR reco
 values. Expected on the current ROM: PASS on every line and the INFO line. Routine block of
 `s3_streams`. In the
 emulator the registers start as the STB read them after a power-on (`s3tests.765`), and
-`streams_kept` checks the ROM alone: a pattern in the registers before POST is still there after
+`chip.streams_untouched` checks the ROM alone: a pattern in the registers before POST is still there after
 POST and after each of these mode sets, nothing is written through the Trio64-type window either, and
-CR53 is 00h after each. `s3tests_streams_drift` changes a register between the reads with no write:
+CR53 is 00h after each. `tool.s3tests.streams_drift` changes a register between the reads with no write:
 MM81C0 bit 4 as on the STB (every line PASS, the INFO line 5 of 6) and MM8180 bit 24 (WARN 02).
 
 ### VBESHOW
@@ -278,10 +278,10 @@ measures its refresh, line frequency and total lines. The VESA text modes (108h-
 picture in character cells: a frame of white full blocks, 16 colour bars of full blocks above and of
 the 50 % shade below, and the info box in the middle; their result line says `text`. On the current
 ROM 108h shows at 59.9 Hz and 109h-10Ch at 70.7 Hz (10Ch at 60.5 Hz). The emulator test
-`vbeshow_text` checks all five. In the 256-colour and direct colour modes VBESHOW
+`tool.vbeshow.text_modes` checks all five. In the 256-colour and direct colour modes VBESHOW
 also prints `INT 10h AH=0Eh text` through the BIOS teletype, one text row below the info box, white
 on black (issues #74, #77): on the current ROM the line is there in every such mode; a BIOS without it
-leaves the place empty, which VBE 1.2 allows. The emulator test `vbeshow_tty` checks it.
+leaves the place empty, which VBE 1.2 allows. The emulator test `tool.vbeshow.tty_line` checks it.
 
 ```
 VBESHOW                 list the VESA modes the BIOS reports
@@ -458,7 +458,7 @@ Why not the Trio64-type window (CR53 bits 4-3 = 10b, the registers at A8000h + o
 hung the machine at the first read of MM8180. In mode 101h it read them, but 16-bit reads repeated the
 low word in the high word, and byte reads gave wrong low bytes (MM81C0 D0C0h against D050h). The new
 MMIO gave the data book's power-on values: MM8180-MM8194 0, K1, K2 and the DDA accumulator 0, MM81EC
-3000h. The emulator test `vgaregs_streams` checks the lines against a model of the registers.
+3000h. The emulator test `tool.vgaregs.streams` checks the lines against a model of the registers.
 
 | Option | Meaning |
 | --- | --- |
@@ -587,9 +587,9 @@ that wrote it, as the ROM's sign-on (`reinVGA-0.1.0-<sha>`) names the ROM.
 The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, DDCREAD, NEXTNAME, VGAREGS, VGAREGSW,
 VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
 result per check) against the ROM, with the tools built in `build/` (`--build`).
-DDCREAD and the 4F15h test `vbe_ddc` run on the model's DDC lines (`Machine.attach_ddc` with a
+DDCREAD and the 4F15h test `bios.vbe.ddc` run on the model's DDC lines (`Machine.attach_ddc` with a
 `DdcMonitor` in [src/emu/vgaemu.py](src/emu/vgaemu.py), on the Trio64V+, V2 and UV+ models only);
-`vbe_ddc` passes on the Trio64V+ model and is an expected failure on the V2 and UV+ models, which this
+`bios.vbe.ddc` passes on the Trio64V+ model and is an expected failure on the V2 and UV+ models, which this
 image does not serve (`CHIP_EXPECTED_FAIL`).
 
 VALIDATE's tests are divided into eight groups, each with a tag (the header of
@@ -611,12 +611,12 @@ Every run of VALIDATE or S3TESTS in the suite, whichever test makes it, the faul
 also checked for its summary and exit code (`tool_summary`, `Machine.on_exit`, issue #331): the
 `Passed`, `Failed`, `Warnings`, `Info` and `Skipped` counts and the summary by category equal the
 lines the run printed, the exit code is 1 exactly when a line failed, and a run without a summary
-printed no result line (exit code 2 after the environment check's error). The test `tool_summary`
+printed no result line (exit code 2 after the environment check's error). The test `tool.common.summary`
 shows that each of these faults is found. The check found #334: the `Info` total left out the
 INFO lines of the chip, memory and timing lines.
 
 Every result line of both tools is also shown to fail (issue #331): `NEG_CONTROLS` in
-[src/emu/tests.py](src/emu/tests.py) has a row for each line, a fault of the BIOS and the FAIL or WARN
+[src/emu/tests_tool_groups.py](src/emu/tests_tool_groups.py) has a row for each line, a fault of the BIOS and the FAIL or WARN
 the line must then give, and the tests `negctl.<tool>.<tag>` run the group once for each fault. The
 faults: an INT 10h function made a no-op (every function the ROM offers has one: each, taken away,
 fails at least one line), a VBE function that returns 004Fh with nothing done, an S3TESTS `/O`
@@ -624,7 +624,7 @@ override after the mode sets (CR12 and CR67 against the VESA mode lines, CR54 ag
 against `4F07 start`; `4F06 pitch` is not reached by `/O`, as 4F06h writes CR13 after the mode set),
 and a few fixtures (the ROM checksum byte, SR10/SR11, the DAC pixel mask). The faults are coarse: they
 show that a line can fail, not each of its bits. A few lines have their controls in a test of their own
-(`validate_winb`, `s3tests_winb`, `s3tests_s3numbers`, `s3tests_streams_drift`), and two have none, with
+(`tool.validate.window_b_faults`, `tool.s3tests.window_b_faults`, `tool.s3tests.s3_mode_numbers`, `tool.s3tests.streams_drift`), and two have none, with
 the reason: VALIDATE's `Banked window and LFB same memory` (the model has no linear frame buffer) and
 S3TESTS's VESA text mode lines (they judge the refresh prediction alone, which the model's clock
 always meets). Each `validate.<tag>` and `s3tests.<tag>` test checks that every line it judged has

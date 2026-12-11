@@ -164,7 +164,7 @@ jobs:
   # The emulator suite (src/emu/tests.py, every test), on the two artifacts the tools and rom jobs
   # published, unpacked: the ROM from the rom zip, and the tools from the tools zip into build/ (--build
   # build, as make check), with the fonts (make fonts from the ci_files copy of FNTCOL16.ZIP) in
-  # build/fonts for mclk_build; the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM use
+  # build/fonts for rom.image.mclk_build; the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM use
   # NASM 3.02. A test or check listed in tests.py EXPECTED_FAIL reports XFAIL, and a SKIP that
   # EXPECTED_SKIP does not list is a FAIL (a test that stopped running for a missing input), so only
   # a new failure (FAIL or XPASS) fails the build. src/emu/suite.py splits the
@@ -201,8 +201,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # NASM for the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM (mclk_build), the
-      # fonts for mclk_build's ROMs (build.py --fonts build/fonts, as make check has them)
+      # NASM for the tests that assemble a cut-down VALIDATE or S3TESTS or a ROM (rom.image.mclk_build), the
+      # fonts for rom.image.mclk_build's ROMs (build.py --fonts build/fonts, as make check has them)
       - name: Fetch NASM 3.02 and Gil's FNTCOL16
         env:
           GH_TOKEN: ${{ github.token }}

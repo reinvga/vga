@@ -1,11 +1,11 @@
 """dmt113.py - the VESA DMT timings of the ROM's VESA modes, typed in from the standard: the fixture
-that tests.py dmt_timings checks the ROM's generator (src/rom/vesaparm.py, DMT_*) and the tests' own
+that tests.py rom.image.dmt_timings checks the ROM's generator (src/rom/vesaparm.py, DMT_*) and the tests' own
 table (tests.py VBE12_MODES, _T480 to _T1024) against (issue #331).
 
 Source: VESA Display Monitor Timing Standard, Version 1.0, Rev. 13 (standards/vesa/VESA-DMT-1.13.pdf;
 public copy https://glenwing.github.io/docs/VESA-DMT-1.13.pdf), the "Detailed Timing Parameters" of
 each entry, on the page given. Every value is the one printed there, the ones that follow from the
-others included (the blank and sync starts, the blank times, the frequencies), so that dmt_timings
+others included (the blank and sync starts, the blank times, the frequencies), so that rom.image.dmt_timings
 can check the typing: a value typed wrong breaks a sum.
 
 DMT counts the borders apart from the porches. In 640x480 at 60 Hz each border is 8 pixels or lines

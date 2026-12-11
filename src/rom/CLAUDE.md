@@ -180,7 +180,7 @@ What the cards showed that the data book and the emulators do not; each comes wi
   CR31 bit 6 on locked up the machine soon after the mode set (at the latest at the next write to
   video memory or mode set); with it off the text was garbled (issue #98), so 109h-10Ch were held
   back (`HELD` in [vesaparm.py](vesaparm.py)). They now run at 39.375 MHz with both bits 0, as spec
-  C open question 18 (Q-2026-11-24-5) answers; `vbe_modes` checks it (issue #232).
+  C open question 18 (Q-2026-11-24-5) answers; `bios.vbe.modes` checks it (issue #232).
 - The planar VESA modes (102h, 104h) keep the IBM mapping: CR31 = 05h (bit 2, the 16-bit VGA
   memory path, as in the standard modes, issue #186), bit 3 (the enhanced mapping) and bit 6 (high
   speed text font fetch) off, with the bank in CR6A = bank x 4. With bit
@@ -209,7 +209,7 @@ What the cards showed that the data book and the emulators do not; each comes wi
   64-byte FIFO, the slowest DRAM straps). M is now the bound for an entry cycle of 9 MCLKs on each
   of the M + 1 cycles (T32/64 7.4, "6-9 MCLKs") within the time the installed memory's FIFO lasts,
   so two values a mode (VM_FIFO1 for 1 MB, rom_test `vbe_fifo_m`), at the MCLK of the build
-  (MODE-137): build.py writes vbe/vesaparm.inc for its `--mclk` (tests.py `mclk_build`). Test builds on the cards: at the
+  (MODE-137): build.py writes vbe/vesaparm.inc for its `--mclk` (tests.py `rom.image.mclk_build`). Test builds on the cards: at the
   bound clean, above it streaks. Issue #156; a measured M is planned in #157; Q-2026-11-26-2.
   Video playback writes harder than the desktop: in Windows Media Player at 800x600x16 the 1 MB
   VI-940 streaked at the bound's M = 3 (MPG much more than AVI) and was acceptable at 2 (issue
@@ -260,7 +260,7 @@ What the cards showed that the data book and the emulators do not; each comes wi
   own driver, never showed it. With the step first the full-screen box shows the text on the STB.
   A V+ only route (CR66 bit 0, the book's duplicate of 4AE8h bit 0, and no 9AE8h wait) left the
   picture black from Windows startup on. The emulator models the driver with `r['putback']`
-  (tests.py `driver_putback`). Issue #220.
+  (tests.py `bios.mode.driver_putback`). Issue #220.
 - Trying a register value on a card before changing the ROM: `VBESHOW mode /S /O CRxx=yy`. For
   CR00-CR07 VBESHOW lifts the CR11 bit 7 lock for the write (issue #52; before that fix the chip
   dropped the write without a sign). Confirm an override took effect with `/V`

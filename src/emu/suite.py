@@ -43,23 +43,21 @@ SUMMARY = re.compile(r'^(\d+) passed, (\d+) failed, (\d+) expected failures, (\d
 # process holds up the end of the run while the others are done (a process takes about 1 s to start);
 # each name is used only when tests.py --list has it (a chip can leave a test out).
 REST_PARTS = {
-    'validate_dac_retry': ('validate_dac_retry',),                 # whole VALIDATE runs, one a process
-    'validate_pass2': ('validate_pass2',),
-    'validate_vga': ('validate_vga',),
-    'validate_runs': ('tool_summary', 'validate_groups', 'validate_vlog', 'validate_vbe', 'validate_bench'),  # the other VALIDATE runs
-    's3tests_runs': ('s3tests_nochip', 's3tests_vlog', 's3tests_vbe', 's3tests_winb', 's3tests_whole', 's3tests_q'),  # and S3TESTS runs
-    'validate_whole': ('validate_whole',),                         # VALIDATE whole against /G (issue #331)
-    'vgatest': ('vgatest',),                                       # IBM's VGATEST
-    'vgalog_post': ('vgalog_post',),                               # VGALOG's POST trace
-    'vbeshow': ('vbeshow', 'vgalog_trace', 'vbeshow_picture'),     # the other long tool runs
-    'vbe_rom': ('vbe_modes', 'rom.signon_chips', 'rom.memsize', 'vgashow'),
-    'stdshow': ('cgashow', 'egashow', 'stdshow_gfx'),              # CGASHOW and EGASHOW /R, the bars
+    'tool.validate.dac_retry': ('tool.validate.dac_retry',),            # whole VALIDATE runs, one a process
+    'tool.validate.pass2_faults': ('tool.validate.pass2_faults',),
+    'validate_runs': ('tool.common.summary', 'tool.validate.group_option', 'tool.validate.debug_log'),  # the other VALIDATE runs
+    's3tests_runs': ('tool.s3tests.chip_id', 'tool.s3tests.debug_log', 'tool.s3tests.window_b_faults', 'tool.s3tests.quick'),  # and S3TESTS runs
+    'ref.vgatest': ('ref.vgatest',),                                   # IBM's VGATEST
+    'tool.vgalog.program_trace': ('tool.vgalog.program_trace',),                 # VGALOG's POST trace
+    'tool.vbeshow.run': ('tool.vbeshow.run', 'tool.vgalog.trace', 'tool.vbeshow.picture'),     # the other long tool runs
+    'vbe_rom': ('bios.vbe.modes', 'rom.post.signon_chips', 'rom.post.memsize', 'tool.vgashow.run'),
+    'stdshow': ('tool.cgashow.run', 'tool.egashow.run', 'tool.stdshow.picture'),              # CGASHOW and EGASHOW /R, the bars
     # the negative controls of the VALIDATE and S3TESTS lines (tests.py NEG_CONTROLS, issue #331): a
     # run of the group for each fault
     'negctl_vgamodes': ('negctl.validate.vgamodes',),
     'negctl_biosfn': ('negctl.validate.biosfn', 'negctl.validate.vesamodes', 'negctl.validate.vesafn'),
     'negctl_runs': ('negctl.validate.core', 'negctl.validate.pass2', 'negctl.validate.post', 'negctl.validate.bench',
-                    'negctl_table', 'negctl.s3tests.post', 'negctl.s3tests.core', 'negctl.s3tests.vgamodes',
+                    'negctl.table', 'negctl.s3tests.post', 'negctl.s3tests.core', 'negctl.s3tests.vgamodes',
                     'negctl.s3tests.vesamodes', 'negctl.s3tests.vesafn', 'negctl.s3tests.bench',
                     'negctl.s3tests.pass2', 'negctl.s3tests.764'),
 }
@@ -67,36 +65,34 @@ REST_PARTS = {
 # them with --chip <chip> (CI's 764p and 765 runs of the whole suite differed in these alone, run
 # 46251253971): 'only' runs on that model alone, so the other processes leave it out; 'also' runs
 # on the --chip model as well. 764: the Trio64-only tests, the SR8 readback of bits 7-4 (T64-REG-1)
-# the MCLK board policy and the reserved CR54 bits of S3TESTS's group 764 (#311), which SKIP on another chip. 765: engine_init (its first engine
-# commands are a Trio64V+ family rule, it SKIPs on a Trio64) and vbe_ddc_more (86c765.vbi's DDC paths) alone; also the code each tool reports
-# (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool_locks) and the CR6F reads of the tools (tool_cr6f), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of S3TESTS's
+# the MCLK board policy and the reserved CR54 bits of S3TESTS's group 764 (#311), which SKIP on another chip. 765: chip.engine_init (its first engine
+# commands are a Trio64V+ family rule, it SKIPs on a Trio64) and bios.vbe.ddc_faults (86c765.vbi's DDC paths) alone; also the code each tool reports
+# (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool.common.locks_kept) and the CR6F reads of the tools (tool.common.no_cr6f_read), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of S3TESTS's
 # VESA modes (VALIDATE's VESA modes, chip-free, as a cross-check), the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47),
-# the display FIFO M in the Trio64V+'s MCLKs (rom.vbe_fifo_m, S3TESTS's group 765, issue #293), and the
-# Streams Processor registers left alone by POST and the mode sets (streams_kept, issue #314), and
-# S3TESTS's lines when one of them changes between reads (s3tests_streams_drift, #325) or nothing
-# answers at the new MMIO (s3tests_streams_none, #316), and the negative controls of group 765 (the
+# the display FIFO M in the Trio64V+'s MCLKs (bios.vbe.fifo_m, S3TESTS's group 765, issue #293), and the
+# Streams Processor registers left alone by POST and the mode sets (chip.streams_untouched, issue #314), and
+# S3TESTS's lines when one of them changes between reads (tool.s3tests.streams_drift, #325) or nothing
+# answers at the new MMIO (tool.s3tests.streams_none, #316), and the negative controls of group 765 (the
 # Trio64V+ FIFO M, negctl.s3tests.765, and VALIDATE's 4F15h line, negctl.validate.vesafn).
 CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # group: (chip, only, also)
-    '764': ('764p', ('sr8_readback', 's3tests_mclk_board', 's3tests_cr54_reserved'), ()),
-    '765': ('765', ('engine_init', 'vbe_ddc_more'),
-            ('nextname', 'sr8_lock', 'tool_locks', 'tool_cr6f', 'ddcread', 'vbe_ddc', 's3tests_ddcprobe', 'vgaregs_pci', 'validate.vesamodes', 's3tests.vesamodes',
-             'rom.signon', 'rom.memsize', 'rom.vbe_fifo_m', 's3tests.765', 's3tests.765_1mb', 'streams_kept', 's3tests_streams_drift',
-             's3tests_streams_none', 'negctl.s3tests.765', 'negctl.validate.vesafn', 's3tests_whole', 'memsize_bank')),
+    '764': ('764p', ('model.sr8_readback', 'tool.s3tests.mclk_board', 'tool.s3tests.cr54_reserved'), ()),
+    '765': ('765', ('chip.engine_init', 'bios.vbe.ddc_faults'),
+            ('tool.nextname.run', 'model.sr8_lock', 'tool.common.locks_kept', 'tool.common.no_cr6f_read', 'tool.ddcread.run', 'bios.vbe.ddc', 'tool.s3tests.ddc_probe', 'tool.vgaregs.pci_devices', 'validate.vesamodes', 's3tests.vesamodes',
+             'rom.post.signon', 'rom.post.memsize', 'bios.vbe.fifo_m', 's3tests.765', 's3tests.765_1mb', 'chip.streams_untouched', 'tool.s3tests.streams_drift',
+             'tool.s3tests.streams_none', 'negctl.s3tests.765', 'negctl.validate.vesafn', 's3tests.whole', 'rom.post.memsize_bank')),
     # the 86C764X (CR2F 20h, the DSP-3364P) on 86c764.vbi: the tests whose result depends on the chip
     # model (issue #331: CI ran no 764X before; the whole suite on it gave the 764p results)
-    '764x': ('764x', (), ('rom.signon', 'rom.memsize', 'rom.post_state', 'rom.vbe_fifo_m', 's3tests.post', 's3tests.764',
-                          'sr8_readback', 's3tests_mclk_board', 's3tests_cr54_reserved', 's3tests_whole')),
+    '764x': ('764x', (), ('rom.post.signon', 'rom.post.memsize', 'rom.post.warm_boot_state', 'bios.vbe.fifo_m', 's3tests.post', 's3tests.764',
+                          'model.sr8_readback', 'tool.s3tests.mclk_board', 'tool.s3tests.cr54_reserved', 's3tests.whole')),
     # The 86c765.vbi image's own build: its data (the fonts, the mode and parameter tables, the
     # last 13 KB) is where 86c764.vbi has it, but the CHIP_765 code early in POST (post/chip.inc)
     # moves nearly every routine after it, so the tests that run the ROM's code run once more on
     # this image (POST, INT 10h, VBE, the modes and the tables as INT 10h returns them).
-    # 765_rom: the emulator tests of the ROM alone (a name ending in a dot takes every test it
-    # starts); 765_tools: the VALIDATE and S3TESTS groups of the standard modes and BIOS functions,
+    # 765_rom: the emulator tests of the ROM alone, rom.*, bios.* and app.* (a name ending in a dot
+    # takes every test it starts); 765_tools: the VALIDATE and S3TESTS groups of the standard modes and BIOS functions,
     # the same code reached through the DOS tools. A test an earlier group on the chip has runs once.
     '765_rom': ('765', (),
-                ('post', 'vga_registers', 'vga_palettes', 'mode_rules', 'mono', 'lines200', 'display_switch',
-                 'video_state', 'vbe_state', 'engine_model', 'engine_clear', 'driver_putback', 'window_map',
-                 'vbe', 'vbe_modes', 'vbe_s3_numbers', 'vbe_winfunc', 'rom.', 'mode.', 'dac.', 'int10.')),
+                ('rom.', 'bios.', 'app.', 'model.engine', 'model.a0000_window')),
     '765_tools': ('765', (),
                   ('validate.post', 'validate.core', 'validate.vgamodes', 'validate.biosfn', 'validate.vesafn',
                    's3tests.post', 's3tests.core', 's3tests.vgamodes', 's3tests.vesafn')),
@@ -106,35 +102,37 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
 # on each image, besides their run at the size the suite is given (issue #331: the whole suite at 1 MB
 # found tests that assumed 2 MB): the VBE functions and the window banks, CR31 by mode, the sign-on,
 # the pixel clock loads and the BIOS output in the VESA modes the memory offers, the engine model,
-# VALIDATE's VESA text modes and S3TESTS's /O mode sets; on the Trio64V+ also rom.vplus's sign-on.
+# VALIDATE's VESA text modes and S3TESTS's /O mode sets; on the Trio64V+ also rom.post.trio64vplus's sign-on.
 # Only these: the VALIDATE and S3TESTS groups of the VESA modes already have their _1mb runs
 # (tests.py VALIDATE_MB), and the rest of the suite gives the same result at 1 MB.
 VRAM_GROUPS: dict[str, tuple[str, int, tuple[str, ...]]] = {     # group: (chip, MB, tests)
-    '764_1mb': ('764p', 1, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.dclk_load', 'engine_model', 'int10.vesa_output',
-                            'validate_vbe', 'validate_vesa_text', 's3tests_override')),
-    '765_1mb': ('765', 1, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.vplus', 'rom.dclk_load', 'engine_model',
-                           'int10.vesa_output', 'validate_vbe', 'validate_vesa_text', 's3tests_override')),
+    '764_1mb': ('764p', 1, ('bios.vbe.functions', 'bios.mode.cr31_memory_path', 'rom.post.signon', 'rom.post.dclk_load', 'model.engine', 'bios.vbe.output',
+                            'tool.validate.vesa_text', 'tool.s3tests.override')),
+    '765_1mb': ('765', 1, ('bios.vbe.functions', 'bios.mode.cr31_memory_path', 'rom.post.signon', 'rom.post.trio64vplus', 'rom.post.dclk_load', 'model.engine',
+                           'bios.vbe.output', 'tool.validate.vesa_text', 'tool.s3tests.override')),
     # and at 4 MB (issue #331: CI ran nothing at 4 MB; the whole suite at 4 MB differs from 2 MB in
-    # these and in rom.post_state, SRA bit 6 for 4 MB)
-    '764_4mb': ('764p', 4, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.dclk_load', 'rom.post_state', 'engine_model',
-                            'int10.vesa_output', 'validate_vbe', 'validate_vesa_text', 's3tests_override',
-                            's3tests.post', 'validate.vesamodes', 's3tests.vesamodes')),
-    '765_4mb': ('765', 4, ('vbe', 'rom.int10_cr31', 'rom.signon', 'rom.vplus', 'rom.dclk_load', 'rom.post_state',
-                           'engine_model', 'int10.vesa_output', 'validate_vbe', 'validate_vesa_text', 's3tests_override',
-                           's3tests.post')),
+    # these and in rom.post.warm_boot_state, SRA bit 6 for 4 MB)
+    '764_4mb': ('764p', 4, ('bios.vbe.functions', 'bios.mode.cr31_memory_path', 'rom.post.signon', 'rom.post.dclk_load', 'rom.post.warm_boot_state', 'model.engine',
+                            'bios.vbe.output', 'tool.validate.vesa_text', 'tool.s3tests.override',
+                            's3tests.post', 'validate.vesamodes', 's3tests.vesamodes', 'validate.vesafn')),
+    '765_4mb': ('765', 4, ('bios.vbe.functions', 'bios.mode.cr31_memory_path', 'rom.post.signon', 'rom.post.trio64vplus', 'rom.post.dclk_load', 'rom.post.warm_boot_state',
+                           'model.engine', 'bios.vbe.output', 'tool.validate.vesa_text', 'tool.s3tests.override',
+                           's3tests.post', 'validate.vesafn')),
 }
-# tests of the other chips' groups that a 765 group leaves out: rom.signon_chips runs every chip
-# model on the one image (its own loop), so a second run on 86c765.vbi adds nothing
-CHIP_SKIP = ('rom.signon_chips',)
+# tests a group's prefixes (765_rom) leave out: rom.post.signon_chips runs every chip model on the one
+# image (its own loop), so a second run on 86c765.vbi adds nothing; rom.image.mclk_build builds images of
+# its own and rom.image.dmt_timings checks the tables of the generator, neither runs the image's code
+CHIP_SKIP = ('rom.post.signon_chips', 'rom.image.mclk_build', 'rom.image.dmt_timings')
 # Seconds each process took (the suite on two cores, taskset -c 0,1, 3 at a time, as on CI's 2-core
 # runner, with fastuc.py), only to start the slowest first; a process not listed counts as the slowest
 # (not measured yet). Refresh from the "ended" lines of a CI run when they shift.
-SECONDS = {'vgatest': 120, '765': 20, '765_rom': 70, '765_tools': 25, '764': 35, 'validate_pass2': 57, 'validate_runs': 47, 'validate_dac_retry': 40, 'rest': 40,
-           'vgalog_post': 32, 'validate_vga': 29, 'vbe_rom': 27, 'vbeshow': 26,
+SECONDS = {'ref.vgatest': 120, '765': 20, '765_rom': 70, '765_tools': 25, '764': 35, 'tool.validate.pass2_faults': 57,
+           'validate_runs': 47, 'tool.validate.dac_retry': 40, 'rest': 40,
+           'tool.vgalog.program_trace': 32, 'vbe_rom': 27, 'tool.vbeshow.run': 26,
            'validate.pass2': 17, 'validate.vgamodes': 9, 'validate.core': 9, 'validate.vesamodes': 5,
            'validate.vesamodes_1mb': 4, 'validate.biosfn': 3, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
            'validate.post': 1, 'validate.bench': 1, 'validate.bench_1mb': 1}
-SECONDS.update({'validate_whole': 140, '764x': 40, '764_4mb': 40, '765_4mb': 30, 'negctl_vgamodes': 40, 'negctl_biosfn': 46, 'negctl_runs': 60, '764_1mb': 16, '765_1mb': 23, 's3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
+SECONDS.update({'validate.whole': 140, '764x': 40, '764_4mb': 40, '765_4mb': 30, 'negctl_vgamodes': 40, 'negctl_biosfn': 46, 'negctl_runs': 60, '764_1mb': 16, '765_1mb': 23, 's3tests_runs': 40, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6})
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
@@ -162,7 +160,7 @@ DOMAINS = ('vga', 'vbe', 'tools')
 
 def domain_of(name: str, tags: list[str]) -> str:
     """The domain of a test (DOMAINS) from its name and tags."""
-    if 'tools' in tags or name.startswith(('negctl', 'tool_', 'runtests')):
+    if 'tools' in tags or name.startswith(('negctl', 'tool.common.', 'tool.runtests')):
         return 'tools'
     if 'vbe' in tags or 'vram' in tags:
         return 'vbe'
