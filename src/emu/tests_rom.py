@@ -8,8 +8,8 @@ tests.py runs these tests (its header: every group, the options, how CI splits t
 
 Tests
   rom.image.header
-      55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (class
-      030000h VGA, image length = size byte, code type 0, last
+      55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (vendor
+      5333h, class 030000h VGA, image length = size byte, code type 0, last
       image), and the same 32 KB image in every 32 KB block of the
       file (ROM-4: twice in 64 KB, so a board may map either half)
   rom.image.unchanged_by_post
@@ -27,13 +27,12 @@ Tests
       the DMT timings of vesaparm.py (DMT_* and the graphics modes using them) and of
       VBE12_MODES against dmt113.py, the fixture typed in from VESA DMT 1.13: pixel clock,
       porches with the borders, sync, totals, polarities; and the fixture's own sums
-  rom.post.smoke
-      the ROM initialises and hooks INT 10h into C000
   rom.post.wake_and_return
       the init runs code and returns to the caller's far call; before
       its first register write it wakes the chip with the 46E8h
       sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h write;
-      it returns with 3C4h/3CEh/3D4h = 04h/06h/0Fh (CONV-14)
+      it returns with 3C4h/3CEh/3D4h = 04h/06h/0Fh (CONV-14); a ROM that
+      hooks INT 10h and then hangs fails POST (the negative control)
   rom.post.signon
       mode 03h set first (AH=00h, POST-34), then the sign-on message
       on the INT 10h teletype (AH=0Eh): a title, then the chip, its
@@ -124,8 +123,8 @@ def pcir(rom: bytes) -> int:
 
 
 def t_header(c: RomCtx) -> None:
-    """55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (class 030000h VGA, image length =
-    size byte, code type 0, last image), and the same image in every 32 KB block of the file (ROM-4)."""
+    """55AAh, 32 KB size byte, byte sum 00h, a PCIR structure (vendor 5333h, class 030000h VGA,
+    image length = size byte, code type 0, last image), and the same image in every 32 KB block of the file (ROM-4)."""
     rom = c.rom
     check(rom[:2] == b'\x55\xAA', 'no 55AAh signature')
     check(rom[2] * 512 == IMAGE, 'size byte %02Xh, expected 40h (32 KB)' % rom[2])
@@ -134,6 +133,8 @@ def t_header(c: RomCtx) -> None:
     check(p % 4 == 0 and p + 0x18 <= IMAGE and rom[p:p + 4] == b'PCIR',
           'no DWORD-aligned PCIR structure at %04Xh' % p)
     check(struct.unpack_from('<H', rom, p + 0x0A)[0] == 0x18, 'PCIR length is not 18h')
+    check(struct.unpack_from('<H', rom, p + 4)[0] == 0x5333,
+          'PCIR vendor %04Xh, not 5333h (S3)' % struct.unpack_from('<H', rom, p + 4)[0])
     check(rom[p + 0x0D:p + 0x10] == b'\x00\x00\x03',
           'PCIR class code bytes %s, not 00 00 03 (VGA, 030000h, ROM-2)' % rom[p + 0x0D:p + 0x10].hex(' '))
     check(struct.unpack_from('<H', rom, p + 0x10)[0] == rom[2],
@@ -270,34 +271,6 @@ def t_dmt_timings(c: Ctx) -> str:
     return '%d DMT entries; vesaparm.py: %d modes, VBE12_MODES: %d modes' % (len(DMT), len(rows), len(tab))
 
 
-def rom_header_errors(rom: bytes) -> list[str]:
-    """What is wrong with the option ROM header, read without running a byte of the ROM (PCI Local Bus
-    Specification 2.3, 6.3.1): 55AAh, the size in 512-byte units, a byte sum of 0 over that size, and a
-    PCI data structure ('PCIR', S3's vendor ID 5333h, an image length equal to the size byte, code type 0,
-    x86). The class code is not checked: some BIOSes store it as 03h 00h 00h, base class first, against
-    the specification's order."""
-    errs = []
-    if rom[:2] != b'\x55\xAA':
-        return ['no 55AAh signature']
-    size = rom[2] * 512
-    if size == 0 or size > len(rom):
-        return ['size byte %02Xh: %d bytes, the image has %d' % (rom[2], size, len(rom))]
-    if sum(rom[:size]) & 0xFF:
-        errs.append('byte sum over %d bytes is %02Xh, not 00h' % (size, sum(rom[:size]) & 0xFF))
-    pcir = struct.unpack_from('<H', rom, 0x18)[0]
-    if pcir + 24 > size or rom[pcir:pcir + 4] != b'PCIR':
-        return errs + ['no PCIR structure at %04Xh' % pcir]
-    vendor, _dev = struct.unpack_from('<HH', rom, pcir + 4)
-    if vendor != 0x5333:
-        errs.append('PCIR vendor %04Xh, not 5333h' % vendor)
-    if struct.unpack_from('<H', rom, pcir + 0x10)[0] * 512 != size:
-        errs.append('PCIR image length %d bytes, the size byte says %d'
-                    % (struct.unpack_from('<H', rom, pcir + 0x10)[0] * 512, size))
-    if rom[pcir + 0x14] != 0:
-        errs.append('PCIR code type %02Xh, not 00h (x86)' % rom[pcir + 0x14])
-    return errs
-
-
 def hang_rom() -> bytes:
     """A 32 KB option ROM that hooks INT 10h, as a real one does early in POST, and then loops forever:
     POST must not count as passed for it."""
@@ -315,26 +288,11 @@ def hang_rom() -> bytes:
     return bytes(rom) + bytes(0x8000)
 
 
-def t_post(c: Ctx) -> None:
-    """The ROM header is valid without running it, POST returns to its caller and leaves INT 10h at
-    C000h; and a ROM that hooks INT 10h and then hangs fails POST here."""
-    errs = rom_header_errors(c.rom)
-    check(not errs, 'ROM header: ' + '; '.join(errs))
-    m = Machine(c.rom)
-    seg, off = m.post()
-    check(seg == 0xC000, 'INT 10h vector %04X:%04X, expected C000:xxxx' % (seg, off))
-    try:
-        Machine(hang_rom()).post(limit=200_000)
-    except RuntimeError as e:
-        check('did not return' in str(e) and 'C000:0031' in str(e), 'hanging ROM: unexpected error %s' % e)
-    else:
-        raise AssertionError('a ROM that hooks INT 10h and then loops passed POST')
-
-
 def t_wake_and_return(c: RomCtx) -> None:
     """The init runs code and returns to the caller's far call; before its first register write it
     wakes the chip with the 46E8h sequence (10h, 102h = 01h, 08h) and, on this board, no 3C3h
-    write; it returns with the index registers on SR04, GR06 and CR0F (CONV-14)."""
+    write; it returns with the index registers on SR04, GR06 and CR0F (CONV-14). A ROM that hooks
+    INT 10h and then hangs does not pass as returned (the negative control of the far-call check)."""
     m, vec = c.posted()                          # raises when the far call is not returned to
     check(m.t > 0, 'the virtual clock did not move: no code ran')
     # the wake-up before any register write (POST-2): the data book's 46E8h sequence; this
@@ -347,6 +305,13 @@ def t_wake_and_return(c: RomCtx) -> None:
     got = (m.r['si'], m.r['gi'], m.r['ci'])
     check(got == (0x04, 0x06, 0x0F), 'after POST 3C4h/3CEh/3D4h = %02Xh/%02Xh/%02Xh, expected 04h/06h/0Fh'
           % got)
+    # the negative control: a ROM that hooks INT 10h and then hangs must not count as returned
+    try:
+        Machine(hang_rom()).post(limit=200_000)
+    except RuntimeError as e:
+        check('did not return' in str(e) and 'C000:0031' in str(e), 'hanging ROM: unexpected error %s' % e)
+    else:
+        raise AssertionError('a ROM that hooks INT 10h and then loops passed POST')
     c.note('returned after %.1f s of machine time, INT 10h vector %04X:%04X'
            % (m.t / 1193182, *vec))
 
@@ -978,7 +943,6 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.unchanged_by_post', RomTest(t_image), 'rom emu cleanroom clean'),
     ('rom.image.mclk_build', t_mclk_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.dmt_timings', t_dmt_timings, 'vbe emu cleanroom clean'),
-    ('rom.post.smoke', t_post, 'rom emu cleanroom clean'),
     ('rom.post.wake_and_return', RomTest(t_wake_and_return), 'rom emu cleanroom clean'),
     ('rom.post.signon', RomTest(t_signon), 'rom emu cleanroom clean'),
     ('rom.post.signon_chips', RomTest(t_signon_chips), 'rom emu cleanroom clean'),
