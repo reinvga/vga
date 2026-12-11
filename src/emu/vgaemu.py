@@ -75,7 +75,10 @@ statement about the model, not about a card)
   - The PCI configuration header is the one read on the project's Trio64V2 card (PCI_CONFIG), a
     card observation, for every chip model. The card is bus 0, device 9, function 0 (PCI_ADDR =
     0048h, as INT 1Ah B102h reports): configuration mechanism 1 reads of any other address read
-    FFFFFFFFh, an empty slot (PCI 2.3 6.1), and post() passes AX = 0048h to the ROM.
+    FFFFFFFFh, an empty slot (PCI 2.3 6.1), and post() passes AX = 0048h to the ROM. The command
+    word (04h) takes CFCh writes and starts as Machine.pci_cmd (0003h, as a system BIOS leaves it;
+    0000h for a test of POST-9); every configuration write is logged in r['pci_w'] as (register,
+    byte offset, size, value). The status word and the other registers keep their values.
 What is not emulated (results that depend on it are meaningless here)
   - The linear frame buffer at the CR59/CR5A base (INT 15h AH=87h reports "not supported"), so memory
     tests through the LFB fail. Video memory itself is modelled (above).
@@ -248,7 +251,8 @@ class DdcMonitor:
     128-byte EDID (DDC2B and its EDID read: spec C VBE-103; the bus conditions: the I2C-bus
     specification, cleanroom-facts/s3/cleanroom/primary-extracts/i2c-bus-standard-mode.md). A write
     sets the word offset; a read, after a repeated START, sends the bytes from that offset on, the
-    master's ACK asks for the next byte and its NACK ends the transfer. No clock stretching. step()
+    master's ACK asks for the next byte and its NACK ends the transfer. No clock stretching here
+    (scl_out stays 1; a subclass may hold SCL LOW, on_read is called at each read of the lines). step()
     takes the master's line levels after each write to the port (1 = released) and returns the
     monitor's own SDA output (0 = it drives the line low). acks lists the address bytes it
     acknowledged, for the tests. From cleanroom export 94d83ea (issue #282)."""
@@ -257,10 +261,14 @@ class DdcMonitor:
         self.data = bytes(edid)
         assert len(self.data) == 128
         self.state, self.sda_out, self.scl, self.sda = 'idle', 1, 1, 1
+        self.scl_out = 1                               # 0: the device holds SCL LOW (clock stretching)
         self.ptr = 0
         self.acks: list[int] = []
         self.bit = self.sh = self.cur = 0
         self.addr = self.rd = self.mack = False
+
+    def on_read(self) -> None:
+        """Each read of the lines by the master; a device that stretches the clock counts them."""
 
     def _next_byte(self) -> None:
         """Start sending the byte at the word offset: its bit 7 on SDA."""
@@ -375,7 +383,7 @@ class Machine:
         self.r: dict[str, Any] = {'seq': {}, 'crtc': {}, 'gc': {}, 'atc': {}, 'misc': 0x67, 'feat': 0, 'si': 0, 'ci': 0,
                   'gi': 0, 'ai': 0, 'aff': 0, 'dac_w': 0, 'dac_c': 0, 'dac_r': 0, 'dac_rc': 0, 'pci': 0,
                   'st': 0, 'p61': 0, 'asleep': Machine.setup_3c3, 'setup_3c3': Machine.setup_3c3,
-                  'dclk_dead': Machine.dclk_dead, 'dpll': []}
+                  'dclk_dead': Machine.dclk_dead, 'dpll': [], 'pci_cmd': Machine.pci_cmd, 'pci_w': []}
         if Machine.setup_3c3:
             self.r['crtc'][0x65] = 0x04                 # CR65 bit 2 = 1: the setup register is 3C3h
         # PIT channels: reload value, mode, time it was loaded, latched value, byte flip-flop
@@ -554,6 +562,8 @@ class Machine:
         sda = 1 if not v & 0x10 else v >> 1 & 1
         if self._ddc_wired():
             assert d.monitor is not None
+            d.monitor.on_read()
+            scl &= d.monitor.scl_out
             sda &= d.monitor.sda_out
         return v | scl << 2 | sda << 3
 
@@ -844,8 +854,8 @@ class Machine:
 
     def _out_first(self, port: int, size: int, val: int) -> bool:
         """The OUTs _out takes before the card's registers: MMFF20's I/O port (attach_ddc), the
-        driver put-back at 4AE8h, the video subsystem enable (3C3h or 46E8h), and the VGA ports while
-        the card sleeps. True when the write ends there."""
+        driver put-back at 4AE8h, PCI configuration data (CFCh-CFFh), the video subsystem enable
+        (3C3h or 46E8h), and the VGA ports while the card sleeps. True when the write ends there."""
         r = self.r
         if self.ddc is not None:
             self._ddc_port_if()
@@ -855,6 +865,9 @@ class Machine:
             return True
         if port == 0x4AE8 and r.get('putback'):
             self._putback()
+        if 0xCFC <= port <= 0xCFF:
+            self._pci_write(port - 0xCFC, size, val)
+            return True
         if r.get('setup_3c3') and port == 0x3C3 and size == 1:
             r['asleep'] = not val & 1                   # 3C3h bit 0: video subsystem enabled
             return True
@@ -1349,7 +1362,23 @@ class Machine:
             return 0
         if reg == 0x08:
             return 0x03000000 | c['ids'][2]
+        if reg == 0x04:                                 # the status word as read, the command word as written
+            return PCI_CONFIG[0x04] & 0xFFFF0000 | self.r['pci_cmd']
         return PCI_CONFIG.get(reg, 0)
+
+    def _pci_write(self, off: int, size: int, val: int) -> None:
+        """A configuration mechanism 1 write of size bytes at CFCh + off: logged in r['pci_w'] when it
+        reaches the card; only the command word (register 04h, bytes 0-1) keeps what is written."""
+        r = self.r
+        if r['pci'] & 0x80FFFF00 != 0x80000000 | PCI_ADDR << 8:
+            return                                      # an empty slot: nobody answers
+        reg = r['pci'] & 0xFC
+        r['pci_w'].append((reg, off, size, val))
+        if reg == 0x04:
+            for i in range(size):
+                if off + i < 2:
+                    sh = 8 * (off + i)
+                    r['pci_cmd'] = r['pci_cmd'] & ~(0xFF << sh) | ((val >> 8 * i) & 0xFF) << sh
 
     def _pci_read(self, reg: int) -> int:
         """A PCI configuration read of the dword at reg, BAR0 from CR59/CR5A."""
@@ -1880,6 +1909,7 @@ class Machine:
     setup_3c3 = False                                   # the board's setup register is 3C3h (CR65 = 04h at
                                                         # reset; the DSP-3364P, issue #58): the chip ignores
                                                         # 3B0h-3DFh, reads FFh there, until 3C3h bit 0 = 1
+    pci_cmd = PCI_CONFIG[0x04] & 0xFFFF                 # the PCI command word at reset of a machine (POST-9)
     pll_bad: list[str] = []                             # invalid DCLK PLL loads seen (_dclk_load, #320)
     dclk_dead = False                                   # the DCLK PLL does not run after power-on until SR14
                                                         # bit 0 goes 1, then 0 (the Hercules Terminator 64 at

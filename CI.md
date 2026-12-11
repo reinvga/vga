@@ -44,10 +44,16 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 | typecheck | | `make typecheck`: mypy and the function length check ([python-conventions.md](python-conventions.md)) | |
 | tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
 | rom | | ROM version check, `make vbios` | `rom-<version>-<shortsha>.zip` |
-| emu-suite (video bios) | tools, rom | the emulator suite on the two zips above | `emu-suite` (output and logs) |
+| emu-suite (vga), (vbe), (tools) | tools, rom | the emulator suite on the two zips above, one job per domain | `emu-suite-<domain>` (output and logs) |
 
 - typecheck, tools and rom run side by side; emu-suite waits for tools and rom. A mypy error or a
   function over 120 lines fails typecheck, and so the build.
+- emu-suite is three jobs side by side, one per domain (`suite.py --domain`, `DOMAINS`): `vga` (POST,
+  the ROM's own tests, the standard modes and BIOS functions, MDA, CGA and EGA), `vbe` (the VESA BIOS
+  and what depends on the memory size) and `tools` (the DOS tools themselves and the negative
+  controls of their lines). Each test is in one domain, the first that matches its tags, so the
+  three jobs run what one suite run does (`make check` still runs all of it in one), and a red
+  job names the area. One failing job does not cancel the others (`fail-fast: false`).
 - rom does not run `make vbios-test`: the emulator suite has every rom_test.py test as
   `rom.<name>`, on 86c764.vbi with the Trio64 model and on 86c765.vbi with the Trio64V+ model (the
   765_rom group), so emu-suite runs them on the zip rom published.
@@ -87,8 +93,14 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 - The tests whose result depends on the video memory size (`VRAM_GROUPS` in suite.py: the VBE
   functions, CR31 by mode, the sign-on, the clock loads, the BIOS output in the VESA modes, the
   engine model, VALIDATE's VESA text modes, S3TESTS `/O`) run once more at 1 MB (`--vram 1`), on
-  each image: the `764_1mb` and `765_1mb` groups. The rest of the suite runs at 2 MB only; the
+  each image: the `764_1mb` and `765_1mb` groups; and at 4 MB (`--vram 4`) with POST's state and
+  S3TESTS `post`: the `764_4mb` and `765_4mb` groups. The rest of the suite runs at 2 MB only; the
   VALIDATE and S3TESTS groups of the VESA modes have their own `_1mb` runs.
+- The `764x` group runs the tests whose result depends on the chip model on the 86C764X model
+  (`--chip 764x`, CR2F = 20h, the DSP-3364P).
+- `validate_whole` and `s3tests_whole` run each tool whole, as RUNTESTS.BAT does, and compare every
+  result line with the runs of one group at a time (`/G`): a group whose result depends on what
+  another group left shows there (issue #331).
 - It splits the tests over several emulator processes: each VALIDATE and S3TESTS test group
   (`validate.<tag>`, `s3tests.<tag>`, `/G <tag>`) in one of its own, the longest other tests alone
   or in small parts (`REST_PARTS`), and the rest in one more. It runs as many of them at a time as
@@ -113,7 +125,7 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 - Only a new failure fails the job: a FAIL, an XPASS (a test now passes: remove its entry), or a
   process that ended without its summary.
 - The results go to the job summary (the table of the groups and the summary line, then failures,
-  unexpected passes and skips, then every result) and to the `emu-suite` artifact (`emu-suite.txt`, `emu-logs/`), also when the
+  unexpected passes and skips, then every result) and to the `emu-suite-<domain>` artifact (`emu-suite.txt`, `emu-logs/`), also when the
   suite fails.
 
 ## Running it locally

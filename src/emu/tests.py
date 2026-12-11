@@ -24,6 +24,11 @@ so the LFB lines and the banked write throughput stay with the hardware runs.
 
 Tests
   post             the ROM initialises and hooks INT 10h into C000
+  memsize_bank     (emulator only) POST after a warm boot that left bank 31 or 63 in the old bank fields
+                   (CR35, CR51): the card's size still found (issue #355; EXPECTED_FAIL until the fix)
+  validate_whole   VALIDATE whole (no /G), as RUNTESTS.BAT runs it, against VALIDATE /G of each group on
+                   machines of their own: the same result lines with the same statuses (issue #331)
+  s3tests_whole    the same for S3TESTS
   mclk_build       build.py --mclk (make MCLK=): the POST-23 examples 50, 54.9, 60, 69.8 and 70 MHz each
                    build an image whose POST loads the SR10/SR11 of that table and signs on with the
                    clock, SRA bit 7 (2-MCLK CPU writes) after POST and after mode 12h 1 at 50 and 54.9
@@ -307,6 +312,16 @@ Tests
                    CR6F as found (part C VBE-100 to VBE-113, VBE-121 to VBE-127); SKIP on the Trio32
                    and Trio64 models and on a BIOS without VBE/DDC. Expected to fail on the V2 and UV+
                    models, which this image does not serve (CHIP_EXPECTED_FAIL)
+  vbe_ddc_more     (emulator only, --chip 765) a monitor that stretches SCL still gives the EDID, one that
+                   holds SCL LOW for good makes BL=01h fail without a hang; 86c765.vbi on the Trio64 model
+                   answers as a board without DDC lines (VBE-84, VBE-104)
+  vbeshow_picture  VBESHOW's picture in 101h, 111h, 112h and 102h, with and without /L: the frame, the
+                   16 bars and the checkers, or the 1-pixel lines (issue #331)
+  vbeshow_list     VBESHOW with no argument: every mode of 4F00h's list with its resolution
+  vgaregs_append   a second VGAREGS run keeps the first snapshot and appends one of the same layout
+  runtests_bat     RUNTESTS.BAT read as text: every file it writes zipped and nothing else, the header
+                   names them, every DOS tool runs (RUNTESTS_NOT_RUN apart), VGALOG /M, /D, /U in turn
+  s3tests_q        S3TESTS /Q /G vesafn: the VRAM test one SKIP line, every other line as without /Q
   nextname         NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
                    modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
                    ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed
@@ -328,8 +343,15 @@ Tests
                    memory, the timer and the keyboard pointers kept), latches and indexes, MISC and the
                    CRTC port of 07h restored in 03h, CX = 0, a buffer that wraps at FFFFh, AX=1C03h
   vbe_state        4F04h: the sizes per CX 0-0Fh, DL=03h refused, a CX=0Fh save and restore in 101h, 103h,
-                   102h and 03h over another mode (VGA and S3 registers, 4AE8h, DAC, BIOS data, timing,
+                   102h, 03h, 107h and the direct colour 10Dh, 112h, 117h (those that fit) over another
+                   mode (VGA and S3 registers with CR67, SR15, SR18, 4AE8h, DAC, BIOS data, timing,
                    the S3 keys as found, SR15 bit 5 pulsed), CX=08h restoring the S3 registers alone
+  vbe_winfunc      the far window function of 4F01h in the planar 102h, 104h and the direct colour 111h,
+                   112h, with 1, 2 and 4 MB: set and get of the first, second and last position (CR6A
+                   x 4 in planar), the registers kept, a position past the last ignored (VBE-56, VBE-54)
+  int10.edges      AH=13h AL=02h/03h (attribute bytes) in modes 12h and 13h: glyphs in their colours,
+                   the cursor (B13-2, B13-9, B13-7); AX=1012h past entry FFh in one run and entry by
+                   entry (CX = 272), with grey summing (B1012-2)
   775_writes        (emulator only, Trio64V2 model) the datasheet rules about writes (docs/chip-rules.md):
                    CR26 = 00h after CR39 = A5h on every mode set, with CR23 = 00h at that moment although
                    CR23 was 5Ah before the mode set (V2-REG-5, p19), CR40 bit 0 and CR66 bit 0 changed
@@ -350,7 +372,8 @@ Tests
                    memory first: all of video memory cleared by one graphics engine fill (MODE-151, issue
                    #72), CR50, 4AE8h and CR40 bit 0 afterwards as a set with bit 15 (no clear) leaves
                    them, which keeps memory and runs no fill; with the engine stuck the CPU clears
-                   instead and the engine is reset
+                   instead, the engine is reset and CR6A, CR50, 4AE8h, CR40 bit 0 are as with it
+                   working (101h, 111h, 102h, 104h at 1, 2 and 4 MB)
   -t cga,vbe       run only the tests with one of these categories (TAGS: mda cga ega vga vbe s3 rom
                    patch 765 764 call tools card emu vram cleanroom clean vendor; --list shows them;
                    vram = depends on the memory size; cleanroom/clean = every expected value from a public
@@ -1219,6 +1242,25 @@ GROUP_HEADS = {'vgamodes': '--- VGA BIOS modes vs IBM', 'biosfn': '--- VGA BIOS 
                'pass2': '--- Pass 2:'}
 
 
+def t_memsize_bank(c: Ctx) -> str:
+    """Issue #355: a warm boot that left a program's bank in the old bank fields (CR35 bits 3-0 = 0Fh,
+    CR51 bits 3-2 = 01b or 11b: bank 31 or 63) before POST: on 1 and 2 MB EDO, 2 MB fast page and
+    4 MB fast page cards CR36 bits 7-5 must still be the card's size (POST-15). POST's memory test
+    selects its pages through CR6A, and while CR6A is 0 the chip takes the page from those fields."""
+    rc = rom_test.Ctx(c.rom, None)
+    bad = []
+    for mb, fpm in ((1, False), (2, False), (2, True), (4, True)):
+        for cr51 in (0x04, 0x0C):
+            def warm(m: Any, cr51: int = cr51) -> None:
+                m.r['crtc'].update({0x35: 0x0F, 0x51: cr51})
+            m = rom_test._memsize_post(rc, mb, fpm, warm)
+            got = {6: 1, 4: 2, 0: 4}.get(m.r['crtc'].get(0x36, 0) >> 5, 0)
+            if got != mb:
+                bad.append('%d MB %s, CR51 %02Xh: %d MB found' % (mb, 'fast page' if fpm else 'EDO', cr51, got))
+    check(not bad, 'CR35 = 0Fh before POST: ' + '; '.join(bad))
+    return '8 cards'
+
+
 def t_tool_summary(c: Ctx) -> str:
     """tool_summary (Machine.on_exit) on runs of VALIDATE and S3TESTS /G post: the runs as they are
     pass it, and each fault fails it (issue #331): a summary count one off (Passed, Failed, Warnings,
@@ -1352,6 +1394,7 @@ NEG_CONTROLS: list[tuple[str, str, str, str, str, str]] = [
     ('s3tests', 'post', '@mclkfast', r'MCLK SR10 SR11 kHz/chip max', r'WARN 02', ''),
     ('s3tests', 'post', '@mclkvco', r'MCLK PLL \(SR10/SR11\)', r'FAIL 0001', ''),
     ('s3tests', 'post', 'AX=4F02', r'Setup: S3 baseline|Cleanup: VRAM zeroed', r'FAIL.*', ''),
+    ('s3tests', 'post', '@memsmall', r'Memory above TotalMemory', r'FAIL 0001', ''),
     ('s3tests', 'post', 'AH=00', r'Mode 03 after all tests', r'FAIL.*', ''),
     # core, vgamodes, pass2: the S3 extensions left on after a standard mode set
     ('s3tests', 'core', 'AH=07', r'Planar scroll S3 6Ah', r'FAIL.*', ''),
@@ -1444,6 +1487,19 @@ def _neg_romsum(m: Machine, hits: list[int]) -> None:
     hits[0] += 1
 
 
+def _neg_memsmall(m: Machine, hits: list[int]) -> None:
+    """@memsmall: a card with more memory than POST found (S3TESTS 'Memory above TotalMemory'): on a
+    larger model CR36 bits 7-5 = 110b (1 MB) after POST, as a ROM whose sizing found too little leaves
+    them, and 4F00h's TotalMemory follows; on the 1 MB model the card's memory doubled behind the
+    1 MB that POST found."""
+    if Machine.vram == 1:
+        m.sync()
+        m.vram.extend(bytes(len(m.vram)))
+    else:
+        m.r['crtc'][0x36] = m.r['crtc'].get(0x36, 0) & 0x1F | 0xC0
+    hits[0] += 1
+
+
 def _neg_ah14(m: Machine, hits: list[int]) -> None:
     """@ah14: AH=14h returns at once with BX changed (VALIDATE: registers kept, BX = 1234h)."""
     _neg_noop(m, {'ah': 0x14}, {'bx': 0x4321}, hits)
@@ -1470,7 +1526,7 @@ def _neg_modex(m: Machine, hits: list[int]) -> None:
 
 
 NEG_FIXTURES: dict[str, Callable[[Machine, list[int]], None]] = {
-    'romsum': _neg_romsum, 'ah14': _neg_ah14, 'pel': _neg_pel, 'modex': _neg_modex,
+    'romsum': _neg_romsum, 'ah14': _neg_ah14, 'memsmall': _neg_memsmall, 'pel': _neg_pel, 'modex': _neg_modex,
     '4f00past': _neg_past(0x4F00, 600), '4f01past': _neg_past(0x4F01, 256),
     'mclkfast': _neg_seq(0x27, 0x59),       # 72.4 MHz: above every chip's MCLK limit and the 70 MHz board policy
     'mclkvco': _neg_seq(0x63, 0x7F),        # VCO 14.318 * 129 / 5 = 369 MHz, above the PLL range; MCLK 46 MHz
@@ -1560,6 +1616,43 @@ def t_negctl_table(c: Ctx) -> str:
     check(not missing, 'INT 10h functions without a no-op row or a reason: %s' % missing)
     check(not both, 'a no-op row and a reason in NEG_NOOP_OK: %s' % both)
     return '%d rows, %d functions with a no-op row' % (len(NEG_CONTROLS), len(noops))
+
+
+def tool_lines(c: Ctx, com: bytes, tool: str, args: str, save: str) -> dict[str, set[str]]:
+    """One run of tool (VALIDATE or S3TESTS) with args on a machine of its own: {line name: the
+    statuses it had} of its result lines, the SKIP lines of groups left out not counted."""
+    m = c.machine()
+    if tool == 's3tests' and Machine.chip == 'vplus':
+        m.attach_streams(STREAMS_STB_POWER_ON)
+    r = m.run_com(com, args, max_insn=12_000_000_000)
+    c.save(save, r)
+    check(r.exit and r.exit[0] == 'exit', '%s %s did not end: %s' % (tool.upper(), args, r.exit))
+    out: dict[str, set[str]] = {}
+    for _, name, st, _ in validate_results(GROUP_SKIP.sub('', r.stdout.decode('latin1'))):
+        out.setdefault(name, set()).add(st)
+    return out
+
+
+def t_tool_whole(c: Ctx, tool: str) -> str:
+    """<tool>_whole (issue #331): VALIDATE or S3TESTS run whole (no /G), as RUNTESTS.BAT runs them,
+    against the same tool run one group at a time (/G, each on a fresh machine): every result line of
+    the one is in the other, with the same statuses. A line that differs shows a group whose result
+    depends on what an earlier group left (or a test the group runs miss)."""
+    tn = tool.upper()
+    com = c.tool(tn + '.COM')
+    whole = tool_lines(c, com, tool, '/S', '%s-WHOLE' % tn)
+    groups: dict[str, set[str]] = {}
+    for g in TOOL_GROUPS[tool]:
+        for name, st in tool_lines(c, com, tool, '/S /G %s' % g, '%s-WHOLE-G-%s' % (tn, g.upper())).items():
+            groups.setdefault(name, set()).update(st)
+    only_whole = sorted(set(whole) - set(groups))
+    only_groups = sorted(set(groups) - set(whole))
+    differ = sorted(n for n in set(whole) & set(groups) if whole[n] != groups[n])
+    check(not (only_whole or only_groups or differ),
+          '%s whole against /G: only whole %s; only in the group runs %s; statuses differ %s'
+          % (tn, only_whole[:4], only_groups[:4],
+             ['%s %s/%s' % (n, sorted(whole[n]), sorted(groups[n])) for n in differ[:4]]))
+    return '%d lines, the same whole and by group' % len(whole)
 
 
 def t_validate_groups(c: Ctx) -> str:
@@ -1760,6 +1853,93 @@ def t_vbeshow_text(c: Ctx) -> str:
         err = vbeshow_text_errors(c, com, mode)
         c.sub('vbeshow_text.%xh' % mode, 'FAIL' if err else 'PASS', '; '.join(err))
     return '%d text modes' % len(VBESHOW_TEXT)
+
+
+def vbe_pixel(m: Machine, x: int, y: int, pitch: int, bpp: int) -> int:
+    """The pixel at x, y of a VESA graphics mode from video memory: bpp 4 the planes, else bpp / 8
+    bytes."""
+    v = m.vram
+    if bpp == 4:
+        a = y * pitch + x // 8
+        return sum(((v[4 * a + p] >> (7 - x % 8)) & 1) << p for p in range(4))
+    a = y * pitch + x * (bpp // 8)
+    return int.from_bytes(bytes(v[a:a + bpp // 8]), 'little')
+
+
+def vbeshow_picture_errors(m: Machine, mode: int, lines: bool, pitch: int) -> list[str]:
+    """The VBESHOW picture on m (as it waits for a key), from vbeshow.asm's header: a 1-pixel frame of
+    one colour W on all four edges; without /L 16 distinct bars in the top half (row YRes / 4) and in
+    the bottom half (row 3 YRes / 4, the middle half of the line) single-pixel checkers, each pixel
+    unlike its right neighbour and like the next row's pixel one to the right; with /L rows YRes / 4
+    and 3 YRes / 4 alternate 0 and W inside the frame. pitch: 4F01h's BytesPerScanLine."""
+    x0, y0, _, bpp, _, _ = VBE12_MODES[mode]
+    m.sync()
+
+    def row(y: int) -> list[int]:
+        return [vbe_pixel(m, x, y, pitch, bpp) for x in range(x0)]
+    edges = set(row(0)) | set(row(y0 - 1)) | {vbe_pixel(m, x, y, pitch, bpp) for y in range(y0) for x in (0, x0 - 1)}
+    err = []
+    if len(edges) != 1 or edges == {0}:
+        return ['%03Xh: the frame holds %s' % (mode, sorted(edges)[:4])]
+    w = edges.pop()
+    top, low, low1 = row(y0 // 4), row(3 * y0 // 4), row(3 * y0 // 4 + 1)
+    if lines:
+        bad = [y for y, r in ((y0 // 4, top), (3 * y0 // 4, low))
+               if set(r[1:-1]) != {0, w} or any(r[x] == r[x + 1] for x in range(1, x0 - 2))]
+        if bad:
+            err.append('%03Xh /L: rows %s not alternating 0 and %X' % (mode, bad, w))
+    else:
+        if len(set(top[1:-1])) != 16:
+            err.append('%03Xh: %d colours in row %d, expected the 16 bars' % (mode, len(set(top[1:-1])), y0 // 4))
+        mid = range(x0 // 4, 3 * x0 // 4)
+        if not all(low[x] != low[x + 1] and low[x] == low1[x + 1] for x in mid) or not any(low[x] for x in mid):
+            err.append('%03Xh: no single-pixel checkers in row %d' % (mode, 3 * y0 // 4))
+    return err
+
+
+def t_vbeshow_picture(c: Ctx) -> str:
+    """VBESHOW's picture in the VESA graphics modes (issue #331: only the text modes were checked):
+    packed 101h, direct colour 111h and 112h, planar 102h, with and without /L, judged as VBESHOW
+    waits for its key (vbeshow_picture_errors)."""
+    com = c.tool('VBESHOW.COM')
+    err: list[str] = []
+    for mode in (0x101, 0x111, 0x112, 0x102):
+        for lines in (False, True):
+            m = c.machine()
+            m.int10(0x4F01, cx=mode, es=0x3000)
+            pitch = struct.unpack('<H', m.mem(0x30010, 2))[0]
+            seen: list[list[str]] = []
+
+            def key(m: Machine = m, mode: int = mode, lines: bool = lines, pitch: int = pitch) -> None:
+                if not seen:
+                    seen.append(vbeshow_picture_errors(m, mode, lines, pitch))
+            m.on_key = key
+            r = m.run_com(com, '%X /S%s' % (mode, ' /L' if lines else ''))
+            if r.exit != ('exit', 0) or not seen:
+                err.append('%03Xh%s: VBESHOW ended with %s, %s' % (mode, ' /L' if lines else '', r.exit,
+                                                                 'no key wait' if not seen else 'after the picture'))
+            err += seen[0] if seen else []
+    check(not err, '; '.join(err[:4]))
+    return '4 modes, with and without /L'
+
+
+def t_vbeshow_list(c: Ctx) -> str:
+    """VBESHOW with no argument lists the modes of 4F00h's list, each with its resolution from 4F01h:
+    every mode of the list once, XxYxbpp for a graphics mode, columns x rows x4 text for a text mode,
+    as VBE12_MODES has them; exit code 0."""
+    m = c.machine()
+    r = m.run_com(c.tool('VBESHOW.COM'), '')
+    c.save('VBESHOW-LIST', r)
+    out = r.stdout.decode('latin1').split('Mode  Resolution', 1)
+    check(r.exit == ('exit', 0) and len(out) == 2, 'VBESHOW: exit %s, %s' % (r.exit, 'a list' if len(out) == 2 else 'no list'))
+    got = dict((int(n, 16), res) for n, res in re.findall(r'([0-9A-F]{4}) (\S+(?: text)?)', out[1]))
+    want = {}
+    for mode in VBE12_LISTED:
+        x, y, model, bpp, _, _ = VBE12_MODES[mode]
+        want[mode] = '%dx%dx%d%s' % (x, y, bpp, ' text' if model == 0 else '')
+    check(got == want, 'VBESHOW list: %s' % ['%03X %s/%s' % (k, got.get(k), want.get(k)) for k in sorted(set(got) | set(want))
+                                              if got.get(k) != want.get(k)][:6])
+    return '%d modes' % len(got)
 
 
 def t_vbeshow_tty(c: Ctx) -> str:
@@ -3177,10 +3357,12 @@ def t_s3tests_vlog(c: Ctx) -> str:
     return vlog_run(c, 's3tests', VLOG_GROUPS)
 
 
-def vgalog_dump(m: Machine, com: bytes, what: str = 'VGALOG.BIN has no memory-mode header') -> tuple[ComResult, bytes, int, int, int]:
-    """VGALOG /D on m: its run and VGALOG.BIN of the memory mode, with the header's total calls, record
-    count and flags; what: the failure when there is no such file."""
-    rd = m.run_com(com, '/D', seg=0x4000)
+def vgalog_dump(m: Machine, com: bytes, what: str = 'VGALOG.BIN has no memory-mode header',
+                seg: int = 0x4000) -> tuple[ComResult, bytes, int, int, int]:
+    """VGALOG /D on m, loaded at seg (above the resident copy and its ring: /M /XL at 2000h reaches
+    409Bh): its run and VGALOG.BIN of the memory mode, with the header's total calls, record count and
+    flags; what: the failure when there is no such file."""
+    rd = m.run_com(com, '/D', seg=seg)
     check(rd.exit == ('exit', 0), '/D ended with %s' % (rd.exit,))
     b = rd.files.get('VGALOG.BIN')
     check(b is not None and b[:8] == b'VGALOGM2', what)
@@ -3392,6 +3574,90 @@ def t_nextname(c: Ctx) -> str:
 # 8813h (Trio32/64 vers 3), 8905h-890Fh (the Trio64V+ family, both ends) and 8900h (the 86C755 Trio64V2/DX),
 # all from The PCI ID Repository; 8910h is past the range and must not be found.
 VGAREGS_PCI = {'trio64': (0x8813,), 'trio32': (0x8813,), 'vplus': (0x8905, 0x890F, 0x8910), 'v2': (0x8900,)}
+
+
+# the DOS tools of TOOLS.ZIP that RUNTESTS.BAT does not run, with why (t_runtests_bat)
+RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3TESTS read the DAC themselves',
+                    'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows'}
+RUNTESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'runtests.bat')
+MAKEFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Makefile')
+
+
+def t_runtests_bat(c: Ctx) -> str:
+    """RUNTESTS.BAT, read as text (issue #331; the emulator runs no COMMAND.COM): every file the run
+    writes is packed by a ZIP line (the redirections, the REN targets, the .DBG of each tool run with
+    /V, VGAREGS.TXT, VGALOG.BIN, CARD.TXT) and nothing else is, the header names the same files, every DOS tool of the
+    Makefile's TOOLS runs (RUNTESTS_NOT_RUN apart), and every VGALOG /M is followed by /D and /U."""
+    lines = [l.strip() for l in open(RUNTESTS, encoding='latin1') if l.strip()]
+    head = ' '.join(l[4:] for l in lines if l.lower().startswith('@rem'))
+    body = [l.lstrip('@') for l in lines if not l.lower().startswith('@rem')]
+    zipped = {w.upper() for l in body if l.lower().startswith('zip ') for w in l.split()[3:]}
+    written = {l.split('>')[-1].strip().upper() for l in body if '>' in l and not l.lower().startswith('echo')}
+    written |= {mm.group(1).upper() for l in body for mm in [re.search(r'\bren \S+ (\S+)$', l, re.I)] if mm}
+    written |= {l.split()[0].upper() + '.DBG' for l in body if ' /V' in l.upper()}
+    written |= {'VGAREGS.TXT', 'VGALOG.BIN', 'CARD.TXT'}
+    check(written <= zipped, 'RUNTESTS.BAT writes files no ZIP line packs: %s' % sorted(written - zipped))
+    check(zipped <= written, 'RUNTESTS.BAT packs files the run does not write (stale ones from before): %s'
+          % sorted(zipped - written))
+    named = {w.upper() for w in re.findall(r'\b(\w+\.(?:LOG|DBG|TXT|BIN))\b', head, re.I)}
+    named |= {t + '.DBG' for t in ('VALIDATE', 'S3TESTS', 'VBESHOW', 'VGASHOW', 'EGASHOW', 'CGASHOW')
+              if 'the .DBG files' in head}
+    check(zipped - {'CARD.TXT'} <= named, 'RUNTESTS.BAT header does not name %s' % sorted(zipped - named - {'CARD.TXT'}))
+    tools = re.search(r'^TOOLS = (.*)$', open(MAKEFILE).read(), re.M)
+    assert tools is not None
+    dos = {os.path.splitext(os.path.basename(t))[0].upper() for t in tools.group(1).split()} - {'RUNTESTS'}
+    ran = {l.split()[0].upper() for l in body}
+    missing = sorted(dos - ran - set(RUNTESTS_NOT_RUN))
+    check(not missing, 'RUNTESTS.BAT does not run %s (nor does RUNTESTS_NOT_RUN say why)' % missing)
+    check(not set(RUNTESTS_NOT_RUN) & ran, 'RUNTESTS_NOT_RUN lists tools it runs: %s' % sorted(set(RUNTESTS_NOT_RUN) & ran))
+    vl = [l.split()[1].upper() for l in body if l.lower().startswith('vgalog ')]
+    order = ''.join({'/M': 'M', '/D': 'D', '/U': 'U'}.get(a, '?') for a in vl)
+    check(re.fullmatch(r'(MDU)+', order) is not None, 'VGALOG /M, /D, /U order in RUNTESTS.BAT: %s' % order)
+    return '%d files zipped, %d tools run, %d VGALOG runs' % (len(zipped), len(dos & ran), order.count('M'))
+
+
+def t_s3tests_q(c: Ctx) -> str:
+    """S3TESTS /Q (issue #331: not run anywhere): with /G vesafn the VRAM test is one SKIP line,
+    'VRAM test ... SKIP: option /Q', instead of its PASS line, and every other result line is as in
+    the run without /Q."""
+    com = c.tool('S3TESTS.COM')
+    without = tool_lines(c, com, 's3tests', '/S /G vesafn', 'S3TESTS-NOQ')
+    withq = tool_lines(c, com, 's3tests', '/S /Q /G vesafn', 'S3TESTS-Q')
+    vram = [n for n in without if n.startswith('VRAM all banks')]
+    check(vram and all(without[n] == {'PASS'} for n in vram), 'without /Q: VRAM lines %s' % {n: without[n] for n in vram})
+    check(not any(n in withq for n in vram) and withq.get('VRAM test') == {'SKIP'},
+          'with /Q: VRAM lines %s, VRAM test %s' % ({n: withq.get(n) for n in vram}, withq.get('VRAM test')))
+    rest = {n: st for n, st in without.items() if n not in vram}
+    diff = sorted(n for n in set(withq) | set(rest) if n not in vram and n != 'VRAM test' and withq.get(n) != rest.get(n))
+    check(not diff, 'with /Q other lines differ: %s' % diff[:4])
+    return '%d lines, the VRAM test SKIP' % len(withq)
+
+
+def t_vgaregs_append(c: Ctx) -> str:
+    """VGAREGS appends (issue #331: only a first snapshot into a new file was run): a second run with
+    VGAREGS.TXT already there keeps the first snapshot byte for byte and adds one of the same number
+    of lines, with its own label; the file is committed again."""
+    com = c.tool('VGAREGS.COM')
+    r1 = c.machine().run_com(com, 'first snapshot')
+    first = r1.files.get('VGAREGS.TXT')
+    check(r1.exit == ('exit', 0) and first, 'VGAREGS first run: exit %s, no VGAREGS.TXT' % (r1.exit,))
+    assert first is not None
+    m = c.machine()
+    m.int10(0x0012)                                     # another mode: the second snapshot differs
+    r2 = m.run_com(com, 'second snapshot', files={'VGAREGS.TXT': bytes(first)})
+    c.save('VGAREGS-APPEND', r2)
+    both = r2.files.get('VGAREGS.TXT')
+    check(r2.exit == ('exit', 0) and both is not None and both[:len(first)] == first,
+          'VGAREGS second run: exit %s, the first snapshot %s' % (r2.exit, 'kept' if both and both[:len(first)] == first
+                                                                 else 'changed or gone'))
+    assert both is not None
+    added = bytes(both[len(first):])
+    check(b'second snapshot' in added and b'first snapshot' not in added
+          and added.count(b'\r\n') == bytes(first).count(b'\r\n') and added != bytes(first),
+          'VGAREGS second snapshot: %d lines (the first has %d), label %s'
+          % (added.count(b'\r\n'), bytes(first).count(b'\r\n'), b'second snapshot' in added))
+    check('VGAREGS.TXT' in r2.synced, 'VGAREGS.TXT closed without a commit after the append')
+    return '%d + %d bytes' % (len(first), len(added))
 
 
 def t_vgaregs_pci(c: Ctx) -> str:
@@ -3609,6 +3875,73 @@ class HeldSda(DdcMonitor):
         self.scl, self.sda_out = scl_m, 0 if self.held else 1
         self.sda = sda_m & self.sda_out
         return self.sda_out
+
+
+class StretchScl(DdcMonitor):
+    """A monitor that stretches the clock (I2C-bus specification, clock synchronisation): at every
+    `every`-th rise the master asks for, it holds SCL LOW for `reads` reads of the lines, then lets the
+    rise happen; reads < 0: it never lets go. stretched counts the reads it held SCL LOW for."""
+
+    def __init__(self, edid: bytes, every: int, reads: int) -> None:
+        super().__init__(edid)
+        self.every, self.reads, self.rises, self.left, self.stretched = every, reads, 0, 0, 0
+        self.pend: int | None = None                   # the master's SDA of the rise being held
+
+    def step(self, scl_m: int, sda_m: int) -> int:
+        if self.pend is not None:                       # SCL held: the master's writes wait
+            self.pend = sda_m
+            return self.sda_out
+        if scl_m and not self.scl:
+            self.rises += 1
+            if self.rises % self.every == 0:
+                self.pend, self.scl_out, self.left = sda_m, 0, self.reads
+                return self.sda_out
+        return super().step(scl_m, sda_m)
+
+    def on_read(self) -> None:
+        if self.pend is None:
+            return
+        self.stretched += 1
+        self.left -= self.left > 0
+        if self.left == 0:
+            sda, self.pend, self.scl_out = self.pend, None, 1
+            super().step(1, sda)
+
+
+def t_vbe_ddc_more(c: Ctx) -> str:
+    """(emulator only) 4F15h paths t_vbe_ddc does not reach (issue #331). On the Trio64V+ model with
+    86c765.vbi: a monitor that stretches the clock at every ninth rise for 5 reads of the lines (well
+    inside DDC_STRETCH, VBE-104) still gives the 128 bytes with AX = 004Fh; one that holds SCL LOW for
+    good makes BL = 01h fail (AX other than 004Fh, the buffer as it was, the lines released) without
+    hanging. On a Trio64 model (no MMFF20, VBE-84) the same image answers BL = 00h with AX = 004Fh and
+    BX = 0000h (no DDC level) and BL = 01h with AX other than 004Fh, nothing written."""
+    if Machine.chip != 'vplus':
+        raise Skip('the Trio64V+ model with 86c765.vbi (--chip 765)')
+    edid = ddc_edid()
+    m = c.machine()
+    mon = StretchScl(edid, 9, 5)
+    d = m.attach_ddc(mon)
+    ax = vbe_ddc_read(m, d, 'stretching monitor', ddc_found(m), edid, 1)
+    check(mon.stretched > 0, 'the monitor never held SCL LOW while the master read the lines')
+    m = c.machine()
+    stuck = StretchScl(edid, 9, -1)
+    d = m.attach_ddc(stuck)
+    r, buf = vbe_ddc_call(m, d, 'SCL held', ddc_found(m), 1, 0, 0)
+    check(r['ax'] != 0x004F and buf == b'\x55' * 128, 'SCL held LOW for good: AX=%04Xh, buffer %s'
+          % (r['ax'], 'kept' if buf == b'\x55' * 128 else 'written'))
+    saved = Machine.chip
+    try:
+        Machine.chip = 'trio64'
+        m = c.machine()
+        r0 = m.int10(0x4F15, bx=0x0000, es=0x3000, di=0)
+        m.mu.mem_write(0x30000, b'\x55' * 128)
+        r1 = m.int10(0x4F15, bx=0x0001, es=0x3000, di=0)
+        check((r0['ax'], r0['bx']) == (0x004F, 0) and r1['ax'] != 0x004F and m.mem(0x30000, 128) == b'\x55' * 128,
+              'Trio64 model: BL=00h AX=%04Xh BX=%04Xh, BL=01h AX=%04Xh, buffer %s (VBE-84)'
+              % (r0['ax'], r0['bx'], r1['ax'], 'kept' if m.mem(0x30000, 128) == b'\x55' * 128 else 'written'))
+    finally:
+        Machine.chip = saved
+    return 'stretched %d reads: AX=%04X; SCL held: AX=%04X; Trio64: BL=00h BX=0000h' % (mon.stretched, ax, r['ax'])
 
 
 def vbe_ddc_read(m: Machine, d: Any, name: str, found: dict[str, int], edid: bytes, reads: int) -> int:
@@ -4023,7 +4356,9 @@ def t_vgalog_xl(c: Ctx) -> str:
     1024). The ring starts at its own 16-aligned segment and spans two 64 KB segments with /XL, so the
     test logs 2600 calls - past slot 2048, where a 16-bit ring offset from the PSP used to wrap into the
     resident code and hang the machine (the /XL lockup on the card) - and checks a record from the
-    second segment. /XL without a memory mode is refused with exit code 1."""
+    second segment; then 2000 calls more wrap it, and /D writes the last 4096 calls oldest first. The
+    default ring after 1500 calls holds the last 1024, oldest first. /XL without a memory mode is
+    refused with exit code 1."""
     com = c.tool('VGALOG.COM')
     m = c.machine()
     rx = m.run_com(com, '/XL', seg=0x2000)
@@ -4034,7 +4369,7 @@ def t_vgalog_xl(c: Ctx) -> str:
           '/XL install message without 4096/128 KB: %r' % bytes(r.stdout)[-120:])
     for i in range(2600):
         m.int10(0x0F00)                 # AH=0Fh: logged in memory mode, cheap
-    rd, b, total, n, flags = vgalog_dump(m, com, 'no memory-mode VGALOG.BIN after /M /XL')
+    rd, b, total, n, flags = vgalog_dump(m, com, 'no memory-mode VGALOG.BIN after /M /XL', seg=0x6000)
     check(total == 2600 and n == 2600, '/XL ring did not keep all 2600 calls: total=%d n=%d' % (total, n))
     check(len(b) == 48 + 32 * n + 88, 'VGALOG.BIN is %d bytes for %d records' % (len(b), n))
     # record k = slot k (2600 < 4096, nothing wrapped yet): call number k, AX=0F00h; 2500 is in the
@@ -4044,7 +4379,16 @@ def t_vgalog_xl(c: Ctx) -> str:
               struct.unpack_from('<H', b, 48 + k * 32 + 2)[0] != 0x0F00]
     check(not bad, 'records wrong (call number/AX) at slots %s' % bad)
     vgalog_info(c, m, bytes(b[16:48]), '/M /XL')
-    ru = m.run_com(com, '/U', seg=0x4000)
+    # 2000 calls more: 4600 in all, past the 4096 slots, so the ring wraps; /D writes the last 4096,
+    # oldest first: call numbers 504-4599
+    for i in range(2000):
+        m.int10(0x0F00)
+    _, bw, totalw, nw, _ = vgalog_dump(m, com, 'no VGALOG.BIN after the /XL ring wrapped', seg=0x6000)
+    nums = [struct.unpack_from('<H', bw, 48 + k * 32)[0] for k in range(nw)]
+    check(totalw == 4600 and nw == 4096 and nums == list(range(504, 4600)),
+          '/XL ring after it wrapped: total=%d n=%d, call numbers %s ... %s, expected 504 ... 4599'
+          % (totalw, nw, nums[:3], nums[-3:]))
+    ru = m.run_com(com, '/U', seg=0x6000)
     check(ru.exit == ('exit', 0), '/U ended with %s' % (ru.exit,))
     r = m.run_com(com, '/M', seg=0x2000)
     check(r.exit and r.exit[0] == 'tsr', 'VGALOG /M did not stay resident: %s' % (r.exit,))
@@ -4058,6 +4402,9 @@ def t_vgalog_xl(c: Ctx) -> str:
     assert b2 is not None
     total2, n2, _ = struct.unpack_from('<IHH', b2, 8)
     check(total2 == 1500 and n2 == 1024, 'default /M ring did not cap at 1024: total=%d n=%d' % (total2, n2))
+    nums2 = [struct.unpack_from('<H', b2, 48 + k * 32)[0] for k in range(n2)]
+    check(nums2 == list(range(476, 1500)), 'default /M ring after it wrapped: call numbers %s ... %s, expected '
+          '476 ... 1499, oldest first' % (nums2[:3], nums2[-3:]))
     c.save('VGALOGXL', rd)
     return '/XL kept %d of %d calls, /M caps at %d' % (n, total, n2)
 
@@ -5139,7 +5486,8 @@ def _s3_regs(m: Machine) -> dict[str, Any]:
 def t_vbe_state(c: Ctx) -> str:
     """VBE 4F04h save/restore state (VBE12 6.6; state/svga.inc, the owner's decision of 24 November
     2026): DL=00h sizes per CX 0-0Fh (the AH=1Ch blocks and 1Fh bytes for the S3 class), reserved CX bits
-    ignored; DL=03h refused with nothing changed (VBE-2); for 101h, 103h, 102h (planar) and 03h, with a
+    ignored; DL=03h refused with nothing changed (VBE-2); for 101h, 103h, 102h (planar), 03h, 107h (CR67
+    10h) and the direct colour modes 10Dh, 112h and 117h (CR67, SR15, SR18; those that fit), with a
     bank, a DAC entry and the cursor of its own, a CX=0Fh save writes no more than BX x 64 bytes and
     changes nothing (registers, S3 registers and keys, indexes, 4AE8h), and after another mode set
     the restore gives the state back: the VGA registers, the S3 registers, 4AE8h, the DAC, the BIOS
@@ -5166,7 +5514,11 @@ def t_vbe_state(c: Ctx) -> str:
     chk('dl3', r['ax'] == 0x014F and vga_state(m) == before, 'DL=03h: AX %04X or the state changed' % r['ax'])
 
     keys = ((0x08, 'seq'), (0x38, 'crtc'), (0x39, 'crtc'))
-    for mode, other in ((0x101, 0x03), (0x103, 0x03), (0x102, 0x101), (0x03, 0x101)):
+    for mode, other in ((0x101, 0x03), (0x103, 0x03), (0x102, 0x101), (0x03, 0x101), (0x107, 0x03), (0x10D, 0x101),
+                        (0x112, 0x03), (0x117, 0x101)):
+        x, y, _, bpp, _, _ = VBE12_MODES.get(mode, (0, 0, 0, 0, 0, 0))
+        if x * y * bpp // 8 > Machine.vram << 20:
+            continue                                    # does not fit this memory size
         if mode == 0x03:
             m.int10(0x03)
         elif m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
@@ -5224,7 +5576,8 @@ def t_vbe_state(c: Ctx) -> str:
                                                            got['bda'] == m03['bda']))
     m.int10(0x03)
     report()
-    return 'sizes, DL=03h, CX=0Fh round trips in 101h, 103h, 102h, 03h, CX=08h alone'
+    return ('sizes, DL=03h, CX=0Fh round trips in 101h, 103h, 102h, 03h, 107h, 10Dh, 112h, 117h (those that fit), '
+            'CX=08h alone')
 
 
 def t_v2_writes(c: Ctx) -> str:
@@ -5545,8 +5898,9 @@ def t_engine_clear(c: Ctx) -> str:
     graphics mode of VBE12_LISTED, with 1, 2 and 4 MB, from A5h in all of memory: a set that clears
     leaves memory all 0 after exactly one fill, and CR50, 4AE8h and CR40 bit 0 as a set of the same
     mode with bit 15 (keep memory) leaves them, which runs no fill and keeps the A5h. Then with the
-    engine stuck (engine.py): the set returns, memory is 0 all the same (the CPU clear) and the
-    engine was reset (42E8h)."""
+    engine stuck (engine.py; engine_clear_stuck): the set returns, memory is 0 all the same (the CPU
+    clear), the engine was reset (42E8h), and CR6A, CR50, 4AE8h and CR40 bit 0 are as with it working,
+    in 101h, 111h, 102h and 104h with 1, 2 and 4 MB."""
     saved = Machine.vram
     sets = 0
     try:
@@ -5574,17 +5928,39 @@ def t_engine_clear(c: Ctx) -> str:
                       '%d MB %03Xh: CR50, 4AE8h, CR40 bit 0 %s after the clear, %s with bit 15 (memory kept: %s)'
                       % (mb, mode, after, engine_state(m), kept))
             m.int10(0x0003)
-        vram_a5(m)
-        m.engine.stuck = True
-        n = len(m.engine.done)
-        m.int10(0x4F02, bx=0x101)
-        m.sync()
-        nz = len(m.vram) - m.vram.count(0)
-        check(nz == 0 and not m.engine.stuck and len(m.engine.done) == n,
-              'stuck engine: %d bytes not 0, engine still stuck: %s' % (nz, m.engine.stuck))
+        stuck = engine_clear_stuck(c)
     finally:
         Machine.vram = saved
-    return '%d mode sets, each one fill; stuck engine: the CPU clear' % sets
+    return '%d mode sets, each one fill; stuck engine: the CPU clear in %d' % (sets, stuck)
+
+
+def engine_clear_stuck(c: Ctx) -> int:
+    """t_engine_clear with the engine stuck: in 101h, 111h and the planar 102h and 104h, with 1, 2
+    and 4 MB, 4F02h returns with all of memory 0 (the CPU clear), no fill done, the engine reset, and
+    CR6A, CR50, 4AE8h and CR40 bit 0 as a set of the same mode with the engine working leaves them.
+    Returns the mode sets."""
+    sets = 0
+    for mb in (1, 2, 4):
+        Machine.vram = mb
+        m = c.machine()
+        for mode in (0x101, 0x102, 0x104, 0x111):
+            if m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
+                continue
+            want = engine_state(m) + (m.r['crtc'].get(0x6A, 0),)
+            m.int10(0x0003)
+            vram_a5(m)
+            m.engine.stuck = True
+            n = len(m.engine.done)
+            m.int10(0x4F02, bx=mode)
+            m.sync()
+            nz = len(m.vram) - m.vram.count(0)
+            got = engine_state(m) + (m.r['crtc'].get(0x6A, 0),)
+            check(nz == 0 and not m.engine.stuck and len(m.engine.done) == n and got == want,
+                  'stuck engine, %d MB %03Xh: %d bytes not 0, engine still stuck: %s; CR50, 4AE8h, CR40 bit 0, '
+                  'CR6A %s, with the engine working %s' % (mb, mode, nz, m.engine.stuck, got, want))
+            sets += 1
+            m.int10(0x0003)
+    return sets
 
 
 def t_driver_putback(c: Ctx) -> str:
@@ -7177,6 +7553,115 @@ def vbe_mode_check(m: Machine, mode: int, mb: int, fresh: dict[str, int], err: l
         '%s %s (%s)' % (k, now[k], fresh.get(k)) for k in sorted(now) if now[k] != fresh.get(k))[:200])
 
 
+def string_gfx(m: Machine, mode: int, al: int, read: Callable[[int, int], int], h: int) -> list[str]:
+    """t_int10_edges, AH=13h in graphics mode: the string 'A' 0Ch 'B' 0Eh CR LF 'C' 0Ah (CX = 5) at
+    row 2, column 3 with AL (2 or 3); read(x, y) gives a pixel. Each cell holds its glyph of the
+    INT 43h font in its attribute's colour (B13-2, B13-3, B13-9), and the cursor is after 'C' (AL =
+    3) or where it was (AL = 2; B13-7)."""
+    m.int10(mode)
+    m.int10(0x0200, dx=0x0101)
+    m.mu.mem_write(0x6000, b'A\x0CB\x0E\r\nC\x0A')
+    m.int10(0x1300 | al, bx=0x0000, cx=5, dx=0x0203, es=0x0000, bp=0x6000)
+    off, seg = struct.unpack('<HH', m.mem(0x43 * 4, 4))
+    font = m.mem(seg * 16 + off, 256 * h)
+    m.sync()
+    err = []
+    for ch, colour, row, col in ((0x41, 0x0C, 2, 3), (0x42, 0x0E, 2, 4), (0x43, 0x0A, 3, 0)):
+        for y in range(h):
+            bits = font[ch * h + y]
+            got = [read(col * 8 + x, row * h + y) for x in range(8)]
+            want = [colour if bits & (0x80 >> x) else 0 for x in range(8)]
+            if got != want:
+                err.append('mode %02Xh AL=%d: %r line %d %s, expected %s' % (mode, al, chr(ch), y, got, want))
+                break
+    cur = bda(m, 0x50, 2)
+    if cur != (0x0301 if al == 3 else 0x0101):
+        err.append('mode %02Xh AL=%d: cursor %04X' % (mode, al, cur))
+    return err
+
+
+def dac_wrap(m: Machine) -> list[str]:
+    """t_int10_edges, AX=1012h past entry FFh (B1012-2): 32 entries from F0h in one run go on at 00h
+    after FFh; 272 entries from 00h (the entry by entry path, CX > 256) leave entries 00h-0Fh with the
+    last 16 triples; with grey summing on, the 16 entries after FFh are grey."""
+    m.int10(0x0003)
+    err = []
+    tab = bytes(((i * 3 + k) * 5 + 1) & 0x3F for i in range(272) for k in range(3))
+    m.mu.mem_write(0x6000, tab)
+    m.int10(0x1012, bx=0xF0, cx=32, dx=0x6000)
+    want = {(0xF0 + i) & 0xFF: list(tab[3 * i:3 * i + 3]) for i in range(32)}
+    bad = [e for e, v in want.items() if m.dac[e] != v]
+    if bad:
+        err.append('AX=1012h BX=F0h CX=32: entries %s not the table\'s' % ' '.join('%02X' % e for e in bad[:6]))
+    m.int10(0x1012, bx=0, cx=272, dx=0x6000)
+    want = {i & 0xFF: list(tab[3 * i:3 * i + 3]) for i in range(16, 272)}
+    bad = [e for e, v in want.items() if m.dac[e] != v]
+    if bad:
+        err.append('AX=1012h BX=0 CX=272: entries %s not the table\'s' % ' '.join('%02X' % e for e in bad[:6]))
+    m.int10(0x1200, bx=0x33)                            # grey summing on
+    m.int10(0x1012, bx=0xF0, cx=32, dx=0x6000)
+    m.int10(0x1201, bx=0x33)
+    bad = [e for e in range(16) if len(set(m.dac[e])) != 1]
+    if bad:
+        err.append('AX=1012h with grey summing past FFh: entries %s not grey' % ' '.join('%02X' % e for e in bad))
+    m.int10(0x0003)
+    return err
+
+
+def t_int10_edges(c: Ctx) -> str:
+    """Paths no other test runs (issue #331): AH=13h with attribute bytes in the string (AL = 2, 3) in
+    the graphics modes 12h and 13h (string_gfx), and AX=1012h with a count past entry FFh (dac_wrap)."""
+    m = c.machine()
+    err = []
+    for al in (2, 3):
+        err += string_gfx(m, 0x13, al, lambda x, y: m.vram[y * 320 + x], 8)
+        err += string_gfx(m, 0x12, al, lambda x, y: m.int10(0x0D00, cx=x, dx=y)['ax'] & 0xFF, 16)
+    err += dac_wrap(m)
+    check(not err, '; '.join(err[:4]))
+    return 'AH=13h AL=2, 3 in 12h and 13h; AX=1012h past FFh'
+
+
+def t_vbe_winfunc(c: Ctx) -> str:
+    """The far window function (WinFuncPtr of 4F01h, VBE-37, VBE-56) beyond 101h: in the planar 102h and
+    104h (a window position is 64 KB of each plane, 4 CR6A pages, VBE-51) and the direct colour 111h
+    and 112h, with 1, 2 and 4 MB: a far set of the first, second and last position puts it in CR6A
+    (x 4 in the planar modes), a far get returns it, BX, CX, SI, DI, BP, DS, ES and the high halves
+    are kept, IF is left alone; a position past the last leaves the bank (VBE-54)."""
+    saved = Machine.vram
+    calls = 0
+    try:
+        for mb in (1, 2, 4):
+            Machine.vram = mb
+            m = c.machine()
+            for mode in (0x102, 0x104, 0x111, 0x112):
+                if m.int10(0x4F02, bx=mode)['ax'] != 0x004F:
+                    continue
+                m.int10(0x4F01, cx=mode, es=0x3000)
+                off, seg = struct.unpack('<HH', m.mem(0x3000C, 4))
+                planar = VBE12_MODES[mode][2] == 3
+                n = (mb << 4) // (4 if planar else 1)       # 64 KB window positions
+                for bank in (1, n - 1, 0):
+                    r = vbe_far(m, (seg, off), 0, bank)
+                    page = m.r['crtc'].get(0x6A, 0) & 0x3F
+                    check(page == bank * (4 if planar else 1) and r['eax'] >> 16 == 0xA5A5,
+                          '%d MB %03Xh: far set %d: CR6A page %d' % (mb, mode, bank, page))
+                    check((r['ebx'], r['ecx'], r['esi'], r['edi'], r['ebp'], r['ds'], r['es']) ==
+                          (0x11110000, 0x22223333, 0x55556666, 0x77778888, 0x9999AAAA, 0x1234, 0x5678)
+                          and r['edx'] >> 16 == 0x4444 and not r['flags'] & 0x200,
+                          '%d MB %03Xh: far set changed registers: %s' % (mb, mode, {k: hex(v) for k, v in r.items()}))
+                    r = vbe_far(m, (seg, off), 0x0100, 0xFFFF)
+                    check(r['edx'] & 0xFFFF == bank, '%d MB %03Xh: far get %X, expected %X'
+                          % (mb, mode, r['edx'] & 0xFFFF, bank))
+                    calls += 2
+                vbe_far(m, (seg, off), 0, n)
+                check(m.r['crtc'].get(0x6A, 0) & 0x3F == 0, '%d MB %03Xh: far set %d (past the last) changed the '
+                      'bank (VBE-54)' % (mb, mode, n))
+            m.int10(0x0003)
+    finally:
+        Machine.vram = saved
+    return '%d far calls' % calls
+
+
 def vbe_bank_aliases(m: Machine, banks: int) -> list[int]:
     """The banks of the current VESA graphics mode that do not hold their own memory: through 4F05h,
     a CPU byte write of a tag at A000:0000h in every bank, then a CPU read of each, which puts 00h
@@ -7420,6 +7905,75 @@ def t_int10_vesa_text(c: Ctx) -> str:
     m.int10(0x0003)
     check(not err, '; '.join(err[:6]))
     return '%d modes' % len(TTY_MODES)
+
+
+def vesa_scroll_case(m: Machine, rows: int, cols: int, fault: Callable[[], None] | None = None) -> tuple[bool, int, bool]:
+    """AX=0601h over rows x cols cells from the top left in the VESA mode set on m, video memory A5h
+    first: -> (memory unchanged, engine commands it wrote, engine still stuck). fault runs just before
+    the call."""
+    m.sync()
+    m.vram[:] = b'\xA5' * len(m.vram)
+    m.reload_window()
+    n = m.ge_cmds
+    if fault:
+        fault()
+    m.int10(0x0601, bx=0x0700, cx=0, dx=(rows - 1) << 8 | (cols - 1))
+    m.sync()
+    return m.vram.count(0xA5) == len(m.vram), m.ge_cmds - n, m.engine.stuck
+
+
+def t_int10_vesa_scroll(c: Ctx) -> str:
+    """The VESA scroll where the engine does not move the lines (gfx/vesascroll.inc, issue #331). The
+    window is left as it was, on purpose, when no CR50 width divides the line (4F06h 1000 pixels in
+    101h: no engine command, memory unchanged) and when the window reaches past video memory (1 MB,
+    4F06h 4096 pixels, 256 lines: the whole screen; a window of rows 0-9, inside it, does scroll). In
+    117h (2048 bytes a line, two engine lines of 1024) an engine stuck after the first piece of the
+    first line: the call returns, the engine is reset, and the bank, CR50, CR40 and the S3 keys are
+    as before. features.md: the CPU does the clear's work, not the scroll's."""
+    saved = Machine.vram
+    try:
+        Machine.vram = 2
+        m = c.machine()
+        m.int10(0x4F02, bx=0x101)
+        r = m.int10(0x4F06, bx=0, cx=1000)
+        check(r['ax'] == 0x004F and r['bx'] == 1000, '4F06h 1000 pixels in 101h: AX %04X BX %d' % (r['ax'], r['bx']))
+        regs = tty_regs(m)
+        kept, cmds, _ = vesa_scroll_case(m, 30, 80)
+        check(kept and cmds == 0 and tty_regs(m) == regs, '1000 bytes a line (no CR50 width divides it): '
+              'memory kept %s, %d engine commands, registers %s, before %s' % (kept, cmds, tty_regs(m), regs))
+        m.int10(0x4F02, bx=0x117)
+        regs = tty_regs(m)
+        kept, cmds, _ = vesa_scroll_case(m, 48, 128)
+        check(not kept and cmds > 2, '117h with the engine working: memory kept %s, %d engine commands, '
+              'expected a line in pieces' % (kept, cmds))
+        write = m.engine.write
+        blts: list[int] = []
+
+        def stick(mm: Any, port: int, size: int, val: int) -> None:
+            write(mm, port, size, val)
+            if port == 0x9AE8 and (val >> 13) == 6:     # a BitBLT: stuck after the first one
+                blts.append(val)
+                mm.engine.stuck = True
+        m.engine.write = stick  # type: ignore[method-assign, assignment]
+        kept, cmds, stuck = vesa_scroll_case(m, 48, 128)
+        m.engine.write = write  # type: ignore[method-assign]
+        check(len(blts) == 1 and not stuck and tty_regs(m) == regs, '117h, the engine stuck after the first '
+              'piece: %d BitBLTs, still stuck %s, registers %s, before %s' % (len(blts), stuck, tty_regs(m), regs))
+        Machine.vram = 1
+        m = c.machine()
+        m.int10(0x4F02, bx=0x101)
+        r = m.int10(0x4F06, bx=0, cx=4096)
+        check(r['ax'] == 0x004F and r['bx'] == 4096 and r['dx'] * 4096 <= len(m.vram),
+              '4F06h 4096 pixels at 1 MB: AX %04X BX %d DX %d' % (r['ax'], r['bx'], r['dx']))
+        kept, cmds, _ = vesa_scroll_case(m, 30, 80)
+        check(kept and cmds == 0, 'a window past video memory (1 MB, 4096 bytes a line, 30 rows): memory kept %s, '
+              '%d engine commands' % (kept, cmds))
+        kept, cmds, _ = vesa_scroll_case(m, 10, 80)
+        check(not kept and cmds > 0, 'rows 0-9 inside video memory (1 MB, 4096 bytes a line): memory kept %s, '
+              '%d engine commands' % (kept, cmds))
+    finally:
+        Machine.vram = saved
+    return 'no width: kept; past memory: kept; 117h stuck after one piece: reset'
 
 
 def vesa_output_mode(m: Machine, mode: int) -> list[str]:
@@ -7724,17 +8278,17 @@ CALL_TESTS: list[tuple[str, TestFn]] = ([('rom.' + n, _rom_test(fn)) for n, fn i
               [('mode.%02Xh' % mode, _mode_test(mode)) for mode in MODES] +
               [('dac.mode03', t_dac_mode03), ('dac.mode13', t_dac_mode13),
                ('int10.save_tables', t_int10_save_tables), ('int10.state', t_int10_state), ('int10.state_cases', t_int10_state_cases), ('int10.pixel', t_int10_pixel), ('int10.gfx_text', t_int10_gfx_text), ('int10.gfx_page0', t_int10_gfx_page0), ('int10.mono_colour', t_int10_mono_colour), ('int10.cursor_off', t_int10_cursor_off), ('int10.cursor_emulate', t_int10_cursor_emulate), ('int10.cga_palette', t_int10_cga_palette),
-               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes), ('vbe_s3_numbers', t_vbe_s3_numbers)])
+               ('int10.prtsc', t_int10_prtsc), ('int10.m3_calls', t_int10_m3_calls), ('int10.m4_calls', t_int10_m4_calls), ('int10.vesa_text', t_int10_vesa_text), ('int10.vesa_output', t_int10_vesa_output), ('int10.vesa_scroll', t_int10_vesa_scroll), ('int10.edges', t_int10_edges), ('vbe', t_vbe), ('vbe_modes', t_vbe_modes), ('vbe_s3_numbers', t_vbe_s3_numbers), ('vbe_winfunc', t_vbe_winfunc)])
 CALL_TAGS = {n: ('rom emu cleanroom clean' if n.startswith('rom.') else
                  'mda cga ega vga emu cleanroom clean' if n.startswith('mode.') else
-                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
+                 'vbe emu vram cleanroom clean' if n in ('vbe', 'vbe_modes', 'vbe_s3_numbers', 'vbe_winfunc', 'int10.m4_calls', 'int10.vesa_text', 'int10.vesa_output', 'int10.vesa_scroll') else 'vga emu cleanroom clean') for n, _ in CALL_TESTS}
 
 
 TESTS: list[tuple[str, TestFn]] = [('post', t_post), ('mclk_build', t_mclk_build), ('dmt_timings', t_dmt_timings), ('vga_registers', t_vga_registers),
          ('vga_palettes', t_vga_palettes), ('mode_rules', t_mode_rules),
-         ('tool_summary', t_tool_summary), ('validate_groups', t_validate_groups), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
+         ('tool_summary', t_tool_summary), ('memsize_bank', t_memsize_bank), ('validate_groups', t_validate_groups), ('validate_whole', lambda c: t_tool_whole(c, 'validate')), ('s3tests_whole', lambda c: t_tool_whole(c, 's3tests')), ('vbeshow', t_vbeshow), ('vbeshow_text', t_vbeshow_text), ('vbeshow_tty', t_vbeshow_tty), ('vbeshow_picture', t_vbeshow_picture), ('vbeshow_list', t_vbeshow_list), ('vgashow', t_vgashow), ('egashow', t_egashow), ('cgashow', t_cgashow), ('stdshow_gfx', t_stdshow_gfx), ('validate_vga', t_validate_vga), ('validate_dac_retry', t_validate_dac_retry), ('validate_vlog', t_validate_vlog), ('validate_vbe', t_validate_vbe), ('validate_winb', t_validate_winb), ('validate_vesa_text', t_validate_vesa_text), ('validate_bench', t_validate_bench), ('s3tests_nochip', t_s3tests_nochip), ('s3tests_engine_fill', t_s3tests_engine_fill), ('s3tests_mclk_board', t_s3tests_mclk_board), ('s3tests_cr54_reserved', t_s3tests_cr54_reserved), ('validate_pass2', t_validate_pass2), ('validate_resident_font', t_validate_resident_font), ('s3tests_vlog', t_s3tests_vlog), ('s3tests_vbe', t_s3tests_vbe), ('s3tests_winb', t_s3tests_winb), ('s3tests_s3numbers', t_s3tests_s3numbers), ('s3tests_ddcprobe', t_s3tests_ddcprobe), ('s3tests_override', t_s3tests_override),
          ('vgalog', t_vgalog), ('vgalog_mem', t_vgalog_mem), ('vgalog_xl', t_vgalog_xl), ('vgalog_trace', t_vgalog_trace), ('vgalog_win', t_vgalog_win), ('vgalog_post', t_vgalog_post),
-         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
+         ('vgaregs', t_vgaregs), ('vgaregs_pci', t_vgaregs_pci), ('vgaregs_append', t_vgaregs_append), ('runtests_bat', t_runtests_bat), ('s3tests_q', t_s3tests_q), ('vgaregs_plain', t_vgaregs_plain), ('vgaregs_streams', t_vgaregs_streams), ('vgaregsw_engine', t_vgaregsw_engine), ('vgaregsw_index_race', t_vgaregsw_index_race), ('streams_kept', t_streams_kept), ('s3tests_streams_drift', t_s3tests_streams_drift), ('s3tests_streams_none', t_s3tests_streams_none), ('dacdump', t_dacdump), ('nextname', t_nextname), ('ddcread', t_ddcread), ('vbe_ddc', t_vbe_ddc), ('vbe_ddc_more', t_vbe_ddc_more), ('dos_exe', t_dos_exe), ('vgatest', t_vgatest), ('mono', t_mono), ('lines200', t_lines200), ('display_switch', t_display_switch), ('video_state', t_video_state), ('vbe_state', t_vbe_state),
          ('775_writes', t_v2_writes), ('engine_init', t_engine_init), ('engine_model', t_engine_model), ('engine_clear', t_engine_clear),
          ('csel2', t_csel2), ('driver_putback', t_driver_putback), ('v2_subsys', t_v2_subsys), ('tool_locks', t_tool_locks), ('tool_cr6f', t_tool_cr6f), ('sr8_readback', t_sr8_readback), ('sr8_lock', t_sr8_lock),
          ('window_map', t_window_map)]
@@ -7764,6 +8318,8 @@ TESTS += [('negctl_table', t_negctl_table)] + NEG_TESTS
 # patterns, with what they need: a FAIL they name is XFAIL, a PASS XPASS. An XPASS fails the run
 # like a FAIL, so a fixed failure has its entry removed and cannot come back unseen. One now: S3M-7's 4F03h.
 EXPECTED_FAIL = {
+    'memsize_bank': 'issue #355: POST sizes the memory with a warm boot\'s bank still in CR35/CR51 (the old bank '
+                    'fields), so a 2 MB card is found as 1 MB and a 4 MB card as 2 MB; to fix in the ROM',
     'vbe_s3_numbers.s3m7_4f03': 'S3M-7: 4F03h returns 0101h/0103h after 0201h/0203h, owner decision S3-2XX-2 of 5 December '
                                 '2026 (issue #280): no register or BIOS data may tell the two sets apart, and MODE-150 '
                                 'keeps the BIOS flag registers out of a mode set (asked back as Q-2026-12-05-1)',
@@ -7804,6 +8360,7 @@ EXPECTED_SKIP = {
     's3tests_streams_none: no Streams Processor lines on the * model (group 765)': 'group 765 is the Trio64V+\'s',
     'vbe_ddc: no serial port register MMFF20 on the * model *': 'DDC through MMFF20 is the Trio64V+ family\'s; '
                                                                  'the other DDC lines are not modelled',
+    'vbe_ddc_more: the Trio64V+ model with 86c765.vbi (--chip 765)': 'the 86c765.vbi image\'s DDC paths',
     'vgaregs_pci: no extra PCI device for the * model': 'the model has a second PCI function only on some chips',
     # the tools' own SKIP lines for another chip (src/tools/CLAUDE.md: a SKIP, not a silent gap)
     's3tests.*.group_764_the_trio64_display_fifo_m: not a Trio64 (chip)': 'S3TESTS group 764 on another chip',
@@ -7820,6 +8377,8 @@ EXPECTED_SKIP = {
     's3tests.*.fifo_m_of_the_planar_and_text_modes: the VGA memory path, not this bound':
         'the FIFO M bound is for the packed and direct colour modes',
     '*.planar_102h_pages*: no page past 256 KB/plane (4F00)': '102h has no second page with 1 MB',
+    's3tests.post.s3.memory_above_totalmemory_post_sizing: no larger size on this chip and memory':
+        'no larger size to probe: 4 MB, or 2 MB of EDO memory on a Trio64 (T64-MEM-3)',
     # what the ROM does not have yet
     'validate.vesafn*.banked_window_and_lfb_same_memory: no linear frame buffer in 101h (4F01)':
         'no linear frame buffer (issue #224)',
@@ -7829,7 +8388,8 @@ TAGS = {
     'post': 'rom emu cleanroom clean', 'mclk_build': 'rom s3 emu cleanroom clean', 'dmt_timings': 'vbe emu cleanroom clean',
     'vga_registers': 'mda cga ega vga emu cleanroom clean', 'mode_rules': 'vga emu cleanroom clean',
     'vga_palettes': 'cga ega vga emu cleanroom clean',
-    'tool_summary': 'tools cleanroom clean', 'validate_groups': 'rom vga tools card cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
+    'tool_summary': 'tools cleanroom clean', 'memsize_bank': 'rom emu vram cleanroom clean', 'validate_groups': 'rom vga tools card cleanroom clean',
+    'validate_whole': 'rom vga vbe tools card vram cleanroom clean', 's3tests_whole': 'rom s3 vbe tools card vram cleanroom clean', 'vbeshow': 'vbe tools card vram cleanroom clean', 'vbeshow_text': 'vbe tools card cleanroom clean', 'vbeshow_tty': 'vbe tools card vram cleanroom clean', 'vbeshow_picture': 'vbe tools card cleanroom clean', 'vbeshow_list': 'vbe tools card vram cleanroom clean', 'vgashow': 'mda vga tools card cleanroom clean', 'egashow': 'mda ega tools card cleanroom clean', 'cgashow': 'cga tools card cleanroom clean', 'stdshow_gfx': 'cga ega vga tools card cleanroom clean',
     'validate_vga': 'cga ega vga card cleanroom clean', 'validate_dac_retry': 'vga card cleanroom clean', 'validate_vlog': 'vbe tools card vram cleanroom clean', 'validate_vbe': 'vbe card vram cleanroom clean', 'validate_winb': 'vbe card cleanroom clean',
     'validate_vesa_text': 'vbe card vram cleanroom clean',
     'validate_bench': 'vbe tools card vram cleanroom clean',
@@ -7843,7 +8403,8 @@ TAGS = {
     's3tests_winb': 's3 vbe card cleanroom clean', 's3tests_s3numbers': 's3 vbe card cleanroom clean',
     's3tests_ddcprobe': 's3 tools card cleanroom clean', 's3tests_override': 'vbe s3 tools card cleanroom clean',
     'ddcread': 'vbe s3 tools card cleanroom clean', 'vbe_ddc': 'vbe s3 call emu cleanroom clean',
-    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'vgaregsw_index_race': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
+    'vbe_ddc_more': 'vbe s3 765 call emu cleanroom clean',
+    'vgalog': 'tools card cleanroom clean', 'vgalog_mem': 'tools card cleanroom clean', 'vgalog_xl': 'tools card cleanroom clean', 'vgalog_trace': 'tools card cleanroom clean', 'vgalog_win': 'tools card cleanroom clean', 'vgalog_post': 'tools card cleanroom clean', 'vgaregs': 'tools s3 card cleanroom clean', 'vgaregs_pci': 'tools s3 cleanroom clean', 'vgaregs_append': 'tools card cleanroom clean', 'runtests_bat': 'tools card cleanroom clean', 's3tests_q': 's3 vbe tools card cleanroom clean', 'vgaregs_plain': 'tools cleanroom clean', 'vgaregs_streams': 'tools s3 card cleanroom clean', 'vgaregsw_engine': 'tools s3 cleanroom clean', 'vgaregsw_index_race': 'tools s3 cleanroom clean', 'streams_kept': 'rom s3 emu cleanroom clean', 's3tests_streams_drift': 's3 tools card cleanroom clean', 's3tests_streams_none': 's3 tools card cleanroom clean', 'dacdump': 'tools card cleanroom clean', 'nextname': 'tools s3 card cleanroom clean',
     'dos_exe': 'tools emu cleanroom clean', 'vgatest': 'mda cga ega vga emu cleanroom clean',
     'mono': 'mda emu cleanroom clean',
     'lines200': 'cga vga emu cleanroom clean',

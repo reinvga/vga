@@ -36,7 +36,14 @@ Tests
                also when SRA = C0h before POST (a warm boot; EDO clears it, POST-17); the same
                size on 1, 2 and 4 MB when a warm boot left CR53 = 10h or 4AE8h bit 5 = 1 (#330)
   post_pci     POST with AX = 0050h, an empty slot: CR59/CR5A left as found; with
-               AX = 0048h, the card: CR5A bits 6-0 cleared, bit 7 kept (POST-1, POST-11)
+               AX = 0048h, the card: CR5A bits 6-0 cleared, bit 7 kept (POST-1, POST-11);
+               the PCI command word 0020h or 0001h becomes 0023h or 0003h, written as a
+               word (never the status word), 0003h and an empty slot not written (POST-9)
+  post_state   POST after a warm boot left the POST-36 registers dirty and the locks open:
+               each row of spec A after it (POST-36b to y), the locks (POST-8), CR58 bits
+               7, 4, 3 = 0 (POST-13), 4AE8h = 0 (POST-31), MISC bit 3 = 0 during the MCLK
+               load (POST-26), no write to CR36 bits 4-0, CR37, CR68, CR6D and above
+               (POST-36z, CONV-11), INT 42h = the system BIOS's INT 10h, INT 6Dh = ours (TAB-30)
   wake3c3      a board whose setup register is 3C3h (CR65 = 04h, the chip
                asleep until 3C3h bit 0 = 1; DSP-3364P, issue #58): POST adds
                3C3h = 01h after the 46E8h sequence and reaches the sign-on, and
@@ -73,6 +80,9 @@ Tests
                they found it (BDA-20, issue #86)
   int10_hook   INT 10h hooked into C000h (SKIP while the ROM has no INT 10h
                handler)
+  int10_keep   every call of int10_stack's lists keeps the registers that are no output of it,
+               the high halves, DS, ES, FS, GS and the BIOS data outside the video fields
+               (BDA-20); AH = 1Dh-4Eh and 50h-FFh change nothing at all
   int10_regs   one INT 10h call with an unused AH gives every register (all
                32 bits) and the flags back as given
   int10_segs   FS, GS, DS, ES and bits 31-16 of EAX-EBP come back as given
@@ -114,6 +124,11 @@ Tests
                bits 7, 4): AH=0Fh, columns, CRTC port, 0040:0065h, character
                height, equipment bits 5-4, MISC, and the buffer (B800h or B000h)
                cleared to 0720h; mode 07h at 350 lines is 9x14 (MISC A6h, SR01 bit 0 = 0)
+  int10_modeset AH=00h with AL bit 7 in every standard mode: memory kept (planes 0 and 1
+               in text), 0087h bit 7 and AH=0Fh AL bit 7 (B00-4, B0F-2); AH=12h BL=31h:
+               AR00-0F, AR11 and the DAC kept by a mode set, the defaults back when on
+               again; numbers the ROM does not have (08h-0Ch, 14h-3Fh, 54h-5Fh) change
+               nothing (B00-23)
   int10_ident  AH=04h returns AH = 00h (no light pen, the rest as given);
                AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
                AH kept; AH=12h BL=36h turns the screen off and on (SR01 bit 5
@@ -141,6 +156,10 @@ Tests
                cursor unchanged) and with attribute bytes (AL=3, the cursor
                left after it); CR and LF act and are not written, a wrap on
                the last row scrolls, page 1 is written while page 0 shows
+  int10_fonttabs INT 1Fh after POST = AX=1130h BH=04h; the 9x14 and 9x16 alternate tables
+               (BH=05h, 07h: code, glyph, ..., 00h) loaded by the mode set in 03h, 07h at
+               400 lines and 07h at 350, not 03h at 350; INT 43h after 04h-06h, 0Dh-13h
+               (B00-16); AH=09h AL=80h in 06h (INT 1Fh) and 13h (INT 43h)
   int10_mode13 AX=0013h (320x200, 256 colours): AH=0Fh, the BIOS data (40x25,
                8x8 cells, page length 2000h, 0065h = 1Eh, 0066h = 3Fh, cursor
                shape 0), MISC 63h, SR04 0Eh (chain 4), video memory cleared,
@@ -549,7 +568,9 @@ def t_memsize(c: Ctx) -> None:
 def t_post_pci(c: Ctx) -> None:
     """POST with AX = 0050h, an empty slot (configuration reads FFFFFFFFh): CR59 and CR5A are left as
     found (the PCI base is unknown), CR5A = 55h stays; with AX = 0048h, the card, CR5A bits 6-0 are
-    cleared and bit 7 kept (POST-1, POST-11). POST-1 names 5333h:8811h alone, so a chip model with
+    cleared and bit 7 kept (POST-1, POST-11). The PCI command word 0020h or 0001h becomes 0023h or
+    0003h with one write of the command word alone, 0003h is not written, and at AX = 0050h nothing
+    is (POST-9). POST-1 names 5333h:8811h alone, so a chip model with
     another device ID (the Trio64V2's 8901h) counts as not ours at 0048h too."""
     ours = CHIPS[Machine.chip]['dev'] == 0x8811
     for ax, pre, want in ((0x0050, 0x55, 0x55), (0x0048, 0x55, 0x00), (0x0048, 0xD5, 0x80)):
@@ -560,6 +581,110 @@ def t_post_pci(c: Ctx) -> None:
         cr59, cr5a = m.r['crtc'].get(0x59, 0), m.r['crtc'].get(0x5A, 0)
         check((cr59, cr5a) == (0xE0, want), 'POST with AX = %04Xh and CR5A = %02Xh: CR59/CR5A %02Xh/%02Xh, '
               'expected E0h/%02Xh (POST-1, POST-11)' % (ax, pre, cr59, cr5a, want))
+    # the command register (POST-9): a system BIOS that left I/O or memory decoding off; POST sets
+    # bits 0 and 1, keeps the others (bit 5, DAC snooping, here) and writes the command word alone,
+    # never the status word above it (write 1 to clear); with both on already, or at AX = 0050h, no
+    # configuration write at all
+    saved = Machine.pci_cmd
+    try:
+        for ax, pre, want in ((0x0048, 0x0020, 0x0023), (0x0048, 0x0001, 0x0003), (0x0048, 0x0003, 0x0003),
+                              (0x0050, 0x0000, 0x0000)):
+            want = want if ours or ax != 0x0048 else pre
+            Machine.pci_cmd = pre
+            m = Recorder(c.rom)
+            m.post(ax=ax)
+            got, writes = m.r['pci_cmd'], m.r['pci_w']
+            check(got == want, 'POST with AX = %04Xh and the command word %04Xh: %04Xh after, expected %04Xh (POST-9)'
+                  % (ax, pre, got, want))
+            check(all(reg == 0x04 and off + size <= 2 for reg, off, size, _ in writes),
+                  'POST with the command word %04Xh wrote configuration space %s: only the command word may '
+                  'be written (POST-9; the status bits are write 1 to clear)'
+                  % (pre, ', '.join('%02Xh+%d (%d bytes) = %Xh' % w for w in writes)))
+            check(bool(writes) == (want != pre), 'POST with AX = %04Xh and the command word %04Xh: %d writes, '
+                  'expected %s' % (ax, pre, len(writes), 'one' if want != pre else 'none'))
+    finally:
+        Machine.pci_cmd = saved
+
+
+# a warm boot's S3 registers (POST-36): every row of spec A at a value a driver or a program may
+# leave, and the locks open. Bits the rows leave to the chip or to open questions are left alone:
+# CR65 bit 2 (the setup port, spec A open question 3), SRA bit 7 (question 5). The old bank fields
+# (CR35 bits 3-0, CR51 bits 3-2) are 0 here: a high bank there makes POST find too little memory
+# (issue #355), which tests.py memsize_bank checks
+DIRTY_SR = {0x08: 0x06, 0x09: 0x80, 0x0A: 0x3F, 0x0B: 0x13, 0x0D: 0xF1, 0x14: 0x60, 0x15: 0xD1, 0x18: 0xBF}
+DIRTY_CR = {0x31: 0x7A, 0x32: 0x10, 0x33: 0x5A, 0x34: 0x17, 0x35: 0x30, 0x38: 0x48, 0x39: 0xA5, 0x3A: 0xB8,
+            0x40: 0xD1, 0x42: 0x20, 0x43: 0x84, 0x45: 0x11, 0x50: 0xC1, 0x51: 0x33, 0x53: 0x19, 0x55: 0x94,
+            0x56: 0x1F, 0x57: 0xFF, 0x58: 0x9B, 0x63: 0xFF, 0x65: 0x18, 0x66: 0xC8, 0x67: 0x50, 0x69: 0x0F,
+            0x6A: 0x3F}
+# after POST: (register, index, mask, value, rule); a register reads value in the bits of mask
+POST_STATE = [('SR', 0x08, 0xFF, 0x00, 'POST-8'), ('CR', 0x38, 0xFF, 0x00, 'POST-8'), ('CR', 0x39, 0xFF, 0x00, 'POST-8'),
+              ('SR', 0x09, 0xFF, 0x00, 'POST-36b'), ('SR', 0x0A, 0x3F, 0x00, 'POST-36c, POST-20'),
+              ('SR', 0x0B, 0xFF, 0x00, 'POST-36d'), ('SR', 0x0D, 0xFF, 0x00, 'POST-36e'),
+              ('SR', 0x14, 0xFF, 0x00, 'POST-36g, POST-28'), ('SR', 0x15, 0xFF, 0x02, 'POST-36g, POST-25'),
+              ('SR', 0x18, 0xBF, 0x00, 'POST-36h'), ('CR', 0x31, 0x7A, 0x00, 'POST-36i'),
+              ('CR', 0x32, 0x10, 0x00, 'POST-36j'), ('CR', 0x33, 0xFF, 0x00, 'POST-36k'),
+              ('CR', 0x35, 0xFF, 0x00, 'POST-36k'), ('CR', 0x34, 0x17, 0x00, 'POST-36l'),
+              ('CR', 0x3A, 0xB8, 0x00, 'POST-36m'), ('CR', 0x40, 0xFF, 0x30, 'POST-36n, POST-8'),
+              ('CR', 0x42, 0x20, 0x00, 'POST-36o'), ('CR', 0x43, 0xFF, 0x00, 'POST-36o'),
+              ('CR', 0x45, 0xFF, 0x00, 'POST-36p'), ('CR', 0x50, 0xFF, 0x00, 'POST-36q'),
+              ('CR', 0x51, 0xFF, 0x00, 'POST-36q'), ('CR', 0x53, 0xFF, 0x00, 'POST-36r, POST-50a'),
+              ('CR', 0x55, 0xFF, 0x00, 'POST-36t'), ('CR', 0x56, 0xFF, 0x00, 'POST-36u'),
+              ('CR', 0x57, 0xFF, 0x00, 'POST-36u'), ('CR', 0x63, 0xFF, 0x00, 'POST-36u'),
+              ('CR', 0x58, 0x98, 0x00, 'POST-13, POST-36v'), ('CR', 0x65, 0x18, 0x00, 'POST-36x, POST-50d'),
+              ('CR', 0x66, 0xC8, 0x00, 'POST-36x, POST-50e'), ('CR', 0x67, 0xF0, 0x00, 'POST-36s'),
+              ('CR', 0x69, 0xFF, 0x00, 'POST-36y'), ('CR', 0x6A, 0xFF, 0x00, 'POST-36y')]
+
+
+def t_post_state(c: Ctx) -> None:
+    """POST after a warm boot that left every S3 register of spec A's POST-36 rows dirty, the locks
+    open (SR08 = 06h, CR38 = 48h, CR39 = A5h, CR40 bit 0 = 1), CR58 bits 7, 4, 3 set, 4AE8h = 0031h
+    and MISC with clock select 11b: after POST each row holds its value (POST-36b to y), the chip is
+    locked (POST-8), CR58 bits 7, 4, 3 = 0 (POST-13), 4AE8h = 0000h (POST-31); MISC bit 3 = 0 at
+    every SR10, SR11 and SR15 write of the MCLK load (POST-26); CR36 bits 4-0 written only as read,
+    and no write to CR37, CR68 or CR6D and above (POST-36z, CONV-11); INT 42h = the system BIOS's
+    INT 10h handler before POST and INT 6Dh = the INT 10h entry (TAB-30)."""
+    m = Recorder(c.rom)
+    m.r['seq'].update(DIRTY_SR)
+    m.r['crtc'].update(DIRTY_CR)
+    m.r['misc'] = 0x6F
+    m.advfunc = 0x0031
+    bios10 = struct.pack('<HH', 0xF065, 0xF000)  # the system BIOS's video entry (Machine: an IRET there)
+    m.mu.mem_write(0x40, bios10)
+    m.wlog, m.tlog = [], []
+    m.post()
+    bad = []
+    for reg, i, mask, want, rule in POST_STATE:
+        got = (m.r['seq'] if reg == 'SR' else m.r['crtc']).get(i, 0)
+        if got & mask != want:
+            bad.append('%s%02X = %02Xh (bits %02Xh should be %02Xh, %s)' % (reg, i, got, mask, want, rule))
+    sra6 = 0x40 if Machine.vram == 4 else 0      # SRA bit 6 = 1 only with 4 MB (POST-17)
+    if m.r['seq'].get(0x0A, 0) & 0x40 != sra6:
+        bad.append('SRA bit 6 = %d with %d MB (POST-17)' % (not sra6, Machine.vram))
+    if m.advfunc:
+        bad.append('4AE8h = %04Xh (POST-31)' % m.advfunc)
+    check(not bad, 'after POST from dirty registers: ' + '; '.join(bad))
+    # the MCLK load with a fixed VGA pixel clock selected (POST-26)
+    misc, idx, late = 0x6F, 0, []
+    for t, port, size, val in m.tlog:
+        if port == 0x3C2:
+            misc = val & 0xFF
+        elif port == 0x3C4:
+            idx = val & 0xFF
+        if (port == 0x3C4 and size == 2 or port == 0x3C5) and idx in (0x10, 0x11, 0x15) and misc & 0x08:
+            late.append('SR%02X with MISC %02Xh' % (idx, misc))
+    check(not late, 'the MCLK load with MISC bit 3 = 1, the programmable pixel clock (POST-26): ' + ', '.join(late))
+    ci = m.r['ci']
+    m.r['ci'] = 0x36
+    strap = m._in(m.mu, 0x3D5, 1, None) & 0x1F   # CR36 bits 4-0, the board's strapping
+    m.r['ci'] = ci
+    wrong = sorted({'CR%02X' % w[1] for w in m.wlog if w[0] == 'CR' and (w[1] in (0x37, 0x68) or w[1] >= 0x6D
+                    or w[1] == 0x36 and w[2] & 0x1F != strap)})
+    check(not wrong, 'POST wrote %s (POST-36z, POST-14, POST-18, CONV-11)' % ', '.join(wrong))
+    v42, v6d, v10 = m.mem(0x42 * 4, 4), m.mem(0x6D * 4, 4), m.mem(0x10 * 4, 4)
+    check(v42 == bios10, 'INT 42h = %04X:%04X, expected the system BIOS\'s INT 10h F000:F065 (TAB-30)'
+          % struct.unpack('<HH', v42)[::-1])
+    check(v6d == v10 and v10[2:] == b'\x00\xC0', 'INT 6Dh = %04X:%04X, INT 10h = %04X:%04X: expected both '
+          'the ROM\'s entry (TAB-30)' % (*struct.unpack('<HH', v6d)[::-1], *struct.unpack('<HH', v10)[::-1]))
 
 
 def t_wake3c3(c: Ctx) -> None:
@@ -1424,6 +1549,101 @@ def t_int10_modes(c: Ctx) -> None:
         m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 
+KEEP_MODES = (0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13)
+TEXT_MODES = (0x00, 0x01, 0x02, 0x03, 0x07)
+
+
+def _vram_pattern(m: Recorder) -> bytes:
+    """Video memory filled with a pattern no mode set writes (each byte its offset's low bits XOR
+    5Ah); returns it."""
+    m.sync()
+    pat = bytes((i * 7 ^ 0x5A) & 0xFF for i in range(256)) * (len(m.vram) // 256)
+    m.vram[:] = pat
+    m.reload_window()
+    return pat
+
+
+def t_int10_modeset(c: Ctx) -> None:
+    """AH=00h paths beyond the plain mode set. AL bit 7 (B00-4, B00-6, B0F-2) in every standard mode:
+    video memory kept (in the text modes planes 0 and 1; plane 2 takes the font), 0040:0049h the
+    mode, 0040:0087h bit 7 set and AH=0Fh AL with bit 7; the same mode without bit 7 clears both.
+    AH=12h BL=31h AL=01h (B12.31-2): a mode set keeps AR00-AR0F, AR11 and the DAC; with AL=00h the
+    next mode set loads the defaults again. Mode numbers the ROM does not have (B00-23: 08h-0Ch,
+    14h-3Fh and other vendors' 54h-5Fh where the ROM has no mode): the registers, the BIOS data,
+    video memory and the DAC unchanged, AH=0Fh still the old mode."""
+    m, _ = c.hooked()
+    for mode in KEEP_MODES:
+        m.int10(mode)
+        pat = _vram_pattern(m)
+        m.int10(0x80 | mode)
+        m.sync()
+        what = 'AX=00%02Xh' % (0x80 | mode)
+        if mode in TEXT_MODES:
+            kept = all(m.vram[i::4] == pat[i::4] for i in (0, 1))
+        else:
+            kept = m.vram == pat
+        check(kept, '%s: video memory not kept (%s)' % (what, 'planes 0 and 1' if mode in TEXT_MODES else 'all'))
+        al = m.int10(0x0F00)['ax'] & 0xFF
+        check(m.mem(0x449, 1)[0] == mode and m.mem(0x487, 1)[0] & 0x80 and al == 0x80 | mode,
+              '%s: 0049h %02Xh, 0087h %02Xh, AH=0Fh AL %02Xh (B00-4, B0F-2)' % (what, m.mem(0x449, 1)[0],
+                                                                                 m.mem(0x487, 1)[0], al))
+        m.int10(mode)
+        al = m.int10(0x0F00)['ax'] & 0xFF
+        check(not m.mem(0x487, 1)[0] & 0x80 and al == mode, 'AX=00%02Xh after %s: 0087h %02Xh, AH=0Fh AL %02Xh'
+              % (mode, what, m.mem(0x487, 1)[0], al))
+    _modeset_palette(m)
+    _modeset_unknown(m)
+
+
+def _modeset_palette(m: Recorder) -> None:
+    """t_int10_modeset, AH=12h BL=31h: palette loading off keeps AR00-AR0F, AR11 and the DAC over a
+    mode set of 03h and of 12h; on again, the defaults come back."""
+    for mode in (0x03, 0x12):
+        m.int10(mode)
+        default = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        check(m.int10(0x1201, bx=0x31)['ax'] & 0xFF == 0x12, 'AX=1201h BL=31h: AL not 12h')
+        own = [(i * 5 + 3) & 0x3F for i in range(16)]
+        for i, v in enumerate(own):
+            m.int10(0x1000, bx=v << 8 | i)
+        m.int10(0x1001, bx=0x2A00)
+        m.int10(0x1010, bx=1, cx=0x0A0B, dx=0x0C00)        # DAC entry 1 = 0Ch, 0Bh, 0Ah
+        before = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        m.int10(mode)
+        after = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        check(after == before, 'mode %02Xh with palette loading off: %s changed (B12.31-2)'
+              % (mode, ', '.join(n for n, a, b in zip(('AR00-AR0F', 'AR11', 'the DAC'), after, before) if a != b)))
+        m.int10(0x1200, bx=0x31)
+        m.int10(mode)
+        after = [m.r['atc'].get(i, 0) for i in range(16)], m.r['atc'].get(0x11, 0), m.dac_bytes()
+        check(after == default, 'mode %02Xh with palette loading on again: %s not the defaults'
+              % (mode, ', '.join(n for n, a, b in zip(('AR00-AR0F', 'AR11', 'the DAC'), after, default) if a != b)))
+
+
+def _modeset_unknown(m: Recorder) -> None:
+    """t_int10_modeset, B00-23: AH=00h with a number the ROM does not have changes nothing. The ROM's
+    own extended numbers (AH=0Fh after each VESA mode it lists, S3M-1, and 49h, 4Bh) are left out."""
+    own = {0x49, 0x4B}
+    for mode in range(0x100, 0x120):
+        if m.int10(0x4F02, bx=mode)['ax'] == 0x004F:
+            own.add(m.int10(0x0F00)['ax'] & 0x7F)
+    m.int10(0x0003)
+    m.int10(0x0200, dx=0x0A05)                          # the cursor at row 10, column 5
+    m.int10(0x0E41)
+    for n in [*range(0x08, 0x0D), *range(0x14, 0x40), *range(0x54, 0x60)]:
+        if n in own:
+            continue
+        m.sync()
+        before = m.snapshot(), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes(), dict(m.r['crtc']), dict(m.r['seq'])
+        m.int10(n)
+        m.sync()
+        after = m.snapshot(), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes(), dict(m.r['crtc']), dict(m.r['seq'])
+        ax = m.int10(0x0F00)['ax']
+        diff = [w for w, a, b in zip(('the VGA registers', 'the BIOS data', 'video memory', 'the DAC',
+                                      'the CRTC registers', 'the sequencer'), after, before) if a != b]
+        check(not diff and ax == 0x5003, 'AX=00%02Xh, a mode the ROM does not have: %s changed, AH=0Fh AX %04X '
+              '(B00-23)' % (n, ', '.join(diff) or 'nothing', ax))
+
+
 def t_int10_string(c: Ctx) -> None:
     """In mode 03h: AH=13h writes a string with attribute BL (AL=0, the cursor unchanged) and with
     attribute bytes (AL=3, the cursor left after it); CR and LF act and are not written, a wrap
@@ -1840,6 +2060,83 @@ def fonts(m: Recorder) -> None:
         got = call(ax, bx=0x1000, cx=1, dx=0x41, bp=0x6000)
         check(got[:4] == [ax, 0x1000, 1, 0x41] and (plane2(0, 0x2000), bda(0x84), bda(0x85, 2), dict(sr),
               dict(gc)) == before, 'AX=%04Xh changed something' % ax)
+
+
+def alt_table(m: Recorder, seg: int, off: int, h: int) -> dict[int, bytes]:
+    """The 9-dot alternate table at seg:off (TAB-10): a code byte, h glyph bytes, ..., 00h at the
+    end; -> {code: glyph}. Fails on a code twice or no end within 256 entries."""
+    out: dict[int, bytes] = {}
+    a = seg * 16 + off
+    for _ in range(256):
+        code = m.mem(a, 1)[0]
+        if code == 0:
+            return out
+        check(code not in out, 'alternate table %04X:%04X: code %02Xh twice' % (seg, off, code))
+        out[code] = m.mem(a + 1, h)
+        a += 1 + h
+    raise AssertionError('alternate table %04X:%04X: no 00h end in 256 entries' % (seg, off))
+
+
+def t_int10_fonttabs(c: Ctx) -> None:
+    """The font tables and vectors past their pointers. INT 1Fh after POST = AX=1130h BH=04h, the
+    8x8 glyphs of 80h-FFh (TAB-28). AX=1130h BH=05h and 07h: the 9x14 and 9x16 alternate tables
+    (TAB-10: code, glyph, ..., 00h), each at least one entry; the mode set loads them over the 8-dot
+    glyphs in plane 2 in 03h and 07h at 400 lines (9x16) and 07h at 350 lines (9x14), not in 03h at
+    350 lines (8 dots; B00-14). INT 43h after the mode set: 8x8 in 04h-06h, 0Dh, 0Eh, 13h, 8x14 in
+    0Fh, 10h, 8x16 in 11h, 12h (B00-16). Codes 80h-FFh in a graphics mode: AH=09h AL=80h draws INT
+    1Fh's glyph in 06h (AX=1120h set it) and the 8x8 font's in 13h (INT 43h)."""
+    m, _ = c.hooked()
+    call = functools.partial(font_call, m)
+
+    def vector(n: int) -> tuple[int, int]:
+        off, seg = struct.unpack('<HH', m.mem(n * 4, 4))
+        return seg, off
+    ptr = {bh: (es, bp) for bh in range(8) for _, _, _, _, bp, es in [call(0x1130, bx=bh << 8)]}
+    check(vector(0x1F) == ptr[4], 'INT 1Fh after POST %04X:%04X, AX=1130h BH=04h %04X:%04X (TAB-28)'
+          % (vector(0x1F) + ptr[4]))
+    fonts = {h: m.mem(ptr[bh][0] * 16 + ptr[bh][1], 256 * h) for bh, h in ((3, 8), (2, 14), (6, 16))}
+    alts = {14: alt_table(m, *ptr[5], 14), 16: alt_table(m, *ptr[7], 16)}
+    check(alts[14] and alts[16], 'alternate tables: %d entries (9x14), %d (9x16)' % (len(alts[14]), len(alts[16])))
+    vga = m.mem(0x489, 1)[0]
+    try:
+        for lines, mode, h, nine in ((400, 0x03, 16, True), (400, 0x07, 16, True), (350, 0x07, 14, True),
+                                     (350, 0x03, 14, False)):
+            m.mu.mem_write(0x489, bytes([vga & 0x6F | (0x10 if lines == 400 else 0)]))
+            m.int10(mode)
+            p2 = bytes(m.planes[2][0:256 * 32])
+            want = {code: fonts[h][code * h:code * h + h] for code in range(256)}
+            if nine:
+                want.update(alts[h])
+            bad = [code for code in range(256) if p2[code * 32:code * 32 + h] != want[code]]
+            check(not bad, 'mode %02Xh at %d lines: plane 2 glyphs %s not the %s font (B00-14)'
+                  % (mode, lines, ' '.join('%02X' % b for b in bad[:8]), '9-dot' if nine else '8-dot'))
+    finally:
+        m.mu.mem_write(0x489, bytes([vga]))
+    for mode, bh in ((0x04, 3), (0x05, 3), (0x06, 3), (0x0D, 3), (0x0E, 3), (0x13, 3), (0x0F, 2), (0x10, 2),
+                     (0x11, 6), (0x12, 6)):
+        m.int10(mode)
+        check(vector(0x43) == ptr[bh], 'INT 43h after mode %02Xh: %04X:%04X, expected AX=1130h BH=%02Xh %04X:%04X '
+              '(B00-16)' % ((mode,) + vector(0x43) + (bh,) + ptr[bh]))
+    _fonttabs_high(m, fonts[8])
+
+
+def _fonttabs_high(m: Recorder, f8: bytes) -> None:
+    """t_int10_fonttabs: AH=09h AL=80h in 06h with INT 1Fh at a user table (AX=1120h), and in 13h
+    from the 8x8 font."""
+    glyph = bytes([0x81, 0x42, 0x24, 0x18, 0xF0, 0x0F, 0xAA, 0x55])
+    m.int10(0x0006)
+    m.mu.mem_write(0x6000, glyph + bytes(1016))
+    font_call(m, 0x1120, es=0x0000, bp=0x6000)
+    m.int10(0x0980, bx=0x0001, cx=1)
+    got = bytes(m.mem(0xB8000 + (y >> 1) * 80 + (y & 1) * 0x2000, 1)[0] for y in range(8))
+    check(got == glyph, 'mode 06h AH=09h AL=80h: %s, expected the INT 1Fh glyph %s' % (got.hex(), glyph.hex()))
+    m.int10(0x0013)
+    m.int10(0x0980, bx=0x000F, cx=1)
+    m.sync()
+    got = bytes(sum(0x80 >> x for x in range(8) if m.mem(0xA0000 + y * 320 + x, 1)[0] == 0x0F) for y in range(8))
+    check(got == f8[0x80 * 8:0x81 * 8], 'mode 13h AH=09h AL=80h: %s, expected the 8x8 font\'s %s'
+          % (got.hex(), f8[0x80 * 8:0x81 * 8].hex()))
+    m.int10(0x0003)
 
 
 FERRARO_8_14 = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../cleanroom-facts/s3/cleanroom/'
@@ -2412,19 +2709,124 @@ def t_int10_stack(c: Ctx) -> None:
     check(not over, 'over %d bytes of stack: %s' % (STACK_LIMIT, ', '.join(over[:8])))
 
 
+# KEEP_REGS: the 32-bit registers and segments of a full call (call_all), with the sentinels they get
+KEEP_REGS = {'eax': UC_X86_REG_EAX, 'ebx': UC_X86_REG_EBX, 'ecx': UC_X86_REG_ECX, 'edx': UC_X86_REG_EDX,
+             'esi': UC_X86_REG_ESI, 'edi': UC_X86_REG_EDI, 'ebp': UC_X86_REG_EBP, 'ds': UC_X86_REG_DS,
+             'es': UC_X86_REG_ES, 'fs': UC_X86_REG_FS, 'gs': UC_X86_REG_GS}
+KEEP_HIGH = {'eax': 0xA1A1, 'ebx': 0xB2B2, 'ecx': 0xC3C3, 'edx': 0xD4D4, 'esi': 0xE5E5, 'edi': 0xF6F6,
+             'ebp': 0x1717}
+# the outputs of each call of stack_mode_calls and STACK_CALLS (by their first word), the registers
+# that may change: AX only where the function returns in it (B0F-5 and RBIL for each function); the
+# mode sets (AH=00h, 4F02h) may change AX (RBIL #00010: some BIOSes return AL)
+KEEP_OUT = {'set': ('ax',), '08h': ('ax',), '0Dh': ('ax',), '03h': ('cx', 'dx'),
+            '1130h': ('cx', 'dx', 'es', 'bp'), '1A00h': ('ax', 'bx'), '1B00h': ('ax',),
+            '12h': ('ax', 'bx', 'cx'), '1C01h': ('ax',), '1C02h': ('ax',), '4F00h': ('ax',), '4F01h': ('ax',),
+            '4F03h': ('ax', 'bx'), '4F04h': ('ax', 'bx')}
+# BDA-20: the bytes of 0040:0000h-00FFh the VGA BIOS owns (and 0010h, whose video bits it owns)
+BDA_OWNED = {*range(0x49, 0x67), *range(0x84, 0x8B), *range(0xA8, 0xAC), 0x10}
+
+
+def call_all(m: Recorder, regs: dict[str, int]) -> dict[str, int]:
+    """INT 10h with regs (ax, bx, cx, dx, si, di, bp, es: low 16 bits) and every other register and its
+    high half a sentinel (KEEP_HIGH; DS 1234h, ES 5678h, FS 2345h, GS 3456h unless given); -> every
+    register of KEEP_REGS after it, and 'flags'."""
+    seg = {'ds': 0x1234, 'es': regs.get('es', 0x5678), 'fs': 0x2345, 'gs': 0x3456}
+    for name, r in KEEP_REGS.items():
+        if name in seg:
+            m.mu.reg_write(r, seg[name])
+        else:
+            low = regs.get(name[1:], 0x5A5A if name in ('esi', 'edi', 'ebp') else 0)
+            m.mu.reg_write(r, KEEP_HIGH[name] << 16 | low & 0xFFFF)
+    m.far_call(b'\xCD\x10\xF4', limit=Machine.call_limit)
+    out = {n: m.mu.reg_read(r) for n, r in KEEP_REGS.items()}
+    out['flags'] = m.mu.reg_read(UC_X86_REG_EFLAGS)
+    return out
+
+
+def keep_check(m: Recorder, what: str, fn: str, regs: dict[str, int]) -> list[str]:
+    """One call of t_int10_keep, named what, of the function fn (a key of KEEP_OUT, or none): the
+    registers that are no output of it, the high halves of all, and 0040:0000h-00FFh outside
+    BDA_OWNED as before (BDA-20)."""
+    bda = m.mem(0x400, 0x100)
+    want = {n: (KEEP_HIGH[n] << 16 | regs.get(n[1:], 0x5A5A if n in ('esi', 'edi', 'ebp') else 0) & 0xFFFF)
+            if n in KEEP_HIGH else {'ds': 0x1234, 'es': regs.get('es', 0x5678), 'fs': 0x2345, 'gs': 0x3456}[n]
+            for n in KEEP_REGS}
+    got = call_all(m, regs)
+    outs = KEEP_OUT.get(fn.split()[0], ())
+    err = []
+    for n in KEEP_REGS:
+        mask = 0xFFFF0000 if n in KEEP_HIGH and n[1:] in outs else 0xFFFFFFFF
+        if n in outs and n not in KEEP_HIGH:
+            continue
+        if got[n] & mask != want[n] & mask:
+            err.append('%s: %s %X, expected %X' % (what, n.upper(), got[n], want[n]))
+    after = m.mem(0x400, 0x100)
+    changed = [a for a in range(0x100) if a not in BDA_OWNED and after[a] != bda[a]]
+    if changed:
+        err.append('%s: 0040:%s changed (BDA-20)' % (what, ' '.join('%04Xh' % a for a in changed[:6])))
+    return err
+
+
+def t_int10_keep(c: Ctx) -> None:
+    """Every call of t_int10_stack's lists (the standard and VESA mode sets, stack_mode_calls in each
+    mode, STACK_CALLS in mode 03h) keeps the registers that are no output of it (KEEP_OUT), the high
+    halves of the 32-bit registers, DS, ES, FS and GS, and the BIOS data area outside the video fields
+    (BDA-20). AH = 1Dh-4Eh and 50h-FFh, functions the ROM does not have: every register, the flags,
+    the standard and S3 registers, the BIOS data and video memory as before."""
+    m, _ = c.hooked()
+    err: list[str] = []
+    vesa = sorted(set(FIFO_M) | {0x109, 0x10A, 0x10B, 0x10C})
+    try:
+        for mode in [*range(0x08), *range(0x0D, 0x14), *vesa]:
+            name = ('%03Xh' if mode > 0xFF else '%02Xh') % mode
+            regs = {'ax': 0x4F02, 'bx': mode} if mode > 0xFF else {'ax': mode}
+            err += keep_check(m, '%s set' % name, 'set', regs)
+            if mode > 0xFF and m.mu.reg_read(UC_X86_REG_AX) != 0x004F:
+                continue
+            for what, call in stack_mode_calls(m):
+                err += keep_check(m, '%s %s' % (name, what), what, call)
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+        for what, call in STACK_CALLS:
+            err += keep_check(m, what, what, call)
+        err += keep_unknown(m)
+    finally:
+        m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
+    check(not err, '%d: %s' % (len(err), '; '.join(err[:6])))
+
+
+def keep_unknown(m: Recorder) -> list[str]:
+    """t_int10_keep: AH = 1Dh-4Eh and 50h-FFh in mode 03h change nothing at all."""
+    err = []
+    for ah in [*range(0x1D, 0x4F), *range(0x50, 0x100)]:
+        m.sync()
+        before = m.snapshot(), dict(m.r['crtc']), dict(m.r['seq']), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes()
+        regs = {'ax': ah << 8 | 0x5A, 'bx': 0x1234, 'cx': 0x2345, 'dx': 0x3456, 'si': 0x4567, 'di': 0x5678, 'bp': 0x6789}
+        got = call_all(m, regs)
+        m.sync()
+        after = m.snapshot(), dict(m.r['crtc']), dict(m.r['seq']), m.mem(0x400, 0x100), bytes(m.vram), m.dac_bytes()
+        want = {n: (KEEP_HIGH[n] << 16 | regs[n[1:]]) if n in KEEP_HIGH else
+                {'ds': 0x1234, 'es': 0x5678, 'fs': 0x2345, 'gs': 0x3456}[n] for n in KEEP_REGS}
+        bad = [n.upper() for n in KEEP_REGS if got[n] != want[n]]
+        bad += [w for w, a, b in zip(('VGA registers', 'CRTC', 'sequencer', 'BIOS data', 'video memory', 'DAC'),
+                                     after, before) if a != b]
+        if bad:
+            err.append('AH=%02Xh changed %s' % (ah, ', '.join(bad)))
+    return err
+
+
 TESTS: list[tuple[str, Callable[[Ctx], None]]] = [
-    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('dclk_load', t_dclk_load), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
+    ('header', t_header), ('post', t_post), ('signon', t_signon), ('signon_chips', t_signon_chips), ('memsize', t_memsize), ('post_pci', t_post_pci), ('post_state', t_post_state), ('wake3c3', t_wake3c3), ('power_up', t_power_up), ('mclk_pause', t_mclk_pause), ('dclk_pll', t_dclk_pll), ('dclk_load', t_dclk_load), ('engine_warm', t_engine_warm), ('vplus', t_vplus), ('quiet', t_quiet), ('hold', t_hold),
     ('image', t_image), ('once', t_once), ('ipc_area', t_ipc_area), ('int10_hook', t_int10_hook),
     ('int10_regs', t_int10_regs), ('int10_segs', t_int10_segs), ('int10_mode3', t_int10_mode3),
     ('int10_tty', t_int10_tty),
     ('int10_window', t_int10_window), ('int10_pages', t_int10_pages), ('int10_sizes', t_int10_sizes),
     ('int10_chars', t_int10_chars), ('int10_font', t_int10_font),
-    ('int10_modes', t_int10_modes), ('int10_string', t_int10_string),
+    ('int10_modes', t_int10_modes), ('int10_modeset', t_int10_modeset), ('int10_string', t_int10_string),
     ('int10_ident', t_int10_ident), ('int10_alt', t_int10_alt), ('int10_mode12', t_int10_mode12),
-    ('int10_fonts', t_int10_fonts),
+    ('int10_fonts', t_int10_fonts), ('int10_fonttabs', t_int10_fonttabs),
     ('int10_mode13', t_int10_mode13), ('int10_palette', t_int10_palette),
     ('int10_attr_flip', t_int10_attr_flip), ('int10_cr45', t_int10_cr45), ('int10_sra', t_int10_sra), ('int10_cr31', t_int10_cr31), ('int10_cr53', t_int10_cr53), ('vbe_fifo_m', t_vbe_fifo_m),
-    ('int10_stack', t_int10_stack),
+    ('int10_stack', t_int10_stack), ('int10_keep', t_int10_keep),
 ]
 
 
