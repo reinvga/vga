@@ -27,7 +27,10 @@ Tests
       function lines (4F00 capabilities to 4F15 DDC, each exactly once) and one 'AH=0Eh text' line
       for each packed and direct colour mode the ROM offers, PASS or INFO; vgamodes has at least 21
       VGA and Mode X lines, each in the category of its mode, biosfn at least 35 function lines;
-      and INT 1Fh is as before the run (#288)
+      and INT 1Fh is as before the run (#288). validate.vesafn keeps the names of the former test
+      validate_vbe for the dirty side (legacy_validate_vbe): the check validate_vbe.4f15 and its
+      vendor_checks under 'validate_vbe'; t_validate_vga and t_validate_vbe run the groups that
+      replaced those tests
   s3tests.<group>
       S3TESTS the same way, one test per group (post core vgamodes vesamodes vesafn bench
       pass2 764 765; S3TESTS-<TAG>.LOG), one check each (s3tests.<tag>.<category>.<check>):
@@ -60,7 +63,8 @@ from typing import Callable
 from vgaemu import Machine
 from testkit import (Ctx, ENV_OK, GROUP_SKIP, STREAMS_STB_POWER_ON, STREAMS_UNDEF_RE, Skip, TOOL_GROUPS,
                      TTY_MODES, TestFn, VALIDATE_MB, check, mode_cat, skips_counted, slug, tagged, tool_lines,
-                     tty_text_lines, validate_results, validate_subs, vbe_fixture, vesa_supported)
+                     tty_text_lines, validate_results, validate_subs, vbe_fixture, vendor_checks,
+                     vesa_supported)
 
 
 # Negative controls of VALIDATE's and S3TESTS's result lines (issue #331): each line is shown to
@@ -435,6 +439,19 @@ def strict_counts(c: Ctx, tool: str, group: str, lines: list[str]) -> None:
               % (['%03Xh' % k for k in sorted(direct)], ['%03Xh' % k for k in want]))
 
 
+def legacy_validate_vbe(c: Ctx, lines: list[str]) -> None:
+    """The names of the former test validate_vbe (VALIDATE's VBE function lines, built alone), which
+    validate.vesafn took over on 11 December 2026. The dirty side uses them, so they stay: its
+    vendor_checks hook is called with the test name 'validate_vbe' and the lines of VBE function tests,
+    and the 4F15h line is also the check validate_vbe.4f15, which its expectations can name alone
+    (PASS or INFO; the same line is judged under validate.vesafn too)."""
+    tests = [l for l in lines if l.startswith(STRICT_GROUPS[('validate', 'vesafn')][1])]
+    ddc = [l.strip() for l in tests if l.startswith('4F15 DDC')]
+    c.sub('validate_vbe.4f15', 'PASS' if ddc and all(l.endswith(('PASS', 'INFO')) for l in ddc) else 'FAIL',
+          '; '.join(ddc) or 'no 4F15 DDC line')
+    vendor_checks(c, 'validate_vbe', tests=tests)
+
+
 def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') -> str:
     """t_validate_group at the current Machine.vram; name: the test's name after <tool>."""
     tn = tool.upper()
@@ -497,6 +514,8 @@ def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') ->
         # bit 40h): 'Hz measured/0.0' is a line the prediction left unjudged
         nopred = [l for _, l in tl if re.search(r' Hz [\d.]+/0\.0 ', l)]
         check(not nopred, 'VALIDATE: no refresh prediction on %d lines, first %r' % (len(nopred), nopred[:1]))
+    if tool == 'validate' and name == 'vesafn':
+        legacy_validate_vbe(c, lines)
     results = [l for cat, l in tl if l.endswith(('PASS', 'FAIL'))]
     if tool == 's3tests' and group in CHIP_GROUPS:
         return chip_group_checks(c, out, tl, group, len(skips) - len(left))
@@ -530,6 +549,20 @@ def t_validate_group(c: Ctx, group: str, mb: int = 0, tool: str = 'validate') ->
         return validate_group_run(c, group, '%s_%dmb' % (group, mb) if mb else group, tool)
     finally:
         Machine.vram = saved
+
+
+# The functions of the former tests validate_vga and validate_vbe, which ran VALIDATE's VGA parts and
+# its VBE function tests built alone until 11 December 2026. The dirty side names them (its rule tables
+# cite "emu t_validate_vga" and "emu t_validate_vbe" as where a rule is checked), so they stay, not as
+# tests of their own: each runs the groups that took them over.
+def t_validate_vga(c: Ctx) -> str:
+    """VALIDATE's VGA modes, Mode X and VGA BIOS functions: validate.vgamodes and validate.biosfn."""
+    return '; '.join('%s: %s' % (g, t_validate_group(c, g)) for g in ('vgamodes', 'biosfn'))
+
+
+def t_validate_vbe(c: Ctx) -> str:
+    """VALIDATE's VBE function tests: validate.vesafn."""
+    return t_validate_group(c, 'vesafn')
 
 
 def _group_test(group: str, mb: int = 0, tool: str = 'validate') -> TestFn:

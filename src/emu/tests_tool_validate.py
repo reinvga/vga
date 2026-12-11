@@ -22,7 +22,8 @@ Tests
       line whole in D:RES, D:TEST VESA with the mode, the planar D:PLN/D:PPG records, clean
       and with the card faults of 25 November 2026 (planar banks aliased, VRAM bit 15 of
       the upper dword), register dumps follow; on the console the same output and D:RES
-      records (issue #106)
+      records (issue #106); and /V /S prints what /S does, with a well-formed VALIDATE.DBG and a
+      D:TEST record for each result line, for those groups and for vgamodes,biosfn
   tool.validate.window_b_faults
       negative controls of VALIDATE's 'VBE window B, 4F05-4F07 in std modes' line, fixtures on
       the INT 10h entry: window B and 4F06h/4F07h in modes 03h and 13h accepted with nothing
@@ -53,7 +54,7 @@ from typing import Any
 from unicorn.x86_const import UC_X86_REG_BX
 from vgaemu import Machine
 from testkit import (Ctx, ENV_ERROR, ENV_OK, GROUP_SKIP, RESULT_RE, TOOLS, TestFn, VALIDATE_GROUPS,
-                     VLOG_GROUPS, bda, build_validate_cut, check, check_dbg, need_nasm, read_vgaref,
+                     VLOG_GROUPS, bda, build_validate_cut, check, check_dbg, need_nasm, no_time, read_vgaref,
                      skips_counted, tagged, tty_text_lines, vbe_fixture, vlog_run)
 
 
@@ -155,8 +156,25 @@ def t_validate_vlog(c: Ctx) -> str:
     D:PLN and the planar pages' D:PPG records with a register dump in the mode, on a clean model and on
     one with the faults of the 25 November card runs (vlog_faults), that one also at 1 MB, where only
     the 104h planar check finds them. The same run with stdout on the console prints the same and logs
-    the same D:RES records (issue #106: the console output is held outside the program's segment)."""
-    return vlog_run(c, 'validate', VLOG_GROUPS)
+    the same D:RES records (issue #106: the console output is held outside the program's segment). And
+    /V /S against /S, for those groups and for the VGA groups vgamodes,biosfn (vlog_same_as_quiet)."""
+    note = vlog_run(c, 'validate', VLOG_GROUPS)
+    com = c.tool('VALIDATE.COM')
+    n = sum(vlog_same_as_quiet(c, com, groups) for groups in ('vesamodes,vesafn,bench', 'vgamodes,biosfn'))
+    return '%s; /V prints what /S does (%d lines)' % (note, n)
+
+
+def vlog_same_as_quiet(c: Ctx, com: bytes, groups: str) -> int:
+    """VALIDATE /V /S /G groups prints what /S /G groups does, and its VALIDATE.DBG is well formed
+    with a D:TEST record for each result line. Returns the result lines."""
+    rv = c.machine().run_com(com, '/V /S /G ' + groups)
+    rs = c.machine().run_com(com, '/S /G ' + groups)
+    check(no_time(rv.stdout) == no_time(rs.stdout), 'VALIDATE /G %s: /V prints other text than /S' % groups)
+    tests = tagged(rs.stdout.decode('latin1'), 'VALIDATE')
+    dl = check_dbg(rv.files.get('VALIDATE.DBG'), 'VALIDATE.DBG (/G %s)' % groups)
+    check(sum(1 for l in dl if l.startswith('D:TEST')) >= len(tests),
+          'VALIDATE /V /G %s: fewer D:TEST records than result lines' % groups)
+    return len(tests)
 
 
 def build_validate_winb(tmp: str) -> bytes:

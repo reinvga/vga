@@ -195,7 +195,7 @@ EXPECTED_SKIP = {
 DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes': 50, 'validate.vesafn': 40,
             'validate.pass2': 50, 'validate.bench': 20, 'validate.core': 10, 's3tests.vesamodes': 50,
             's3tests.vesafn': 60, 's3tests.pass2': 20, 's3tests.vgamodes': 10,
-            'tool.validate.group_option': 20, 'tool.validate.debug_log': 20, 'tool.validate.pass2_faults': 120,
+            'tool.validate.group_option': 20, 'tool.validate.debug_log': 40, 'tool.validate.pass2_faults': 120,
             'tool.validate.environment_check': 40, 'tool.validate.window_b_faults': 10,
             'tool.s3tests.debug_log': 30, 'tool.s3tests.chip_id': 30,
             'tool.s3tests.engine_fill': 10, 'tool.s3tests.mclk_board': 30, 'tool.s3tests.cr54_reserved': 10,
