@@ -26,6 +26,11 @@
 ; How the memory is reached: memory on (MISC bit 1), chain 4 with all planes written, a 64 KB
 ; window at A0000h, and the S3 "enhanced" mapping (CR31 bit 3) with the 64 KB page in CR6A
 ; (CR31 bit 0) so any page of the card's memory can be put in the window (T32/64 CR31, CR6A).
+; While CR6A bits 5-0 are 0 the chip takes the page from the old bank fields instead, CR35 bits
+; 3-0 and CR51 bits 3-2 (T32/64 CR6A; VBE-53, VBE-55), and a warm boot can find a program's bank
+; there: page 0 would be another page, and a size whose last page it is would fail (issue #355).
+; So those fields are cleared first; post_s3_state clears the whole registers later (POST-36k,
+; POST-36q).
 ; CR31 and CR6A are 00h again afterwards; CR36 bits 4-0 (the strapped memory type) are kept.
 ; Clobbers: EAX, BX, CX, DX, SI, DI, ES.
 ; ---------------------------------------------------------------------------
@@ -39,6 +44,8 @@ mem_size:
         SET_SR 0x04, 0x0E       ; chain 4, extended memory, no odd/even
         mov si, gr_plain        ; plain writes to a 64 KB window at A0000h
         call gr_table
+        MOD_CR 0x35, 0x0F, 0x00 ; the old bank fields 0, so CR6A = 00h is page 0 (#355)
+        MOD_CR 0x51, 0x0C, 0x00
         SET_CR 0x31, 0x09       ; enhanced mapping, the page from CR6A
         SET_CR 0x6A, 0x00       ; page 0
         mov ax, 0xA000
