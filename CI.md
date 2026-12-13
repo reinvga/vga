@@ -44,7 +44,7 @@ checked against the SHA-256 in its `<file>_SHA256.txt` in the same release:
 | typecheck | | `make typecheck`: mypy and the function length check ([python-conventions.md](python-conventions.md)) | |
 | tools | | `make build/TOOLS.ZIP`, the DOS tools | `tools-<version>-<shortsha>.zip` |
 | rom | | ROM version check, `make vbios` | `rom-<version>-<shortsha>.zip` |
-| emu-suite (vga), (vbe), (tools) | tools, rom | the emulator suite on the two zips above, one job per domain | `emu-suite-<domain>` (output and logs) |
+| emu-suite (vga), (vbe), (tools) | tools, rom | the emulator suite on the two zips above, one job per domain | `emu-suite-<domain>` (output and logs), only when the suite fails |
 
 - typecheck, tools and rom run side by side; emu-suite waits for tools and rom. A mypy error or a
   function over 120 lines fails typecheck, and so the build.
@@ -125,8 +125,9 @@ In a pull request, the rom job fails if src/rom changed (its Markdown files apar
 - Only a new failure fails the job: a FAIL, an XPASS (a test now passes: remove its entry), or a
   process that ended without its summary.
 - The results go to the job summary (the table of the groups and the summary line, then failures,
-  unexpected passes and skips, then every result) and to the `emu-suite-<domain>` artifact (`emu-suite.txt`, `emu-logs/`), also when the
-  suite fails.
+  unexpected passes and skips, then every result). Only when the suite fails do the output and the logs
+  also go to the `emu-suite-<domain>` artifact (`emu-suite.txt`, `emu-logs/`), so a passing run publishes
+  just two zips: the tools and the ROMs.
 
 ## Running it locally
 

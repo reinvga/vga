@@ -269,8 +269,10 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # the logs only when the suite failed: a passing run publishes just the tools and the ROM zip
+      # (the results are in the step summary either way)
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: emu-suite-${{ matrix.domain }}
           path: |
