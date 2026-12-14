@@ -32,6 +32,16 @@ Bits 1-0 = 00 is the longest CAS/OE stretch, the safe choice when the page mode 
   memory lines. Leave them alone.
 - The resistor marked "103" (10 kΩ) by the PCI edge connector (R21) is not a strap.
 
+### A floating strap is undefined on the Trio64
+
+The Trio64 data book (section 5.1) has the PD[23:0] pins "pulled either high or low through 47 KΩ
+resistors" and gives no internal pull-up or pull-down, so a strap without a resistor reads whatever
+leakage and charge leave on the line at reset. The logs agree: floating bits read 0 in some boots
+and 1 in others (CR68 bits 3-0 0h, 2h, 4h and Dh on this board). The Trio64V+ is different: its
+PD[28:0] "are pulled high internally" (V+ data book, section 5), so there a floating strap reads 1.
+The Trio64 book also says a board need not strap PD7-PD5 (the memory size), since the BIOS writes
+CR36 bits 7-5 itself, as this ROM does (POST-15).
+
 ### The count: six pull-ups for seven 1s
 
 The straps read the same 1s in every run: CR36 bits 7, 3, 2 and 1 (2 MB, fast page, PCI), CR37
