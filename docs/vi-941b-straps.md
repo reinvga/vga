@@ -1,0 +1,75 @@
+# Fixing the DRAM timing straps of the ECS VI-941B
+
+The ECS VI-941B (86C764-P, 2 MB fast page) leaves the four strapping pins of its DRAM timing,
+PD16-PD19, floating. The Trio64 latches them into CR68 bits 3-0 at reset, so the timing changes from
+boot to boot: 0h in most runs, but also 2h, 4h and Dh (AGENTS.md, board table; Q-2026-11-26-2 and
+Q-2026-12-14-3 in [return/dirty-side-questions.md](../return/dirty-side-questions.md)). Some of
+those values run the DRAM faster than its data sheet allows. Four pull-down resistors fix CR68 bits
+3-0 at 0h, the only setting within the DRAM's spec. This is a board change, made at your own risk.
+It doesn't make the card faster; it makes every boot use the same timing, within spec.
+
+## Why 0h
+
+The board's DRAM is Toshiba TC514256AJ-70 ([datasheets/dram/TC514256AP.PDF](../datasheets/dram/TC514256AP.PDF):
+tRP 50 ns, tRAS 70 ns, tRC 130 ns, tPC 40 ns). At the ROM's memory clock of 50.11 MHz one MCLK is
+19.96 ns. CR68 (Trio32/Trio64 data book, table 5-2 and the CR68 description):
+
+| CR68 bits 3-0 | RAS precharge (bit 3) | RAS low (bit 2) | RAS cycle | Against the data sheet |
+| --- | --- | --- | --- | --- |
+| 0h | 3.5 MCLKs, 69.8 ns | 4.5 MCLKs, 89.8 ns | 159.7 ns | within it |
+| 2h | 3.5 MCLKs, 69.8 ns | 4.5 MCLKs, 89.8 ns | 159.7 ns | within it, less CAS/OE stretch |
+| 4h | 3.5 MCLKs, 69.8 ns | 3.5 MCLKs, 69.8 ns | 139.7 ns | RAS low 0.2 ns short |
+| Dh | 2.5 MCLKs, 49.9 ns | 3.5 MCLKs, 69.8 ns | 119.8 ns | tRP, tRAS and tRC short |
+
+Bits 1-0 = 00 is the longest CAS/OE stretch, the safe choice when the page mode cycle, 2 MCLKs
+(39.9 ns, data book section 7.4), is already at the DRAM's tPC of 40 ns. The same limit keeps the
+memory clock of this board at 50 MHz at most.
+
+## The board
+
+- The strap 1s come from 47 kΩ pull-ups to +5 V, the SMD resistors marked "473" in the rows below
+  the chip: their far ends all connect to +5 V. The strap 0s have no resistor and float.
+- The resistors marked "33R" (33 Ω) in the two rows below the chip are series resistors in the
+  memory lines. Leave them alone.
+- The resistor marked "103" (10 kΩ) by the PCI edge connector (R21) is not a strap.
+
+## The pins
+
+Trio64 PCI, 208-pin package, 52 pins a side (data book, Table 3-3, numerical pin listing). Pins
+53-104 are one side, pin 53 next to the corner after pin 52:
+
+| Pin | Signal | Pin | Signal |
+| --- | --- | --- | --- |
+| 59 | PD20 | 65 | **PD18**, CR68 bit 2 |
+| 60 | VSS (ground) | 66 | PD29 |
+| 61 | PD27 | 67 | **PD17**, CR68 bit 1 |
+| 62 | VDD (+5 V) | 68 | PD30 |
+| 63 | **PD19**, CR68 bit 3 | 69 | **PD16**, CR68 bit 0 |
+| 64 | PD28 | 70 | PD31 |
+| | | 71 | VSS (ground) |
+
+The pins are 0.5 mm apart, so find them by the supply pins, power off, meter on resistance:
+
+1. Pin 62 reads 0 Ω to +5 V and connects to two decoupling capacitors and to the far end of every
+   "473" pull-up.
+2. Pin 60, two pins to one side of it, reads 0 Ω to ground: that side is toward the lower numbers.
+3. On the other side of pin 62, the 1st, 3rd, 5th and 7th pins are 63, 65, 67 and 69. The 9th, pin
+   71, reads 0 Ω to ground again: if it does, the count is right.
+4. Pins 63, 65, 67 and 69 read neither 0 Ω to +5 V nor to ground and do not connect to the "473"
+   rail. Each goes to a DRAM I/O pin, perhaps through a "33R".
+
+## The change
+
+- One 47 kΩ resistor (the data book's value, section 5.1; 10 kΩ also works) from each of PD16,
+  PD17, PD18 and PD19 to ground: four in all. Solder them to the trace, a "33R" pad or a via on each
+  line, nearest the chip, and to a ground point (a decoupling capacitor's ground end or a ground
+  via). Check each joint with the meter before power on.
+- To ground, never to the "473" rail: that is +5 V and would strap the out-of-spec 1s.
+- The data book says these pull-downs do not affect the pins' normal use as the pixel data bus;
+  they only set the level the chip samples at reset.
+
+## Checking it
+
+Run RUNTESTS after a few cold boots. CR68 in `vgaregs.txt` (the CR60 line, the 9th value) must read
+`x0` in every run: `80` with bits 6-4, which still float, at 0. CR36 stays 8Eh. VALIDATE and
+S3TESTS must show no new FAIL or WARN, with the video memory test clean on all 2048 KB.
