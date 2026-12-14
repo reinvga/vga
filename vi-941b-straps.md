@@ -22,8 +22,7 @@ tRP 50 ns, tRAS 70 ns, tRC 130 ns, tPC 40 ns). At the ROM's memory clock of 50.1
 | Dh | 2.5 MCLKs, 49.9 ns | 3.5 MCLKs, 69.8 ns | 119.8 ns | tRP, tRAS and tRC short |
 
 Bits 1-0 = 00 is the longest CAS/OE stretch, the safe choice when the page mode cycle, 2 MCLKs
-(39.9 ns, data book section 7.4), is already at the DRAM's tPC of 40 ns. The same limit keeps the
-memory clock of this board at 50 MHz at most.
+(39.9 ns, data book section 7.4), is already at the DRAM's tPC of 40 ns.
 
 ## The board
 
