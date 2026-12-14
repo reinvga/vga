@@ -26,8 +26,9 @@ Bits 1-0 = 00 is the longest CAS/OE stretch, the safe choice when the page mode 
 
 ## The board
 
-- Eight SMD resistors marked "473" (47 kΩ) sit on the side of the chip with pins 53-104: six go to
-  +5 V (pull-ups) and two to ground (pull-downs). Which strap pin each one holds is not yet mapped.
+- Eight SMD resistors marked "473" (47 kΩ) sit on the side of the chip with pins 53-104: four go to
+  +5 V (pull-ups) and two to ground (pull-downs); where the other two go is not yet measured. Which
+  strap pin each one holds is not yet mapped.
 - The resistors marked "33R" (33 Ω) in the two rows below the chip are series resistors in the
   memory lines. Leave them alone.
 - The resistor marked "103" (10 kΩ) by the PCI edge connector (R21) is not a strap.
@@ -42,12 +43,12 @@ PD[28:0] "are pulled high internally" (V+ data book, section 5), so there a floa
 The Trio64 book also says a board need not strap PD7-PD5 (the memory size), since the BIOS writes
 CR36 bits 7-5 itself, as this ROM does (POST-15).
 
-### The count: six pull-ups for seven 1s
+### The count: fewer pull-ups than 1s
 
 The straps read the same 1s in every run: CR36 bits 7, 3, 2 and 1 (2 MB, fast page, PCI), CR37
-bits 1 and 3 (test mode off, internal clocks) and CR68 bit 7 (bus decode), seven bits. With six
-pull-ups, at least one of the seven has none: it floats and has come up 1 so far. The two
-pull-downs hold two of the 0s. To find which, measure each "473", power off: one end to +5 V or
+bits 1 and 3 (test mode off, internal clocks) and CR68 bit 7 (bus decode), seven bits. With four
+pull-ups found (six at most, if the two "473"s not yet measured are pull-ups too), at least one of
+the seven has none: it floats and has come up 1 so far. The two pull-downs hold two of the 0s. To find which, measure each "473", power off: one end to +5 V or
 ground, the other to a Trio64 pin, counted from the supply pins (VSS 60, 71, 87, 99; VDD 62, 81,
 96; PD0-PD15 are on pins 88-105, PD16-PD23 on 53-69). Pins 91 and 95 (PD9, PD11) first: those two
 can kill the card (next section). A PD0-PD23 pin with no resistor floats.
