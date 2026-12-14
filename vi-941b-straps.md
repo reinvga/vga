@@ -26,11 +26,28 @@ Bits 1-0 = 00 is the longest CAS/OE stretch, the safe choice when the page mode 
 
 ## The board
 
-- The strap 1s come from 47 kΩ pull-ups to +5 V, the SMD resistors marked "473" in the rows below
-  the chip: their far ends all connect to +5 V. The strap 0s have no resistor and float.
+- The SMD resistors marked "473" (47 kΩ) in the rows below the chip are strap resistors: the far
+  ends of those measured connect to +5 V, so they are pull-ups. Whether every strap resistor is a
+  pull-up is not yet known (see "The theory" below).
 - The resistors marked "33R" (33 Ω) in the two rows below the chip are series resistors in the
   memory lines. Leave them alone.
 - The resistor marked "103" (10 kΩ) by the PCI edge connector (R21) is not a strap.
+
+### The theory: seven pull-ups
+
+If the board fits only pull-ups, every strap that reads 1 has a "473" and every strap that reads 0
+has no resistor and floats, also the 0s that never changed so far. The straps read the same 1s in
+every run: CR36 = 8Eh (bits 7, 3, 2 and 1: 2 MB, fast page, PCI), CR37 bits 1 and 3 (normal
+operation, internal clocks) and CR68 bit 7 (bus decode): seven bits, so seven "473"s. To test it,
+count the "473"s and, power off, measure both ends of each: one end to +5 V (pull-up) or ground
+(pull-down), the other to a Trio64 pin (PD0-PD15 are on pins 88-105, PD20-PD23 on 53-59, PD16-PD19
+in the table below). A PD0-PD23 pin with no resistor floats.
+
+If the theory holds, one more 0 is worth a pull-down besides PD16-PD19: PD0, CR36 bit 0 (pin 104).
+The bus field CR36 bits 1-0 must read 10b for PCI; 11b is reserved. The other unpulled 0s do not
+matter on a PCI board with this ROM: CR36 bits 6-5 (memory size; POST sizes the memory and writes
+them itself, POST-15), and VL-Bus or monitor ID bits (CR36 bit 4, CR37 bits 0, 2, 4 and 7-5,
+CR68 bits 6-4).
 
 ## The pins
 
