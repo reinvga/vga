@@ -14,6 +14,7 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 ├── cleanroom.md                 the clean-room distribution's description of this repository
 ├── cleanroom-process.md         how the clean side, the dirty side and the leak reviewer work
 ├── reinvga-banner.svg           the banner at the top of this file
+├── vi-941b-straps.md            fixing the ECS VI-941B's floating DRAM timing straps
 ├── cleanroom-facts/
 │   └── s3/                      the clean-room facts for the S3 Trio64 BIOS
 │       ├── 86c764-rom.md
@@ -37,8 +38,7 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 │       ├── pdf/                 the original PDFs
 │       └── markdown/            text conversions of the same documents (two of them as HTML)
 ├── docs/                        surveys: the INT 10h calls of DOS games and VESA programs;
-│                                flashing.md: burning the ROM to a card's EEPROM;
-│                                vi-941b-straps.md: fixing the ECS VI-941B's DRAM timing straps
+│                                flashing.md: burning the ROM to a card's EEPROM
 ├── return/                      the questions to the dirty side and the return export
 └── standards/                   standards and public reference texts (catalogue below)
     ├── vesa/                    VBE 1.2 (vbe12.txt) and VBE 2.0 (vbe20.pdf)

@@ -3,14 +3,14 @@
 The ECS VI-941B (86C764-P, 2 MB fast page) leaves the four strapping pins of its DRAM timing,
 PD16-PD19, floating. The Trio64 latches them into CR68 bits 3-0 at reset, so the timing changes from
 boot to boot: 0h in most runs, but also 2h, 4h and Dh (AGENTS.md, board table; Q-2026-11-26-2 and
-Q-2026-12-14-3 in [return/dirty-side-questions.md](../return/dirty-side-questions.md)). Some of
+Q-2026-12-14-3 in [return/dirty-side-questions.md](return/dirty-side-questions.md)). Some of
 those values run the DRAM faster than its data sheet allows. Four pull-down resistors fix CR68 bits
 3-0 at 0h, the only setting within the DRAM's spec. This is a board change, made at your own risk.
 It doesn't make the card faster; it makes every boot use the same timing, within spec.
 
 ## Why 0h
 
-The board's DRAM is Toshiba TC514256AJ-70 ([datasheets/dram/TC514256AP.PDF](../datasheets/dram/TC514256AP.PDF):
+The board's DRAM is Toshiba TC514256AJ-70 ([datasheets/dram/TC514256AP.PDF](datasheets/dram/TC514256AP.PDF):
 tRP 50 ns, tRAS 70 ns, tRC 130 ns, tPC 40 ns). At the ROM's memory clock of 50.11 MHz one MCLK is
 19.96 ns. CR68 (Trio32/Trio64 data book, table 5-2 and the CR68 description):
 
@@ -61,12 +61,36 @@ The pins are 0.5 mm apart, so find them by the supply pins, power off, meter on 
 ## The change
 
 - One 47 kΩ resistor (the data book's value, section 5.1; 10 kΩ also works) from each of PD16,
-  PD17, PD18 and PD19 to ground: four in all. Solder them to the trace, a "33R" pad or a via on each
-  line, nearest the chip, and to a ground point (a decoupling capacitor's ground end or a ground
-  via). Check each joint with the meter before power on.
+  PD17, PD18 and PD19 to ground: four in all.
 - To ground, never to the "473" rail: that is +5 V and would strap the out-of-spec 1s.
 - The data book says these pull-downs do not affect the pins' normal use as the pixel data bus;
   they only set the level the chip samples at reset.
+
+### On the back of the board (recommended)
+
+Each of the pins has a via to the back of the board, where there are no parts, so the work stays
+away from the 0.5 mm pins:
+
+1. Map the vias, power off, meter on resistance: the via of each of pins 63, 65, 67 and 69, and a
+   ground via, best the via of pin 60 or 71 (VSS, 0 Ω to ground), the nearest ground there is. Mark
+   them, for example with a fine marker next to each.
+2. If the vias are under solder mask, scrape it off lightly (a fibreglass pen or a blade tip), just
+   enough to tin the via.
+3. Solder one resistor to each PD via. A 0805 or 0603 part can bridge straight to a ground via that
+   is close; otherwise a short thin wire (wire-wrap or enamelled) runs from the resistor to the
+   ground via, and the four can share one ground wire.
+4. Keep the iron on a via briefly: it goes straight to the chip pin, and long heat can lift the via.
+   Keep the parts low so the card still fits next to its neighbour.
+5. Before power on: each PD via reads about 47 kΩ to ground, and none reads 0 Ω to a neighbour, to
+   ground or to +5 V (a solder bridge).
+
+Never use the vias of the "473" resistors: they are the +5 V side.
+
+### On the front
+
+Without the vias, solder each resistor to the trace or a "33R" pad of each line, nearest the chip,
+and to a ground point (a decoupling capacitor's ground end or a ground via). Check each joint with
+the meter before power on.
 
 ## Checking it
 
