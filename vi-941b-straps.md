@@ -26,22 +26,21 @@ Bits 1-0 = 00 is the longest CAS/OE stretch, the safe choice when the page mode 
 
 ## The board
 
-- The SMD resistors marked "473" (47 kΩ) in the rows below the chip are strap resistors: the far
-  ends of those measured connect to +5 V, so they are pull-ups. Whether every strap resistor is a
-  pull-up is not yet known (see "The theory" below).
+- Eight SMD resistors marked "473" (47 kΩ) sit on the side of the chip with pins 53-104: six go to
+  +5 V (pull-ups) and two to ground (pull-downs). Which strap pin each one holds is not yet mapped.
 - The resistors marked "33R" (33 Ω) in the two rows below the chip are series resistors in the
   memory lines. Leave them alone.
 - The resistor marked "103" (10 kΩ) by the PCI edge connector (R21) is not a strap.
 
-### The theory: seven pull-ups
+### The count: six pull-ups for seven 1s
 
-If the board fits only pull-ups, every strap that reads 1 has a "473" and every strap that reads 0
-has no resistor and floats, also the 0s that never changed so far. The straps read the same 1s in
-every run: CR36 = 8Eh (bits 7, 3, 2 and 1: 2 MB, fast page, PCI), CR37 bits 1 and 3 (normal
-operation, internal clocks) and CR68 bit 7 (bus decode): seven bits, so seven "473"s. To test it,
-count the "473"s and, power off, measure both ends of each: one end to +5 V (pull-up) or ground
-(pull-down), the other to a Trio64 pin (PD0-PD15 are on pins 88-105, PD20-PD23 on 53-59, PD16-PD19
-in the table below). A PD0-PD23 pin with no resistor floats.
+The straps read the same 1s in every run: CR36 bits 7, 3, 2 and 1 (2 MB, fast page, PCI), CR37
+bits 1 and 3 (test mode off, internal clocks) and CR68 bit 7 (bus decode), seven bits. With six
+pull-ups, at least one of the seven has none: it floats and has come up 1 so far. The two
+pull-downs hold two of the 0s. To find which, measure each "473", power off: one end to +5 V or
+ground, the other to a Trio64 pin, counted from the supply pins (VSS 60, 71, 87, 99; VDD 62, 81,
+96; PD0-PD15 are on pins 88-105, PD16-PD23 on 53-69). Pins 91 and 95 (PD9, PD11) first: those two
+can kill the card (next section). A PD0-PD23 pin with no resistor floats.
 
 ### Which straps need a resistor
 
@@ -68,9 +67,9 @@ size: POST sizes the memory and writes them itself, POST-15), and the VL-Bus and
 CR37 does not float as a whole: across the logged runs it read 0Ah, 0Bh and FBh, bits 1 and 3 always
 1 and bit 2 always 0. Only bits 0, 4 and 7-5 changed, all VL-Bus or monitor ID.
 
-If the seven-pull-up theory holds, PD1, PD2, PD3, PD9, PD11 and PD23 have their "473"s, and the
-change is five pull-downs: PD16-PD19 and PD0. Without the map, a safe set is PD16-PD19 to ground and
-PD9 and PD11 to +5 V (six resistors), and a readback of the rest after the change ("Checking it").
+Without the map, a safe set is PD16-PD19 to ground and PD9 and PD11 to +5 V (six resistors), and a
+readback of the rest after the change ("Checking it"). With the map, fit one resistor to each strap
+of the table that has none.
 
 ## The pins
 
