@@ -43,11 +43,34 @@ count the "473"s and, power off, measure both ends of each: one end to +5 V (pul
 (pull-down), the other to a Trio64 pin (PD0-PD15 are on pins 88-105, PD20-PD23 on 53-59, PD16-PD19
 in the table below). A PD0-PD23 pin with no resistor floats.
 
-If the theory holds, one more 0 is worth a pull-down besides PD16-PD19: PD0, CR36 bit 0 (pin 104).
-The bus field CR36 bits 1-0 must read 10b for PCI; 11b is reserved. The other unpulled 0s do not
-matter on a PCI board with this ROM: CR36 bits 6-5 (memory size; POST sizes the memory and writes
-them itself, POST-15), and VL-Bus or monitor ID bits (CR36 bit 4, CR37 bits 0, 2, 4 and 7-5,
-CR68 bits 6-4).
+### Which straps need a resistor
+
+A strap that read the same in every logged run is not proven to have a resistor: a floating pin
+can settle the same way every time. So decide by the map of the "473"s, not by the logs, and give
+every strap that matters but has no resistor one of its own:
+
+| Strap | Pin | Bit | Must read | Why it matters | If it has no resistor |
+| --- | --- | --- | --- | --- | --- |
+| PD0 | 104 | CR36 bit 0 | 0 | bus select, 10b = PCI; 11b is reserved | 47 kΩ to ground |
+| PD1 | 102 | CR36 bit 1 | 1 | bus select | 47 kΩ to +5 V |
+| PD2, PD3 | 100, 97 | CR36 bits 3-2 | 11b | fast page; 10b would be EDO | 47 kΩ to +5 V each |
+| PD9 | 91 | CR37 bit 1 | 1 | 0 is test mode: all outputs tri-stated, a dead card | 47 kΩ to +5 V |
+| PD11 | 95 | CR37 bit 3 | 1 | 0 takes the clocks from external pins: no DCLK, no MCLK | 47 kΩ to +5 V |
+| PD16-PD19 | 69, 67, 65, 63 | CR68 bits 3-0 | 0000b | the DRAM timing ("Why 0h") | 47 kΩ to ground each |
+| PD23 | 53 | CR68 bit 7 | 1 | bus decode and memory data bus size | 47 kΩ to +5 V |
+
+An extra resistor on a strap that already has one in the same direction does no harm (two 47 kΩ in
+parallel are 23.5 kΩ), so when in doubt about PD9 and PD11, the two that can kill the card, fitting
+them is safe. The rest need nothing on a PCI board with this ROM: CR36 bits 7-5 (PD5-PD7, the memory
+size: POST sizes the memory and writes them itself, POST-15), and the VL-Bus and monitor ID bits
+(CR36 bit 4, CR37 bits 0, 2, 4 and 7-5, CR68 bits 6-4).
+
+CR37 does not float as a whole: across the logged runs it read 0Ah, 0Bh and FBh, bits 1 and 3 always
+1 and bit 2 always 0. Only bits 0, 4 and 7-5 changed, all VL-Bus or monitor ID.
+
+If the seven-pull-up theory holds, PD1, PD2, PD3, PD9, PD11 and PD23 have their "473"s, and the
+change is five pull-downs: PD16-PD19 and PD0. Without the map, a safe set is PD16-PD19 to ground and
+PD9 and PD11 to +5 V (six resistors), and a readback of the rest after the change ("Checking it").
 
 ## The pins
 
@@ -77,8 +100,9 @@ The pins are 0.5 mm apart, so find them by the supply pins, power off, meter on 
 ## The change
 
 - One 47 kΩ resistor (the data book's value, section 5.1; 10 kΩ also works) from each of PD16,
-  PD17, PD18 and PD19 to ground: four in all.
-- To ground, never to the "473" rail: that is +5 V and would strap the out-of-spec 1s.
+  PD17, PD18 and PD19 to ground: four in all, and the others "Which straps need a resistor" calls
+  for. The steps below are for PD16-PD19; the others go the same way, at their own pins.
+- PD16-PD19 to ground, never to the "473" rail: that is +5 V and would strap the out-of-spec 1s.
 - The data book says these pull-downs do not affect the pins' normal use as the pixel data bus;
   they only set the level the chip samples at reset.
 
@@ -110,6 +134,14 @@ the meter before power on.
 
 ## Checking it
 
-Run RUNTESTS after a few cold boots. CR68 in `vgaregs.txt` (the CR60 line, the 9th value) must read
-`x0` in every run: `80` with bits 6-4, which still float, at 0. CR36 stays 8Eh. VALIDATE and
-S3TESTS must show no new FAIL or WARN, with the video memory test clean on all 2048 KB.
+Run RUNTESTS after a few cold boots and read the straps back in `vgaregs.txt`, in every run:
+
+- CR68 (the CR60 line, the 9th value): bits 3-0 = 0h and bit 7 = 1, so `80`, or `F0` and the like
+  while bits 6-4 (monitor ID) still float.
+- CR36 (the CR30 line, the 7th value): bits 3-0 = Eh (fast page, PCI), so `8E`, or `9E` while bit 4
+  (VL-Bus only) still floats.
+- CR37 (the CR30 line, the 8th value): bits 3-1 = 101b (clock select 1, bit 2 0, test mode off).
+
+From ROM 0.9.26 the sign-on shows the timing on every boot too: line 2 ends with
+`RAS 3.5+4.5 CAS +6.5ns` for 0h. VALIDATE and S3TESTS must show no new FAIL or WARN, with the
+video memory test clean on all 2048 KB.
