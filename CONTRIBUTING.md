@@ -176,7 +176,7 @@ that says why the code does something cites one:
 Cite; don't copy paragraphs, tables or register descriptions. A test's expected values come from an
 independent reference (the IBM tables of VGATEST, VBE, VESA DMT, the data book or a formula), never
 from the ROM under test ([src/tools/CLAUDE.md](src/tools/CLAUDE.md)). Code with no source to point
-to is not merged. If the fact base does not cover what you need, open an issue: the question goes to
+to can not be merged. If the fact base does not cover what you need, open an issue: the question goes to
 the dirty side as a return question ([return/dirty-side-questions.md](return/dirty-side-questions.md)),
 and the answer comes back as rule text.
 
