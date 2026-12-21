@@ -26,13 +26,13 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
   (`RESULTS\764P_004.ZIP`), for RUNTESTS.BAT;
 - `DDCREAD.COM`: reads a DDC2 monitor's EDID through the serial port register MMFF20 (Trio64V+,
   Trio64V2, Trio64UV+), without a BIOS call;
-- `S3_MCLK.COM`: shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and type;
+- `S3MCLK.COM`: shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and type;
 - `S3ALIAS.COM`: a TSR for Pinball Illusions' S3 driver: INT 10h AH=00h 49h and 4Bh set through VBE
   4F02h 101h and 103h;
 - `PROFILER.COM`: the board profile (card name, DRAM part, chip, CR68, memory, memory clock) as
   `key=value` lines, for a user or tester to attach to an issue;
 - `WRSOAK.COM`: a soak test of CPU writes to video memory (13h, Mode X, 12h), each byte checked;
-- `RUNTESTS.BAT`: runs `PROFILER /N` and the S3_MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and
+- `RUNTESTS.BAT`: runs `PROFILER /N` and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and
   CGASHOW /R under VGALOG, with VGAREGS snapshots, then DDCREAD, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `WRENCH.EXE`: the GDI and DirectDraw test for Windows 98 SE (a Win32 program, C11, cross-compiled;
   runs only with our own ROM);
@@ -224,6 +224,18 @@ every chip but the Trio64V2:
   0040:0049h changed by it. Expected on the current ROM: PASS. The emulator test
   `tool.s3tests.s3_mode_numbers` checks each bit with faults on the INT 10h entry.
 
+DAC width, the first line of the `vesafn` group, `4F08 DAC 6 bit only` (spec C VBE-80, VBE-81; issue
+#514): in 101h, 4F08h BL = 00h with BH = 8, then BL = 01h, then BL = 00h with BH = 0, 5 and 7, and the
+width put back to 6. The line shows AX of the BH = 8 set, BH of the get, then each BH asked and the
+BH answered (`0>06 5>06 7>06`; FF when refused). FAIL 01: BH = 8 set 8 bits, the get reports other
+than 6, or BH = 7 is accepted with BH other than 6 (the DAC of the family is 6 bits, data books;
+VBE 1.2 6.10 gives the next lower width the BIOS can select). WARN 01: BH = 0 or 5 refused or
+answered with BH other than 6. That answer is VBE-80's should, a project design choice: VBE 1.2
+names no value below the lowest width, and 4 of 30 vendor BIOSes refuse every BH and 3 accept BH = 6
+only (cleanroom export 9e824e4), so a refusal is a WARN, not a FAIL. Refusing BH = 7 or 8 is allowed.
+Expected on the current ROM: PASS. The emulator test `tool.s3tests.dac_width` checks each bit with
+faults on the INT 10h entry; `bios.vbe.functions` checks the ROM's answer for BH = 0 and 4 to 8.
+
 Memory above TotalMemory (issue #331): the first line of the `post` group's second phase, `Memory
 above TotalMemory (POST sizing)`. The VRAM test stops at 4F00h's TotalMemory, so a ROM that sized a
 2 MB card as 1 MB passed every line. In mode 101h S3TESTS sets the next larger size in CR36 bits 7-5
@@ -252,7 +264,7 @@ The /V line `D:EFL` gives CR68, the DRAM timing, as found, not as the strapping.
 only while the BIOS writes none of it. POST-18 (decision CR68-BOARD) lets POST write bits 3-0 as a
 per-board build input, and 4 of the 17 Trio64 BIOSes the dirty side ran write one fixed value
 whatever the strapping (spec A POST-18's black-box observation). Our chip images write none of CR68
-(#420); a board build with `--cr68-timing` or `--hardcode-cr68` does (the ECS VI-941B's, #435, #505). CR58 bit 7 and CR6B are BIOS-programmed, not straps (spec A open question 22, decision
+(#420); a board build with `--hardcode-cr68` does (the ECS VI-941B's, #435, #505). CR58 bit 7 and CR6B are BIOS-programmed, not straps (spec A open question 22, decision
 STRAP-OBS): S3TESTS only compares them with their values at the start of the run.
 In the emulator (`tool.s3tests.engine_fill`) the values mean nothing: the model has no memory timing
 (every fill takes its bytes / 128 PIT counts).
@@ -508,14 +520,14 @@ the board's DDC wiring. RUNTESTS.BAT runs it once, last, into `DDCREAD.LOG`.
 
 Example: `DDCREAD > DDCREAD.LOG`
 
-### S3_MCLK
+### S3MCLK
 
 Shows, sets or tests the memory clock (MCLK, SR10/SR11). A bench utility, not a BIOS test: it
 measures what the card's memory takes, whatever ROM is on it. Ported from the cleanroom export
 89e28ec (issue #413), where it is MCLK.COM; renamed S3_MCLK, as it programs the S3 chips' MCLK PLL
-(owner, 17 December 2026). With MCLK-RANGE (spec A POST-22, POST-23) any clock in the chip's data
+(owner, 17 December 2026), and S3MCLK, without the underscore (owner, 21 December 2026). With MCLK-RANGE (spec A POST-22, POST-23) any clock in the chip's data
 book range is ours to choose per board, and the boards' own BIOSes run 50.11 to 69.80 MHz (spec A
-open question 4); S3_MCLK tries a board at another clock without a new ROM image, and `/T` shows how
+open question 4); S3MCLK tries a board at another clock without a new ROM image, and `/T` shows how
 far its memory goes.
 
 | Option | Meaning |
@@ -533,10 +545,10 @@ far its memory goes.
 The question goes to stderr and reads the BIOS keyboard (INT 16h), so a redirected stdin cannot
 answer it. Exit code 0 for a report, a clock set and read back, or a `/T` run with a step that
 passed; 1 otherwise. The BIOS loads its own clock again at the next boot. RUNTESTS.BAT runs the
-report alone, first, into `S3_MCLK.LOG`, so each results archive records the memory clock the card ran
+report alone, first, into `S3MCLK.LOG`, so each results archive records the memory clock the card ran
 at; never `/S` or `/T` (they change the clock, and `/T` is slow on purpose).
 
-Example: `S3_MCLK /T > MCLKT.LOG`, then `S3_MCLK /S 59.96` and the card run at that clock.
+Example: `S3MCLK /T > MCLKT.LOG`, then `S3MCLK /S 59.96` and the card run at that clock.
 
 ### S3ALIAS
 
@@ -610,7 +622,7 @@ vendor's strings and sets of choices may not):
 - CR68 is read whatever ROM ran, but a vendor BIOS may write it, so it is used only for a board known
   to leave its straps floating (`build.s3.trio64.hardcode_cr68`, issue #435);
 - `mclk.khz` is the memory clock that BIOS chose: one observation per board, weighed with the DRAM
-  part's data sheet and `S3_MCLK /T`;
+  part's data sheet and `S3MCLK /T`;
 - nothing of a vendor ROM's content is printed: no text, CRC or byte sum;
 - `bios=` on the third line says which ROM ran. The exception for PROFILER in
   [AGENTS.md](AGENTS.md) covers a profile with `bios=vendor` alone; a board's build input (issue #435)
@@ -630,7 +642,7 @@ number. A key of one chip family is named for it, `<maker>.<family>.<name>`: `s3
 `build.s3.trio64.` for such a build key, so a profile of another family's card can hold its own keys
 next to the shared ones (`cirrus.gd5446.` for example; owner, 18 December 2026). Format 2 (PROFILER
 1.2.3 builds before 18 December 2026) had the same keys with `cr68` for `s3.trio64.cr68`;
-`build.py --board` reads a format 2 profile's `cr68`, `build.hardcode_cr68`, `build.cr68_timing` and `build.mclk_skip` as
+`build.py --board` reads a format 2 profile's `cr68` and `build.mclk_skip` as
 the format 3 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, the `pci.` keys, `cr2d`-`cr30`,
 `cr6f`, `cr36`, `cr37`, `mem.cr36.kb`, `sr10`, `sr11`, `mclk.n`/`.r`/`.m` and `rom.sig`, `rom.size`,
 `rom.sum`, `rom.crc` and `rom.id`; a format 1 profile still builds (`build.py --board` skips them).
@@ -647,7 +659,7 @@ the format 3 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, t
 | `s3.trio64.cr68` | CR68 as found: the strapping unless the BIOS wrote it; bits 3-0 the DRAM timing (our POST writes none of it; a board build may write bits 3-2, issue #435). With our standard ROM its strapped bits are as read at power-on, so the profile keeps no power-on copy (issue #436) |
 | `mem.kb` | video memory by VBE 4F00h, in KB; `none` when 4F00h fails |
 | `mem.type` | CR36 bits 3-2 by chip: `fpm` (fast page), `edo` (Trio32/64), `edo1` (1-cycle EDO), `edo2` (2-cycle EDO), `sgram`, `reserved` |
-| `mclk.khz` | the memory clock from the PLL as the BIOS loaded it (SR10/SR11), (14318 x (M + 2) / (N + 2)) >> R, as S3_MCLK and VALIDATE compute it |
+| `mclk.khz` | the memory clock from the PLL as the BIOS loaded it (SR10/SR11), (14318 x (M + 2) / (N + 2)) >> R, as S3MCLK and VALIDATE compute it |
 | `rom.ours` | `1` when the video ROM (`AA55` at C000:0000) holds our build line, else `0` |
 | `end` | `1` |
 
@@ -664,11 +676,10 @@ results archive named by `source=` (a key PROFILER does not write; a reader skip
 PROFILE=<file>`. The keys PROFILER never writes are the build's: `build.mclk` (MHz),
 `build.overclock=1` above 60 MHz, `build.s3.trio64.mclk_skip=allow` for a clock from 55 to 57 MHz, which only
 the ECS VI-940's bench profile has (a project decision, [bios.md](bios.md)), and
-`build.s3.trio64.hardcode_cr68=1`, the workaround for floating DRAM timing straps, which only the ECS VI-941B's
-has ([getting-started.md](getting-started.md), "Workaround for a rare hardware issue"),
-`build.s3.trio64.cr68_timing=N`, CR68 bits 3-0 = N (a hex nibble) written by POST, the per-board
-DRAM timing of POST-18 (decision CR68-BOARD; no bench profile has it; [bios.md](bios.md), "How to
-build"), and
+`build.s3.trio64.hardcode_cr68=<bits>`, CR68 bits 3-0 as four binary digits written by POST, the
+per-board DRAM timing of POST-18 for floating or too short straps (decision CR68-BOARD), which only
+the ECS VI-941B's has, `0000` ([getting-started.md](getting-started.md), "Workaround for a rare
+hardware issue"; [bios.md](bios.md), "How to build"), and
 `build.s3.trio64.sra7=on|off`, SRA bit 7 on or off in place of the default (on, POST-20): off, a departure from POST-20, for a card with glitches above 55 MHz (no bench profile
 has it; [bios.md](bios.md), "How to build").
 
@@ -849,7 +860,7 @@ can still name its archive.
 
 ### RUNTESTS.BAT
 
-The test run for a real card. It runs `PROFILER /N` with the label into `PROFILE.TXT` and `S3_MCLK`
+The test run for a real card. It runs `PROFILER /N` with the label into `PROFILE.TXT` and `S3MCLK`
 (the report: the chip, the memory and the memory clock POST left), both before VGALOG is loaded, then VALIDATE, S3TESTS, `VBESHOW /R`, `VGASHOW /R`, `EGASHOW /R`
 and `CGASHOW /R`, each with `/V /S` and under `VGALOG /M /XL`, then DDCREAD (no BIOS call, so not
 under VGALOG), takes a VGAREGS snapshot before each tool and at the end,
@@ -875,7 +886,7 @@ The archive holds `VALIDATE.LOG`, `S3TESTS.LOG`, `VBESHOW.LOG`, `VGASHOW.LOG`, `
 `CGASHOW.LOG`, their `.DBG` files, `VGAREGS.TXT`, `VGALOG.BIN`, `VGALOG1.BIN` (VALIDATE),
 `VGALOG2.BIN` (VBESHOW), `VGALOG3.BIN` (VGASHOW), `VGALOG4.BIN` (EGASHOW), `VGALOG5.BIN` (CGASHOW),
 `VGALOG6.BIN` (S3TESTS, which runs right after VALIDATE; the number is the next free one),
-`DDCREAD.LOG`, `S3_MCLK.LOG`, `PROFILE.TXT` and `CARD.TXT`. `PROFILE.TXT` identifies the run in one
+`DDCREAD.LOG`, `S3MCLK.LOG`, `PROFILE.TXT` and `CARD.TXT`. `PROFILE.TXT` identifies the run in one
 file a program can read: the date, the label, the chip, CR68, the memory, the memory clock and whether
 the ROM was ours (issue #431). The `.DBG` files name the ROM that ran
 (`D:ENV VROMID=` and the `CRC=` of the `D:ENV ... VROM=` record,
@@ -894,7 +905,7 @@ that wrote it, as the build line of the ROM's sign-on (`Build reinVGA-0.9.19-<sh
 
 ## Tests
 
-The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DDCREAD, S3_MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
 VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
 result per check) against the ROM, with the tools built in `build/` (`--build`).
 DDCREAD and the 4F15h test `bios.vbe.ddc` run on the model's DDC lines (`Machine.attach_ddc` with a

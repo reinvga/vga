@@ -9,10 +9,10 @@
 #   make vbios VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
 #   make bench-roms   (build/bench/rom/<board>.vbi, one for each bench board profile bench/boards/<board>.prf
 #                      with a chip that has an image: build.py --board)
-#   make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=1 | CR68_TIMING=<N>] [SRA7=on|off]
+#   make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]
 #                      (build/profile/rom/<file>.vbi, a ROM for one card from its PROFILER profile: its
-#                      chip, its MCLK or MCLK=; HARDCODE_CR68=1, off by default, writes CR68 bits 3-2 = 00b;
-#                      CR68_TIMING=<N>, a hex nibble, CR68 bits 3-0 = N (POST-18, decision CR68-BOARD);
+#                      chip, its MCLK or MCLK=; HARDCODE_CR68=0000, off by default, writes CR68 bits 3-0 =
+#                      the four binary digits, 0000 the slowest timing (POST-18, decision CR68-BOARD);
 #                      SRA7=off turns SRA bit 7 off, for a card with glitches, issue #467)
 #   make vbios-test   (build the ROMs, then run the emulator tests in src/emu/rom_test.py: 86c764_m55.vbi
 #                      with the Trio64 model, 86c765_m55.vbi with the Trio64V+ model)
@@ -54,7 +54,7 @@ INCS = $(wildcard $(COMMON)/*.inc $(COMMON)/*.mac)
 VTINCS = src/tools/validate/vtshared.inc src/tools/validate/vgaref.inc
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
-TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3_MCLK.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/RUNTESTS.BAT build/ZIP.EXE
+TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3MCLK.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/RUNTESTS.BAT build/ZIP.EXE
 # six images: each chip's at three memory clocks (build.py MCLK_SPEEDS), 50.11 MHz (_m50), 54.89 MHz
 # (_m55) and 59.96 MHz (_m60); make check, vbios-test and CI test the _m55 images (owner, 15 December
 # 2026)
@@ -148,9 +148,9 @@ build/NEXTNAME.COM: src/tools/nextname/nextname.asm $(INCS) build/toolsha.txt | 
 build/DDCREAD.COM: src/tools/ddcread/ddcread.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-# S3_MCLK, shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and
+# S3MCLK, shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and
 # type (issue #413, ported from the cleanroom export 89e28ec as MCLK); RUNTESTS.BAT runs the report
-build/S3_MCLK.COM: src/tools/s3_mclk/s3_mclk.asm $(INCS) build/toolsha.txt | build
+build/S3MCLK.COM: src/tools/s3mclk/s3mclk.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
 # S3ALIAS, a TSR for Pinball Illusions' S3 driver: INT 10h AH=00h 49h and 4Bh set through VBE 4F02h
@@ -167,7 +167,7 @@ build/PROFILER.COM: src/tools/profiler/profiler.asm $(INCS) build/toolsha.txt | 
 build/WRSOAK.COM: src/tools/wrsoak/wrsoak.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-# RUNTESTS.BAT, the test run (PROFILER /N and the S3_MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R
+# RUNTESTS.BAT, the test run (PROFILER /N and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R
 # and CGASHOW /R under VGALOG, VGAREGS snapshots): copied next to the tools
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
 	cp $< $@
@@ -183,7 +183,7 @@ build/ZIP.EXE: src/tools/ZIP.EXE | build
 # has no good copy; WRENCH_TC=dir names another copy). The EXE must pass the CPU and import
 # gates of gates.sh, or it is not kept. Not in TOOLS: make check and make coverage need no toolchain;
 # make (all) and TOOLS.ZIP build it. Its version is the tools' (version.inc) with the same SHA.
-#   make wrench           build/WRENCH.EXE
+#   make wrench           build/bench/wrench/WRENCH.EXE
 #   make wrench-toolchain only the toolchain
 WRENCH_SRC = src/tools/wrench
 WRENCH_TC ?= cache/mingw-lite-16.2.0-r1
@@ -192,18 +192,22 @@ WRENCH_CROSS = $(abspath $(WRENCH_TC))/bin/i686-w64-mingw32-
 WRENCH_VERSION = $(shell sed -n "s/^%define VERSION '\(.*\)'.*/\1/p" $(COMMON)/version.inc)$(if $(TOOLSHA),-$(TOOLSHA))
 WRENCH_CFLAGS = -std=c11 -O2 -Wall -Wextra -pedantic -mwindows -DBENCH_VERSION=\"$(WRENCH_VERSION)\"
 WRENCH_LDLIBS = -lm -ladvapi32 -lversion
-WRENCH = build/WRENCH.EXE
+WRENCH_DIR = build/bench/wrench
+WRENCH = $(WRENCH_DIR)/WRENCH.EXE
 
 $(WRENCH_GCC): $(WRENCH_SRC)/toolchain.sh
 	@if [ -x "$@" ]; then touch "$@"; else bash $(WRENCH_SRC)/toolchain.sh "$(WRENCH_TC)" cache; fi
 
 wrench-toolchain: $(WRENCH_GCC)
 
-build/wrench-rc.o: $(WRENCH_SRC)/wrench.rc $(WRENCH_SRC)/wrench.ico | $(WRENCH_GCC) build
+$(WRENCH_DIR):
+	mkdir -p $@
+
+$(WRENCH_DIR)/wrench-rc.o: $(WRENCH_SRC)/wrench.rc $(WRENCH_SRC)/wrench.ico | $(WRENCH_GCC) $(WRENCH_DIR)
 	"$(WRENCH_CROSS)windres" -I $(WRENCH_SRC) -O coff -o $@ $<
 
-$(WRENCH): $(WRENCH_SRC)/bench.c build/wrench-rc.o $(WRENCH_SRC)/gates.sh $(wildcard $(WRENCH_SRC)/exports/*.txt) build/toolsha.txt | $(WRENCH_GCC) build
-	"$(WRENCH_CROSS)gcc" $(WRENCH_CFLAGS) -o $@.part $< build/wrench-rc.o $(WRENCH_LDLIBS)
+$(WRENCH): $(WRENCH_SRC)/bench.c $(WRENCH_DIR)/wrench-rc.o $(WRENCH_SRC)/gates.sh $(wildcard $(WRENCH_SRC)/exports/*.txt) build/toolsha.txt | $(WRENCH_GCC) $(WRENCH_DIR)
+	"$(WRENCH_CROSS)gcc" $(WRENCH_CFLAGS) -o $@.part $< $(WRENCH_DIR)/wrench-rc.o $(WRENCH_LDLIBS)
 	bash $(WRENCH_SRC)/gates.sh "$(WRENCH_CROSS)objdump" $@.part $(WRENCH_SRC)/exports
 	mv $@.part $@
 
@@ -255,9 +259,9 @@ vbios: $(VBIOS) $(NOTICE)
 
 # the bench boards' images: one build/bench/rom/<board>.vbi for each bench/boards/<board>.prf whose
 # chip has an image (764P, 764X: the 764 image; 765), built from its profile by build.py --board: the
-# chip, the MCLK (build.mclk) and, with build.s3.trio64.hardcode_cr68=1 (only the ECS VI-941B, whose strapping
-# pins float), the CR68 write: POST writes CR68 bits 3-2 = 00b (POST-18, issue #435); with
-# build.s3.trio64.cr68_timing=N, CR68 bits 3-0 = N (decision CR68-BOARD, issue #505). A profile of a
+# chip, the MCLK (build.mclk) and, with build.s3.trio64.hardcode_cr68=<bits> (only the ECS VI-941B, 0000, whose
+# strapping pins float), the CR68 write: POST writes CR68 bits 3-0 = <bits> (POST-18, decision CR68-BOARD,
+# issues #435, #505). A profile of a
 # chip with no image is skipped.
 BENCH_CHIPS = $(patsubst src/rom/s3-trio64/%.inc,%,$(wildcard src/rom/s3-trio64/[0-9]*.inc))
 BENCH_PRF = $(shell grep -l -E '^chip=($(subst $(eval) ,|,$(strip $(BENCH_CHIPS))))[A-Z]*$$' bench/boards/*.prf)
@@ -272,24 +276,23 @@ build/bench/rom/%.vbi: bench/boards/%.prf src/rom/vga/rom.asm $(ROM_INCS) $(ROM_
 bench-roms: $(BENCH_ROMS)
 
 # a ROM for one card from its PROFILER profile (bios.md, "A ROM for your card"):
-# make profile-rom PROFILE=STB.TXT [MCLK=54.9] [OVERCLOCK=1] [HARDCODE_CR68=1 | CR68_TIMING=<N>] builds
+# make profile-rom PROFILE=STB.TXT [MCLK=54.9] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] builds
 # build/profile/rom/<name>.vbi (the file's name, lower case) with the profile's chip and its MCLK, or
 # MCLK= or the file's build.mclk= (one of them needed with a profile taken with the card's own BIOS;
 # OVERCLOCK=1 or build.overclock=1 above 60 MHz);
-# HARDCODE_CR68=1, or build.s3.trio64.hardcode_cr68=1 in the profile (off by default), has POST write CR68 bits
-# 3-2 = 00b, for a board whose strapping pins float (build.py --hardcode-cr68; the profile's s3.trio64.cr68 line
-# is the strap as read and never turns it on); CR68_TIMING=<N>, or build.s3.trio64.cr68_timing=<N> in the
-# profile (off by default), has POST write CR68 bits 3-0 = N, a hex nibble chosen within the DRAM's data
-# sheet at the MCLK (build.py --cr68-timing; POST-18, decision CR68-BOARD, issue #505); SRA7=on or off, or build.s3.trio64.sra7= in the profile, sets SRA
+# HARDCODE_CR68=<bits>, or build.s3.trio64.hardcode_cr68=<bits> in the profile (off by default), has POST write
+# CR68 bits 3-0 = <bits>, four binary digits chosen within the DRAM's data sheet at the MCLK, 0000 the slowest,
+# for a board whose strapping pins float or give too short a timing (build.py --hardcode-cr68; POST-18, decision
+# CR68-BOARD, issues #435, #505; the profile's s3.trio64.cr68 line is the strap as read and never turns it on);
+# SRA7=on or off, or build.s3.trio64.sra7= in the profile, sets SRA
 # bit 7 (2-MCLK CPU writes) on or off in place of the default (on at every MCLK): off for a card with glitches above 55 MHz (build.py
 # --sra7, issue #467)
 profile-rom: $(ROM_GEN) $(FONTS) build/sha.txt | nasm-check
-	$(if $(PROFILE),,$(error give the profile: make profile-rom PROFILE=<file> [HARDCODE_CR68=1]))
+	$(if $(PROFILE),,$(error give the profile: make profile-rom PROFILE=<file> [HARDCODE_CR68=0000]))
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts \
 	  -o build/profile/rom/$(shell basename "$(PROFILE)" | sed 's/\.[^.]*$$//' | tr A-Z a-z).vbi \
 	  --board "$(PROFILE)" --pad $(PAD) $(if $(MCLK),--mclk $(MCLK)) $(if $(filter 1,$(OVERCLOCK)),--overclock) \
-	  $(if $(filter 1,$(HARDCODE_CR68)),--hardcode-cr68) $(if $(CR68_TIMING),--cr68-timing $(CR68_TIMING)) \
-	  $(if $(SRA7),--sra7 $(SRA7))
+	  $(if $(HARDCODE_CR68),--hardcode-cr68 $(HARDCODE_CR68)) $(if $(SRA7),--sra7 $(SRA7))
 
 # the ROM version a.b.c (src/rom/build.py VERSION): c up by one, once in each pull request that
 # changes src/rom; a and b are set by hand
