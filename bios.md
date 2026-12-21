@@ -329,8 +329,9 @@ question MQ-10 asked whether a 2 MB card's 64-bit bus counts in 8-byte units. Ch
 on 21 December 2026 with ROM 1.0.13 ([issue #511](https://github.com/reinvga/vga/issues/511)):
 `VBESHOW 101 /O CR0C=4B` (start 4B00h) moved the picture up 120 lines, a quarter of the screen,
 with the bottom quarter black. 8-byte units would have moved it 240 lines. Seen on the VI-940
-(Trio64, 1 MB, `764p_041`), the DSP-3364P (Trio64, 2 MB, `764x_014`) and the STB (Trio64V+, 1 MB,
-`765_042`).
+(Trio64, 1 MB, `764p_041`), the VI-941B (Trio64, 2 MB, `764p_043`), the DSP-3364P (Trio64, 2 MB,
+`764x_014`) and the STB (Trio64V+, 1 MB, `765_042`). A 2 MB Trio64V+ (the Hercules) is not yet
+checked.
 
 Every mode is checked in the emulator (`bios.vbe.modes` in [src/emu/tests_bios_vbe.py](src/emu/tests_bios_vbe.py), with
 1, 2 and 4 MB, and VALIDATE's line per mode), and on the test cards by VALIDATE, S3TESTS and
