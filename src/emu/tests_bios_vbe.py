@@ -29,12 +29,13 @@ Tests
       (4 CR6A pages a bank in a planar mode), the text calls where D2 = 1 and none
       elsewhere, refusals of the 2 MB modes on 1 MB, a fresh mode 03h after (MODE-144),
       4F01h into a buffer that wraps at FFFFh; 4F06h (get, a wider line and its CRTC
-      offset, refusals, 0040:004Ah in 102h, back to the default at 4F02h) and 4F07h (the
+      offset, refusals, back to the default at 4F02h where a wider line fits) and 4F07h (the
       start in CR0C/CR0D/CR69, the get, refusals) in the graphics modes, both refused in
       the text modes
   bios.vbe.planar_output
       102h: 4F06h accepts 864 pixels, refuses 865 and larger without changing state.
-      Check the bottom pixel and text row directly in all four planes (issue #498).
+      Check the bottom pixel and text row directly in all four planes, and check that
+      4F02h restores the default line length and 0040:004Ah (issue #498).
   bios.vbe.s3_mode_numbers
       The S3 mode numbers (spec C "S3 mode numbers through INT 10h AH=00h", issue #280), one check
       each: every listed mode has its own AH=0Fh number in 14h-7Fh outside the numbers t_errors
@@ -661,12 +662,13 @@ def vbe_line_start_check(m: Machine, mode: int, mb: int, chk: Callable[[object, 
     mode); a set of 2 x width + 1 pixels takes the next offset (CR13, CR51 bits 5-4; 8 bytes a unit,
     2 in a planar mode) or, past 10 bits or past the memory for YResolution lines, refuses (VBE-62);
     the largest offset is set only when its lines fit, with DX >= YResolution; BL = 02h refuses; a
-    width below the screen gives the screen's line (VBE-61, issue #390); in 102h the screen must fit one
-    window and 0040:004Ah follows. 4F07h at pixel 13 of line 3: CR0D, CR0C and CR69 bits 3-0 hold the start
+    width below the screen gives the screen's line (VBE-61, issue #390). The fit check in 102h uses
+    one window; see bios.vbe.planar_output for the 102h pitch and 0040:004Ah checks. 4F07h at pixel
+    13 of line 3: CR0D, CR0C and CR69 bits 3-0 hold the start
     in 4-byte units (bytes of a plane in a planar mode), the old fields are cleared, the get gives the
     pixel at or before 13; a start inside the 20 bits is set and read back, past the memory too (the
     last line inside them and the first line past the memory; VBE-65, issue #278), while the first line above them, DX = FFFFh and BX = 0080h refuse. Then the mode's own line
-    and start come back, and the next 4F02h of the mode gives the default line again."""
+    and start come back; where a wider line fits, 4F02h sets the default line again."""
     x, y, model, bpp, _, _ = VBE12_MODES[mode]
     if model == 0:
         before = vga_state(m)
@@ -927,7 +929,14 @@ def t_planar_output(c: Ctx) -> str:
     a = 4 * 16 * 256
     check(m.vram[:4] == b'\xff\xff\0\0' and m.vram[a:a + 4] == b'\xff' * 4,
           '102h: AH=09h did not use the full word at 0040:004Ah')
-    return '102h up to 864 pixels, rejected widths keep the pitch, bottom pixel and text row'
+
+    # Restore the pitch set by 4F06h after the synthetic BDA test, then set 102h again.
+    m.mu.mem_write(0x44A, struct.pack('<H', 108))
+    check(m.int10(0x4F02, bx=0x102)['ax'] == 0x004F, '4F02h 102h refused on reset')
+    g = m.int10(0x4F06, bx=1)
+    check((g['ax'], g['bx'], g['cx']) == (0x004F, 100, 800) and bda(m, 0x4A, 2) == 100,
+          '102h: 4F02h did not restore the default line and BDA after 4F06h')
+    return '102h up to 864 pixels, bottom pixel and text row, default pitch restored on mode set'
 
 
 def t_vbe_modes(c: Ctx) -> str:
