@@ -126,7 +126,7 @@ Bench boards: `make bench-roms` builds `build/bench/rom/<board>.vbi` from each t
 `bench/boards/<board>.prf` (8.3 names; PROFILER's `key=value` format, [tools.md](tools.md)
 "PROFILER"). Every profile has the board's `s3.trio64.cr68` as read (profile format 3); only the ECS VI-941B's
 has `build.s3.trio64.hardcode_cr68=0000`, the slowest CR68 timing (its straps float; the dirty side gave
-no value for it, and 0000 meets its TC514256AJ-70's tRP, tRAS and tRC at 59.96 MHz). Each profile's
+no value for it, and 0000 meets its TC514256AJ-70's tRP, tRAS and tRC at its 51.90 MHz and at 59.96 MHz). Each profile's
 `build.mclk` is the clock its board runs: the owner's choice of 17 December 2026, each board's own
 BIOS clock from issue #422 (decision MCLK-RANGE: any clock of the data book range is ours to choose
 per board). The 775 profiles hold their clocks for when a Trio64V2/DX image exists; `make
@@ -135,7 +135,7 @@ bench-roms` skips them until then.
 | Board | Chip, memory | MCLK | Why |
 | --- | --- | --- | --- |
 | ECS VI-940 | 86C764-P, 1 MB fast page | 55.48 MHz, `build.s3.trio64.mclk_skip=allow` | its own BIOS's clock. It lies in the 55-57 MHz range every other build refuses (POST-23, decision MCLK-SKIP); allowing it for this bench profile is a project decision (owner, 17 December 2026), for our bench tests only, never in a release image. POST still leaves SR15 bit 7 = 0 there, which the data book asks to be set with SRA bit 7 when linear addressing is used (T64-MEM-4). The 1 MB VI-940 streaked in video playback at 54.89 MHz before (#254, #284, #305) |
-| ECS VI-941B | 86C764-P, 2 MB fast page | 59.96 MHz, CR68 bits 3-2 = 00b | streaked in 117h at 50.11 MHz and played clean at 54.89; its own BIOS runs 59.96 MHz |
+| ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz, `build.s3.trio64.hardcode_cr68=0000` | owner, 20 December 2026: its own BIOS's 59.96 MHz is an overclock its 70 ns TC514256AJ-70 parts are not fit for. It streaked in 117h at 50.11 MHz and played clean at 54.89 |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz, `build.overclock=1` | its own BIOS's clock, the board overclock of T64-MEM-7; `S3MCLK /T /A 0` passed every step up to 74.84 MHz |
 | STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 50.11 MHz | a 1 MB board; streaked at 54.89 MHz (#378) |
 | Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 50.11 MHz | its own BIOS's clock |
