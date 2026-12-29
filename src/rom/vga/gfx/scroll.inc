@@ -31,8 +31,8 @@ gfx_scroll:
         jmp gfx_return
 
 ; gfx_scroll_window: scroll_window (vga/text/text.inc) for the graphics modes, in scan lines: a text row
-; is 0040:0085h scan lines, a cell gfx_cw bytes of each. In: CH, CL = top, left; DH, DL =
-; bottom, right (on the screen, not empty); BH = the text rows to scroll, 1 to the window's
+; is 0040:0085h scan lines, 8 in a CGA mode (CGA_HEIGHT), a cell gfx_cw bytes of each. In: CH,
+; CL = top, left; DH, DL = bottom, right (on the screen, not empty); BH = the text rows to scroll, 1 to the window's
 ; height; BL = 06h up or 07h down; AH = the colour of the new lines; DI = the start of the page;
 ; ES = the video memory (gfx_begin); DS = 0040h; DF = 0.
 ; Planar (0Dh-12h): the lines move with write mode 1, which copies the four latches a read loaded
@@ -65,10 +65,10 @@ gfx_scroll_window:
         mov ax, [BDA_COLUMNS]
         imul ax, si
         push ax                 ; GS_LINE
-        movzx ax, byte [BDA_CHAR_HEIGHT]
+        mov ax, CGA_HEIGHT / 2  ; CGA: half the lines of a row in each half (B06-6)
         test byte [bp+GS_MODEL], TM_CGA
-        jz .height
-        shr ax, 1               ; CGA: half the lines of a row in each half
+        jnz .height
+        movzx ax, byte [BDA_CHAR_HEIGHT]
 .height:
         push ax                 ; GS_HEIGHT
         mov ax, di              ; the start of the page
