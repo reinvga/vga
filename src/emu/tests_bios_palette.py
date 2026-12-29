@@ -28,7 +28,12 @@ Tests
       with BH=01h and FFh, including a block across entries FFh and 00h (B10-14).
   bios.palette.cga_ah0b
       AH=0Bh: 0040:0066h, the border in mode 03h, background, border and palettes in
-      mode 04h and the same in 05h (B0B-13), the foreground in 06h, mode 0Dh, BH=02h
+      mode 04h and the same in 05h (B0B-13)
+  bios.palette.cga_ah0b_modes
+      AH=0Bh with BH = 00h, 01h, 02h and FFh in every standard mode, and in 101h, 102h and 109h as
+      in the standard modes of their kind: 07h and 0Fh change nothing (B0B-14), 00h-03h with BH=01h
+      neither (B0B-15), the colour graphics modes act as 04h (B0B-16), BH above 01h acts as 01h and
+      BL's other bits are ignored (B0B-17); AR00-14h and 0040:0066h are compared after each call
   bios.palette.dac_block_wrap
       AX=1012h with a count past entry FFh (issue #331: a path no other test ran)
   bios.palette.dac_screen_off
@@ -292,9 +297,7 @@ def t_int10_cga_palette(c: Ctx) -> None:
     mode 03h: the border AR11 only, in RGBI coding (B0B-2, B0B-3); mode 04h: after the mode set
     palette 1 with intensity, BH=01h BL=00h gives AR01-03 = 12h/14h/16h (B0B-6), BH=00h BL=01h the
     background AR00 and the border AR11 = 01h and AR01-03 without intensity, 02h/04h/06h (B0B-4,
-    B0B-5), BH=01h BL=01h palette 1, 03h/05h/07h; mode 06h: BH=00h sets the foreground AR01 only;
-    mode 0Dh: BH=00h sets AR00 and AR11 and BH=01h no attribute register (project choices,
-    palette.inc); BH=02h changes nothing; mode 05h: the same palettes as 04h (B0B-13)."""
+    B0B-5), BH=01h BL=01h palette 1, 03h/05h/07h; mode 05h: the same palettes as 04h (B0B-13)."""
     m = c.machine()
     def regs(*ns: int) -> tuple[int, ...]:
         return tuple(m.r['atc'].get(n, 0) for n in ns)
@@ -321,22 +324,38 @@ def t_int10_cga_palette(c: Ctx) -> None:
     want5 = [(0x13, 0x15, 0x17), (0x12, 0x14, 0x16), (0x02, 0x04, 0x06), (0x03, 0x05, 0x07), (0x13, 0x15, 0x17)]
     check(got5 == want5, 'mode 05h (B0B-13): AR01-03 after the mode set, BH=01h BL=00h, BH=00h BL=01h, '
           'BH=01h BL=01h, BH=00h BL=10h: %s, expected %s as in 04h' % (got5, want5))
-    m.int10(0x04)
-    m.int10(0x0B00, bx=0x0101)
-    before = (regs(*range(0x15)), bda(m, 0x66))
-    m.int10(0x0B00, bx=0x0207)
-    check((regs(*range(0x15)), bda(m, 0x66)) == before, 'mode 04h BH=02h changed something')
-    m.int10(0x06)
-    a00, a11 = regs(0, 0x11)
-    m.int10(0x0B00, bx=0x000A)
-    check(regs(1) == (0x12,) and regs(0, 0x11) == (a00, a11),
-          'mode 06h BH=00h BL=0Ah: AR01 %02Xh (not 12h), AR00 AR11 %s (were %s)' % (regs(1)[0], regs(0, 0x11), (a00, a11)))
-    m.int10(0x0D)
-    a01 = regs(1)
-    m.int10(0x0B00, bx=0x0009)
-    m.int10(0x0B00, bx=0x0101)
-    check(regs(0, 0x11) == (0x11, 0x11) and regs(1) == a01 and bda(m, 0x66) & 0x3F == 0x29,
-          'mode 0Dh: AR00 AR11 %s AR01 %02Xh 0066h %02Xh' % (regs(0, 0x11), regs(1)[0], bda(m, 0x66)))
+
+
+def t_int10_cga_palette_modes(c: Ctx) -> str:
+    """AH=0Bh in every mode (B0B-14 to B0B-17; the module docstring), from each palette and intensity in
+    0040:0066h: a model of the rules follows the calls, and AR00-14h and 0066h must equal it."""
+    m = c.machine()
+    calls = 0
+    for ax, bx in [(n, 0) for n in (*range(0x08), *range(0x0D, 0x14))] + [(0x4F02, n) for n in (0x101, 0x102, 0x109)]:
+        what = 'mode %02Xh' % ax if ax < 0x100 else '4F02h %03Xh' % bx
+        m.int10(ax, bx=bx)
+        text, still = ax < 4 or bx == 0x109, ax in (0x07, 0x0F)
+        for start in (0x00, 0x10, 0x20, 0x30):
+            m.mu.mem_write(0x466, bytes([start | 0xC0]))            # bits 7-6 stay (B0B-7)
+            want, cga66 = [m.r['atc'].get(n, 0) for n in range(0x15)], start | 0xC0
+            for bh in (0x00, 0x01, 0x02, 0xFF):
+                for bl in (0x00, 0x01, 0x09, 0x10, 0x1E, 0xE8, 0xFE, 0xFF):
+                    if not still and bh == 0:
+                        cga66 = cga66 & 0xE0 | bl & 0x1F
+                        want[0x11] = bl & 7 | (bl & 8) << 1
+                        if not text:
+                            want[0] = want[0x11]
+                    elif not still and not text:
+                        cga66 = cga66 & 0xDF | (bl & 1) << 5
+                    if not still and not text:
+                        want[1:4] = [n + (cga66 >> 5 & 1) + (cga66 & 0x10) for n in (2, 4, 6)]
+                    m.int10(0x0B00, bx=bh << 8 | bl)
+                    calls += 1
+                    got = [m.r['atc'].get(n, 0) for n in range(0x15)]
+                    check(got == want and m.mem(0x466, 1)[0] == cga66, '%s BX=%02X%02Xh: AR00-14 %s 0066h %02Xh, '
+                          'expected %s %02Xh' % (what, bh, bl, bytes(got).hex(' '), m.mem(0x466, 1)[0],
+                                                 bytes(want).hex(' '), cga66))
+    return '%d calls' % calls
 
 
 def dac_wrap(m: Machine) -> list[str]:
@@ -528,6 +547,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.palette.page_from_registers', t_palette_page_from_registers, 'vga emu cleanroom clean'),
     ('bios.palette.dac_high_byte', t_dac_high_byte, 'vga emu cleanroom clean'),
     ('bios.palette.cga_ah0b', t_int10_cga_palette, 'vga emu cleanroom clean'),
+    ('bios.palette.cga_ah0b_modes', t_int10_cga_palette_modes, 'vga emu cleanroom clean'),
     ('bios.palette.dac_block_wrap', t_dac_block_wrap, 'vga emu cleanroom clean'),
     ('bios.palette.dac_screen_off', t_dac_screen_off, 'vga emu cleanroom clean'),
     ('bios.palette.dac_mono_grey', t_dac_mono_grey, 'vga emu cleanroom clean'),

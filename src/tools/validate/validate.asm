@@ -2458,7 +2458,12 @@ texp:   ; DX pos, BX expected
 ;   CGA scroll 04h/06h         every byte of B800 (even lines at 0000h, odd at 2000h, 80 bytes a line,
 ;                              8 lines a row; 2 bytes a column in 04h, 1 in 06h) after AH=06h/07h, full
 ;                              screen and windows, fill = BH: 1 mode 04h AH=06h full, 2 04h AH=07h
-;                              window, 4 06h AH=06h window, 8 06h AH=07h AL=0 full screen
+;                              window, 4 06h AH=06h window, 8 06h AH=07h AL=0 full screen;
+;                              the same after AX=1121h has set a font of another height (0040:0085h):
+;                              10h 04h, 7 lines, AH=06h window, 20h 06h, 16 lines, AH=07h window. The
+;                              cell stays 8 lines: below mode 7 the 8x8 characters of the CGA are in
+;                              effect, a user's character size counts above mode 7 only (Ferraro 7.1.5,
+;                              7.1.6; B06-6; issue #566)
 ;   AH=09h/0Ah graphics XOR    per mode 04h, 06h, 0Dh, 12h, 11h: the glyph of AX=1130h written with
 ;                              AH=09h (pixels by AH=0Dh: the foreground where the font bit is set, 0
 ;                              elsewhere), the same with BL bit 7 set leaves the cell 0 (XOR), AH=0Ah
@@ -2671,7 +2676,23 @@ tcgas:  TB C_CGA,'AH=06/07 CGA graphics scroll 04h/06h'
         call cgafill
         pop si
         push si
-        mov ax,[si]
+        mov cx,[si+22]                  ; a font of CX lines (0: the mode's own): the mode's font
+        jcxz .own                       ; pointer again, 25 rows
+        push es
+        push bp
+        push cx
+        mov ax,0x1130
+        mov bh,1
+        int 0x10                        ; ES:BP = the INT 43h font
+        pop cx
+        mov ax,0x1121
+        mov bl,2
+        int 0x10
+        pop bp
+        pop es
+        pop si
+        push si
+.own:   mov ax,[si]
         mov bx,[si+2]
         mov cx,[si+4]
         mov dx,[si+6]
@@ -2684,7 +2705,7 @@ tcgas:  TB C_CGA,'AH=06/07 CGA graphics scroll 04h/06h'
         mov al,[si+19]
         xor ah,ah
         or [fails],ax
-.ok:    add si,22
+.ok:    add si,24
         jmp .n
 .e:     call tend
         ret
@@ -2723,7 +2744,8 @@ cgaadr: mov di,dx                       ; CX = x, DX = y -> DI
 .r:     ret
 
 ; SI = case: +8 c0, +10 c1, +12 r0, +14 r1 (character cells), +16 shift (rows, + up, - down, 99 clear),
-; +3 fill (BH), +18 bytes per column, +19 fail bit, +20 mode. ZF=1 when every byte is as expected.
+; +3 fill (BH), +18 bytes per column, +19 fail bit, +20 mode, +22 the font's height
+; (tcgas). ZF=1 when every byte is as expected.
 
 cgachk: push es
         push bp
@@ -2787,19 +2809,25 @@ cgachk: push es
         pop es
         ret
 
-cgatab: ;   AX      BX      CX      DX      c0  c1  r0  r1  shift / bytes per column, bit / mode
+cgatab: ;   AX      BX      CX      DX      c0  c1  r0  r1  shift / bytes per column, bit / mode, font height
         dw 0x0601, 0x5500, 0x0000, 0x1827, 0,  39, 0,  24, 1
         db 2, 1
-        dw 0x04
+        dw 0x04, 0
         dw 0x0702, 0xAA00, 0x0305, 0x0A14, 5,  20, 3,  10, -2
         db 2, 2
-        dw 0x04
+        dw 0x04, 0
         dw 0x0603, 0xFF00, 0x020A, 0x0C32, 10, 50, 2,  12, 3
         db 1, 4
-        dw 0x06
+        dw 0x06, 0
         dw 0x0700, 0x0000, 0x0000, 0x184F, 0,  79, 0,  24, 99
         db 1, 8
-        dw 0x06
+        dw 0x06, 0
+        dw 0x0601, 0x5500, 0x0305, 0x0A14, 5,  20, 3,  10, 1
+        db 2, 0x10
+        dw 0x04, 7
+        dw 0x0701, 0xFF00, 0x030A, 0x0C32, 10, 50, 3,  12, -1
+        db 1, 0x20
+        dw 0x06, 16
         dw 0
 
 ; ---------------------------------------------------------------- AH=09h/0Ah XOR in graphics modes

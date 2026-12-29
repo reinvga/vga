@@ -8,8 +8,8 @@
 ; 06h (640x200, 2 colours), the leftmost pixel in the high bits of a byte, 80 bytes a scan line,
 ; the even lines from B800:0000h and the odd ones from B800:2000h (Ferraro 7.4.3, 7.4.4, 7.4.6).
 ; A cell is 8x8 pixels, 2 bytes wide in 04h/05h and 1 in 06h, its 8 lines alternating between
-; the two halves. The font is split: codes 00h-7Fh at INT 43h, 80h-FFh at INT 1Fh (B08-3, B09-5;
-; gfx_draw in vga/gfx/gfx.inc picks the half). These routines write video memory with plain CPU moves
+; the two halves; it stays so with a font of another height (CGA_HEIGHT, vga/mode/modes.inc).
+; The font is split: codes 00h-7Fh at INT 43h, 80h-FFh at INT 1Fh (B08-3, B09-5; gfx_draw in vga/gfx/gfx.inc picks the half). These routines write video memory with plain CPU moves
 ; and change no register.
 ;
 ; Routines: draw_cga, cga_pattern, cga_next_line.
@@ -36,7 +36,7 @@ draw_cga:
         push bx
         push dx
         push di
-        movzx cx, byte [BDA_CHAR_HEIGHT]
+        mov cx, CGA_HEIGHT      ; not 0040:0085h (Ferraro 7.1.5, 7.1.6)
         call gfx_cw
         cmp al, 2
         jne .mono

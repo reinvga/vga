@@ -44,16 +44,16 @@
 ;   VGA clock 25.175 MHz: 31.47 kHz, 59.94 Hz; HT 100, active 80, sync 82-94, blank 80-98 character clocks
 ;   memory 9600 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
 ; 109h: 132x25 chars, 8x16 cells, text; AH=00h 47h
-;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 400/12/2/35 +
-;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 70.72 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
+;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 400/6/2/24 +
+;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 73.50 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 6600 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
 ; 10Ah: 132x43 chars, 8x8 cells, text; AH=00h 48h
-;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 344/68/2/35 +
-;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 70.72 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
+;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 344/34/2/52 +
+;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 73.50 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 11352 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
 ; 10Bh: 132x50 chars, 8x8 cells, text; AH=00h 56h
-;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 400/12/2/35 +
-;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 70.72 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
+;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 400/6/2/24 +
+;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 73.50 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 13200 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
 ; 10Ch: 132x60 chars, 8x8 cells, text; AH=00h 4Ah
 ;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 480/10/2/33 -

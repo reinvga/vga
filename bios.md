@@ -83,6 +83,13 @@ fonts not be passed off as his, so they are labelled as ours here, in `FONTS.TXT
 source. The 8x8 and 8x14 fonts and the 9x16 alternates are his glyphs, unmodified. Gil's notice
 governs the use of the fonts and is kept whole with them.
 
+A font of another height (AX=1121h, 1122h, 1124h) changes the character cell in the graphics modes
+above 7 only. In 04h-06h a cell stays 8 lines and a glyph 8 bytes, whatever 0040:0085h then holds:
+below mode 7 "a CGA emulation mode is in effect and the 8-by-8 character font is selected", and the
+bytes per character at 0485h count above mode 7, "because a user-specified character size may be
+selected in these modes" (Ferraro 7.1.5, 7.1.6; B06-6). Up to ROM 1.0.17 these modes used 0040:0085h
+(issue #566).
+
 ## How to build 
 `make all` builds the ROM as `make vbios` does. The image carries the S3 Trio64's PCI IDs,
 5333:8811 (`86c764/765 [Trio32/64/64V+]` from the PCI ID database). 
@@ -233,9 +240,9 @@ FFFFh sees no change. Checked by `rom.image.driver_reads`.
 | 105h | 1024x768 | 256 | DMT 60 Hz | 1 MB | 44h |
 | 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
 | 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
-| 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 47h |
-| 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 344 of the frame's 400 lines, 70.7 Hz | 1 MB | 48h |
-| 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 56h |
+| 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 47h |
+| 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 344 of 432 lines, 73.5 Hz | 1 MB | 48h |
+| 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 56h |
 | 10Ch | 132x60 text, 8x8 | 16 | 132-column line, 480 lines, 60.5 Hz | 1 MB | 4Ah |
 | 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 42h, 4Ch, 4Dh |
 | 110h, 111h | 640x480 | 32K, 64K | DMT 60 Hz | 1 MB | 4Eh, 4Fh |
@@ -277,17 +284,27 @@ other CR66 bits kept (MODE-163, VP-REG-1). The V+ data book calls that bit a dup
 bit 0, but on the Hercules Terminator 64 the two did not act as one bit: a CR66 bit 0 = 1 written on
 the Windows 98 desktop kept acting after a mode set that wrote 4AE8h = 0000h, and the VGA mode
 Windows set for its shut-down screen had wrong colours (issue #500). The packed modes leave CR66 as
-found (open question MQ-20, issue #501). MODE-177 lists CR66
-among the registers no mode set writes, except this bit in a VGA mode set. The Trio64 images write no
-CR66 in a mode set: there bits 5-0 are reserved (T32/64 CR66). Checked by the emulator test
-`bios.mode.cr66_enh_off`.
+found. MODE-177 lists CR66 among the registers no mode set writes, except this bit in a VGA mode set.
+The Trio64 images write no CR66 in a mode set: there bits 5-0 are reserved (T32/64 CR66). Checked by
+the emulator test `bios.mode.cr66_enh_off`.
+
+PCI disconnects stay off on the Trio64V+: POST clears CR66 bit 3 and then bit 7 (POST-36x, REG-2),
+and no mode set turns them on (the choice of spec B MQ-20, issue #501), although the Hercules
+Terminator 64's own BIOS sets both in the packed modes (VP-REG-2). WRENCH ran on the STB Powergraph
+64 with ROM 1.0.13, two valid runs with CR66 = 88h set from DOS before Windows and two with 00h
+([bench/wrench](bench/wrench/)): no lock in any of the four, and no speed difference (the scores
+overlap; the median step ratio of the first pair is 1.01). One of the 00h runs lost two
+screen-to-screen copies, but the VI-941B, a Trio64 without bit 3, lost one too, so that fault has its
+own issue (#539). WRENCH has not run on the Hercules with the bits set. The choice is to be looked at
+again if more runs show that a Trio64V+ loses copies with 00h only.
 
 The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below the 40 MHz above
 which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
-both stay 0 (spec C open question 18, Q-2026-11-24-5; issue #232; at a pixel clock above 40 MHz
-the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, issue #98). 10Bh and 10Ch were never
-measured on a card by the dirty side (the data book's feature list names 132x43); they share the
-line of 109h and 10Ah and are listed as a project choice, for FreeDOS MODE (FD-14).
+both stay 0 (MODE-173, T64-CLK-2; issue #232; at a pixel clock above 40 MHz
+the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, issue #98). 10Bh and 10Ch are
+listed as VBE-151 allows, for FreeDOS MODE (FD-14), on the line of 109h and 10Ah (MODE-172); both
+have been seen on a card (29 December 2026). The emulator test `bios.vbe.text_modes` checks all five text modes
+as text modes (issue #560).
 
 Choices the specification settled, or left to the project, through the questions to the dirty side
 ([return/dirty-side-questions.md](return/dirty-side-questions.md),
@@ -299,10 +316,19 @@ Choices the specification settled, or left to the project, through the questions
 - CR5D bits 3 and 5 stay 0, so a horizontal blank is at most 64 and a sync at most 32 character
   clocks (MODE-113, all modes): 113h and 114h get a sync of 32, 116h and 117h a blank of 64 and a
   sync of 32 (issue #90).
-- No public timing has 132 columns: 109h-10Ch use our own line (spec C open question 1,
-  Q-2026-11-24-3: the measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
-  of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz, 70.72 Hz),
-  with the IBM 400-line (10Ah shows 344 of its lines, MODE-172) or the DMT 480-line vertical timing ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
+- No public timing has 132 columns: 109h-10Ch use our own line (MODE-172 and MODE-173: the
+  measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
+  of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz),
+  with 432 lines in 109h-10Bh (next point) and the DMT 480-line vertical timing in 10Ch ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
+- 109h, 10Ah and 10Bh have 432 lines in all, 73.5 Hz, where MODE-172 (should) has 449 and 70 Hz. A Dell 2001FP
+  takes every picture of 449 lines for the VGA's text mode, whatever the sync polarities, and shows 80 %
+  of its line: 124 of the 132 columns, whatever auto-adjust does. With 432 lines it shows them all, as
+  does a Hansol 720E (seen 29 December 2026). 109h and 10Bh had 449 lines before ROM 1.0.21, 10Ah before 1.0.22.
+- 10Ah shows its 344 lines in the middle of the 400 of 109h and 10Bh, with the same signal, so one setting
+  of the monitor suits all three; 28 lines above and 28 below stay black. ROM 1.0.19 to 1.0.21 had the
+  350-line frame of 03h with 43 rows, which fills the screen of a monitor that tells 350 lines by the sync
+  polarities, but which the Dell cut at the right. Frames of 416 lines and fewer make the bands smaller,
+  but reach the 75 Hz limit of such monitors (the Dell shows 75.1 Hz and refuses 75.7).
 - 106h is left out for its clock: MODE-102 (all modes).
 - BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24

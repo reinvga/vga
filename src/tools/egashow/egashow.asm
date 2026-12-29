@@ -27,6 +27,8 @@
 ;   A mode the tool does not show ends with exit 1 and "not one of the modes EGASHOW shows".
 ;
 ; The test pattern and what to expect
+;   Every text mode: a white frame of full blocks (DBh) on the edge cells, all four edges visible, with the
+;   number of each row inside its ends, 00-24: a band below row 24 is the monitor's or the timing's.
 ;   Text modes 00h and 01h: a large checker of 0xDB and space on the text segment, cursor hidden.
 ;   Modes 02h, 03h and 07h: the attribute chart, below. Graphics
 ;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:

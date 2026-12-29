@@ -1254,7 +1254,7 @@ and changes no register a program reads.
 
 ## Q-2026-12-17-3
 
-**Status:** answered in part (cleanroom export 9e824e4, 20 December 2026) by open question 17 of [spec-a-post.md (S3)](../fact-base/s3/cleanroom/spec-a-post.md#open-questions) (decisions SRA-OBS and SRA7-ALL), black-box observations for points 1-4: after POST on the DSP-3364P, VI-941B and VI-940 with their own BIOSes SRA bit 7 was set and SR15 bit 7 clear, and CR68 differed between boards; in the emulator the same two bits held in 13h, unchained 13h, 12h, 03h, 101h, 111h, 114h and 117h, CR58 and CR68 kept their POST values, CR60 differed between the VGA and VESA modes, and CR54 read 98h (M = 19) in 114h. Still open: points 5 and 6 (whether the board's own BIOS shows the pixel errors, the streaks and the magenta stripes).
+**Status:** points 1-4 answered (cleanroom export 9e824e4, 20 December 2026), points 5 and 6 withdrawn by the owner, 29 December 2026. Points 1-4: open question 17 of [spec-a-post.md (S3)](../fact-base/s3/cleanroom/spec-a-post.md#open-questions) (decisions SRA-OBS and SRA7-ALL), black-box observations: after POST on the DSP-3364P, VI-941B and VI-940 with their own BIOSes SRA bit 7 was set and SR15 bit 7 clear, and CR68 differed between boards; in the emulator the same two bits held in 13h, unchained 13h, 12h, 03h, 101h, 111h, 114h and 117h, CR58 and CR68 kept their POST values, CR60 differed between the VGA and VESA modes, and CR54 read 98h (M = 19) in 114h. Points 5 and 6 (whether the board's own BIOS shows the pixel errors, the streaks and the magenta stripes): the causes are found without them. The pixel errors came from SRA bit 7 = 0 at 59.96 MHz (POST sets it at every MCLK since ROM 1.0.5), and the streaks in video playback from that clock, an overclock of the board's 70 ns DRAM (owner, 21 December 2026); the board's build loads 51.90 MHz since 20 December 2026. No answer to them is wanted; the question is removed after the next return export.
 
 **Milestone:** later
 
@@ -1438,3 +1438,33 @@ does not name its bits 1-0; spec C VBE-131, VBE-135.
 **Wanted:** a rule for SRD bits 1-0 in a Trio64V+ mode set: kept in every mode (MODE-150 as it
 stands), or cleared above 37.5 MHz dot clock and set again at or below it, with MODE-150 amended to
 name the exception.
+
+## Q-2026-12-29-1
+
+**Milestone:** later
+
+**Rules:** MODE-172, MODE-106, VBE-151
+
+**Question:** MODE-172 (should) puts the VESA text modes 109h, 10Ah and 10Bh on the VGA's 400-line frame
+of 449 lines at about 70 Hz. May they have another number of lines in all, 432 at 73.5 Hz, with the same
+line, pixel clock and sync polarities?
+1. Does anything a program can see, beyond the frame rate, depend on the 449 lines in these modes?
+2. In the observation behind MODE-172's row for 109h and 10Ah (70.53 Hz, 31.67 kHz, 449 lines), what were
+   the pixel clock and the characters a line (CR00), the sync polarities (MISC, read at 3CCh, bits
+   7-6) and the vertical retrace start (CR10 with CR07 bits 2 and 7), if they were recorded or can be
+   read again? Did the monitor of that observation show all 132 columns?
+
+**Observed:** On a Trio64V+ board (86C765, 2 MB) with the clean ROM, a line of 155 characters (31.75
+kHz) and 449 lines, a Dell 2001FP showed 124 of the 132 columns in 109h, 10Ah and 10Bh, before and after
+its auto-adjust. It showed 80 % of the line, as of the 720x400 text mode's: with a line of 160 characters
+it showed 128. The sync polarities (-/+, -/-, +/+, +/-) made no difference. With 432 lines in all and
+nothing else changed it showed all 132 columns, and so did a Hansol 720E in 109h. 10Ch (525 lines) was
+whole on both. In 10Ah, 344 lines on any frame left a black band on the Dell. The clean ROM uses 432 lines
+in 109h and 10Bh since version 1.0.21 and in 10Ah since 1.0.22, with 10Ah's 344 lines in the middle of the 400 of the others.
+
+**Tried:** spec B MODE-172 (the observation it cites names the rate, the line frequency and the total
+lines only), MODE-173 (at most 40 MHz, so a line of 165 characters, whose 80 % holds 132 columns, comes to
+30.3 kHz); VBE 1.2 section 4 (the mode table: columns and rows, no timing); VBE-151 to VBE-162.
+
+**Wanted:** MODE-172 amended for 109h, 10Ah and 10Bh: 432 lines as an allowed choice or as the rule, or
+the 449 lines confirmed with what depends on them.

@@ -20,8 +20,8 @@ fact-base/s3/cleanroom/spec-b-modeset.md, MODE-104 to MODE-136) from one timing 
 - DMT: VESA Display Monitor Timing 1.0 rev. 13 (standards/vesa/VESA-DMT-1.13.pdf, the owner's copy;
   public copy https://glenwing.github.io/docs/VESA-DMT-1.13.pdf): 640x480, 800x600, 1024x768 and
   1280x1024 at 60 Hz.
-- IBM: the VGA's 400-line timing as VGATEST's tables carry it
-  (src/tools/validate/vgaref.inc, mode 03h; bios-rules MODE-11), read with vgaparm.py.
+- IBM: the VGA's 400- and 350-line timings as VGATEST's tables carry them
+  (src/tools/validate/vgaref.inc, modes 03h and 10h; bios-rules MODE-11), read with vgaparm.py.
 - Ferraro Table 9.6 (the cleared extract, through vgaparm.py): the sequencer, attribute and
   graphics registers of the planar mode 12h and of 8-dot text (mode 03h at 200 lines).
 
@@ -39,13 +39,12 @@ The modes (VBE12 4) and why some are not listed:
   in 32 bpp, CLK-1; 11Bh needs more than 4 MB as well). The
   data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
   interlaced, which these modes may not be (MODE-105).
-  109h-10Ch run at a DCLK of 40 MHz or below (spec C open question 18, answering Q-2026-11-24-5):
+  109h-10Ch run at a DCLK of 40 MHz or below (MODE-173, T64-CLK-2):
   ROM 0.1.16 to 0.8.6 held them back, because at their old 41.5 MHz DCLK the data book wants CR31
   bit 6 (high speed text font fetch, T64-CLK-2), with which the DSP-3364P locked up the machine at
   the next access to video memory, and without it the picture was garbled (card runs, issue #98).
-  10Bh and 10Ch are listed too, on the line of 109h and 10Ah (project choice, spec C open question
-  1 leaves it to the project; the data book's feature list names 132 columns by 43 rows, T32/64
-  1.6; FreeDOS MODE reaches all four, FD-14). HELD stays for a mode to be held back again.
+  10Bh and 10Ch are listed too (VBE-151), on the line of 109h and 10Ah (MODE-172, MODE-173; FreeDOS
+  MODE reaches all four, FD-14). HELD stays for a mode to be held back again.
 
 The rules each value follows (spec B unless named):
 
@@ -123,14 +122,17 @@ The rules each value follows (spec B unless named):
 - Text modes: 8-dot characters, the registers of mode 03h at 200 lines (Ferraro Table 9.6) but
   the palette (the EGA values, B00-11) and the timing; the 16-line cell's cursor and underline of
   mode 03h at 400 lines (VGATEST). TEXT132: no DMT or IBM timing has 132 columns, so the line is
-  our own (spec C open question 1, answering Q-2026-11-24-3: a line that gives the measured
-  70.53 Hz at 449 lines, 31.67 kHz, with a DCLK of 40 MHz or below, the cell width and totals the
-  project's choice): 132 active character clocks of 8 dots, a front porch of 3, a sync of 12 and
+  our own (MODE-172: the measured 70.53 Hz at 449 lines, 31.67 kHz; MODE-173: a DCLK of 40 MHz or
+  below, a cell of 8 dots, the totals the BIOS's own choice): 132 active character clocks of 8 dots, a front porch of 3, a sync of 12 and
   a back porch of 8 (0.61, 2.44 and 1.63 us; DMT 640x480 has 0.64, 3.81 and 1.91 us), 155 in all,
   1240 pixels. The pixel clock aimed at is 1240 x 449 x 70.53 Hz = 39.27 MHz, which MODE-119 makes
   39.375 MHz: 31.75 kHz, 70.72 Hz at 449 lines (0.27 % above the measured rate), 60.48 Hz at the
-  525 lines of 10Ch. With 40 MHz or below neither CR31 bit 6 nor CR3A bit 5 is set (T64-CLK-2,
-  spec C open question 18): the common list's CR31 = 04h (bit 6 = 0) and CR3A bits 5-2 = 0 stay.
+  525 lines of 10Ch. 109h, 10Ah and 10Bh have 432 lines in all, 73.50 Hz: project choice against MODE-172
+  (should), which has 449. A Dell 2001FP takes 449 lines for the VGA's text mode, whatever the sync
+  polarities, and shows 80 % of the line, 720 of 900 pixels there, 124 of our 132 columns; its
+  auto-adjust moves the picture only. At 80 % the 132 columns want 165 character clocks, 30.3 kHz at
+  40 MHz. With 432 lines it shows them all, and so does a Hansol 720E (cards, 29 December 2026). With 40 MHz or below neither CR31 bit 6 nor CR3A bit 5 is set (T64-CLK-2,
+  MODE-173): the common list's CR31 = 04h (bit 6 = 0) and CR3A bits 5-2 = 0 stay.
   The rule stays in the code for any text mode above 40 MHz, but none is defined.
 
 The mode list (4F00h's VideoModePtr) ends in FFFFh (VBE-25) followed at once by a second FFFFh
@@ -195,11 +197,13 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
     assert v400 == (400, 12, 2, 35) and (h400pol, v400pol) == ('-', '+'), (v400, h400pol, v400pol)
     ibm_640_400 = (25.175, DMT_640_480[1], h400pol, v400, v400pol)
     # TEXT132 (see the header): 132 active, front porch 3, sync 12, back porch 8 character clocks,
-    # the pixel clock for 70.53 Hz at 449 lines (spec C open question 1), at most 40 MHz (question 18)
-    # 10Ah: its 43 rows of 8 lines, 344, on the 400-line frame (MODE-172), VSYNC where that frame has it,
-    # so the 56 lines left over are blank below the text, as below an AX=1111h font's rows (B1110-6)
-    v344 = (344, 400 + v400[1] - 344, v400[2], v400[3])
-    assert sum(v344) == sum(v400) == 449
+    # the pixel clock for 70.53 Hz at 449 lines (MODE-172), at most 40 MHz (MODE-173)
+    # 109h, 10Ah and 10Bh: 432 lines in all, so that a monitor does not take them for 03h (the header).
+    # 10Ah's 344 lines lie in the middle of the 400 of the other two, so all three have one signal and one
+    # setting of the monitor; the 28 lines above and below stay black
+    v432 = (400, 6, 2, 24)
+    v344 = (344, 28 + v432[1], v432[2], v432[3] + 28)
+    assert sum(v344) == sum(v432) == 432
     h132 = (132 * 8, 3 * 8, 12 * 8, 8 * 8)
     p132 = sum(h132) * 449 * 70.53 / 1e6
     assert pll(p132)[3] <= 40.0, 'T64-CLK-2: no high speed text bits in 109h-10Ch'
@@ -217,9 +221,9 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
         # 108h keeps the VGA's fixed 25.175 MHz clock where MODE-174 has every text mode on the PLL: the
         # DMT rate exactly, where the PLL gives 25.057 MHz (project choice, issue #556)
         (0x108, 0x46, 'text', 80, 60, 8, DMT_640_480, {'vgaclock': True}),
-        (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v400, v400pol), {}),
+        (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v432, v400pol), {}),
         (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h400pol, v344, v400pol), {}),
-        (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v400, v400pol), {}),
+        (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v432, v400pol), {}),
         (0x10C, 0x4A, 'text', 132, 60, 8, (p132, h132) + DMT_640_480[2:], {}),
         (0x10D, 0x42, 'direct', 320, 200, 15, t320, {'double': True}),
         (0x10E, 0x4C, 'direct', 320, 200, 16, t320, {'double': True}),
@@ -480,7 +484,7 @@ class Mode:
         """TM_STATE (AH=1Bh): colours as a power of two (0 where 2^16 and 2^24 do not fit the
         state block's word: its low 16 bits, project choice), scan line code, pages."""
         col = {4: 'ST_COL16', 8: 'ST_COL256', 15: 'ST_COL32K', 16: 'ST_MONO', 32: 'ST_MONO'}[self.depth]
-        lines = {200: 'ST_200', 344: 'ST_400', 350: 'ST_350', 400: 'ST_400'}.get(self.timing[3][0], 'ST_480')
+        lines = {200: 'ST_200', 344: 'ST_350', 350: 'ST_350', 400: 'ST_400'}.get(self.timing[3][0], 'ST_480')
         pages = 'ST_PAGES1'
         if self.text:
             pages = {1: 'ST_PAGES1', 2: 'ST_PAGES2', 3: 'ST_PAGES2', 4: 'ST_PAGES4'}.get(self.text_pages(), 'ST_PAGES8')
