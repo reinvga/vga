@@ -32,6 +32,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `PROFILER.COM`: the board profile (card name, DRAM part, chip, CR68, memory, memory clock) as
   `key=value` lines, for a user or tester to attach to an issue;
 - `WRSOAK.COM`: a soak test of CPU writes to video memory (13h, Mode X, 12h), each byte checked;
+- `DACSOAK.COM`: a soak test of palette transfers (DAC writes and reads by port and by the BIOS);
 - `RUNTESTS.BAT`: runs `PROFILER /N` and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and
   CGASHOW /R under VGALOG, with VGAREGS snapshots, then DDCREAD, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `WRENCH.EXE`: the GDI and DirectDraw test for Windows 98 SE (a Win32 program, C11, cross-compiled;
@@ -507,6 +508,44 @@ On the card: the DSP-3364P at 69.80 MHz passed all ten tests in 60 minutes with 
 cold boot and again warm, and with it off (18 December 2026, issue #467). With the bit off only the
 13h 32-bit test made fewer passes, 3 % (22396 against 23102).
 
+### DACSOAK
+
+A soak test of palette transfers: it counts how often the 256 DAC entries go wrong when they are written
+or read many times, to find which access pattern a card gets wrong and what cures it. The Hercules
+Terminator 64 gave one wrong DAC entry in 3 of 18 VALIDATE runs, the other boards none in 71: a read that
+was right when repeated (765_031, 765_034), and in 765_043 a stored value, entry 17h with the grey of
+entry 16h after AX=101Bh. It runs only with our own ROM in the card. RUNTESTS.BAT does not run it.
+
+| Test | What it does |
+| --- | --- |
+| 1, 2 Read a block, screen on, off | 768 reads |
+| 3 Write a block | `rep outsb` of the IBM 256-colour palette (VGATEST DAC.COL) |
+| 4 to 6 BIOS | mode set 13h, AX=1012h and AX=101Bh with 256 entries |
+| 7 Entry by entry | the port accesses of AX=101Bh: read index, 3 reads, write index, 3 writes |
+| 8, 9 Entry by entry with a pause | as 7, with 4 writes to port 80h after the 3 writes (8) or between the read index and the first read (9) |
+| 10 Two blocks | 768 reads, then 768 writes |
+
+Before each access the DAC holds another palette than the one expected, so a lost write shows. Each round
+is read back with the screen off; a difference is read again to tell a wrong read from a wrong stored
+value. If 6 and 7 go wrong and 10 does not, the change from writing to reading is what the card gets
+wrong; 8 or 9 clean says where time is missing. A count of 0 is no proof: compare the wrong rounds with
+the rounds that ran.
+
+| Option | Meaning |
+| --- | --- |
+| (none) | 2000 rounds of each test, one to two minutes |
+| `/N n` | `n` rounds of each test (1-60000) |
+| `/O n` | only test `n` (1-10) |
+| `/H`, `/?` | the help |
+
+Esc stops the run after the round in progress. Each test prints a result line and its rounds, the rounds
+with a wrong stored value and with a wrong read, and the time a round and an access (Ferraro 8.3 asks for
+240 ns between two accesses of the data port; the S3 data books give no minimum), then its first 8
+differences. `FAIL 0001`: a wrong value was stored; `WARN 0002`: a read was wrong once; `FAIL 0004`: the
+start palette could not be loaded. Exit code 0 when nothing failed, 1 otherwise, 2 when the ROM is not ours.
+
+Example: `DACSOAK /N 10000 > DACSOAK.LOG`
+
 ### DDCREAD
 
 Reads a DDC2 monitor's EDID block 0 through the serial port register MMFF20 of a Trio64V+, Trio64V2,
@@ -931,7 +970,7 @@ that wrote it, as the build line of the ROM's sign-on (`Build reinVGA-0.9.19-<sh
 
 ## Tests
 
-The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DACSOAK, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
 VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
 result per check) against the ROM, with the tools built in `build/` (`--build`).
 The generic VGA planar memory operations live in [src/emu/vgaplanar.py](src/emu/vgaplanar.py);

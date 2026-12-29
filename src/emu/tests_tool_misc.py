@@ -1,6 +1,6 @@
-"""tests_tool_misc.py - tool.dacdump, tool.wrsoak, tool.nextname, tool.ddcread, tool.s3mclk, tool.s3alias, tool.profiler, tool.runtests_bat, tool.common: the other tools and what all tools share.
+"""tests_tool_misc.py - tool.dacdump, tool.wrsoak, tool.dacsoak, tool.nextname, tool.ddcread, tool.s3mclk, tool.s3alias, tool.profiler, tool.runtests_bat, tool.common: the other tools and what all tools share.
 
-DACDUMP, WRSOAK, NEXTNAME, DDCREAD, S3MCLK, S3ALIAS, PROFILER and RUNTESTS.BAT; tool.common: rules every tool keeps
+DACDUMP, WRSOAK, DACSOAK, NEXTNAME, DDCREAD, S3MCLK, S3ALIAS, PROFILER and RUNTESTS.BAT; tool.common: rules every tool keeps
 (the summary line and exit code, the S3 locks, no CR6F read).
 
 tests.py runs these tests (its header: every group, the options, how CI splits them).
@@ -14,6 +14,10 @@ Tests
       latches, Mode X), the ROM line with our build text and CRC-32, the summary, exit 0; a byte
       changed between two blocks of the Mode X test gives that test a FAIL with its first
       difference and exit 1; /H, and /P 0, /X, /T 601 refused
+  tool.dacsoak.run
+      DACSOAK.COM /N 2: the ten tests PASS in order; in the model's DAC a read wrong once gives WARN
+      0002, a write lost once FAIL 0001, entry 17h read as 16h (run 765_043) is named as the value of
+      the entry before, a start palette that never loads FAIL 0004; a ROM not ours refused, exit 2
   tool.nextname.run
       NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
       modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
@@ -157,6 +161,86 @@ def t_wrsoak(c: Ctx) -> str:
         b = m.run_com(com, opt, name='WRSOAK.COM')
         check(b.exit == ('exit', 1), '%s: %s, expected exit 1' % (opt, b.exit))
     return '10 tests PASS in one pass each, ROM CRC-32 %s; a changed byte found; /H, /P 0, /X, /T 601' % crc
+
+
+# t_dacsoak: the result lines DACSOAK prints, in its order
+DACSOAK_TESTS = (' 1 Read a block, screen on', ' 2 Read a block, screen off', ' 3 Write a block', ' 4 BIOS mode set 13h',
+                 ' 5 BIOS AX=1012h, 256 entries', ' 6 BIOS AX=101Bh, 256 entries', ' 7 Entry by entry',
+                 ' 8 Entry by entry, pause after write', ' 9 Entry by entry, pause before read', '10 Two blocks')
+
+
+def dacsoak_run(c: Ctx, m: Machine, tail: str, code: int) -> list[str]:
+    """Run DACSOAK.COM with the options, check its exit code and return its lines."""
+    r = m.run_com(c.tool('DACSOAK.COM'), tail, name='DACSOAK.COM')
+    lines = bytes(r.stdout).decode('latin1').split('\r\n')
+    check(r.exit == ('exit', code), 'DACSOAK %s ended with %s, expected exit %d: %r' % (tail, r.exit, code, lines[-14:]))
+    check(lines[0].startswith('DACSOAK '), 'DACSOAK %s: title %r' % (tail, lines[:1]))
+    return lines
+
+
+def t_dacsoak(c: Ctx) -> str:
+    """DACSOAK.COM /N 2: the ten result lines PASS in order with their counts, the ROM line names our ROM,
+    the DAC ends in mode 03h, exit code 0. Faults the card could make, in the model's DAC: a read wrong
+    once (WARN 0002), a write lost once (FAIL 0001, the entry keeps the start value), and entry 17h
+    read as entry 16h just after that was written (run 765_043), which AX=101Bh and the entry by entry
+    test must report as the value of the entry before. A start palette that never loads gives FAIL 0004.
+    A ROM that is not ours is refused with exit code 2 before any mode set; /H ends with 0, bad
+    options with 1."""
+    m = c.machine()
+    lines = dacsoak_run(c, m, '/N 2', 0)
+    check(lines[1].startswith('ROM reinVGA-'), 'ROM line %r' % lines[1])
+    res = [l for l in lines if l.startswith('VGA  ')]
+    check([re.sub(r' \.* .*$', '', l[5:]) for l in res] == list(DACSOAK_TESTS), 'tests %r' % res)
+    check(all(l.endswith('  PASS') for l in res), 'not all PASS: %r' % lines)
+    counts = [l for l in lines if re.match(r'     2 rounds, 0 stored wrong, 0 read wrong once, \d+ us a round', l)]
+    check(len(counts) == 10, 'count lines %r' % lines)
+    check('Passed: 10  Failed: 0  Warnings: 0  Info: 0  Skipped: 0' in lines, 'summary missing: %r' % lines[-4:])
+    check(m.mem(0x449, 1)[0] == 0x03, 'mode %02Xh at the end, expected 03h' % m.mem(0x449, 1)[0])
+    # the lost write counts twice: the mode set 13h before the first test takes one
+    for op, count, code, bits, want in (
+            ('r', 1, 0, 'WARN 0002', 'round 1: entry 17h read 19 18 18, expected 18 18 18; right when read again'),
+            ('w', 2, 1, 'FAIL 0001', 'round 1: entry 17h holds 27 18 18, expected 18 18 18; entries wrong: 1')):
+        m = c.machine()
+        m.dac_fault = dict(op=op, entry=0x17, comp=0, value=0x18, xor=1, count=count)
+        lines = dacsoak_run(c, m, '/N 3 /O 3', code)
+        check(any(l.startswith('VGA   3 ') and l.endswith('  ' + bits) for l in lines) and '     ' + want in lines,
+              'fault %s: %r, expected %s and %r' % (op, lines, bits, want))
+    for test, got, exp in ((6, '14 14 14', '18 18 18'), (7, '2B 2B 2B', '27 27 27')):
+        lines = dacsoak_run(c, dacsoak_neighbour(c), '/N 2 /O %d' % test, 1)
+        want = '     round 1: entry 17h holds %s, expected %s, the value of the entry before; entries wrong: 1' % (got, exp)
+        check(want in lines and '     1 entries stored wrong, 1 of them with the value of the entry before' in lines,
+              'entry 17h read as 16h, test %d: %r, expected %r' % (test, lines, want))
+    m = c.machine()
+    m.dac_fault = dict(op='w', entry=0x17, comp=0, value=0x18, count=None)
+    lines = dacsoak_run(c, m, '/N 2 /O 7', 1)
+    check(any(l.endswith('  FAIL 0004') for l in lines), 'a start palette that never loads: %r' % lines)
+    m = c.machine()
+    m.mu.mem_write(0xC0000 + bytes(m.rom[:0x8000]).index(b'Build reinVGA-'), b'Build otherVGA')
+    lines = dacsoak_run(c, m, '/N 1', 2)
+    check(any(l.startswith('not our ROM') for l in lines) and not any(l.startswith('VGA') for l in lines),
+          'no ROM of ours: %r' % lines)
+    dacsoak_run(c, c.machine(), '/H', 0)
+    for opt in ('/N 0', '/N 60001', '/O 11', '/X'):
+        dacsoak_run(c, c.machine(), opt, 1)
+    return '10 tests; a read and a write fault, entry 17h read as 16h, no start palette, not our ROM, options'
+
+
+def dacsoak_neighbour(c: Ctx) -> Machine:
+    """A machine whose DAC gives entry 17h of the IBM palette (18 18 18) as entry 16h's 14 14 14 once: in
+    the second read of the entry, the one of the access under test (the first is DACSOAK's check of the
+    start palette)."""
+    m = c.machine()
+    seen = [0]
+
+    def hit(op: str, entry: int, comp: int, value: int) -> bool:
+        if (op, entry, value) != ('r', 0x17, 0x18):
+            return False
+        seen[0] += 1
+        return 3 < seen[0] <= 6
+
+    m.dac_fault = {'xor': 0x18 ^ 0x14}
+    setattr(m, '_dac_hit', hit)
+    return m
 
 
 def t_nextname(c: Ctx) -> str:
@@ -560,6 +644,7 @@ def t_profiler(c: Ctx) -> str:
 # the DOS tools of TOOLS.ZIP that RUNTESTS.BAT does not run, with why (t_runtests_bat)
 RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3TESTS read the DAC themselves',
                     'WRSOAK': 'a soak run of minutes to hours, started by hand (WRSOAK > SOAK.LOG)',
+                    'DACSOAK': 'a soak run of the DAC, started by hand (DACSOAK > DACSOAK.LOG)',
                     'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows',
                     'S3ALIAS': "a TSR for Pinball Illusions' S3 driver, loaded by hand before the game (not on 8811h)"}
 
@@ -728,6 +813,7 @@ def t_tool_cr6f(c: Ctx) -> str:
 TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.dacdump.run', t_dacdump, 'tools card cleanroom clean'),
     ('tool.wrsoak.run', t_wrsoak, 'tools card cleanroom clean'),
+    ('tool.dacsoak.run', t_dacsoak, 'tools card cleanroom clean'),
     ('tool.nextname.run', t_nextname, 'tools s3 card cleanroom clean'),
     ('tool.ddcread.run', t_ddcread, 'vbe s3 tools card cleanroom clean'),
     ('tool.s3mclk.run', t_mclk, 's3 tools card cleanroom clean'),
