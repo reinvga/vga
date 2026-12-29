@@ -125,3 +125,9 @@ which costs far more. Port I/O is the most expensive thing the BIOS does.
 - Partial register stalls on the P6 (write AL, then read AX or EAX) and flag stalls on the P4
   (`inc`/`dec`, then a read of the flags) cost speed only. Do not slow the 486 path to avoid them;
   where two forms cost the same, take the one without the stall (zero the full register first).
+
+## Performance tradeoffs
+When tradeoffs have to be made:
+- Prefer VGA and vbe over cga, mda, and EGA. 
+- Prefer graphics modes over text modes.
+
