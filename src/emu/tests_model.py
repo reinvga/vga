@@ -546,6 +546,7 @@ def t_planar_memory(c: Ctx) -> str:
         ({0: 1, 1: 3}, 0x33, 'FF 00 33 33'),  # set/reset on planes 0 and 1 only
         ({5: 1}, 0, 'A0 B0 C0 D0'),
         ({5: 2, 8: 0x0F}, 5, 'AF B0 CF D0'),
+        ({5: 2, 3: 4}, 0x0F, 'FF FF FF FF'),  # write mode 2 ignores the rotate count (T32/64 14.4 GR5)
         ({5: 3, 0: 5, 3: 1, 8: 0x0F}, 0x33, 'A9 B0 C9 D0'),
         ({3: 0x08}, 0x33, '20 30 00 10'),  # AND
         ({3: 0x10}, 0x33, 'B3 B3 F3 F3'),  # OR
