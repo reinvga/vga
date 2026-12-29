@@ -75,7 +75,7 @@
 ; (as in CGASHOW) checks each mode's resolution and timing, AL=02h, the character height 16 and
 ; that "VGASHOW 0D" is refused with exit 1. t_stdshow_gfx (issue #164): in 11h and 12h every
 ; byte of the frame holds its bar's colour in all four planes before the info box, and SR02, GR05,
-; GR06 and GR08 in the /V dump are as the mode set left them. tool.vgashow.charts reads 02h, 03h
+; GR06 and GR08 in the /V dump are as the mode set left them. tool.stdshow.charts reads 02h, 03h
 ; and 07h, with and without /B, while they are shown: the chart's cells, the blink bit and the cursor.
 ; What the emulator cannot judge: blinking, the underline and the ninth dot, which need a look at a
 ; card. All PASS on the current ROMs.

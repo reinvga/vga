@@ -21,11 +21,14 @@
 ;                          version, the ROM version, every INT 10h call (AH=12h BL=30h and
 ;                          AH=00h for each mode), registers and per-frame timer counts
 ;   /S                     silent: no key waits (batch runs, the emulator)
+;   /B                     modes 02h and 03h with blinking off (AX=1003h BL=00h): attribute bit 7
+;                          then selects the bright backgrounds instead of blinking
 ;   /H, /?, /HELP          parameter list
 ;   A mode the tool does not show ends with exit 1 and "not one of the modes CGASHOW shows".
 ;
 ; The test pattern and what to expect
-;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
+;   Text modes 00h and 01h: a large checker of 0xDB and space on the text segment, cursor hidden.
+;   Modes 02h and 03h: the attribute chart, below. Graphics
 ;   modes: vertical bars, one for each colour, written directly to video memory: the interleaved
 ;   16 KB at B8000h, 80 bytes a line, the odd lines from BA000h: 4 bars in 04h/05h, 2 in 06h, with
 ;   SR02, GR05, GR06 and GR08 left as the mode set made them (up to tools 1.0.2 at A0000h, a black
@@ -40,6 +43,11 @@
 ;   Expected on the current ROM (IBM VGA timing of the 200-line modes, double-scanned): every mode
 ;   70.1 Hz 31.5 kHz 449 lines total; 00h/01h 320x200x16 text, 02h/03h 640x200x16 text, 04h/05h
 ;   320x200x4, 06h 640x200x2 graphics.
+;   Modes 02h and 03h, the colour chart: every attribute byte as its two hex digits, in that attribute, as
+;   in VGASHOW (its header says what to expect), but with no ninth dot rows: the characters are 8 dots
+;   wide. The right half (bit 7 set) blinks, or with /B has the bright backgrounds; the cursor blinks
+;   between the last two brackets, in the shape the BIOS set.
+;   Blinking: use one mode or /A, since /R is too short to see it.
 ;
 ; Emulator test (src/emu/tests.py t_cgashow, stdshow_check): /R /S /V runs through the 7 modes
 ; without keys, each with its IBM resolution, 70 Hz (within 0.5 Hz) and 449 lines total;

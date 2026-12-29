@@ -45,10 +45,6 @@ Tests
       text screen, graphics modes as a black box with white 8x16 text); /V log
       VGASHOW.DBG with D:TEST mode, D:INF info-box lines, D:REG and D:FRM records; all
       PASS on the current ROMs (mono modes 07h/0Fh measured at 3B4h/3BAh)
-  tool.vgashow.charts
-      VGASHOW 02, 03 and 07, with and without /B, read while shown: every attribute (02h, 03h) or
-      the seven samples with bit 7 clear and set (07h), the ninth dot runs, the cursor in its brackets
-      in the mode set's shape, AR10 bit 3 (0 with /B) and the info box
   tool.egashow.run
       EGASHOW /R /S /V: 00h-03h and 07h at 350 lines (AL=01h, 8x14 and 9x14 cells) and
       0Dh-10h, each at 70 Hz and 449 lines, as tool.cgashow.run
@@ -56,6 +52,11 @@ Tests
       CGASHOW /R /S /V: the CGA modes 00h-06h, the text modes at 200 lines (AH=12h BL=30h
       AL=00h before every mode set, 8x8 cells), each at 70 Hz and 449 lines, the IBM
       resolutions, 0040:0088h-0089h as before the run, a mode of another tool refused
+  tool.stdshow.charts
+      The attribute charts read while shown, one sub-check per mode: VGASHOW and EGASHOW 02h, 03h and 07h,
+      CGASHOW 02h and 03h, each with and without /B: every attribute (02h, 03h) or the seven samples with
+      bit 7 clear and set (07h), the ninth dot runs in the 720 pixel modes and nothing there in the
+      others, the cursor in its brackets in the mode set's shape, AR10 bit 3 (0 with /B), the info box
   tool.stdshow.picture
       CGASHOW, EGASHOW and VGASHOW in each graphics mode drawn by gfxfill, 04h-06h and 0Dh-12h
       (issues #164, #167, #246): the bars are in the mode's frame (B8000h in 04h-06h, its odd lines
@@ -193,9 +194,12 @@ def t_vbeshow(c: Ctx) -> None:
 ATTR_SAMPLES = (0x07, 0x0F, 0x01, 0x09, 0x70, 0x00, 0x08)     # VGASHOW 07: the attributes of its chart
 
 
-def cursor_shape(c: Ctx, ax: int, bx: int = 0) -> tuple[int, int]:
-    """CR0A and CR0B as the mode set INT 10h AX, BX leaves them, without a tool."""
+def cursor_shape(c: Ctx, ax: int, bx: int = 0, lines: int | None = None) -> tuple[int, int]:
+    """CR0A and CR0B as the mode set INT 10h AX, BX leaves them, without a tool; lines: AL of AH=12h BL=30h
+    before it."""
     m = c.machine()
+    if lines is not None:
+        m.int10(0x1200 | lines, bx=0x0030)
     m.int10(ax, bx=bx)
     return m.r['crtc'].get(0x0A, 0), m.r['crtc'].get(0x0B, 0)
 
@@ -591,12 +595,15 @@ def t_vgashow(c: Ctx) -> None:
     stdshow_check(c, 'VGASHOW')
 
 
-def vgashow_chart_errors(c: Ctx, com: bytes, tail: str) -> list[str]:
-    """What is wrong with VGASHOW's chart of mode 02h, 03h or 07h (tail: the mode, then /B or nothing), read
-    while VGASHOW waits for its key (vgashow.asm's header). Blinking, the underline and the ninth dot
-    themselves are for the eye on a card."""
+def stdshow_chart_errors(c: Ctx, tool: str, tail: str) -> list[str]:
+    """What is wrong with the chart of mode 02h, 03h or 07h in VGASHOW, EGASHOW or CGASHOW (tail: the mode,
+    then /B or nothing), read while the tool waits for its key (vgashow.asm's header). Blinking, the
+    underline and the ninth dot themselves are for the eye on a card."""
+    com = c.tool(tool + '.COM')
     mode, blink = int(tail[:2], 16), '/B' not in tail
-    shape = cursor_shape(c, mode)
+    lines, _, modes = STDSHOW[tool]
+    res = modes[mode][0].split()[0]                     # 720x400x16
+    shape = cursor_shape(c, mode, lines=lines)
     m = c.machine()
     snap: list[bytes] = []
     err: list[str] = []
@@ -620,21 +627,26 @@ def vgashow_chart_errors(c: Ctx, com: bytes, tail: str) -> list[str]:
             if cells(2 + k, col, 14) != want:
                 err.append('the sample of attribute %02Xh is %s' % (a, cells(2 + k, col, 14).hex()))
     for ch, row, col in ((0xC4, 16, 2), (0xCD, 16, 26), (0xDB, 16, 50), (0x5F, 19, 2)):
-        if cells(row, col - 1, 22) != b' \x07' + bytes((ch, 7)) * 20 + b' \x07':
-            err.append('no run of 20 characters %02Xh on row %d' % (ch, row))
-    if b'Mode %02Xh  720x400x' % mode not in cells(11, 0, 80)[::2]:
+        run = bytes((ch, 7)) * 20 if res.startswith('720') else b' \x07' * 20
+        if cells(row, col - 1, 22) != b' \x07' + run + b' \x07':
+            err.append('row %d: not %s: %s' % (row, '20 characters %02Xh' % ch if res.startswith('720') else 'empty',
+                                               cells(row, col - 1, 22)[::2].hex()))
+    if (b'Mode %02Xh  %s ' % (mode, res.encode())) not in cells(11, 0, 80)[::2]:
         err.append('no info box: %r' % cells(11, 0, 80)[::2])
     return err
 
 
-def t_vgashow_charts(c: Ctx) -> str:
-    """VGASHOW's attribute charts, one check each run (vgashow_chart_errors)."""
-    com = c.tool('VGASHOW.COM')
-    runs = ('02', '03', '03 /B', '07', '07 /B')
-    for tail in runs:
-        err = vgashow_chart_errors(c, com, tail)
-        check(not err, 'VGASHOW %s: %s' % (tail, '; '.join(err)))
-    return '%d charts' % len(runs)
+def t_stdshow_charts(c: Ctx) -> str:
+    """The attribute charts of VGASHOW, EGASHOW and CGASHOW, with and without /B, one sub-check per tool and
+    mode (stdshow_chart_errors)."""
+    n = 0
+    for tool in STDSHOW:
+        for mode in (m for m in (2, 3, 7) if m in STDSHOW[tool][2]):
+            err = ['%s: %s' % (tail, e) for tail in ('%02X' % mode, '%02X /B' % mode)
+                   for e in stdshow_chart_errors(c, tool, tail)]
+            c.sub('tool.stdshow.charts.%s_%02xh' % (tool.lower(), mode), 'FAIL' if err else 'PASS', '; '.join(err))
+            n += 2
+    return '%d charts' % n
 
 
 def t_egashow(c: Ctx) -> None:
@@ -789,8 +801,8 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.vbeshow.picture', t_vbeshow_picture, 'vbe tools card cleanroom clean'),
     ('tool.vbeshow.list', t_vbeshow_list, 'vbe tools card vram cleanroom clean'),
     ('tool.vgashow.run', t_vgashow, 'mda vga tools card cleanroom clean'),
-    ('tool.vgashow.charts', t_vgashow_charts, 'mda vga tools card cleanroom clean'),
     ('tool.egashow.run', t_egashow, 'mda ega tools card cleanroom clean'),
     ('tool.cgashow.run', t_cgashow, 'cga tools card cleanroom clean'),
+    ('tool.stdshow.charts', t_stdshow_charts, 'mda cga ega vga tools card cleanroom clean'),
     ('tool.stdshow.picture', t_stdshow_gfx, 'cga ega vga tools card cleanroom clean'),
 ]

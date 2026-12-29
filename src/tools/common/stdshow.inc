@@ -31,7 +31,7 @@
 ; Such a change needs an owner decision first and drops the `cleanroom` tag of their emulator tests.
 
 ; Command line parser: a hex mode number and the switches /A, /R, /I, /V, /S, /H, /?, /HELP
-; (VGASHOW also /B).
+; and /B.
 ; Anything else prints "bad argument" and the usage text.
 start:  cld
         push ds
@@ -121,12 +121,10 @@ start:  cld
         mov byte [silent],1
         jmp .p
 .sw4b:
-%if SCANSEL = 2
         cmp al,'b'                      ; /B: the charts with blinking off
         jne .sw5
         mov byte [noblink],1
         jmp .p
-%endif
 .sw5:   cmp al,'?'
         je .help
         cmp al,'h'
@@ -275,13 +273,11 @@ showone: mov si,mtab
         mov [statusp],cx
         cmp byte [kind],0
         jne .g
-%if SCANSEL = 2
         cmp byte [mode],2               ; 00h, 01h: 40 columns, no room for a chart
         jb .chk
         call chart
         jmp .m
 .chk:
-%endif
         call textfill
         jmp .m
 .g:     call gfxfill
@@ -337,8 +333,8 @@ textfill: push ds
         pop es
         ret
 
-%if SCANSEL = 2
 ; chart: modes 02h, 03h (colour) and 07h (monochrome), the attribute chart on the text segment (the header).
+; 02h and 03h are 640 dots wide (8-dot characters) at 200 and 350 lines: no ninth dot rows there.
 ; Rows 11-13 stay free for the info box. The cursor stays on, in the shape the mode set gave it.
 ; Clobbers AX, BX, CX, DX, SI, DI; keeps ES.
 MRUN    equ 20                          ; characters in each run of the ninth dot rows
@@ -354,8 +350,13 @@ chart:  push es
         mov ax,0x0720
         mov cx,80*25
         rep stosw
-        mov si,btexts                   ; the fixed texts of both charts
+        mov si,btexts                   ; the fixed text of every chart
         call .txts
+        cmp word [xres],720             ; the ninth dot: only with 9-dot characters
+        jne .h8
+        mov si,ntexts
+        call .txts
+.h8:
         mov si,s_bon                    ; what bit 7 does now
         cmp byte [noblink],1
         jne .h
@@ -398,7 +399,9 @@ chart:  push es
         pop si
         inc dh
         jmp .a
-.ad:    mov si,mruns                    ; the ninth dot: runs of one character
+.ad:    cmp word [xres],720
+        jne .rd
+        mov si,mruns                    ; the ninth dot: runs of one character
 .r:     lodsw                           ; the character, 0 at the end
         or al,al
         jz .rd
@@ -484,7 +487,6 @@ chart:  push es
         mov si,s_br2
         mov bl,0x07
         jmp wtextm
-%endif
 
 %if SCANSEL = 1
 ; monlabel: mode 0Fh, the labels of its four bars (gfxfill): one line of 80 cells near the top.
@@ -1256,11 +1258,9 @@ mdraw:  ; whole menu screen
 ; wtext, wtextm: SI zero-terminated text, DH row, DL column, BL attribute, into an 80-column text
 ; screen: at B800h, or (wtextm) in the text segment of the mode shown. SI ends after the zero.
 ; Clobbers AX, CX, DI.
-%if SCANSEL = 2
 wtextm: push es
         mov es,[tseg]
         jmp wtext.go
-%endif
 wtext:  push es
         mov ax,0xB800
         mov es,ax
@@ -1708,13 +1708,13 @@ s_use   db TOOL,' ',VERSION,' - standard video mode viewer: ',TITLE,13,10
         db '                        any key returns to the list, Esc quits',13,10
         db '  /V                    debug log: ROM version, BIOS calls, registers and timing in ',TOOL,'.DBG',13,10
         db '  /S                    silent: no key waits',13,10
-%if SCANSEL = 2
-        db '  /B                    02h, 03h, 07h with blinking off (bright backgrounds)',13,10
-%endif
+        db '  /B                    the attribute charts with blinking off (bright backgrounds)',13,10
         db '  /H, /?, /HELP         this help',13,10
         db 'Each mode shows a test pattern (checker in text modes, 16 bars in graphics modes)',13,10
-%if SCANSEL = 2
-        db '(02h, 03h, 07h: attribute, ninth dot and cursor chart)',13,10
+%if SCANSEL = 0
+        db '(02h, 03h: attribute and cursor chart)',13,10
+%else
+        db '(02h, 03h, 07h: attribute and cursor chart, ninth dot in the 720 pixel modes)',13,10
 %endif
 %if SCANSEL = 1
         db '(0Fh: its four pixel values as bars)',13,10
@@ -1758,7 +1758,6 @@ s_ent   db ' (',0
 s_of    db ' of ',0
 s_close db ')',0
 
-%if SCANSEL = 2
 ; the charts: column, row, text, 0; FFh ends the list
 mtexts  db 2,0,'Monochrome attributes, mode 07h',0
         db 2,1,'Attribute',0
@@ -1767,9 +1766,10 @@ mtexts  db 2,0,'Monochrome attributes, mode 07h',0
 ctexts  db 2,0,'Colour attributes, each as its hex value',0
         db 5,1,'Bit 7 = 0',0
         db 0xFF,0xFF
-btexts  db 2,15,'C4h, CDh and DBh join (C0h-DFh: the ninth dot repeats the eighth):',0
+ntexts  db 2,15,'C4h, CDh and DBh join (C0h-DFh: the ninth dot repeats the eighth):',0
         db 2,18,'5Fh does not (the ninth dot is background):',0
-        db 2,21,'The cursor, in the shape the BIOS set, blinks here: [ ]',0
+        db 0xFF,0xFF
+btexts  db 2,21,'The cursor, in the shape the BIOS set, blinks here: [ ]',0
         db 0xFF,0xFF
 MCUR    equ 21*256+55                   ; row and column of the cell between the last two brackets
 s_bon   db 'Bit 7 = 1: blinking',0
@@ -1792,7 +1792,6 @@ s_br2   db ']',0
 mruns   dw 0xC4,(16*80+2)*2, 0xCD,(16*80+26)*2, 0xDB,(16*80+50)*2, 0x5F,(19*80+2)*2, 0
 noblink db 0
 mattr   db 0                            ; chart: the attribute of the row or cell
-%endif
 %if SCANSEL = 1
 ; mode 0Fh: the pixel values of the bars, and their labels, each centred in 20 cells (drawline starts
 ; at cell 1)
