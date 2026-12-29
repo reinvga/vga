@@ -66,7 +66,7 @@ before speed and size there.
 
 ## Layers: generic, family, chip
 
-The ROM is built once per chip (86c764, 86c765, each at three memory clocks, _m50, _m55 and _m60; later
+The ROM is built once per chip (86c764, 86c765, each at three memory clocks, _m50, _m55 and _m60, as a _64kb and a _32kb file; later
 the 86C775 and chips of other vendors) from one source. Every piece of code belongs to one of three layers, from the most
 general to the most specific. There is no vendor layer: nothing is shared between families.
 

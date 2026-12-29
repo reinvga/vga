@@ -16,8 +16,8 @@ each VALIDATE and S3TESTS group (tests.py validate.<tag> and s3tests.<tag>, /G <
 each part of REST_PARTS (the slow tests outside the groups, the longest alone) as "tests.py --tests <its
 tests>"; each group of CHIP_GROUPS (764, 765), the tests whose result depends on the chip model, as "tests.py
 --tests <its tests> --chip <its chip>"; and "rest", every other test, as "tests.py --skip <all of
-those>", so a test that is new or renamed still runs there. There is one tested image per chip, 86c764_m55.vbi
-(--rom) and 86c765_m55.vbi (--rom765, the same source with VBE/DDC, build.py --chip 765); every other
+those>", so a test that is new or renamed still runs there. There is one tested image per chip, 86c764_m55_64kb.vbi
+(--rom) and 86c765_m55_64kb.vbi (--rom765, the same source with VBE/DDC, build.py --chip 765); every other
 test runs once, with --rom on the model --chip names (764p, the default), the Trio64-only tests in
 the 764 group, and only the 765 groups run on the Trio64V+ model, with the --rom765 image when given
 (else --rom): 765, the tests whose result depends on the chip; 765_rom and 765_tools, the tests that

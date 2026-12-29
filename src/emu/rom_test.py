@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rom_test.py - the emulator tests that call the VBIOS directly, alone (needs python3 and unicorn).
 
-    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764_m55.vbi] [--chip 764p] (86c765_m55.vbi with --chip 765) [--rom-chip 764|765] [-k name] [-v] [-j N, tests at once, default the number of cores]
+    python3 src/emu/rom_test.py [ROM image, default build/video/rein/86c764_m55_64kb.vbi] [--chip 764p] (86c765_m55_64kb.vbi with --chip 765) [--rom-chip 764|765] [-k name] [-v] [-j N, tests at once, default the number of cores]
     make vbios-test   (this, with the Trio64 model and then with --chip 765)
 
 These are the tests of the RomTest kind of the group modules (testkit.GROUPS: rom.image, rom.post,
@@ -54,7 +54,7 @@ def _run(name: str, verbose: bool) -> tuple[str, str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description='emulator tests for the VBIOS, PCI option ROM')
-    ap.add_argument('rom', nargs='?', default='build/video/rein/86c764_m55.vbi', help='ROM file')
+    ap.add_argument('rom', nargs='?', default='build/video/rein/86c764_m55_64kb.vbi', help='ROM file')
     ap.add_argument('--chip', choices=sorted(CHIP_CODES), default='764p',
                     help='the chip model (default 764p: the 86C764-P, a Trio64; 765 the Trio64V+)')
     ap.add_argument('--rom-chip', help='the profile the image was built with (src/rom/s3-trio64/<code>.inc); '

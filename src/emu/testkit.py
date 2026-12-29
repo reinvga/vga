@@ -32,9 +32,9 @@ ROM_PROFILE: chips.Profile = chips.load('764')
 
 def rom_chip(given: str | None, rom: str, chip: str) -> str:
     """The profile of the image under test: given (--rom-chip), else the one its name says
-    (86c765_m55.vbi, also 86c765.vbi), else the model's chip when it has a profile, else 764."""
+    (86c765_m55_64kb.vbi, also 86c765.vbi), else the model's chip when it has a profile, else 764."""
     codes = chips.codes()
-    named = re.fullmatch(r'86c(\w+?)(?:_m\d+)?\.vbi', os.path.basename(rom).lower())
+    named = re.fullmatch(r'86c(\w+?)(?:_m\d+)?(?:_\d+kb)?\.vbi', os.path.basename(rom).lower())
     return given or (named.group(1) if named and named.group(1) in codes else chip if chip in codes else '764')
 
 
@@ -1147,7 +1147,7 @@ def fonts(m: Recorder) -> None:
 # it they streaked; MODE-136's old M = 31 streaked), every mode and memory size at the bound (owner,
 # 13 December 2026). The planar and text modes keep the VGA modes' 31 (MODE-148). None: the mode
 # needs more than 1 MB. set_image_mclk fills it for the image (tests.py, rom_test.py): make builds
-# each image at 50.11, 54.89 and 59.96 MHz (86c764_m50.vbi, _m55, _m60; build.py MCLK_SPEEDS) and make
+# each image at 50.11, 54.89 and 59.96 MHz (86c764_m50_64kb.vbi, _m55, _m60; build.py MCLK_SPEEDS) and make
 # check tests the _m55 ones. The values here are 50.11 MHz's, the default build's, until then. Other
 # MCLKs: tests.py rom.image.mclk_build.
 FIFO_M: dict[int, tuple[int | None, int]] = {0x100: (13, 27), 0x101: (13, 27), 0x102: (31, 31), 0x103: (7, 16), 0x104: (31, 31),
@@ -1181,7 +1181,7 @@ def set_image_mclk(rom: bytes) -> float:
     return IMAGE_MCLK
 
 
-# The Trio64V+ image (86c765_m50.vbi, 86c765_m55.vbi) writes one M in every mode, VGA and VESA, with every memory size and
+# The Trio64V+ image (86c765_m50_64kb.vbi, 86c765_m55_64kb.vbi) writes one M in every mode, VGA and VESA, with every memory size and
 # MCLK: 6 MCLKs, CR54 = 30h (MODE-153, decision VP-FIFO-2; issue #364). ROM 0.9.10 to 0.9.17 wrote the
 # Trio64's bound in MCLKs there (issue #293).
 FIFO_M_VPLUS = 6

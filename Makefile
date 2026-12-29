@@ -1,38 +1,40 @@
 # The clean-room distribution: the allowlisted tools, and the VBIOS, PCI option ROM, built from
 # src/rom/ with NASM and run in the emulator.
 #   make tools NASM=/path/to/nasm-3.02
-#   make vbios   (build/video/rein/86c764_m50.vbi, _m55 and _m60, 86c765_m50.vbi, _m55 and _m60
-#                 with the Trio64's PCI IDs, 5333:8811, which the Trio64V+ shares (POST-43): the 32 KB
-#                 image twice in the 64 KB file, so a board may map either half, ROM-4; 86c765 is the
+#   make vbios   (build/video/rein/86c764_<speed>_<size>.vbi and 86c765_<speed>_<size>.vbi, speed m50,
+#                 m55 and m60, size 64kb and 32kb, twelve files,
+#                 with the Trio64's PCI IDs, 5333:8811, which the Trio64V+ shares (POST-43): _64kb is the 32 KB
+#                 image twice, so a board may map either half, ROM-4, _32kb the image once, for a
+#                 32 KB ROM chip; 86c765 is the
 #                 one for the Trio64V+ cards, with VBE/DDC, build.py --chip 765; _m50, _m55 and
 #                 _m60 the memory clock, 50.11, 54.89 and 59.96 MHz, build.py --speed)
 #   make vbios VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
-#   make bench-roms   (build/bench/rom/<board>.vbi, one for each bench board profile bench/boards/<board>.prf
+#   make bench-roms   (build/bench/rom/<board>_64kb.vbi and _32kb.vbi, for each bench board profile bench/boards/<board>.prf
 #                      with a chip that has an image: build.py --board)
 #   make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]
-#                      (build/profile/rom/<file>.vbi, a ROM for one card from its PROFILER profile: its
+#                      (build/profile/rom/<file>_64kb.vbi and _32kb.vbi, a ROM for one card from its PROFILER profile: its
 #                      chip, its MCLK or MCLK=; HARDCODE_CR68=0000, off by default, writes CR68 bits 3-0 =
 #                      the four binary digits, 0000 the slowest timing (POST-18, decision CR68-BOARD);
 #                      SRA7=off turns SRA bit 7 off, for a card with glitches, issue #467)
-#   make vbios-test   (build the ROMs, then run the emulator tests in src/emu/rom_test.py: 86c764_m55.vbi
-#                      with the Trio64 model, 86c765_m55.vbi with the Trio64V+ model)
+#   make vbios-test   (build the ROMs, then run the emulator tests in src/emu/rom_test.py: 86c764_m55_64kb.vbi
+#                      with the Trio64 model, 86c765_m55_64kb.vbi with the Trio64V+ model)
 #   make typecheck   (mypy on our Python code, then src/funclen.py: no function over 120 lines;
 #                     python-conventions.md; needs pip install .[typecheck])
-#   make check   (build the tools and the _m55 ROMs, then run the emulator suite on them as CI does,
-#                 src/emu/suite.py with tests.py -t clean: every test with 86c764_m55.vbi on the Trio64
-#                 model, the tests that depend on the chip again on the Trio64V+ model with 86c765_m55.vbi (the 765
+#   make check   (build the tools and the _m55_64kb ROMs, then run the emulator suite on them as CI does,
+#                 src/emu/suite.py with tests.py -t clean: every test with 86c764_m55_64kb.vbi on the Trio64
+#                 model, the tests that depend on the chip again on the Trio64V+ model with 86c765_m55_64kb.vbi (the 765
 #                 group), and the tests of the ROM's code on that image (765_rom, 765_tools); ROM=<image> and ROM765=<image> run it on other images, CHIP=764x another
 #                 Trio64 model for the other tests)
 #   make layers   (src/rom/layers.py: the ROM source against its layer rules, src/rom/CLAUDE.md
 #                 "Layers"; make check and CI run it)
 #   make rom-compare BASE=<git ref>   (a refactor: are this tree's ROMs the same as BASE's? byte for
 #                 byte, else every INT 10h call of src/emu/romcompare.py side by side in the emulator)
-#   make coverage   (the share of each _m55 image's code the emulator suite executes, the code from
+#   make coverage   (the share of each _m55_64kb image's code the emulator suite executes, the code from
 #                 the image's NASM listing; fails under COVER_MIN, 90; build/coverage/, CI.md)
 #   make clean   (empty build/, so the next make rebuilds the tools and the ROM)
 #   make return-export DIR=../out [ROMDIR=folder] [CARDLOGS=folder] [QUESTIONS=file]
 #                (the return export to the dirty side, return/return_export.py: every *.vbi in
-#                 ROMDIR, by default the two _m50 ROMs, 86c764_m50.vbi and 86c765_m50.vbi, built
+#                 ROMDIR, by default the two _m50 ROMs, 86c764_m50_64kb.vbi and 86c765_m50_64kb.vbi, built
 #                 first and copied to build/return-export-roms (owner, 15 December 2026); the questions file
 #                 is return/dirty-side-questions.md unless QUESTIONS names another; ALLOW_MODIFIED=1
 #                 makes a trial export of a modified tree, not to be handed over)
@@ -56,21 +58,20 @@ VTINCS = src/tools/validate/vtshared.inc src/tools/validate/vgaref.inc
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3MCLK.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/RUNTESTS.BAT build/ZIP.EXE
 # six images: each chip's at three memory clocks (build.py MCLK_SPEEDS), 50.11 MHz (_m50), 54.89 MHz
-# (_m55) and 59.96 MHz (_m60); make check, vbios-test and CI test the _m55 images (owner, 15 December
-# 2026)
-VBIOS764 = build/video/rein/86c764_m55.vbi
-VBIOS765 = build/video/rein/86c765_m55.vbi
-VBIOS = build/video/rein/86c764_m50.vbi $(VBIOS764) build/video/rein/86c764_m60.vbi \
-        build/video/rein/86c765_m50.vbi $(VBIOS765) build/video/rein/86c765_m60.vbi
+# (_m55) and 59.96 MHz (_m60), each as a 64 KB file (_64kb) and a 32 KB file (_32kb); make check,
+# vbios-test and CI test the _m55_64kb images (owner, 15 and 29 December 2026): a _32kb file is the
+# first half of its _64kb file, so it needs no test run of its own
+VBIOS764 = build/video/rein/86c764_m55_64kb.vbi
+VBIOS765 = build/video/rein/86c765_m55_64kb.vbi
+VBIOS64K = build/video/rein/86c764_m50_64kb.vbi $(VBIOS764) build/video/rein/86c764_m60_64kb.vbi \
+           build/video/rein/86c765_m50_64kb.vbi $(VBIOS765) build/video/rein/86c765_m60_64kb.vbi
+VBIOS = $(VBIOS64K) $(VBIOS64K:_64kb.vbi=_32kb.vbi)
 # the ROM source: the main file and the .inc files it includes, at any depth under src/rom (the
 # layer folders vga/ and s3-trio64/, their topic folders, the chip folders)
 ROM_INCS = $(shell find src/rom -name '*.inc')
 # build.py, chips.py (it reads the profiles) and what it writes vga/vbe/vesamodes.inc with for the
 # build's MCLK (the display FIFO M, MODE-137)
 ROM_GEN = src/rom/build.py src/rom/chips.py src/rom/vesaparm.py src/rom/vgaparm.py src/tools/validate/vgaref.inc
-# PAD (the file size in KB, the image in every 32 KB block) is not a prerequisite of $(VBIOS):
-# after changing it, make clean first
-PAD ?= 64
 # make check: the emulator processes at a time (suite.py --at-once), and the chip the emulator
 # models outside the chip groups (tests.py --chip)
 JOBS ?= $(shell nproc 2>/dev/null || echo 1)
@@ -246,18 +247,23 @@ build/COPYLEFT.TXT: build/fonts/COPYLEFT.TXT
 build/FONTS.TXT: src/rom/FONTS.TXT | build
 	cp $< $@
 
-# the VBIOS, PCI option ROM: the 32 KB image in every 32 KB block of PAD KB (ROM-4), named
-# 86c<chip>_<speed>.vbi: the chip (build.py --chip, 764 or 765) and the memory clock in MHz rounded
+# the VBIOS, PCI option ROM: the 32 KB image in both halves of a 64 KB file (ROM-4), named
+# 86c<chip>_<speed>_64kb.vbi: the chip (build.py --chip, 764 or 765) and the memory clock in MHz rounded
 # to a whole number after an m (build.py --speed, m50, m55 or m60); VENDOR/DEVICE = another card's IDs (the images
 # have the Trio64's, 5333:8811, which the Trio64V+ shares, POST-43). Each build's NASM listing and
 # map go to build/listing/86c<chip>_<speed>.lst and .map, for make coverage.
-build/video/rein/86c%.vbi build/listing/86c%.lst: src/rom/vga/rom.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt | build/video/rein
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o build/video/rein/86c$*.vbi --chip $(word 1,$(subst _, ,$*)) --speed $(word 2,$(subst _, ,$*)) --pad $(PAD) $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
+build/video/rein/86c%_64kb.vbi build/listing/86c%.lst: src/rom/vga/rom.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt | build/video/rein
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o build/video/rein/86c$*_64kb.vbi --chip $(word 1,$(subst _, ,$*)) --speed $(word 2,$(subst _, ,$*)) --pad 64 $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
 	  --listing build/listing/86c$*.lst --map build/listing/86c$*.map
+
+# the file for a 32 KB ROM chip: the first half of the 64 KB file, the image once (the release and
+# the bench images)
+%_32kb.vbi: %_64kb.vbi
+	head -c 32768 $< > $@
 
 vbios: $(VBIOS) $(NOTICE)
 
-# the bench boards' images: one build/bench/rom/<board>.vbi for each bench/boards/<board>.prf whose
+# the bench boards' images: build/bench/rom/<board>_64kb.vbi and _32kb.vbi for each bench/boards/<board>.prf whose
 # chip has an image (764P, 764X: the 764 image; 765), built from its profile by build.py --board: the
 # chip, the MCLK (build.mclk) and, with build.s3.trio64.hardcode_cr68=<bits> (only the ECS VI-941B, 0000, whose
 # strapping pins float), the CR68 write: POST writes CR68 bits 3-0 = <bits> (POST-18, decision CR68-BOARD,
@@ -265,19 +271,19 @@ vbios: $(VBIOS) $(NOTICE)
 # chip with no image is skipped.
 BENCH_CHIPS = $(patsubst src/rom/s3-trio64/%.inc,%,$(wildcard src/rom/s3-trio64/[0-9]*.inc))
 BENCH_PRF = $(shell grep -l -E '^chip=($(subst $(eval) ,|,$(strip $(BENCH_CHIPS))))[A-Z]*$$' bench/boards/*.prf)
-BENCH_ROMS = $(patsubst bench/boards/%.prf,build/bench/rom/%.vbi,$(BENCH_PRF))
+BENCH_ROMS = $(foreach size,64kb 32kb,$(patsubst bench/boards/%.prf,build/bench/rom/%_$(size).vbi,$(BENCH_PRF)))
 
 build/bench/rom:
 	mkdir -p $@
 
-build/bench/rom/%.vbi: bench/boards/%.prf src/rom/vga/rom.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt | build/bench/rom nasm-check
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --board $< --pad $(PAD)
+build/bench/rom/%_64kb.vbi: bench/boards/%.prf src/rom/vga/rom.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt | build/bench/rom nasm-check
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --board $< --pad 64
 
 bench-roms: $(BENCH_ROMS)
 
 # a ROM for one card from its PROFILER profile (bios.md, "A ROM for your card"):
 # make profile-rom PROFILE=STB.TXT [MCLK=54.9] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] builds
-# build/profile/rom/<name>.vbi (the file's name, lower case) with the profile's chip and its MCLK, or
+# build/profile/rom/<name>_64kb.vbi and _32kb.vbi (the file's name, lower case) with the profile's chip and its MCLK, or
 # MCLK= or the file's build.mclk= (one of them needed with a profile taken with the card's own BIOS;
 # OVERCLOCK=1 or build.overclock=1 above 60 MHz);
 # HARDCODE_CR68=<bits>, or build.s3.trio64.hardcode_cr68=<bits> in the profile (off by default), has POST write
@@ -287,12 +293,14 @@ bench-roms: $(BENCH_ROMS)
 # SRA7=on or off, or build.s3.trio64.sra7= in the profile, sets SRA
 # bit 7 (2-MCLK CPU writes) on or off in place of the default (on at every MCLK): off for a card with glitches above 55 MHz (build.py
 # --sra7, issue #467)
+PROFILE_ROM = build/profile/rom/$(shell basename "$(PROFILE)" | sed 's/\.[^.]*$$//' | tr A-Z a-z)
 profile-rom: $(ROM_GEN) $(FONTS) build/sha.txt | nasm-check
 	$(if $(PROFILE),,$(error give the profile: make profile-rom PROFILE=<file> [HARDCODE_CR68=0000]))
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts \
-	  -o build/profile/rom/$(shell basename "$(PROFILE)" | sed 's/\.[^.]*$$//' | tr A-Z a-z).vbi \
-	  --board "$(PROFILE)" --pad $(PAD) $(if $(MCLK),--mclk $(MCLK)) $(if $(filter 1,$(OVERCLOCK)),--overclock) \
+	  -o "$(PROFILE_ROM)_64kb.vbi" \
+	  --board "$(PROFILE)" --pad 64 $(if $(MCLK),--mclk $(MCLK)) $(if $(filter 1,$(OVERCLOCK)),--overclock) \
 	  $(if $(HARDCODE_CR68),--hardcode-cr68 $(HARDCODE_CR68)) $(if $(SRA7),--sra7 $(SRA7))
+	head -c 32768 "$(PROFILE_ROM)_64kb.vbi" > "$(PROFILE_ROM)_32kb.vbi"
 
 # the ROM version a.b.c (src/rom/build.py VERSION): c up by one, once in each pull request that
 # changes src/rom; a and b are set by hand
@@ -313,19 +321,19 @@ vbios-test: $(VBIOS)
 	python3 src/emu/rom_test.py $(VBIOS765) --chip 765
 
 # the return export (fact-base/common/cleanroom/return-export.md): the ROMs (every *.vbi in
-# ROMDIR; without ROMDIR, build/video/rein with the six images, built here first), their build record,
+# ROMDIR; without ROMDIR, the _m50_64kb images, built here first), their build record,
 # the emulator test output, the card logs and the questions, checked and packed into $(DIR).zip;
-# VENDOR/DEVICE/PAD as the images were built with them, so that the export can build them again (the
-# chip and the memory clock come from each image's name)
+# VENDOR/DEVICE as the images were built with them, so that the export can build them again (the
+# chip, the memory clock and the file size come from each image's name)
 QUESTIONS ?= return/dirty-side-questions.md
-# the images the return export carries by default: the _m50 ones (owner, 15 December 2026)
-RETURN_VBIOS = build/video/rein/86c764_m50.vbi build/video/rein/86c765_m50.vbi
+# the images the return export carries by default: the _m50_64kb ones (owner, 15 December 2026)
+RETURN_VBIOS = build/video/rein/86c764_m50_64kb.vbi build/video/rein/86c765_m50_64kb.vbi
 RETURN_ROMDIR = build/return-export-roms
 return-export: $(FONTS) $(if $(ROMDIR),,$(RETURN_VBIOS)) | nasm-check
 	@test -n "$(DIR)" || { echo "return-export: set DIR=<folder>"; exit 2; }
 	$(if $(ROMDIR),,rm -rf $(RETURN_ROMDIR) && mkdir -p $(RETURN_ROMDIR) && cp $(RETURN_VBIOS) $(RETURN_ROMDIR)/)
 	python3 return/return_export.py --dir "$(DIR)" --romdir "$(or $(ROMDIR),$(RETURN_ROMDIR))" --questions "$(QUESTIONS)" \
-	  --nasm "$(NASMBIN)" --fonts build/fonts --pad $(PAD) \
+	  --nasm "$(NASMBIN)" --fonts build/fonts \
 	  $(if $(CARDLOGS),--cardlogs "$(CARDLOGS)") $(if $(ALLOW_MODIFIED),--allow-modified) \
 	  $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE))
 
@@ -353,10 +361,10 @@ check: tools $(if $(ROM),,$(VBIOS764)) $(if $(ROM765),,$(VBIOS765)) | nasm-check
 	  -- --nasm "$(NASMBIN)" --rom "$(or $(ROM),$(VBIOS764))" --build build -t clean --chip $(CHIP)
 
 # the ROM's test coverage, the requirement of AGENTS.md (at least COVER_MIN %, 90, of the code of
-# each image make check tests, 86c764_m55.vbi and 86c765_m55.vbi): the suite of make check with
+# each image make check tests, 86c764_m55_64kb.vbi and 86c765_m55_64kb.vbi): the suite of make check with
 # suite.py --coverage (each process records the ROM bytes its tests execute on its own image), then
 # src/emu/codemap.py with the code from each image's NASM listing (issue #394). The outputs, the
-# coverage files and the code no test executes (86c<chip>_m55.txt) go to build/coverage/. The
+# coverage files and the code no test executes (86c<chip>_m55_64kb.txt) go to build/coverage/. The
 # coverage workflow (.github/workflows/coverage.yml, started by hand) runs this.
 COVER_MIN ?= 90
 coverage: tools $(VBIOS764) $(VBIOS765) | nasm-check
@@ -364,13 +372,13 @@ coverage: tools $(VBIOS764) $(VBIOS765) | nasm-check
 	python3 src/emu/suite.py --out build/coverage/logs --at-once $(JOBS) --coverage build/coverage --rom765 "$(VBIOS765)" \
 	  -- --nasm "$(NASMBIN)" --rom "$(VBIOS764)" --build build -t clean --chip $(CHIP) > build/coverage/suite.txt \
 	  || { tail -n 3 build/coverage/suite.txt; exit 1; }
-	@fail=0; for rom in $(VBIOS764) $(VBIOS765); do b=$$(basename $$rom .vbi); \
-	  python3 src/emu/codemap.py --rom $$rom --cover build/coverage/$$b.cov --listing build/listing/$$b.lst \
-	    --map build/listing/$$b.map --list --fail-under $(COVER_MIN) > build/coverage/$$b.txt || fail=1; \
+	@fail=0; for rom in $(VBIOS764) $(VBIOS765); do b=$$(basename $$rom .vbi); l=build/listing/$${b%_64kb}; \
+	  python3 src/emu/codemap.py --rom $$rom --cover build/coverage/$$b.cov --listing $$l.lst \
+	    --map $$l.map --list --fail-under $(COVER_MIN) > build/coverage/$$b.txt || fail=1; \
 	  grep -v '^[0-9A-F]\{4\}-' build/coverage/$$b.txt; done; exit $$fail
 
 # empty build/ (the tools, the ROM and everything else in it);
-# without this, a stale build/video/rein/86c764_m50.vbi or another image makes "make all" say "Nothing to be done" forever
+# without this, a stale build/video/rein/86c764_m50_64kb.vbi or another image makes "make all" say "Nothing to be done" forever
 clean:
 	rm -rf build
 

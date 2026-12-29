@@ -19,8 +19,9 @@ clean-room distribution: its contents and the emulator setup.
 
 ## Key files, assembly
 
-- The VBIOS is six files, `build/video/rein/86c764_m50.vbi`, `_m55` and `_m60` for the Trio64
-  cards and `86c765_m50.vbi`, `_m55` and `_m60` for the Trio64V+ cards, built from the same source
+- The VBIOS is six images, `build/video/rein/86c764_m50`, `_m55` and `_m60` for the Trio64
+  cards and `86c765_m50`, `_m55` and `_m60` for the Trio64V+ cards, each as two files, `_64kb.vbi`
+  and `_32kb.vbi`, for a 64 KB and a 32 KB ROM chip, built from the same source
   by `build.py --chip 764` and `--chip 765`; _m50, _m55 and _m60 are the memory clock POST loads,
   50.11, 54.89 and 59.96 MHz (`build.py --speed`, "Memory clock" below). Each chip has a profile,
   [src/rom/s3-trio64/764.inc](src/rom/s3-trio64/764.inc) and
@@ -38,13 +39,14 @@ clean-room distribution: its contents and the emulator setup.
   the likelier one, lacks those rows: no DDC, no MM81EC write (the power-on value stays), the
   Trio64's FIFO M, no memory type in the sign-on (00b is reserved on the Trio64), and a 4 MB card
   is sized as 2 MB, since the image tries 4 MB on fast page memory only. Accepted (owner, 17 December
-  2026; #450): flash the 765 image on a Trio64V+. Each is a 64 KB file: the 32 KB ROM image (assembled
+  2026; #450): flash the 765 image on a Trio64V+. A `_64kb` file is the 32 KB ROM image (assembled
   from [src/rom/vga/rom.asm](src/rom/vga/rom.asm) and the `.inc` files it includes, one topic each
   (the file map, the provenance statement and the citation legend are in its header), by
   [src/rom/build.py](src/rom/build.py), checksum patched) twice, at 0000h and 8000h (ROM-4 in
   [spec-a-post.md](fact-base/s3/cleanroom/spec-a-post.md)). The chip decodes a 64 KB ROM range and a
   board may map either half of the part, so one file
-  serves every board. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
+  serves every board with a 64 KB chip. The `_32kb` file is the first half of the `_64kb` file, the
+  image once, so only the `_64kb` files are tested. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
   its init as well. That's not common behaviour, but it is also supported; the init knows such a repeated call by the INT 10h vector (`init` in
   [src/rom/vga/rom.asm](src/rom/vga/rom.asm)). Both images run on the 86C764-P, the 86C764X and
   the Trio64V+ (86C765): they share the PCI IDs 5333:8811, and the sign-on names the chip by CR2F
@@ -85,11 +87,12 @@ governs the use of the fonts and is kept whole with them.
 `make all` builds the ROM as `make vbios` does. The image carries the S3 Trio64's PCI IDs,
 5333:8811 (`86c764/765 [Trio32/64/64V+]` from the PCI ID database). 
 
-Options: `VENDOR=0x.... DEVICE=0x....` write another card's PCI IDs into the image, and `PAD=32|64|128` sets the file size in KB, with the image in
-every 32 KB block (one, two or four copies; `make clean` after changing `PAD`).
+Options: `VENDOR=0x.... DEVICE=0x....` write another card's PCI IDs into the image, and every image comes as
+a 64 KB file (`_64kb.vbi`, the image twice) and a 32 KB file (`_32kb.vbi`, once). For a larger part,
+`build.py --pad 128` writes the image into every 32 KB block (four copies).
 
 A ROM for one card: `make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]`
-builds `build/profile/rom/<file>.vbi` from the card's PROFILER profile (`build.py --board`, issue
+builds `build/profile/rom/<file>_64kb.vbi` and `_32kb.vbi` from the card's PROFILER profile (`build.py --board`, issue
 #435): the chip from `chip` (764P and 764X take the 764 image, 765 the 765 image), the memory clock
 from `MCLK=`, else the file's `build.mclk=` (MHz, the builder's own choice, a key PROFILER never
 writes), else `mclk.khz`, which a profile taken with the card's own BIOS cannot give (its clock is
@@ -122,7 +125,7 @@ build.py says "not the default" on its MCLK line. `SRA7=` given as well replaces
 `--chip` or `--speed` with `--board` is an error. The guide, with the STB Powergraph 64 and the ECS
 VI-941B as examples, is [getting-started.md](getting-started.md), "A ROM for your card".
 
-Bench boards: `make bench-roms` builds `build/bench/rom/<board>.vbi` from each test card's profile,
+Bench boards: `make bench-roms` builds `build/bench/rom/<board>_64kb.vbi` and `_32kb.vbi` from each test card's profile,
 `bench/boards/<board>.prf` (8.3 names; PROFILER's `key=value` format, [tools.md](tools.md)
 "PROFILER"). Every profile has the board's `s3.trio64.cr68` as read (profile format 3); only the ECS VI-941B's
 has `build.s3.trio64.hardcode_cr68=0000`, the slowest CR68 timing (its straps float; the dirty side gave
@@ -157,7 +160,7 @@ card _m55; _m60 is for memory and boards that take it. Video playback streaks ar
 every test card (owner, 21 December 2026); the VI-941B's at 59.96 MHz came from that clock
 overclocking its 70 ns memory. Each
 DRAM's data sheet sets the limit: two MCLKs a page mode cycle (T32/64 7.4) against its tPC. make
-check and CI test the _m55 images. `build.py --mclk` builds any clock of 50 to 60 MHz but
+check and CI test the _m55_64kb images. `build.py --mclk` builds any clock of 50 to 60 MHz but
 not 55 to 57. Above the data book's 60 MHz is an overclock: `--mclk` up to 70 MHz (the ExpertColor
 DSP-3364P's own clock, T64-MEM-7) builds only with `--overclock` (POST-22, decision MCLK-RANGE). It takes the PLL setting nearest to it (spec A POST-23), so `--mclk 60` gives 59.96 MHz
 (42h/41h). 50.11 MHz was the default of every image
@@ -405,8 +408,8 @@ AX = 004Fh.
 
 ### Image
 
-- A 32 KB PCI option ROM, stored twice in a 64 KB file, so a board may map either half of its
-  EEPROM. The VGA cards themselves have a 64KB EEPROM or EPROM from the factory, so this size fits them well.
+- A 32 KB PCI option ROM, stored twice in the `_64kb` file, so a board may map either half of its
+  EEPROM, and once in the `_32kb` file, for a 32 KB chip. The VGA cards themselves have a 64KB EEPROM or EPROM from the factory, so the `_64kb` file fits them well.
 - The first 320 bytes hold no text but the PCI data structure's "PCIR" and the IBM mark "IBM" at 1Eh
   (spec A ROM-14; the mark allowed by ROM-9 and ROM-10, decision ROM-IBM, and read as outside ROM-14,
   IBM being no maker of these boards: owner, 17 December 2026, #415): the Windows

@@ -6,19 +6,22 @@ emulator first" in [getting-started.md](../getting-started.md)); a real card is 
 
 ## The image
 
-- The file is `86c764_m50.vbi`, `_m55` or `_m60` for a Trio64 card (86C764-P, 86C764X) and
-  `86c765_m50.vbi`, `_m55` or `_m60` for a Trio64V+ card (86C765): _m50 loads a 50.11 MHz memory
+- The file is `86c764_m50_64kb.vbi`, `_m55` or `_m60` for a Trio64 card (86C764-P, 86C764X) and
+  `86c765_m50_64kb.vbi`, `_m55` or `_m60` for a Trio64V+ card (86C765): _m50 loads a 50.11 MHz memory
   clock, for 1 MB cards, _m55 54.89 MHz, for 2 MB cards that need the bandwidth, _m60 59.96 MHz, for
   memory that takes it ("Which ROM image" in
   [getting-started.md](../getting-started.md)). They are in `rom-<version>.zip` from [Releases](https://github.com/reinvga/vga/releases), or
   in `build/video/rein/` after `make` ([bios.md](../bios.md)).
-- It is a raw binary of 65536 bytes (64 KB), with no header: load it into the programmer as a
+- The name ends in the size of the ROM chip it is for: `_64kb` for a 64 KB chip, which most cards have,
+  `_32kb` for a 32 KB chip.
+- The `_64kb` file is a raw binary of 65536 bytes (64 KB), with no header: load it into the programmer as a
   plain binary file at address 0, the whole chip.
 - It holds the 32 KB ROM twice, at 0000h and 8000h, because a board may map either half of a 64 KB
   chip ("Image" in [bios.md](../bios.md)). Either file runs on every supported card, but only
   the 86c765 images read the monitor's EDID (VBE/DDC) on a Trio64V+.
-- A card with a 32 KB chip takes a 32 KB image: build it with `make PAD=32` (`make clean` first,
-  [bios.md](../bios.md)).
+- The `_32kb` file is a raw binary of 32768 bytes, the same ROM once. Do not burn it to a 64 KB chip:
+  the other half stays empty, and a board that maps that half finds no ROM. It is the first half of the
+  `_64kb` file; we test the `_64kb` files only.
 
 ## The chip
 
@@ -46,8 +49,8 @@ The steps, in the programmer's software or with minipro:
 1. Pick the exact part on the chip's marking.
 2. Blank check the spare chip. A UV EPROM that is not blank must be erased under UV light first; an
    EEPROM is erased by the programmer.
-3. Load the image for your card (`86c764_m50.vbi`, `_m55` or `_m60`, or `86c765_m50.vbi`, `_m55`
-   or `_m60`) as a binary file and program it.
+3. Load the image for your card and chip size (`86c764_m50_64kb.vbi`, `_m55` or `_m60`, or
+   `86c765_m50_64kb.vbi`, `_m55` or `_m60`; `_32kb.vbi` for a 32 KB chip) as a binary file and program it.
 4. Verify: read the chip back and compare it with the file. Most programmers do this after
    programming; do not skip it.
 
