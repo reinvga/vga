@@ -1,6 +1,6 @@
-"""tests_tool_misc.py - tool.dacdump, tool.wrsoak, tool.dacsoak, tool.nextname, tool.ddcread, tool.s3mclk, tool.s3alias, tool.profiler, tool.runtests_bat, tool.common: the other tools and what all tools share.
+"""tests_tool_misc.py - tool.dacdump, tool.wrsoak, tool.dacsoak, tool.modefuzz, tool.nextname, tool.ddcread, tool.s3mclk, tool.s3alias, tool.profiler, tool.runtests_bat, tool.common: the other tools and what all tools share.
 
-DACDUMP, WRSOAK, DACSOAK, NEXTNAME, DDCREAD, S3MCLK, S3ALIAS, PROFILER and RUNTESTS.BAT; tool.common: rules every tool keeps
+DACDUMP, WRSOAK, DACSOAK, MODEFUZZ, NEXTNAME, DDCREAD, S3MCLK, S3ALIAS, PROFILER and RUNTESTS.BAT; tool.common: rules every tool keeps
 (the summary line and exit code, the S3 locks, no CR6F read).
 
 tests.py runs these tests (its header: every group, the options, how CI splits them).
@@ -18,6 +18,12 @@ Tests
       DACSOAK.COM /N 2: the sixteen tests PASS in order; in the model's DAC a read wrong once gives WARN
       0002, a write lost once FAIL 0001, entry 17h read as 16h (run 765_043) is named as the value of
       the entry before, a start palette that never loads FAIL 0004; a ROM not ours refused, exit 2
+  tool.modefuzz.run
+      MODEFUZZ.COM (issue #585): a chain over all modes, /C and /P PASS; the same seed sets the same
+      modes, another seed others, /F runs the end of the chain; a register the model gets wrong once
+      in a mode set is a FAIL with its step, a wrong read a WARN, memory not cleared a FAIL; the step
+      and stage in the clock chip's alarm bytes, put back at the end, not written with the alarm on;
+      /R; a ROM not ours refused, exit 2; bad options
   tool.nextname.run
       NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
       modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
@@ -76,6 +82,7 @@ Tests
 """
 from __future__ import annotations
 import os, re, zlib
+from typing import Any
 
 from vgaemu import CHIPS, DOS_DATE, ComResult, DdcMonitor, Machine, chip_ids
 from testkit import Ctx, TOOL_SUMMARY, TestFn, check, ddc_edid, tool_summary
@@ -241,6 +248,102 @@ def t_dacsoak(c: Ctx) -> str:
     for opt in ('/N 0', '/N 60001', '/O 17', '/F 17', '/X'):
         dacsoak_run(c, c.machine(), opt, 1)
     return '16 tests; a read and a write fault, entry 17h read as 16h, no start palette, not our ROM, options'
+
+
+class FuzzPorts:
+    """A machine (self.m) with the clock chip's index and data ports (01h, 03h, 05h, register B), and one fault."""
+
+    def __init__(self, c: Ctx) -> None:
+        self.cmos = {0x01: 0x11, 0x03: 0x22, 0x05: 0x33, 0x0B: 0x02}
+        self.writes: list[tuple[int, int]] = []
+        self.index = 0
+        self.bad_write = self.bad_read = 0      # the step whose CR09 is written, or read once, wrong
+        out, inp = Machine._out, Machine._in
+
+        def step() -> int:
+            return self.cmos[0x03] | self.cmos[0x05] << 8
+
+        def w(m: Machine, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+            if port == 0x70:
+                self.index = val & 0x7F
+            elif port == 0x71:
+                self.cmos[self.index] = val & 0xFF
+                self.writes.append((self.index, val & 0xFF))
+            else:
+                if port == 0x3D4 and size == 2 and val & 0xFF == 0x09 and self.bad_write and step() == self.bad_write:
+                    val ^= 0x0100
+                out(m, uc, port, size, val, ud)
+
+        def r(m: Machine, uc: Any, port: int, size: int, ud: Any) -> int:
+            if port == 0x71:
+                return self.cmos.get(self.index, 0xFF)
+            v = inp(m, uc, port, size, ud)
+            if port == 0x3D5 and self.bad_read and step() == self.bad_read and m.r['ci'] == 0x09 \
+                    and self.cmos[0x01] == 0x82:
+                self.bad_read = 0
+                v ^= 0x01
+            return v
+        Machine._out, Machine._in = w, r        # type: ignore[method-assign, assignment]
+        try:
+            self.m = c.machine()                # its port hooks are bound here
+        finally:
+            Machine._out, Machine._in = out, inp    # type: ignore[method-assign]
+
+
+def modefuzz_run(c: Ctx, tail: str, code: int, m: Machine | None = None) -> list[str]:
+    """Run MODEFUZZ.COM with the options, check its exit code and return its lines."""
+    m = m or c.machine()
+    r = m.run_com(c.tool('MODEFUZZ.COM'), tail, name='MODEFUZZ.COM')
+    lines = bytes(r.stdout).decode('latin1').split('\r\n')
+    check(r.exit == ('exit', code), 'MODEFUZZ %s ended with %s, expected exit %d: %r' % (tail, r.exit, code, lines[-8:]))
+    check(lines[0].startswith('MODEFUZZ '), 'MODEFUZZ %s: title %r' % (tail, lines[:1]))
+    return lines
+
+
+def t_modefuzz(c: Ctx) -> str:
+    """MODEFUZZ.COM: see the header."""
+    for tail, n in (('/N 150 /D 1', 150), ('/C /N 80 /D 1 /S 7', 80), ('/P /N 20 /D 1', 20), ('/X /F 41 /N 80 /D 1', 40)):
+        m = c.machine()
+        lines = modefuzz_run(c, tail, 0, m)
+        check(lines[1].startswith('ROM reinVGA-'), 'ROM line %r' % lines[1])
+        check(any(re.fullmatch(r'%d steps run, the last \d+, errors 0, read errors 0: PASS' % n, l) for l in lines),
+              '%s: %r' % (tail, lines))
+        check(m.mem(0x449, 1)[0] == 0x03, 'mode %02Xh at the end, expected 03h' % m.mem(0x449, 1)[0])
+    # the clock chip: the steps in order, the four stages, the bytes found put back; nothing with the alarm on
+    p = FuzzPorts(c)
+    modefuzz_run(c, '/P /N 5 /D 1', 0, p.m)
+    check([v for i, v in p.writes if i == 0x03] == [1, 2, 3, 4, 5, 0x22], 'steps %r' % p.writes)
+    check([v for i, v in p.writes if i == 0x01][:3] == [0x81, 0x82, 0x83], 'stages %r' % p.writes)
+    check((p.cmos[1], p.cmos[3], p.cmos[5]) == (0x11, 0x22, 0x33), 'alarm bytes not put back: %r' % p.cmos)
+    p = FuzzPorts(c)
+    p.cmos[0x0B] = 0x22
+    modefuzz_run(c, '/P /N 5 /D 1', 0, p.m)
+    check(not p.writes, 'written with the alarm on: %r' % p.writes)
+    # a wrong write in step 8, a wrong read in step 8 (04h, the pair's second mode, not its first set)
+    p = FuzzPorts(c)
+    p.bad_write = 8
+    lines = modefuzz_run(c, '/P /N 12 /D 1', 1, p.m)
+    check('step 8: 04h after 03h/200: CR09 is C0, expected C1' in lines, 'wrong write: %r' % lines)
+    check('12 steps run, the last 12, errors 1, read errors 0: FAIL' in lines, 'wrong write: %r' % lines)
+    p = FuzzPorts(c)
+    p.bad_read = 8
+    lines = modefuzz_run(c, '/P /N 12 /D 1', 0, p.m)
+    check('step 8: 04h after 03h/200: read error (right when read again) CR09 is C0, expected C1' in lines
+          and '12 steps run, the last 12, errors 0, read errors 1: WARN' in lines, 'wrong read: %r' % lines)
+    # /R after a freeze in step 300: in the mode set, and with a step number of the debug ROM
+    for stage, text in ((0x81, '81h, in the mode set'), (0x14, '14h, a step number of the debug ROM, in a set of mode 04h')):
+        p = FuzzPorts(c)
+        p.cmos.update({0x01: stage, 0x03: 0x2C, 0x05: 0x01})
+        lines = modefuzz_run(c, '/R', 0, p.m)
+        check(lines[0].endswith('the clock chip holds step 300, stage ' + text) and not p.writes, '/R: %r' % lines)
+    m = c.machine()
+    m.mu.mem_write(0xC0000 + bytes(m.rom[:0x8000]).index(b'Build reinVGA-'), b'Build otherVGA')
+    lines = modefuzz_run(c, '/N 1', 2, m)
+    check(any(l.startswith('not our ROM') for l in lines), 'no ROM of ours: %r' % lines)
+    modefuzz_run(c, '/H', 0)
+    for opt in ('/N 0', '/S 0', '/F 5 /N 4', '/D 5001', '/Q'):
+        modefuzz_run(c, opt, 1)
+    return 'four chains, the clock chip, a wrong write, a wrong read, /R, not our ROM, options'
 
 
 def dacsoak_neighbour(c: Ctx, every: bool = False) -> Machine:
@@ -668,6 +771,7 @@ def t_profiler(c: Ctx) -> str:
 RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3TESTS read the DAC themselves',
                     'WRSOAK': 'a soak run of minutes to hours, started by hand (WRSOAK > SOAK.LOG)',
                     'DACSOAK': 'a soak run of the DAC, started by hand (DACSOAK > DACSOAK.LOG)',
+                    'MODEFUZZ': 'mode set chains to look for a freeze, started by hand (MODEFUZZ > MODEFUZZ.LOG)',
                     'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows',
                     'S3ALIAS': "a TSR for Pinball Illusions' S3 driver, loaded by hand before the game (not on 8811h)"}
 
@@ -837,6 +941,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.dacdump.run', t_dacdump, 'tools card cleanroom clean'),
     ('tool.wrsoak.run', t_wrsoak, 'tools card cleanroom clean'),
     ('tool.dacsoak.run', t_dacsoak, 'tools card cleanroom clean'),
+    ('tool.modefuzz.run', t_modefuzz, 'tools card cleanroom clean'),
     ('tool.nextname.run', t_nextname, 'tools s3 card cleanroom clean'),
     ('tool.ddcread.run', t_ddcread, 'vbe s3 tools card cleanroom clean'),
     ('tool.s3mclk.run', t_mclk, 's3 tools card cleanroom clean'),
