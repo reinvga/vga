@@ -560,8 +560,12 @@ rounds each; test 11 read a wrong palette in 1606 of 10000: the read slips by on
 entry reads as the one before it; test 12 left wrong entries in about half of them, some with their
 colour from before AX=101Bh.
 In tests 13 to 16 (2000 rounds) 13h set in 13h was no better than after 12h, the wrong reads (about one in
-seven) did not stop with time or with another mode set, and more went wrong with the screen off. Tests 1 to
-10 have not been run again since, so what brings the state about is open.
+seven) did not stop with time or with another mode set, and more went wrong with the screen off.
+
+The memory clock decides (issue #571): at 49.72 MHz every start of DACSOAK found wrong rounds, at 50.11 MHz
+some starts and not others, at 50.51 MHz 2 of 72 starts (2 of 14400 rounds), at 52.50 MHz none of 4000
+rounds. One clean start at 50.11 MHz therefore shows nothing: start it many times, and at 49.72 MHz
+(`S3MCLK /S 49.72`) as the control.
 
 The mode changes follow each other in milliseconds: run tests 4 and 11 to 16 with a CRT monitor switched
 off (the results do not need it).

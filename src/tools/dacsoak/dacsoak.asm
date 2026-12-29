@@ -89,7 +89,10 @@
 ;   left wrong entries in about 5096 of 10000, some with their colour from before AX=101Bh.
 ;   Tests 13 to 16 there (2000 rounds): 13h set in 13h is no better than after 12h, the wrong reads (about
 ;   one in seven) do not stop with time or with another mode set, and more go wrong with the screen off.
-;   Tests 1 to 10 have not been run again since, so what brings the state about is open.
+;   The memory clock decides (issue #571, the same day): at 49.72 MHz every start of the tool found wrong
+;   rounds, at 50.11 MHz (that ROM's clock) some starts and not others, at 50.51 MHz 2 of 72 starts,
+;   with 2 of 14400 rounds wrong, at 52.50 MHz none of 4000 rounds. So one clean start at 50.11 MHz
+;   shows nothing: start the tool many times, and at 49.72 MHz (S3MCLK /S 49.72) as the control.
 ;
 bits 16
 org 0x100
