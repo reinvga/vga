@@ -192,8 +192,8 @@ What the cards showed that the data book and the emulators do not; each comes wi
   and CR3A bit 5 above 40 MHz (T64-CLK-2). On the DSP-3364P, 132-column text at 41.5 MHz with
   CR31 bit 6 on locked up the machine soon after the mode set (at the latest at the next write to
   video memory or mode set); with it off the text was garbled (issue #98), so 109h-10Ch were held
-  back (`HELD` in [vesaparm.py](vesaparm.py)). They now run at 39.375 MHz with both bits 0, as spec
-  C open question 18 (Q-2026-11-24-5) answers; `bios.vbe.modes` checks it (issue #232).
+  back (`HELD` in [vesaparm.py](vesaparm.py)). They now run at 39.375 MHz with both bits 0
+  (MODE-173); `bios.vbe.modes` checks it (issue #232).
 - The planar VESA modes (102h, 104h) keep the IBM mapping: CR31 = 05h (bit 2, the 16-bit VGA
   memory path, as in the standard modes, issue #186), bit 3 (the enhanced mapping) and bit 6 (high
   speed text font fetch) off, with the bank in CR6A = bank x 4. With bit
