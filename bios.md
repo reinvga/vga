@@ -23,7 +23,7 @@ clean-room distribution: its contents and the emulator setup.
   cards and `86c765_m50`, `_m55` and `_m60` for the Trio64V+ cards, each as two files, `_64kb.vbi`
   and `_32kb.vbi`, for a 64 KB and a 32 KB ROM chip, built from the same source
   by `build.py --chip 764` and `--chip 765`; _m50, _m55 and _m60 are the memory clock POST loads,
-  50.11, 54.89 and 59.96 MHz (`build.py --speed`, "Memory clock" below). Each chip has a profile,
+  50.51, 54.89 and 59.96 MHz (`build.py --speed`, "Memory clock" below). Each chip has a profile,
   [src/rom/s3-trio64/764.inc](src/rom/s3-trio64/764.inc) and
   [src/rom/s3-trio64/765.inc](src/rom/s3-trio64/765.inc): the PCI IDs and the capabilities
   (`HAS_x`, 0 or 1) that choose the chip's code; build.py passes it to NASM as `PROFILE`, and
@@ -152,18 +152,20 @@ bench-roms` skips them until then.
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | its own BIOS's clock (no image yet) |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | its own BIOS's clock (no image yet) |
 
-Project decision MCLK-NOT-2X (owner, 29 December 2026, issue #571): a bench image for a Trio64V+ board does not
+Project decision MCLK-NOT-2X (owner, 29 December 2026, issue #571): the _m50 images and the bench images of the Trio64V+ boards do not
 run the memory clock at exactly twice the 25.06 MHz pixel clock of the 640-pixel modes, which 50.11 MHz is. On the
 Hercules Terminator 64 palette transfers slip a DAC entry at that clock. The clock to take is the next one above,
 50.51 MHz (47h/7Dh, ratio 2.016), never the one below: 49.72 MHz (47h/7Bh, ratio 1.984) is off 2:1 as well and was
 worse on the card (rounds of DACSOAK read wrong: 7.9 % at 49.72 MHz, 3.7 % at 50.11, 0.014 % at 50.51). So the
 ratio is the reason for the decision, not a proven cause, and the fault is rare at 50.51 MHz, not gone. The
-STB Powergraph 64 follows as a precaution. The _m50 release images still load 50.11 MHz (decision MCLK-50).
+STB Powergraph 64 follows as a precaution. The _m50 release images of both chips load 50.51 MHz too;
+the fault has been seen only on the Hercules. `build.py` without `--speed` or `--mclk` still takes POST-23's
+default input, 50 MHz, which gives 50.11 MHz (decision MCLK-50).
 
-Memory clock: `make` builds each chip's image at three memory clocks, named by the clock rounded to
-whole MHz (owner, 15 December 2026; [src/rom/build.py](src/rom/build.py) `MCLK_SPEEDS`, `--speed`):
-_m50 is 50.11 MHz (SR10/SR11 = 41h/28h, `MCLK_DEFAULT`, POST-23's default input of 50 MHz on every chip,
-decision MCLK-50, the answer to Q-2026-12-13-2), _m55 is 54.89 MHz (41h/2Ch), the highest below
+Memory clock: `make` builds each chip's image at three memory clocks, named by about the clock in
+MHz (owner, 15 December 2026; [src/rom/build.py](src/rom/build.py) `MCLK_SPEEDS`, `--speed`):
+_m50 is 50.51 MHz (SR10/SR11 = 47h/7Dh; up to ROM 1.0.23 50.11 MHz, 41h/28h, POST-23's default input of 50 MHz,
+decision MCLK-50, the answer to Q-2026-12-13-2; changed by MCLK-NOT-2X above), _m55 is 54.89 MHz (41h/2Ch), the highest below
 the 55-57 MHz the build refuses, and _m60 is 59.96 MHz (42h/41h), the highest PLL setting below the
 data book's 60 MHz (MEM-1). POST sets SRA bit 7 (2-MCLK CPU writes) at every clock, so at
 57 MHz and above too (project decision SRA7-ALL, owner, 18 December 2026, which POST-20 and POST-36c

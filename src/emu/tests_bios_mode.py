@@ -788,7 +788,7 @@ def t_int10_cr53(c: RomCtx) -> None:
 
 def t_int10_sra(c: RomCtx) -> None:
     """POST sets SRA bit 7 (2-MCLK CPU writes to video memory, T32/64 SRA; post_sr) at every MCLK,
-    as at 50.11, 54.89 and 59.96 MHz (the _m50, _m55 and _m60 images), which made 16- and 32-bit writes
+    as at 50.51, 54.89 and 59.96 MHz (the _m50, _m55 and _m60 images), which made 16- and 32-bit writes
     31-45 % faster in every mode on the VI-940 (VIDSPEED, issue #186; decision SRA7-ALL, issue #467:
     from 57 MHz too; build.py SRA7_DEFAULT); no mode set writes SRA (MODE-177, issue #365): the bit stays
     as POST left it through every standard mode and twelve VESA modes, and after a driver's SRA = 00h

@@ -78,7 +78,7 @@ Actions cache, keyed on toolchain.sh.
 - The tools zip holds the tools flat, as in `build/TOOLS.ZIP`.
 - The ROM zip holds, flat, twelve files, `86c764_<speed>_<size>.vbi` for the Trio64 and
   `86c765_<speed>_<size>.vbi` for the Trio64V+ (the same source, with VBE/DDC in the 765 ones;
-  speed m50, m55 and m60 the memory clock, 50.11, 54.89 and 59.96 MHz; size `64kb`, the image in both
+  speed m50, m55 and m60 the memory clock, 50.51, 54.89 and 59.96 MHz; size `64kb`, the image in both
   halves of a 64 KB file, or `32kb`, the image once, the first half of the `64kb` file;
   built with the Trio64's IDs, 5333:8811, the default, which the Trio64V+ shares),
   `COPYLEFT.TXT` and `FONTS.TXT`, as the font licence asks. What the ROM does is in

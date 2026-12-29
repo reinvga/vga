@@ -22,7 +22,7 @@ temporary folder NASM runs in: NASM looks for an include in its current folder b
 (NASM manual 4.6.1), so the build takes that file, not the tree's (the default MCLK's).
 
 --speed m50, m55 or m60 is the MCLK by the name make gives the image (MCLK_SPEEDS): 86c764_m50_64kb.vbi
-is built with --speed m50 (50.11 MHz), 86c764_m55_64kb.vbi with --speed m55 (54.89 MHz), 86c764_m60_64kb.vbi
+is built with --speed m50 (50.51 MHz), 86c764_m55_64kb.vbi with --speed m55 (54.89 MHz), 86c764_m60_64kb.vbi
 with --speed m60 (59.96 MHz); --speed overrides --mclk.
 
 --chip picks the image by its profile, s3-trio64/<chip>.inc: 764 (86c764_m50_64kb.vbi, _m55 and _m60, the
@@ -110,7 +110,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.23"
+VERSION = "1.0.24"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -140,12 +140,13 @@ MCLK_MIN, MCLK_MAX = 50.0, 60.0
 MCLK_OVERCLOCK = 70.0                           # the most with --overclock (T64-MEM-7)
 MCLK_SKIP = (55.0, 57.0)
 # the three MCLKs make builds each image at, by the speed in the image's name (86c764_m50_64kb.vbi,
-# 86c764_m55_64kb.vbi, 86c764_m60_64kb.vbi), "m" and the MHz rounded to the nearest whole number: m50 gives
-# 50.11 MHz, the default; m55 gives 54.89 MHz, the highest below MCLK_SKIP, for the 2 MB cards that
+# 86c764_m55_64kb.vbi, 86c764_m60_64kb.vbi), "m" and about the MHz: m50 gives 50.51 MHz (47h/7Dh), not
+# MCLK_DEFAULT's 50.11, which is exactly twice the pixel clock of the 640-pixel modes (decision MCLK-NOT-2X,
+# 29 December 2026, issue #571; the name stays); m55 gives 54.89 MHz, the highest below MCLK_SKIP, for the 2 MB cards that
 # need the bandwidth (owner, 15 December 2026: the VI-941B played video at 1024x768x16 clean only at
 # 54.89 MHz); m60 gives 59.96 MHz (SR10/SR11 42h/41h), the highest PLL setting below the data book's
 # 60 MHz (MEM-1) (owner, 15 December 2026). make check and CI test the m55 images
-MCLK_SPEEDS = {"m50": 50.0, "m55": 54.9, "m60": 59.96}
+MCLK_SPEEDS = {"m50": 50.51, "m55": 54.9, "m60": 59.96}
 SRA7_CHOICES = ("auto", "on", "off")                # build.py --sra7, a profile's build.s3.trio64.sra7
 # SRA bit 7 POST writes (post_sr; no mode set writes SRA, MODE-177): 2-MCLK CPU writes at every MCLK.
 # The data book says the bit "improves performance" below 57 MHz (T32/64 SRA; V+ SRA, T64-MEM-4); at
@@ -300,7 +301,7 @@ def make_parser() -> argparse.ArgumentParser:
                     help="allow --mclk above the data book's %g MHz, up to %g (POST-22, T64-MEM-7)"
                          % (MCLK_MAX, MCLK_OVERCLOCK))
     ap.add_argument("--speed", choices=sorted(MCLK_SPEEDS),
-                    help="the MCLK by the image's name (MCLK_SPEEDS): m50 is 50.11 MHz, m55 is 54.89"
+                    help="the MCLK by the image's name (MCLK_SPEEDS): m50 is 50.51 MHz, m55 is 54.89"
                          " MHz, m60 is 59.96 MHz; overrides --mclk")
     ap.add_argument("--board", metavar="FILE",
                     help="build a board's image from its PROFILER profile (bench/boards/<board>.prf): the"

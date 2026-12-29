@@ -84,7 +84,7 @@ repository, with its SHA-256 in `nasm-3.02-linux-x86_64_SHA256.txt`.
 
 The release has three images for each chip: `86c764_m50`, `_m55` and `_m60` for the Trio64
 (86C764) cards, `86c765_m50`, `_m55` and `_m60` for the Trio64V+ (86C765) cards. Pick the chip on
-your card, then the memory clock: _m50 (50.11 MHz) for a card with 1 MB, _m55 (54.89 MHz) for a 2 MB
+your card, then the memory clock: _m50 (50.51 MHz) for a card with 1 MB, _m55 (54.89 MHz) for a 2 MB
 card that needs the bandwidth, such as for video playback at 1024x768 with 64K colours, _m60 (59.96
 MHz) only for a card whose memory takes it (its data sheet; "Memory clock" in [bios.md](bios.md)).
 In an emulator any one does.
