@@ -217,10 +217,15 @@ def t_dacsoak(c: Ctx) -> str:
     check('     after 12h, 13h: 5 of 32 reads wrong; read 1 wrong 1, read 16 wrong 0' in lines
           and '       rounds with 0, 1-4, 5-12, 13-15, 16 wrong reads: 1 0 1 0 0' in lines
           and any(l.endswith('  WARN 0002') for l in lines), 'five wrong reads in test 16: %r' % lines)
+    lines = dacsoak_run(c, dacsoak_neighbour(c, True), '/N 10 /O 3', 0)
+    want = 'entry 17h read 14 14 14, expected 18 18 18, the value of the entry before; right when read again'
+    check([l for l in lines if ' round ' in l] == ['     round %d: %s' % (i, want) for i in range(1, 9)]
+          and any(l.startswith('VGA   3 ') and l.endswith('  WARN 0002') for l in lines),
+          'eight long difference lines: %r' % lines)
     for test, got, exp in ((6, '14 14 14', '18 18 18'), (7, '2B 2B 2B', '27 27 27')):
         lines = dacsoak_run(c, dacsoak_neighbour(c), '/N 2 /O %d' % test, 1)
         want = '     round 1: entry 17h holds %s, expected %s, the value of the entry before; entries wrong: 1' % (got, exp)
-        check(want in lines and '     1 entries stored wrong, 1 of them with the value of the entry before' in lines,
+        check(want in lines and '     1 entries wrong in the rounds with no right read, 1 of them with the value of the entry before' in lines,
               'entry 17h read as 16h, test %d: %r, expected %r' % (test, lines, want))
     m = c.machine()
     m.dac_fault = dict(op='w', entry=0x17, comp=0, value=0x18, count=None)
@@ -237,10 +242,10 @@ def t_dacsoak(c: Ctx) -> str:
     return '16 tests; a read and a write fault, entry 17h read as 16h, no start palette, not our ROM, options'
 
 
-def dacsoak_neighbour(c: Ctx) -> Machine:
+def dacsoak_neighbour(c: Ctx, every: bool = False) -> Machine:
     """A machine whose DAC gives entry 17h of the IBM palette (18 18 18) as entry 16h's 14 14 14 once: in
     the second read of the entry, the one of the access under test (the first is DACSOAK's check of the
-    start palette)."""
+    start palette). With every, in every other read of the entry, the first included."""
     m = c.machine()
     seen = [0]
 
@@ -248,7 +253,7 @@ def dacsoak_neighbour(c: Ctx) -> Machine:
         if (op, entry, value) != ('r', 0x17, 0x18):
             return False
         seen[0] += 1
-        return 3 < seen[0] <= 6
+        return (seen[0] - 1) // 3 % 2 == 0 if every else 3 < seen[0] <= 6
 
     m.dac_fault = {'xor': 0x18 ^ 0x14}
     setattr(m, '_dac_hit', hit)

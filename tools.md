@@ -556,6 +556,9 @@ On the Hercules Terminator 64 (ROM 1.0.16, 29 December 2026) tests 1 to 10 found
 rounds each; test 11 read a wrong palette in 1606 of 10000: the read slips by one entry, the first wrong
 entry reads as the one before it; test 12 left wrong entries in about half of them, some with their
 colour from before AX=101Bh.
+In tests 13 to 16 (2000 rounds) 13h set in 13h was no better than after 12h, the wrong reads (about one in
+seven) did not stop with time or with another mode set, and more went wrong with the screen off. Tests 1 to
+10 have not been run again since, so what brings the state about is open.
 
 The mode changes follow each other in milliseconds: run tests 4 and 11 to 16 with a CRT monitor switched
 off (the results do not need it).

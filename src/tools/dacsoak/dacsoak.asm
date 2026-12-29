@@ -87,6 +87,9 @@
 ;   Hercules Terminator 64 with ROM 1.0.16, 29 December 2026: tests 1 to 10 PASS with 10000 rounds
 ;   each; test 11 wrong in 1606 of 10000, the first wrong entry read as the one before it; test 12
 ;   left wrong entries in about 5096 of 10000, some with their colour from before AX=101Bh.
+;   Tests 13 to 16 there (2000 rounds): 13h set in 13h is no better than after 12h, the wrong reads (about
+;   one in seven) do not stop with time or with another mode set, and more go wrong with the screen off.
+;   Tests 1 to 10 have not been run again since, so what brings the state about is open.
 ;
 bits 16
 org 0x100
@@ -98,6 +101,7 @@ NREADS  equ 16                          ; reads after a mode set in test 16
 NAGAIN  equ 7                           ; reads after a wrong one
 NCMP    equ 248                         ; entries compared
 NLINES  equ 8                           ; differences printed a test
+LINEMAX equ 140                         ; the longest line, with room to spare
 MAXLOAD equ 100                         ; loads of the start palette, at most
 F_STORE equ 0x0001
 W_READ  equ 0x0002
@@ -1248,7 +1252,7 @@ s_h6    db '       rounds with 0, 1-4, 5-12, 13-15, 16 wrong reads:',0
 s_t0    db ', ',0
 s_t1    db ' us a round',0
 s_t2    db ' ns an access',0
-s_e1    db ' entries stored wrong, ',0
+s_e1    db ' entries wrong in the rounds with no right read, ',0
 s_e2    db ' of them with the value of the entry before',0
 s_s1    db ' times the start palette was wrong and loaded again',0
 s_l1    db '     round ',0
@@ -1316,5 +1320,5 @@ rbuf    resb 768
 rprev   resb 768
 invert  resb 768
 grey    resb 768
-lines_  resb NLINES * 100
-obuf    resb NTESTS * (NLINES + 4) * 100   ; every line of a run on the console
+lines_  resb NLINES * LINEMAX
+obuf    resb NTESTS * (NLINES + 6) * LINEMAX   ; every line of a run on the console
