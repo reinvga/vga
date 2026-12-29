@@ -228,11 +228,13 @@ the fault of #342), is issue #503. B0B-8 is taken out: both images meet it since
 
 New rules the ROM does not meet besides the findings: POST-64 and ENG-5 (the engine waits end on
 9AE8h bit 9 alone, issue #499) and MODE-163 with VP-REG-1 (a VGA mode set on the Trio64V+ leaves
-CR66 bit 0, issue #500). Spec B MQ-20 (CR66 bits 7 and 3 in the packed modes, VP-REG-2) is an open
-owner decision (issue #501). Milestones 12 (Trio64UV+) and 13 (Aurora64V+, AV-ID-1) are opened
-(issues #516, #517), and milestone 7 is split into 7a, 7b and 7c. The export's tools now carry
-S3ALIAS and WRENCH (src/w9xbench), and its emulator counts engine commands through the MMIO window
-and takes the chip revision as an option: issue #502.
+CR66 bit 0, issue #500). Spec B MQ-20 (CR66 bits 7 and 3 in the packed modes, VP-REG-2) was left to
+the owner: the bits stay 0 in every mode, as POST-36x has them, since WRENCH on the STB showed no
+clear gain with them set (issue #501; [bios.md](../bios.md), the paragraph on PCI disconnects).
+Milestones 12 (Trio64UV+) and 13 (Aurora64V+, AV-ID-1) are opened (issues #516, #517),
+and milestone 7 is split into 7a, 7b and 7c. The export's tools now carry S3ALIAS and WRENCH
+(src/w9xbench), and its emulator counts engine commands through the MMIO window and takes the chip
+revision as an option: issue #502.
 
 ### Answers in the cleanroom export of 29 December 2026 (bd4e183)
 

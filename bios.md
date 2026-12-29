@@ -284,10 +284,19 @@ other CR66 bits kept (MODE-163, VP-REG-1). The V+ data book calls that bit a dup
 bit 0, but on the Hercules Terminator 64 the two did not act as one bit: a CR66 bit 0 = 1 written on
 the Windows 98 desktop kept acting after a mode set that wrote 4AE8h = 0000h, and the VGA mode
 Windows set for its shut-down screen had wrong colours (issue #500). The packed modes leave CR66 as
-found (open question MQ-20, issue #501). MODE-177 lists CR66
-among the registers no mode set writes, except this bit in a VGA mode set. The Trio64 images write no
-CR66 in a mode set: there bits 5-0 are reserved (T32/64 CR66). Checked by the emulator test
-`bios.mode.cr66_enh_off`.
+found. MODE-177 lists CR66 among the registers no mode set writes, except this bit in a VGA mode set.
+The Trio64 images write no CR66 in a mode set: there bits 5-0 are reserved (T32/64 CR66). Checked by
+the emulator test `bios.mode.cr66_enh_off`.
+
+PCI disconnects stay off on the Trio64V+: POST clears CR66 bit 3 and then bit 7 (POST-36x, REG-2),
+and no mode set turns them on (the choice of spec B MQ-20, issue #501), although the Hercules
+Terminator 64's own BIOS sets both in the packed modes (VP-REG-2). WRENCH ran on the STB Powergraph
+64 with ROM 1.0.13, two valid runs with CR66 = 88h set from DOS before Windows and two with 00h
+([bench/wrench](bench/wrench/)): no lock in any of the four, and no speed difference (the scores
+overlap; the median step ratio of the first pair is 1.01). One of the 00h runs lost two
+screen-to-screen copies, but the VI-941B, a Trio64 without bit 3, lost one too, so that fault has its
+own issue (#539). WRENCH has not run on the Hercules with the bits set. The choice is to be looked at
+again if more runs show that a Trio64V+ loses copies with 00h only.
 
 The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below the 40 MHz above
 which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
