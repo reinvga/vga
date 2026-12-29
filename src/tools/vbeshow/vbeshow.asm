@@ -47,7 +47,9 @@
 ;   single-pixel checkers    bottom half: a sharp, even grey texture; smearing or moire = wrong LCD
 ;                            clock/phase or a monitor scaler
 ;   1-pixel white frame      all four edges visible and straight: the visible area is exactly XRes x YRes
-;   text modes (108h-10Ch)   a frame of full blocks (DBh, white) on every edge cell; every attribute byte
+;   text modes (108h-10Ch)   a frame of full blocks (DBh, white) on every edge cell, with the number of each
+;                            row inside its ends, 00 to the last row: a band below the last number is
+;                            the monitor's or the timing's, a missing number a row not shown; every attribute byte
 ;                            as its two hex digits in that attribute: backgrounds black, blue, green,
 ;                            cyan, red, magenta, brown and light grey from the top; in the right block
 ;                            (bit 7 set) the digits blink and the backgrounds do not (blink is on after
@@ -1664,7 +1666,7 @@ putpl:  ; one planar pixel: colour AL at CX,BP (write mode 2 with bit mask)
 
 ; Text modes: the test picture in the text buffer [wseg], [xres] columns by [yres] rows (at least 80x25,
 ; accept), [pitch] bytes a row. The edge cells are a white frame of full blocks (DBh, attribute 0Fh).
-; Inside it the attribute blocks (rows 3-10), the column ruler (row 15) and the cursor in its brackets
+; Inside it the row numbers at both ends (rownums.inc), the attribute blocks (rows 3-10), the column ruler (row 15) and the cursor in its brackets
 ; (row TCROW), in the shape the mode set gave it; the middle rows of a 25-row screen, 11-13, stay free
 ; for the info box. /L: columns of full white blocks and spaces in turn, the cursor hidden (AH=01h
 ; CX=2000h). Expect a straight frame on all four edges; a missing edge row or column means the CRTC
@@ -1712,6 +1714,10 @@ textpic:
         jb .y
         cmp byte [lines],1
         je .done
+        mov bx,[yres]
+        mov cx,[xres]
+        mov si,[pitch]
+        call rownums                    ; at both ends of the rows; the ruler takes row 15
         mov si,ttexts
 .t:     lodsw
         cmp al,0xFF
@@ -1780,6 +1786,8 @@ textpic:
         add al,7
 .dg:    stosw
         ret
+
+%include "rownums.inc"
 
 ; taddr: DI = the offset of row DH, column DL. Clobbers AX, CX.
 taddr:  movzx ax,dh
