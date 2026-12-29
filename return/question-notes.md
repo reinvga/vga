@@ -211,7 +211,7 @@ history. Each answer has an issue of its own.
 | --- | --- | --- |
 | Q-2026-12-17-1 | POST-36e (decision SRD-LPB): SRD bits 1-0 may be 11b after POST on the Trio64V+ in LPB mode; spec A open question 21 | meets it (SRD = 00h at POST, VBE-131 in 4F15h); question taken out (issue #504) |
 | Q-2026-12-17-2 | POST-18 (decision CR68-BOARD): CR68 bits 3-0 as a per-board build input, bits 7-4 and CR37 never; T64-MEM-6 settled (CR68, the CR6B text an OCR error) | meets it; to change: the build input for bits 3-0 and the citations (issue #505); question taken out |
-| Q-2026-12-17-3 | spec A open question 17 (decision SRA-OBS), points 1-4 | meets POST-20; points 5 and 6 still open (issue #506) |
+| Q-2026-12-17-3 | spec A open question 17 (decision SRA-OBS), points 1-4 | meets POST-20; points 5 and 6 withdrawn by the owner, 29 December 2026: the pixel errors were SRA bit 7 = 0 (#463, #467), the streaks the 59.96 MHz overclock of 70 ns DRAM, and the board's build loads 51.90 MHz since 8384db8 (issue #506) |
 | Q-2026-12-18-1 | POST-20, POST-36c (decisions SRA-OBS, SRA7-ALL): SRA bit 7 = 1 at every MCLK | meets it since 1.0.5; citations to update (issue #507); question taken out |
 | Q-2026-12-18-2 | VBE-137 to VBE-146, spec C open questions 27 and 28 (decision M11-RULES); milestone 11 judged with VIDSPEED, 1.25 times (M11-VIDSPEED) | to change: milestone 11 not implemented (issues #508, #487) |
 | Q-2026-12-18-3 | V2E-47: 3DAh | the ROM is VBE 1.2 (issue #509); question taken out |
@@ -238,8 +238,9 @@ and takes the chip revision as an option: issue #502.
 
 The export (dirty-side commit dfe25e0) answered Q-2026-12-21-1 and the rest of Q-2026-11-24-3 (it had
 rates for 109h and 10Ah since 7851ace). Q-2026-12-21-2 (CR66 on the other Trio64V+-class chips)
-and Q-2026-12-21-3 (SRD bits 1-0 above 37.5 MHz) stay open, as do Q-2026-12-13-3 and Q-2026-12-17-3 in
-part. Its [findings.md](../fact-base/common/cleanroom/findings.md) has no new rows. The ROM column is the
+and Q-2026-12-21-3 (SRD bits 1-0 above 37.5 MHz) stay open, as does Q-2026-12-13-3 in part.
+It left points 5 and 6 of Q-2026-12-17-3 open too; the owner withdrew them the same day (issue #506).
+Its [findings.md](../fact-base/common/cleanroom/findings.md) has no new rows. The ROM column is the
 clean side's reading of src/rom at main 03d395d, with emulator runs of `86c764_m55_64kb.vbi` (1 MB)
 and `86c765_m55_64kb.vbi` (1 and 2 MB). Each answer has an issue of its own.
 
