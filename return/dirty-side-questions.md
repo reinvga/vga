@@ -1438,3 +1438,33 @@ does not name its bits 1-0; spec C VBE-131, VBE-135.
 **Wanted:** a rule for SRD bits 1-0 in a Trio64V+ mode set: kept in every mode (MODE-150 as it
 stands), or cleared above 37.5 MHz dot clock and set again at or below it, with MODE-150 amended to
 name the exception.
+
+## Q-2026-12-29-1
+
+**Milestone:** later
+
+**Rules:** MODE-172, MODE-106, VBE-151
+
+**Question:** MODE-172 (should) puts VESA mode 10Ah, 43 rows of 8 lines (344), on the VGA's 400-line
+frame with negative HSYNC and positive VSYNC. May or should 10Ah use the 350-line frame of the
+standard text modes instead: positive HSYNC and negative VSYNC, with the vertical retrace where the
+350-line modes have it? Both frames have 449 lines at about 70 Hz.
+1. In the observation behind MODE-172's row for 10Ah (70.53 Hz, 31.67 kHz, 449 lines), what were
+   the sync polarities (MISC, read at 3CCh, bits 7-6) and the vertical retrace start (CR10 with CR07
+   bits 2 and 7), if they were recorded or can be read again?
+2. If they were not recorded and cannot be read, does the rule for 10Ah rest on the observation of
+   the line count and the rate alone, so that either frame meets it?
+
+**Observed:** On a Trio64V+ board (86C765, 2 MB) with the clean ROM, 10Ah on the 400-line frame
+left a black band of about 14 % of the height at the bottom of the monitor's picture, below row 42:
+56 of 400 lines. With 344 lines on the 350-line frame (positive HSYNC, negative VSYNC, retrace start
+at line 387) the same monitor showed no band, and neither did mode 03h with 43 rows of 8 lines at 350
+lines. The clean ROM uses the 350-line frame for 10Ah since version 1.0.19. 108h, 109h, 10Bh and 10Ch
+follow MODE-172.
+
+**Tried:** spec B MODE-172 (its polarity comes from MODE-106, which has no 344- or 350-line case; the
+observation it cites names the rate, the line frequency and the total lines only); VBE 1.2 section 4
+(the mode table: columns and rows, no timing); VBE-151 to VBE-162.
+
+**Wanted:** MODE-172 amended for 10Ah: the 350-line frame and its polarities as the rule or as an
+allowed choice, or the 400-line frame confirmed with the observed polarity and retrace start.
