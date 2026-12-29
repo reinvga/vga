@@ -17,7 +17,7 @@ before speed and size there.
     (chip rules `T64-...`, `PLL-n`, `REG-n`, and the S3 rules of specs A, B, C and E) or the
     general facts of [fact-base/common/](../../fact-base/common/): the generic VGA BIOS
     rules of [bios-rules.md](../../fact-base/common/bios-rules.md) (`Bxx-n`, `BDA-n`,
-    `TAB-n`, `MODE-1` to `MODE-28`) and the general rules of the specs (spec A `POST-n`, `ROM-n`;
+    `TAB-n`, `MODE-1` to `MODE-31`) and the general rules of the specs (spec A `POST-n`, `ROM-n`;
     spec B `MODE-101` and up; spec C `VBE-n`; each spec is split in two, a rule ID lives in one
     half); checked to exist there;
   - then, where it helps the reader verify, the allowlisted public source the rule rests on, by
@@ -72,7 +72,7 @@ general to the most specific. There is no vendor layer: nothing is shared betwee
 
 | Layer | Holds | Where | Rests on |
 | --- | --- | --- | --- |
-| generic | what any VGA does, and the VBE frame: INT 10h, BIOS data, standard modes, fonts, text and pixel output, the VBE functions' checks and blocks, the DDC2B protocol | `vga/` | `Bxx`, `BDA`, `TAB`, `MODE-1` to `MODE-28`, `VBE-n`; IBM, Ferraro, VGADOC, RBIL, VBE, I2C |
+| generic | what any VGA does, and the VBE frame: INT 10h, BIOS data, standard modes, fonts, text and pixel output, the VBE functions' checks and blocks, the DDC2B protocol | `vga/` | `Bxx`, `BDA`, `TAB`, `MODE-1` to `MODE-31`, `VBE-n`; IBM, Ferraro, VGADOC, RBIL, VBE, I2C |
 | family | all the vendor's code the family's book gives for every chip: POST, unlock, chip ID, clocks, banking, extended CRTC, display FIFO, graphics engine, memory sizing | `s3-trio64/` | T32/64 and the spec rows built on it |
 | chip | what one chip, or some chips, of the family do differently | profile values, `%if HAS_x` in family files, files of their own | the chip's book (db018) and its spec rows |
 

@@ -265,7 +265,69 @@ Classified by the owner: every question below is labelled [Answered], [Project c
   observed direct CR35 bank writes require CR6A = 0 and the old-field mapping to be active after mode
   set. This is an external compatibility requirement; it prescribes no BIOS or caller routine.
 
-## Later milestones (not reviewed for milestones 1-4; does not cross)
+## Later milestones (outside milestones 1-4)
+
+The rows for the other functions and modes, the S3 mode numbers and the S3 OEM function 4F14h, which
+milestones 1-4 do not need. The S3M and OEM rows record observed behaviour of S3's BIOSes (*observed* strength).
+
+How the list is derived: the VBE 1.2 modes (VBE12 4) whose 60 Hz (VESA DMT) or 70 Hz (640x400, IBM)
+timing fits the Trio64's colour mode clock limits (CLK-1) and whose picture fits 4 MB at most. The
+Trio64 has no packed 24-bit mode (CLK-2), so the 16.8M modes store a pixel in 32 bits (T32/64 CR50
+bits 5-4 = 11b: "True color (24 bits/pixel) is handled by this setting, with the upper byte unused";
+colour mode 13, table 8-1).
+
+| Mode | Resolution | Memory model | Bits per pixel | Planes | BytesPerScanLine (default) | Picture bytes | Pixel clock | Colour mode (CR67 bits 7-4, T32/64 table 8-1) | Fits |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 100h | 640x400 | 04h packed | 8 | 1 | 640 | 256000 | 25.175 MHz (70 Hz) | 0 (0000b), limit 80 MHz | 1 MB |
+| 101h | 640x480 | 04h packed | 8 | 1 | 640 | 307200 | 25.175 MHz | 0, 80 MHz | 1 MB |
+| 102h | 800x600 | 03h planar | 4 | 4 | 100 | 60000 per plane | 40.000 MHz | VGA 16-colour path through the LUT, 80 MHz | 1 MB |
+| 103h | 800x600 | 04h packed | 8 | 1 | 800 | 480000 | 40.000 MHz | 0, 80 MHz | 1 MB |
+| 104h | 1024x768 | 03h planar | 4 | 4 | 128 | 98304 per plane | 65.000 MHz | as 102h, 80 MHz | 1 MB |
+| 105h | 1024x768 | 04h packed | 8 | 1 | 1024 | 786432 | 65.000 MHz | 0, 80 MHz | 1 MB |
+| 107h | 1280x1024 | 04h packed | 8 | 1 | 1280 | 1310720 | 108.000 MHz | 8 (0001b, two pixels per VCLK, VCLK 54 MHz, limit 67.5 MHz; CLK-3) | 2 MB |
+| 110h | 640x480 | 06h direct | 15 | 1 | 1280 | 614400 | 25.175 MHz | 9 (0011b), 80 MHz | 1 MB |
+| 111h | 640x480 | 06h direct | 16 | 1 | 1280 | 614400 | 25.175 MHz | 10 (0101b), 80 MHz | 1 MB |
+| 112h | 640x480 | 06h direct | 32 | 1 | 2560 | 1228800 | 25.175 MHz | 13 (1101b), 50 MHz | 2 MB |
+| 113h | 800x600 | 06h direct | 15 | 1 | 1600 | 960000 | 40.000 MHz | 9, 80 MHz | 1 MB |
+| 114h | 800x600 | 06h direct | 16 | 1 | 1600 | 960000 | 40.000 MHz | 10, 80 MHz | 1 MB |
+| 115h | 800x600 | 06h direct | 32 | 1 | 3200 | 1920000 | 40.000 MHz | 13, 50 MHz | 2 MB |
+| 116h | 1024x768 | 06h direct | 15 | 1 | 2048 | 1572864 | 65.000 MHz | 9, 80 MHz | 2 MB |
+| 117h | 1024x768 | 06h direct | 16 | 1 | 2048 | 1572864 | 65.000 MHz | 10, 80 MHz | 2 MB |
+
+Left out, with the reason: 106h (1280x1024x4, 108 MHz above the 80 MHz of the LUT path; clock doubling
+exists for 8 bpp only, CLK-1, CLK-3); 118h (1024x768x32, 65 MHz above the 50 MHz of colour mode 13);
+119h and 11Ah (1280x1024 at 15/16 bpp, 108 MHz above 80 MHz); 11Bh (1280x1024x32: 108 MHz above the
+50 MHz of colour mode 13, and 5 MB of video memory); 108h-10Ch (text;
+their rules are VBE-151 to VBE-162 and MODE-172 to MODE-176); 10Dh-10Fh (320x200 direct colour, which
+may be offered with a halved DCLK: open question 2, MODE-102 (all modes)). The planar modes 102h and 104h are
+in the list here; their register programming is not in [`spec-b-modeset.md`](spec-b-modeset.md) (its MQ-9). A lower refresh than 60 Hz or an interlaced timing is not used to bring a mode in
+([`fact-base/common/clean-room.md`](../../common/clean-room.md) "The parts of the clean ROM", scope of the first version: 60 Hz or more).
+
+
+### INT 10h AX=4F06h: set/get logical scan line length
+
+Registers (T32/64 11.4.1 "Offset", table 11-3; CR13, CR43, CR51): the line offset is a 10-bit value,
+CR13 bits 7-0 with CR51 bits 5-4 as bits 9-8 (CR43 bit 2 is an older bit 8, ignored when CR51 bits
+5-4 are not 00b); the distance in bytes between two lines is the offset times 8 in the enhanced
+(doubleword) mapping of the packed and direct modes (CR31 bit 3 = 1) and times 2 in the byte mode of
+the planar modes (as in mode 12h).
+
+
+### INT 10h AX=4F07h: set/get display start
+
+Registers (T32/64 CR0C, CR0D, CR31 bits 5-4, CR51 bits 1-0, CR69): the display start address is 20
+bits, CR0C (bits 15-8) and CR0D (bits 7-0) with CR69 bits 3-0 as bits 19-16 (CR31 bits 5-4 and CR51
+bits 1-0 are older forms of bits 17-16 and 19-18, ignored while CR69 bits 3-0 are not 0). Its unit is
+4 bytes in the packed and direct modes (doubleword mode, CR31 bit 3 = 1) and 1 byte of each plane in
+the planar modes (byte mode).
+
+
+### INT 10h AX=4F08h: set/get DAC palette control
+
+The Trio64's RAMDAC has three LUTs of 256 6-bit words feeding 8-bit DACs, and the palette ports
+(3C7h-3C9h) carry 6 bits per primary; no register selects an 8-bit LUT (T32/64 section 8, figure 8-1,
+14.7 3C7h/3C8h/3C9h, SR18, CR55: none has a width bit; table 4-3's 8 bits are the DAC converters,
+used by the LUT bypass of the direct colour modes).
 
 
 ### S3 mode numbers through INT 10h AH=00h
@@ -370,6 +432,21 @@ not (M7-DDC). A Trio64V2/DX on which no DDC level is found gives VBE-84's answer
 | VBE-125 | How the BIOS reaches MMFF20 in real mode: through the I/O port E8h when CR6F bit 2 = 0 and CR6F bit 1 = 0 (byte access, bits 4-0 as in MMFF20), or through the Trio64-type MMIO window, CR53 bits 4-3 = 10b with bit 5 = 0, where MMFF20 is at A0000h + FF20h (AFF20h; V+ table 15-1: "MMIO = Axxxx"). CR6F bits 2-1 are strapped (PD26-PD25) and read only; port E2h (CR6F bit 1 = 1) is not used, because the book does not give the bit positions of a byte access there (project design choice). The relocatable MMIO (the linear base plus 16 MB) is not used: it lies above 1 MB. SR09 bit 7 stays 0, so I/O access to the other registers keeps working | V+ 12.6, CR6F bits 2-1, MMFF20 ("can also be accessed at I/O ports E2H or E8H"), 15.3.1 and CR53 bits 5-3 (the A8000h-AFFFFh window, "the new LPB and Streams Processor registers are also accessible"), SR9 bit 7; V2 4.1 (CR6F bits 0 and 3 only changed, CR53 bits 4-3 only for the VL-Bus); project design choice (E8h or the window; no E2h) | must (an access path the books give), should (the choice) | not checked: the model decodes MMFF20 at the I/O port and in the MMIO window alike, so `vbe_ddc` passes with either path |
 | VBE-126 | Interrupts during 4F15h: when the caller called with IF = 1, interrupts are enabled between the accesses to the lines, and disabled, if at all, only within a single access (one read or write of MMFF20, together with opening and closing the MMIO window of VBE-125 around it). So while interrupts are enabled, the memory map a program sees is the mode's: the MMIO window is never open (CR53 as the mode set left it), and an interrupt handler that writes A8000h-AFFFFh in a graphics mode writes video memory. When the caller called with IF = 0 the call does not enable interrupts (VBE-4). While a program calls BL = 01h in a loop for at least 10 seconds, the tick count at 0040:006Ch is at most 2 ticks behind the real-time clock | project design choice (decision M7-DDC: "Interrupts are disabled, if at all, only within a single line access"; the tick bound); VBE-4; V+ 15.3.1 (the window takes A8000h-AFFFFh) | must | not checked: emu `--chip 775` checks the interrupt flag at every MMFF20 access and that the tick advances during BL = 01h (plan-milestones-6-10 milestone 7 "Emulator"); the card checks the tick |
 | VBE-127 | State after every 4F15h call, success or failure: both lines released (a stop condition sent if a transfer was started; MMFF20 bits 1-0 = 11b, or bit 4 = 0); CR53, SR09, SR0D, SR1C, CR5C, CR6F as found (SR0D and CR5C changed for the transfer by VBE-131 and VBE-114 included); the S3 locks and the index registers as found (CONV-8, CONV-9); CR40 bit 0 and CR66 bit 0 not changed (part A POST-59 would need the screen off or the retrace); the mode, the picture and video memory unchanged (milestone 7: 4F15h returns "without hanging and without disturbing the display") | [`fact-base/common/clean-room.md`](../../common/clean-room.md) milestone 7; CONV-8, CONV-9, VBE-5; V2 4.1 (CR40, CR66); I2C-bus specification (the stop condition); project design choice (the released lines) | must | partly: emu `vbe_ddc --chip 775` (both lines released, CR53 and CR6F as found); the index registers and the locks reported or not checked |
+
+### INT 10h AX=4F15h on a ViRGE (86C325)
+
+Written 26 December 2026 from the data book, not run on a card. Milestone 15 judges milestones 1 to 4 only, so
+its image passes without `4F15h`; these rows are for an image that offers it. "VG" cites the S3 ViRGE
+data book, DB019-B, August 1996. The serial port has the same bits as on the Trio64V+, so what
+differs is small: no LPB mode to test for, no use of the I/O form, and the engine's image transfer area in
+the open window. Only DDC2B is required.
+
+| ID | Rule | Source | Strength | Checked by |
+| --- | --- | --- | --- | --- |
+| VBE-147 | `4F15h` on a ViRGE: the general rows VBE-100 to VBE-106 hold as written, with SPCLK as SCL (MMFF20 bit 0 drives, bit 2 reads) and SPD as SDA (bit 1 drives, bit 3 reads), and bit 4 = 1 during the transfer. A line is driven low by writing 0 and released by writing 1. The chip needs no test of a mode, so VBE-110 does not apply. When no device acknowledges, or a line stays low, the answers are those of VBE-84 and decision DDC-NONE: BL = 00h AX = 004Fh, BX = 0000h; BL = 01h and above AX = 014Fh, nothing written at ES:DI | VG 12.6, 24 (MMFF20); chip-rules VG-DDC-1; VBE-84, VBE-100 to VBE-106; owner decision DDC-NONE | must | not checked on a card; the tools and the emulator know the chip since 26 December 2026 |
+| VBE-148 | Access to MMFF20: through the Trio64-type window at A000:FF20h, which every board has. For each single access the BIOS sets CR53 bits 4-3 = 10b and bit 5 = 0, reads or writes MMFF20 as an aligned 32-bit access, and puts CR53 back as found, with interrupts disabled for that access only (VBE-105, VBE-106). While the window is open nothing else touches A0000h-AFFFFh: a write to A0000h-A7FFFh would be an image transfer to the engine. SR09 bit 7 is 0 so that port access keeps working. The I/O form at E8h or E2h is not used and CR6F is neither read nor written, since the window needs no strap. CR40 bit 0 is left as found: the book ties it to the S3d registers, and MMFF20 is not one of them (part A open question 26 (i)) | VG 15.1.1, CR53, SR9, CR6F, B.4 (CR40 bit 0); chip-rules VG-DDC-2, VG-REG-1; part A POST-74; VBE-112; **project design choice** (the window and not the I/O port, one opening per access, 32-bit accesses) | must (CR53 as found after each access, nothing else in the open window), should (the rest) | not checked on a card; the tools and the emulator know the chip since 26 December 2026 |
+| VBE-149 | The board's part. During the transfer SRD bits 1-0 = 0 (feature connector off); part A POST-77 leaves them so, and when a program has set them VBE-131 holds for the ViRGE too: cleared before the first access, put back after the last. A switch in the DDC lines is a board input as in VBE-114: the build gives the CR5C bits 1-0 and the SR1C value that select DDC. Without that input the BIOS leaves CR5C and SR1C untouched. The project's ViRGE cards, two I-O DATA GA-PG3DX/PCI-1, need no input: their monitor answers with CR5C and SR1C as found, so the build gives none for them (part A open question 26 (i); the pin wiring is still to measure); no setting of a Trio64V+ board is taken over for them. On these cards SRD bit 1 = 1 stops the transfer as bit 0 = 1 does | VG 12.5, 12.6, SRD, SR1C, CR5C; chip-rules VG-DDC-3; VBE-114, VBE-131; **project design choice** (no default for an unknown board); **black-box observation** (SRD bit 1 on the GA-PG3DX/PCI-1) | must (SRD bits 1-0 = 0, no CR5C or SR1C write without the input) | card: DDCREAD on two GA-PG3DX/PCI-1 (#539, 28 December 2026), the EDID reads with SRD bits 1-0 = 00b only |
+| VBE-150 | State after every `4F15h` call on a ViRGE, success or failure: both lines released (MMFF20 bits 1-0 = 11b, or bit 4 = 0); CR53, SR09, SRD, SR1C, CR5C, CR6F and CR40 bit 0 as found; the S3 locks and the index registers as found (VBE-5, part A CONV-8); the mode, the picture and video memory unchanged. MMFF00 and MMFF08 are not written. When MMFF08 bit 24, set by a program, makes the chip hold SPCLK low, the bounded wait of VBE-104 ends the call as a failed transfer | VG 24 (MMFF00, MMFF08, MMFF20); chip-rules VG-DDC-4; VBE-5, VBE-104, VBE-113; part A CONV-8; **project design choice** (the released lines, MMFF08 left alone) | must | not checked on a card; the tools and the emulator know the chip since 26 December 2026 |
 
 ### Milestone 11: a 64 KB linear window behind the banked window
 

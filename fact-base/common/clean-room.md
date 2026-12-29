@@ -226,13 +226,14 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
 - **Distribution:** the project distributes only ROM images built from the clean sources in
   [reinvga/bios](https://github.com/reinvga/bios); no reference ROM and no patched ROM image is
   distributed.
-- **Scope: milestones 1-4 and 6-13; milestone 5 is dropped** (the
+- **Scope: milestones 1-4 and 6-15; milestone 5 is dropped** (the
   first four decided in #145, answering the review's F5; the monitor sense inserted as milestone 5 and dropped on
   24 November 2026; the DDC milestone 7 added in #117 as an idea and opened on 24 November 2026 together with
   milestones 8, 9 and 10; the decisions of that day are M5-DROP, M6-PASS, M7-DDC, M8-GAMES, M9-SAFE
   and M10-S3DRV; milestone 11 opened on 29 November 2026, M11-WINDOW; milestones 12 and 13 opened on
-  18 December 2026, M12-CHIPS and M13-AURORA, in
-  `docs/cleanroom/decisions-milestones-1-4.md`). All but milestones 7, 12 and 13 are judged on the DSP-3364P,
+  18 December 2026, M12-CHIPS and M13-AURORA; milestones 14 and 15 opened on 24 December 2026,
+  M14-VISION864 and M15-VIRGE, in
+  `docs/cleanroom/decisions-milestones-1-4.md`). All but milestones 7 and 12 to 15 are judged on the DSP-3364P,
   in a host from an Intel Pentium 75 to an AMD K6-400 (the project's target machines, recorded
   8 November 2026; performance reasoning for the ROMs assumes that range, not the 80486 of the
   VIDSPEED run), in order:
@@ -282,6 +283,9 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
      (03h, 80x25) is needed; the VESA text modes are outside this milestone. FreeDOS defects unrelated
      to the video BIOS do not add requirements to the clean ROM (M6-NOTOURS). What FreeDOS 1.4 asks of
      the video BIOS is in `fact-base/common/cleanroom/freedos-1.4.md`.
+
+     Passed and closed on 20 December 2026 (reported by the clean side, confirmed by the owner on
+     25 December 2026, M6-CLOSED).
   7. **Milestone 7: DDC (VBE 4F15h) with interrupts enabled between hardware accesses** (an idea from
      #117, opened 24 November 2026, M7-DDC). Reading a monitor's EDID must not stop BIOS timekeeping
      or lose serial input. The Trio64 has no DDC pins (the data book leaves the wiring to the board,
@@ -438,6 +442,34 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
      AV-ID-1). The chip rules the ROM needs for the CRT output are written and reviewed for this
      milestone; what else the chip adds to or removes from the Trio64V+ is open (S3 part A open
      question 24). The evidence as in milestone 12.
+  14. **Milestone 14: the Vision864** (opened 24 December 2026, M14-VISION864; worked on after milestones 11
+     to 13, M14-ORDER). The clean ROM is brought to the Vision864 (86C864, PCI 5333:88C0 or 5333:88C1,
+     V864 book) on a PCI card; the VL-Bus is outside the milestone. The card available to the project
+     has a socketed video ROM (M14-ROM), so the image goes into that socket as on the other cards; the card is named
+     here when it is at hand. On that card, with a colour CRT monitor, in a host of the target range
+     above, the milestone passes when milestones 1 to 4 pass on it as they are written for the
+     DSP-3364P (M14-PASS): the card posts with the POST text legible (1); MS-DOS 6.22 boots and EDIT,
+     `DIR /P`, `DIR /W`, MORE and CTMOUSE work as milestone 2 asks (2); Superscape 3D Bench 1.0c runs
+     (3); Chris's 3D Benchmark runs in its 320x200 and its 640x480 VESA mode (4).
+
+     Unlike the Trio64, the chip has neither a RAMDAC nor a clock synthesizer of its own: both are
+     parts of the card (V864 8.2, 8.3). The milestone asks for the RAMDAC and the clock chip of the
+     project's card only. The image's PCI data structure carries the device ID the card answers with;
+     whether it shares its source with the other chips' images is the clean side's choice. The chip
+     rules the ROM needs are written and reviewed for this milestone; what else differs from the
+     Trio64 is open (S3 part A open question 25). The evidence is a dated checklist (the card, its
+     RAMDAC and clock chip, the ROM and its version, the host, each check of milestones 1 to 4 passed
+     or failed) and the VGALOG recordings the checks make.
+  15. **Milestone 15: the ViRGE** (opened 24 December 2026, M15-VIRGE; the clean side may take
+     it before milestones 11 to 14, M15-ORDER). The clean ROM is brought to the ViRGE (86C325, PCI 5333:5631, ViRGE book DB019-B).
+     The later chips of that name (ViRGE/VX, ViRGE/DX and /GX, ViRGE/GX2, ViRGE/MX) are outside the
+     milestone. The card available to the project has a socketed video ROM (M14-ROM); it is named here
+     when it is at hand. The milestone passes when milestones 1 to 4 pass on that card as milestone 14
+     asks of the Vision864 (M14-PASS), with the monitor and the host as there. No 3D function, Streams
+     Processor or video function of the chip is judged. The image carries device ID 5631h. The chip
+     rules the ROM needs are written and reviewed for this milestone; what else the chip adds to or
+     removes from the Trio64V+ is open (S3 part A open question 26). The evidence as in milestone 14,
+     without the RAMDAC and the clock chip, which are inside the ViRGE.
 
   Milestone 3 needs only standard VGA: mode 13h and the DAC block load AX=1012h. Milestone 4 is the
   first that needs VBE: VESA mode 101h (640x480 in 256 colours, banked; recorded on a card on
@@ -463,11 +495,11 @@ how the decision was reached (`docs/clean-room-archive.md`, "Scope, base and lic
   with the clean ROM under the conditions of "Group B" below (VGALOG inside the virtual machine, or
   an emulator trace). Those traces are the clean side's own records and need no review. The pass
   conditions above are the requirement, and the pass runs are made on the card.
-- **Scope of the leak review:** a clean-room implementation of milestones 1-4 and 6-13 (milestone 5 is
+- **Scope of the leak review:** a clean-room implementation of milestones 1-4 and 6-15 (milestone 5 is
   dropped). What has crossed so far covers milestones 1-4, the first milestone set for the clean side
-  (decision of 15 November 2026, #200). The rules of milestone 6 are written but not reviewed, and
-  cross when a review clears them ([`fact-base/common/cleanroom/allowlist.md`](cleanroom/allowlist.md) "Not
-  cleared"); milestones 7 to 10, 12 and 13 cross first as the pass conditions above, and their rules and
+  (decision of 15 November 2026, #200). The rules of milestone 6 are written and match milestones
+  1-4, but on a different DOS version, and cross when a review clears them ([`fact-base/common/cleanroom/allowlist.md`](cleanroom/allowlist.md) "Not
+  cleared"); milestones 7 to 10 and 12 to 15 cross first as the pass conditions above, and their rules and
   contracts are written and reviewed as they are recorded (`docs/cleanroom/LEAK-REVIEW.md` "Scope of
   this review").
 
@@ -644,6 +676,7 @@ maps the upper half, #78). Optional later: a 64 KB linear window for the banked 
   | Source | Licence | Use |
   | --- | --- | --- |
   | SeaBIOS and SeaVGABIOS (the comparison implementation, the upstream SeaBIOS source) | LGPLv3 | Group A ("Rules for the open-source BIOSes and emulators" above): spec writers only. The PCI option ROM call (AX = bus, device and function) and the "PCIR" data structure its build script writes; the standard INT 10h functions and IBM's parameter tables; facts only, no code goes into the ROM (owner decision) |
+  | OpenRadeonBIOS (sourceforge.net/projects/openradeonbios, 2013) | LGPL 2 or later (the VGA and VBE files, from the Bochs VGABios), GPL 2 (the Radeon files) | Group A ("Rules for the open-source BIOSes and emulators" above), not used: the clean side does not read its source. A video BIOS for AtomBIOS Radeon cards; it has no S3 content, and its build takes tables from the card's original video ROM (condition 3) |
   | DOSBox-X (`src/hardware/vga_s3.cpp`, `src/ints/int10_vesa.cpp`, `int10_modes.cpp`) | GPL 2 or later (file headers) | `int10*.cpp` is Group A and `vga_s3.cpp` Group B ("Rules for the open-source BIOSes and emulators" above). The emulator to read first (owner decision): cross-check of the S3 PLL formula, CR67 and the high-colour modes, the S3 mode numbers and the VBE functions. Closer to our chips than DOSBox Staging: it models the Vision864, Trio32/Trio64 and Trio64V+ as separate cards (CR2E 11h for the Trio64, revision 40h for the Trio64V+) and cites the Vision864 and Trio32/Trio64 data books in its comments; condition 3 for its mode tables |
   | DOSBox Staging (`src/hardware/video/vga_s3.cpp`, `src/ints/int10_vesa.cpp`, `int10_modes.cpp`) | GPL 2 or later (SPDX header) | `int10*.cpp` is Group A and `vga_s3.cpp` Group B ("Rules for the open-source BIOSes and emulators" above). Lower tier: read only where DOSBox-X says nothing. Cross-check of the S3 PLL formula, CR67 and the high-colour modes, the S3 mode numbers and the VBE functions; condition 3 for its mode tables |
   | X.Org server `hw/xfree86/common/vesamodes` | XFree86 Project licence (MIT style) | 34 modelines "distilled from" VESA DMT 1.0 Rev. 0.8 (1998): pixel clock, horizontal and vertical totals, sync positions and polarities, for example 640x480 at 60 Hz (25.175 MHz, 800 x 525), 800x600 at 60 Hz (40 MHz, 1056 x 628), 1024x768 at 60 Hz (65 MHz, 1344 x 806). A stand-in for DMT until DMT itself is at hand |

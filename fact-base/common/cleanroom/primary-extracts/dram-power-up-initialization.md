@@ -15,14 +15,15 @@ conflict. Every source is a public manufacturer data sheet; nothing here comes f
 | Hitachi HM514260A/AL | 256K x 16, fast page | 100 µs | at least 8 RAS-only refresh or CBR refresh cycles (8 CBR with the internal refresh counter) | not stated | 512 cycles / 8 ms (L version 128 ms) |
 | Mitsubishi M5M44260CJ | 256K x 16, fast page | 500 µs | at least 8 RAS-only refresh or CBR refresh cycles; RAS may be cycled during the pause | 8 cycles after more than 8.2 ms of RAS inactivity | 512 cycles / 8.2 ms (self refresh -S versions 128 ms) |
 | Toshiba TC514256AP/AJ/AZ | 256K x 4, fast page | 200 µs | 8 RAS cycles (8 CBR cycles with the internal refresh counter) | not stated | 512 cycles / 8 ms |
-| Mosel Vitelic V53C16256H | 256K x 16, fast page | 200 µs | at least 8 cycles of any kind that contain a RAS clock | 8 cycles after a gap without clocks longer than the refresh interval | 512 cycles / 8 ms |
-| Mosel Vitelic V53C16258H | 256K x 16, EDO | 200 µs | at least 8 cycles of any kind that contain a RAS clock | 8 cycles after a gap without clocks longer than the refresh interval | 512 cycles / 8 ms |
+| Mosel Vitelic V53C16256H | 256K x 16, fast page | 200 µs | at least 8 cycles of any kind that contain a RAS clock | a 200 µs pause and 8 cycles after a gap without clocks longer than the refresh interval (Note 17) | 512 cycles / 8 ms |
+| Mosel Vitelic V53C16258H | 256K x 16, EDO | 200 µs | at least 8 cycles of any kind that contain a RAS clock | a 200 µs pause and 8 cycles after a gap without clocks longer than the refresh interval (Note 17) | 512 cycles / 8 ms |
 
 CBR is CAS-before-RAS refresh. The longest pause any fitted part requires is the Mitsubishi
 M5M44260CJ's 500 µs; a single power-up requirement that holds for every card must use at least that
 figure and at least eight RAS-containing cycles that are also refresh cycles of a kind every sheet
 accepts (RAS-only refresh or CBR refresh; CBR also satisfies the two sheets that name it for the
-internal counter).
+internal counter). After a gap without refresh longer than 8 ms, the same holds with a pause of at
+least 200 µs (the Vitelic sheets' Note 17) before the eight cycles.
 
 ## Hitachi HM514260A/AL, HM51S4260A/AL series
 
@@ -135,6 +136,8 @@ horizontal blanking, at the programmed count per line; a count of 0 issues none.
   for every fitted part therefore uses refresh cycles, not ordinary reads or writes alone.
 - Only the Mitsubishi sheet says RAS may be cycled during the pause; the others are silent on it.
 - Only the Mitsubishi and Vitelic sheets repeat the eight cycles after a gap without RAS; the
-  Hitachi and Toshiba sheets state the rule for power-up only.
+  Hitachi and Toshiba sheets state the rule for power-up only. The Vitelic sheets' Note 17 also asks
+  for a 200 µs pause before those eight cycles (their Power-On sections name the eight cycles only);
+  the Mitsubishi sheet asks for the cycles alone.
 - None of the DRAM sheets says how a memory controller produces the cycles; the Trio64 data book
   section above does. Initialization cycles are not memory-test results.
