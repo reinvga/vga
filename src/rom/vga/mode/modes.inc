@@ -86,8 +86,8 @@ ST_PAGES4   equ 0x02
 ST_PAGES8   equ 0x03
 ; Modes 00h-03h at 200 lines are entries 00h-03h (8x8 cells, Ferraro Table 9.6 with its errata,
 ; TAB-31; vgaparm.py text200). Mode 07h at 350 lines is entry 07h (720x350, 9x14 cells; vgaparm.py builds it);
-; 07h has no 200-line form (MODE-3, B12.30-4); with the 200-line choice it is set at 400 lines
-; (project choice: 400 is the VGA default, MODE-3). A
+; 07h has no 200-line form (MODE-3, B12.30-4); with the 200-line choice it is set at 350 lines,
+; and the choice stays for the next 00h-03h (B12.30-5; at 400 lines before issue #552). A
 ; graphics mode has one entry whatever the scan line choice (MODE-13), so all three columns
 ; name it: 0Fh and 10h use entries 11h and 12h, those of a VGA with more than 64 KB, and 11h
 ; uses 1Ah (TAB-15). The CGA copies of 00h-07h are those of BDA-10 and BDA-11; 0Dh-13h have
@@ -101,7 +101,7 @@ std_modes:
         db 0x04, 0x04, 0x04, 0x04, 0x2A, 0x30, TM_CGA | TM_CGA_DAC, ST_COL4 | ST_200 | ST_PAGES1     ; 320x200
         db 0x05, 0x05, 0x05, 0x05, 0x2E, 0x30, TM_CGA | TM_CGA_DAC, ST_COL4 | ST_200 | ST_PAGES1     ; 320x200
         db 0x06, 0x06, 0x06, 0x06, 0x1E, 0x3F, TM_CGA | TM_CGA_DAC, ST_COL2 | ST_200 | ST_PAGES1     ; 640x200
-        db 0x07, 0x19, 0x07, 0x19, 0x29, 0x30, TM_MONO, ST_MONO | ST_PAGES8
+        db 0x07, 0x19, 0x07, 0x07, 0x29, 0x30, TM_MONO, ST_MONO | ST_PAGES8
         times 5 db 0xFF, 0, 0, 0, 0, 0, 0, 0                                            ; 08h-0Ch: none
         db 0x0D, 0x0D, 0x0D, 0x0D, 0x00, 0x00, TM_PLANAR | TM_CGA_DAC, ST_COL16 | ST_200 | ST_PAGES8 ; 320x200
         db 0x0E, 0x0E, 0x0E, 0x0E, 0x00, 0x00, TM_PLANAR | TM_CGA_DAC, ST_COL16 | ST_200 | ST_PAGES4 ; 640x200
