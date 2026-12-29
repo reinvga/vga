@@ -296,7 +296,10 @@ showone: mov si,mtab
         ret
 
 ; ---------------------------------------------------------------- pattern drawing
-; textfill: checker of 0xDB/space on the text segment, cursor hidden. Uses the BDA columns/rows.
+%include "rownums.inc"
+
+; textfill: checker of 0xDB/space on the text segment, in the frame (tframe), cursor hidden. Uses the BDA
+; columns/rows.
 textfill: push ds
         push es
         mov ax,0x0100                   ; hide the cursor
@@ -330,7 +333,52 @@ textfill: push ds
         inc dx
         cmp dx,bx
         jb .trow
+        call tframe
+        mov es,[tseg]                   ; no number on row 12: the info box, 36 of the 40 columns, would
+        xor eax,eax                     ; cover half of it
+        mov [es:(12*40+1)*2],eax
+        mov [es:(12*40+37)*2],eax
         pop es
+        ret
+
+; tframe: the edge of the text screen: a white full block (DBh, 0Fh) on every edge cell, and the row
+; numbers inside its ends (rownums.inc). Uses the BDA columns/rows. Clobbers AX, BX, CX, DX, SI, DI.
+tframe: push ds
+        push es
+        mov es,[tseg]
+        push word 0x0040
+        pop ds
+        mov cx,[0x004A]                 ; columns
+        movzx bx,byte [0x0084]
+        pop ax                          ; ES again, below DS on the stack
+        pop ds
+        push ax
+        mov si,cx
+        add si,si                       ; bytes a row
+        cld
+        xor di,di
+        call .line                      ; the first row
+        mov ax,bx
+        mul si
+        mov di,ax
+        call .line                      ; the last row
+        inc bx                          ; rows
+        push bx
+        xor di,di
+        mov ax,0x0FDB
+.side:  mov [es:di],ax
+        add di,si
+        mov [es:di-2],ax
+        dec bx
+        jnz .side
+        pop bx
+        call rownums
+        pop es
+        ret
+.line:  push cx
+        mov ax,0x0FDB
+        rep stosw
+        pop cx
         ret
 
 ; chart: modes 02h, 03h (colour) and 07h (monochrome), the attribute chart on the text segment (the header).
@@ -350,6 +398,7 @@ chart:  push es
         mov ax,0x0720
         mov cx,80*25
         rep stosw
+        call tframe
         mov si,btexts                   ; the fixed text of every chart
         call .txts
         cmp word [xres],720             ; the ninth dot: only with 9-dot characters
@@ -361,7 +410,7 @@ chart:  push es
         cmp byte [noblink],1
         jne .h
         mov si,s_boff
-.h:     mov dx,0x012A
+.h:     mov dx,0x022A
         mov bl,0x07
         call wtextm
         cmp byte [mode],0x07
@@ -369,26 +418,26 @@ chart:  push es
         mov si,ctexts
         call .txts
         mov byte [mattr],0              ; 00h-7Fh, then 80h-FFh
-        mov dx,0x0205
+        mov dx,0x0305
         call .grid
-        mov dx,0x022A
+        mov dx,0x032A
         call .grid
         jmp .ad
 .mono:  mov si,mtexts
         call .txts
         mov si,mattrs                   ; the attributes: value, name
-        mov dh,2                        ; the row
+        mov dh,3                        ; the row
 .a:     lodsb
         cmp al,0xFF
         je .ad
         mov [mattr],al
-        mov dl,2
+        mov dl,5
         call .num                       ; "07h"
-        mov dl,6
+        mov dl,9
         mov bl,0x07
         call wtextm                     ; the name; SI = the next entry
         push si
-        mov dl,26
+        mov dl,27
         call .smp
         or byte [mattr],0x80
         mov dl,42
@@ -1759,26 +1808,26 @@ s_of    db ' of ',0
 s_close db ')',0
 
 ; the charts: column, row, text, 0; FFh ends the list
-mtexts  db 2,0,'Monochrome attributes, mode 07h',0
-        db 2,1,'Attribute',0
-        db 26,1,'Bit 7 = 0',0
+mtexts  db 5,1,'Monochrome attributes, mode 07h',0
+        db 5,2,'Attribute',0
+        db 27,2,'Bit 7 = 0',0
         db 0xFF,0xFF
-ctexts  db 2,0,'Colour attributes, each as its hex value',0
-        db 5,1,'Bit 7 = 0',0
+ctexts  db 5,1,'Colour attributes, each as its hex value',0
+        db 5,2,'Bit 7 = 0',0
         db 0xFF,0xFF
-ntexts  db 2,15,'C4h, CDh and DBh join (C0h-DFh: the ninth dot repeats the eighth):',0
-        db 2,18,'5Fh does not (the ninth dot is background):',0
+ntexts  db 5,15,'C4h, CDh and DBh join (C0h-DFh: the ninth dot repeats the eighth):',0
+        db 5,18,'5Fh does not (the ninth dot is background):',0
         db 0xFF,0xFF
-btexts  db 2,21,'The cursor, in the shape the BIOS set, blinks here: [ ]',0
+btexts  db 5,21,'The cursor, in the shape the BIOS set, blinks here: [ ]',0
         db 0xFF,0xFF
-MCUR    equ 21*256+55                   ; row and column of the cell between the last two brackets
+MCUR    equ 21*256+58                   ; row and column of the cell between the last two brackets
 s_bon   db 'Bit 7 = 1: blinking',0
 s_boff  db 'Bit 7 = 1: bright background (/B)',0
 ; the attributes, bit 7 = 0: value, name; FFh ends the list
 mattrs  db 0x07,'normal',0
         db 0x0F,'bright',0
         db 0x01,'underlined',0
-        db 0x09,'bright, underlined',0
+        db 0x09,'bright underlined',0
         db 0x70,'reverse',0
         db 0x00,'invisible',0
         db 0x08,'DAC entry 10h',0
@@ -1789,7 +1838,7 @@ SMPLEN  equ $-s_smp
         db 0
 s_br2   db ']',0
 ; the ninth dot rows: character, offset in the text segment; 0 ends the list
-mruns   dw 0xC4,(16*80+2)*2, 0xCD,(16*80+26)*2, 0xDB,(16*80+50)*2, 0x5F,(19*80+2)*2, 0
+mruns   dw 0xC4,(16*80+5)*2, 0xCD,(16*80+29)*2, 0xDB,(16*80+53)*2, 0x5F,(19*80+5)*2, 0
 noblink db 0
 mattr   db 0                            ; chart: the attribute of the row or cell
 %if SCANSEL = 1

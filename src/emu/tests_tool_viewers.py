@@ -22,7 +22,7 @@ Tests
       VBESHOW in each VESA text mode 108h-10Ch, one check each (tool.vbeshow.text_modes.<mode>h): exit
       code 0, the result line (columns x rows x 4 text, the rate within 0.5 % of VBE12_MODES,
       the total lines), three D:INF lines and, while VBESHOW waits for its key, the white
-      frame, every attribute byte as its hex digits, the column ruler, the cursor in its brackets
+      frame, the row numbers, every attribute byte as its hex digits, the column ruler, the cursor in its brackets
       in the mode set's shape, blinking on and the info box in the text buffer
   tool.vbeshow.text_refused
       VBESHOW 109 with a changed 4F01h block: under 80x25, another memory model and a window that
@@ -54,9 +54,10 @@ Tests
       resolutions, 0040:0088h-0089h as before the run, a mode of another tool refused
   tool.stdshow.charts
       The attribute charts read while shown, one sub-check per mode: VGASHOW and EGASHOW 02h, 03h and 07h,
-      CGASHOW 02h and 03h, each with and without /B: every attribute (02h, 03h) or the seven samples with
+      CGASHOW 02h and 03h, each with and without /B: the white frame and the row numbers, every attribute (02h, 03h) or the seven samples with
       bit 7 clear and set (07h), the ninth dot runs in the 720 pixel modes and nothing there in the
-      others, the cursor in its brackets in the mode set's shape, AR10 bit 3 (0 with /B), the info box
+      others, the cursor in its brackets in the mode set's shape, AR10 bit 3 (0 with /B), the info box;
+      and 00h and 01h: the frame, the row numbers, the checker and the info box
   tool.stdshow.picture
       CGASHOW, EGASHOW and VGASHOW in each graphics mode drawn by gfxfill, 04h-06h and 0Dh-12h
       (issues #164, #167, #246): the bars are in the mode's frame (B8000h in 04h-06h, its odd lines
@@ -204,6 +205,25 @@ def cursor_shape(c: Ctx, ax: int, bx: int = 0, lines: int | None = None) -> tupl
     return m.r['crtc'].get(0x0A, 0), m.r['crtc'].get(0x0B, 0)
 
 
+def frame_errors(text: bytes, cols: int, rows: int, skip: tuple[int, ...] = ()) -> list[str]:
+    """The edge of a text picture: white full blocks (DBh, 0Fh) on every edge cell and, inside both ends of
+    each row, its number as two digits, in 07h, in the first and last row in 70h. skip: rows whose
+    number something else covers."""
+    def cells(row: int, col: int, n: int) -> bytes:
+        return text[(row * cols + col) * 2:(row * cols + col + n) * 2]
+    bad = []
+    for y in range(rows):
+        edge = y in (0, rows - 1)
+        num = b''.join(bytes((ord(d), 0x70 if edge else 0x07)) for d in '%02d' % y)
+        if y not in skip and not cells(y, 1, 2) == cells(y, cols - 3, 2) == num:
+            bad.append('row %d is numbered %s and %s' % (y, cells(y, 1, 2).hex(), cells(y, cols - 3, 2).hex()))
+        if cells(y, 0, 1) != b'\xDB\x0F' or cells(y, cols - 1, 1) != b'\xDB\x0F':
+            bad.append('row %d: no frame at an end' % y)
+        if edge and cells(y, 3, cols - 6) != b'\xDB\x0F' * (cols - 6):
+            bad.append('row %d is not a full edge' % y)
+    return ['frame: %s' % bad[:4]] if bad else []
+
+
 def attribute_errors(text: bytes, cols: int, row: int) -> list[str]:
     """The attribute blocks of VBESHOW and VGASHOW: every value 00h-FFh as its two hex digits in that
     attribute, 8 rows of 16 from row on, at column 5 (bit 7 = 0) and at column 42 (bit 7 = 1)."""
@@ -238,7 +258,7 @@ def vbeshow_text_errors(c: Ctx, com: bytes, mode: int) -> list[str]:
     """What is wrong with "VBESHOW <mode> /S /V" in a VESA text mode: the run (exit code 0), the result
     line (the mode, columns x rows x 4 text, the rate within 0.5 % of the VBE12_MODES timing, its
     total lines), the three D:INF lines and the picture in the text buffer while VBESHOW waits for its
-    key: the white frame (DBh, 0Fh) on every edge cell, the attribute blocks from row 3, the ruler on
+    key: the white frame and the row numbers (frame_errors), the attribute blocks from row 3, the ruler on
     row 15 (the tens digit at every tenth column), the cursor (cursor_errors) and the info lines."""
     cols, rows, _, _, tim, _ = VBE12_MODES[mode]
     m = c.machine()
@@ -271,9 +291,7 @@ def vbeshow_text_errors(c: Ctx, com: bytes, mode: int) -> list[str]:
 
     def cell(y: int, x: int) -> int:
         return int(s[2 * (y * cols + x)]) | int(s[2 * (y * cols + x) + 1]) << 8
-    edge = [(y, x) for y in range(rows) for x in range(cols) if y in (0, rows - 1) or x in (0, cols - 1)]
-    bad = ['%d,%d=%04X' % (y, x, cell(y, x)) for y, x in edge if cell(y, x) != 0x0FDB]
-    err += ['frame cells %s' % bad[:4]] if bad else []
+    err += frame_errors(s, cols, rows, (15,))           # the ruler takes row 15
     err += attribute_errors(s, cols, 3) + cur
     ruler = bytes(cell(15, x) & 0xFF for x in range(1, cols - 1)).decode('latin1')
     if ruler != ''.join('.' if x % 10 else str(x // 10 % 10) for x in range(1, cols - 1)):
@@ -619,20 +637,39 @@ def stdshow_chart_errors(c: Ctx, tool: str, tail: str) -> list[str]:
 
     def cells(row: int, col: int, n: int) -> bytes:
         return s[(row * 80 + col) * 2:(row * 80 + col + n) * 2]
+    err += frame_errors(s, 80, 25)
     if mode != 7:
-        err += attribute_errors(s, 80, 2)
+        err += attribute_errors(s, 80, 3)
     for k, at in enumerate(ATTR_SAMPLES if mode == 7 else ()):
-        for col, a in ((26, at), (47, at | 0x80)):
+        for col, a in ((27, at), (47, at | 0x80)):
             want = b'[\x07' + b''.join(bytes((ch, a)) for ch in b'Sample gjpqy') + b']\x07'
-            if cells(2 + k, col, 14) != want:
-                err.append('the sample of attribute %02Xh is %s' % (a, cells(2 + k, col, 14).hex()))
-    for ch, row, col in ((0xC4, 16, 2), (0xCD, 16, 26), (0xDB, 16, 50), (0x5F, 19, 2)):
+            if cells(3 + k, col, 14) != want:
+                err.append('the sample of attribute %02Xh is %s' % (a, cells(3 + k, col, 14).hex()))
+    for ch, row, col in ((0xC4, 16, 5), (0xCD, 16, 29), (0xDB, 16, 53), (0x5F, 19, 5)):
         run = bytes((ch, 7)) * 20 if res.startswith('720') else b' \x07' * 20
         if cells(row, col - 1, 22) != b' \x07' + run + b' \x07':
             err.append('row %d: not %s: %s' % (row, '20 characters %02Xh' % ch if res.startswith('720') else 'empty',
                                                cells(row, col - 1, 22)[::2].hex()))
     if (b'Mode %02Xh  %s ' % (mode, res.encode())) not in cells(11, 0, 80)[::2]:
         err.append('no info box: %r' % cells(11, 0, 80)[::2])
+    return err
+
+
+def stdshow_checker_errors(c: Ctx, tool: str, mode: int) -> list[str]:
+    """What is wrong with the 40-column text picture (00h, 01h) of a viewer: the frame and the row numbers
+    (frame_errors; none on row 12, the info box), blocks and spaces alone inside, the info box."""
+    m = c.machine()
+    snap: list[bytes] = []
+    m.on_key = lambda: snap.append(m.mem(0xB8000, 2000))
+    r = m.run_com(c.tool(tool + '.COM'), '%02X' % mode)
+    if r.exit != ('exit', 0) or not snap:
+        return ['ended with %s, %d key waits' % (r.exit, len(snap))]
+    err = frame_errors(snap[0], 40, 25, (12,))
+    rows = [snap[0][y * 80:y * 80 + 80:2] for y in range(25)]
+    if any(set(rows[y][3:37]) != {0x20, 0xDB} for y in range(1, 24) if y not in (11, 12, 13)):
+        err.append('the checker is not blocks and spaces')
+    if b'Mode %02Xh' % mode not in rows[11] or b' lines total' not in rows[12] or (rows[12][1], rows[12][38]) != (0, 0):
+        err.append('info box %r' % rows[11:14])
     return err
 
 
@@ -646,7 +683,10 @@ def t_stdshow_charts(c: Ctx) -> str:
                    for e in stdshow_chart_errors(c, tool, tail)]
             c.sub('tool.stdshow.charts.%s_%02xh' % (tool.lower(), mode), 'FAIL' if err else 'PASS', '; '.join(err))
             n += 2
-    return '%d charts' % n
+        for m40 in (0, 1):
+            err = stdshow_checker_errors(c, tool, m40)
+            c.sub('tool.stdshow.charts.%s_%02xh' % (tool.lower(), m40), 'FAIL' if err else 'PASS', '; '.join(err))
+    return '%d charts, and the checker of 00h and 01h' % n
 
 
 def t_egashow(c: Ctx) -> None:
