@@ -21,11 +21,14 @@
 ;                          version, the ROM version, every INT 10h call (AH=12h BL=30h and
 ;                          AH=00h for each mode), registers and per-frame timer counts
 ;   /S                     silent: no key waits (batch runs, the emulator)
+;   /B                     modes 02h, 03h and 07h with blinking off (AX=1003h BL=00h): attribute bit 7
+;                          then selects the bright backgrounds instead of blinking
 ;   /H, /?, /HELP          parameter list
 ;   A mode the tool does not show ends with exit 1 and "not one of the modes EGASHOW shows".
 ;
 ; The test pattern and what to expect
-;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
+;   Text modes 00h and 01h: a large checker of 0xDB and space on the text segment, cursor hidden.
+;   Modes 02h, 03h and 07h: the attribute chart, below. Graphics
 ;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:
 ;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
 ;   GR06 and GR08 left as the mode set made them. On top of the pattern, centred, an info box with three lines: the mode with resolution and colour
@@ -41,6 +44,12 @@
 ;   31.5 kHz 449 lines total; 00h/01h 320x350x16 text, 02h/03h 640x350x16 text, 07h 720x350x2 text
 ;   (measured at 3B4h/3BAh), 0Dh 320x200x16, 0Eh 640x200x16, 0Fh 640x350x2 (mono, 3B4h/3BAh),
 ;   10h 640x350x16 graphics.
+;   Modes 02h and 03h, the colour chart: every attribute byte as its two hex digits, in that attribute, as
+;   in VGASHOW (its header says what to expect), but with no ninth dot rows: the characters are 8 dots
+;   wide. The right half (bit 7 set) blinks, or with /B has the bright backgrounds; the cursor blinks
+;   between the last two brackets, in the shape the BIOS set.
+;   Mode 07h, the monochrome chart: as in VGASHOW, with the ninth dot rows (9x14 cells).
+;   Blinking: use one mode or /A, since /R is too short to see it.
 ;
 ; Emulator test (src/emu/tests.py t_egashow, stdshow_check): /R /S /V runs through the 9 modes
 ; without keys, each with its IBM resolution, 70 Hz (within 0.5 Hz) and 449 lines total;

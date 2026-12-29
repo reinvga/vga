@@ -419,12 +419,13 @@ VGASHOW /R [/S]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 VGASHOW /I [/S]         interactive: arrows select a mode, Enter shows it, Esc quits
 ```
 
-EGASHOW and CGASHOW take the same options, but `/B`.
+EGASHOW and CGASHOW take the same options.
 
-VGASHOW shows an attribute chart in 02h, 03h and 07h in place of the checker: every attribute byte as
+All three show an attribute chart in 02h and 03h, and VGASHOW and EGASHOW in 07h, in place of the checker: every attribute byte as
 its hex digits in 02h and 03h, seven monochrome attributes with a sample text in 07h, both with bit 7
-clear and set, runs of characters that join through the ninth dot (C4h, CDh, DBh) and one that does not
-(5Fh), and the cursor in the shape the BIOS set. Blinking, the underline and the ninth dot are for the
+clear and set, the cursor in the shape the BIOS set and, where the characters are 9
+dots wide (VGASHOW, and EGASHOW 07h), runs of characters that join through the ninth dot (C4h, CDh,
+DBh) and one that does not (5Fh). Blinking, the underline and the ninth dot are for the
 eye on a card: use `VGASHOW 07` or `/A`, since `/R` is too short. EGASHOW shows 0Fh as four bars, its pixel
 values 0 black, 1 normal, 4 blinking and 5 bright. The tools' headers say what to expect.
 
@@ -432,7 +433,7 @@ values 0 black, 1 normal, 4 blinking and 5 bright. The tools' headers say what t
 | --- | --- |
 | `mode` | the mode to show, in hex (`0D`, `0x0D`, `0Dh`) |
 | `/A`, `/R`, `/I` | as in VBESHOW |
-| `/B` | VGASHOW only: 02h, 03h and 07h with blinking off (AX=1003h BL=00h), so attribute bit 7 selects the bright backgrounds |
+| `/B` | the charts of 02h, 03h and 07h with blinking off (AX=1003h BL=00h), so attribute bit 7 selects the bright backgrounds |
 | `/V` | debug log in `VGASHOW.DBG` (`EGASHOW.DBG`, `CGASHOW.DBG`): the ROM version, the BIOS calls, registers and timing |
 | `/S` | silent: no key waits |
 | `/H`, `/?`, `/HELP` | the help |
