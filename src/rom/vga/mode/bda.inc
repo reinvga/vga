@@ -46,11 +46,11 @@ mode_bda:
         or byte [BDA_VIDEO_CTL], VIDEO_CTL_MONO                 ;   MONO-BIT; no monitor sense)
         mov al, 0x30
 .equip: or [BDA_EQUIPMENT], al
-        test byte [cs:di+TM_FLAGS], TM_GRAPHICS
-        jz .done
+        mov bh, 8                       ; INT 43h in a text mode = the ROM 8x8 font, as after
+        test byte [cs:di+TM_FLAGS], TM_GRAPHICS         ;   POST (TAB-35; VBE-158 for the VESA
+        jz .font                                        ;   text modes; issue #551)
         mov bh, [es:si+PT_CHAR_HEIGHT]  ; a graphics mode: INT 43h = the ROM font of the cell
-        call rom_font                   ;   height, 8x16 in 11h and 12h, 8x14 in 0Fh and 10h,
+.font:  call rom_font                   ;   height, 8x16 in 11h and 12h, 8x14 in 0Fh and 10h,
         mov dx, ROMSEG                  ;   8x8 in the others (B00-16); AH=09h draws from it
-        mov di, VEC_INT43               ;   (vga/gfx/gfx.inc)
-        call set_vector
-.done:  ret
+        mov di, VEC_INT43               ;   (vga/gfx/gfx.inc). INT 1Fh stays (TAB-35)
+        jmp set_vector
