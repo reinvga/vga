@@ -4,8 +4,8 @@
 ;   Finds freezes and errors that depend on which mode came before, for which the other tools, with
 ;   their fixed order, get one try a run. The case it was written for is issue #585: two Trio64V+ cards
 ;   froze now and then in the change from mode 03h at 200 lines to mode 04h (CGASHOW in RUNTESTS).
-;   Only documented BIOS calls set the modes (AH=12h BL=30h, AH=00h, AX=4F02h); no register is written
-;   with a random value, so the monitor gets no timing that the ROM does not have.
+;   Only documented BIOS calls set the modes (AH=12h BL=30h, AH=00h, AX=4F02h); no timing register is
+;   written, so the monitor gets no timing that the ROM does not have.
 ;
 ;   It runs only with our own ROM in the card (romid.inc): what a card does under its own BIOS is
 ;   not measured on the clean side (AGENTS.md, "Cleanroom implementation").
@@ -21,17 +21,20 @@
 ;      in a planar mode plane 0), unless the set kept it
 ;   5  fills that memory with a random pattern (text: characters and attributes), then waits 0 to
 ;      /D ms
+;   With /A, one to three actions of a program come between 1 and 2 (actions.inc), and the mode is set at once
+;   after them. /G runs the chain again with the next seeds.
 ;   Everything a step does follows from the seed (/S) and the step number, so a chain that failed can
 ;   be run again, and with /F and /N only the end of it.
 ;
 ; After a freeze
 ;   The step number survives a reset in the PC's clock chip, in the minutes and hours alarm bytes
 ;   (CMOS 03h low, 05h high), and what the step was doing in the seconds alarm (01h): 81h the mode
-;   set, 82h the checks, 83h the fill, 84h the wait. The alarm bytes are outside the CMOS checksum and
+;   set, 82h the checks, 83h the fill, 84h the wait, 91h-99h an action of /A. The alarm bytes are outside the CMOS checksum and
 ;   unused while the alarm is off (register B bit 5 = 0; the tool writes nothing when it is on, or when
 ;   there is no such clock). Reset the PC, then MODEFUZZ /R prints them. A normal end puts back the
 ;   values found at the start. The debug ROM of issue #585 writes its own step numbers, 01h-3Fh, to
-;   01h during a set of mode 04h; /R prints those as the ROM's.
+;   01h during a mode set while 0040:00F0h holds 0585h, which the tool sets while it runs and POST clears; /R
+;   prints those as the ROM's.
 ;
 ; Usage
 ;   MODEFUZZ          1000 steps with seed 1
@@ -39,6 +42,10 @@
 ;   MODEFUZZ /N n     up to step n (1-65535)
 ;   MODEFUZZ /F n     from step n on; the steps before it are not run
 ;   MODEFUZZ /D n     waits of up to n ms after a step (1-5000; without it 20)
+;   MODEFUZZ /A       actions before each mode set: text, palette, fonts, VESA calls, state, memory,
+;                     the graphics engine, a driver's registers, a file
+;   MODEFUZZ /A:list  only those of the letters TPFVSMEDL (actions.inc), as /A:ME
+;   MODEFUZZ /G n     n rounds, each with the next seed (1-65535)
 ;   MODEFUZZ /C       only modes 00h-06h
 ;   MODEFUZZ /P       only the pair of issue #585: 03h at 200 lines, then 04h, again and again
 ;   MODEFUZZ /X       no VESA modes
@@ -85,7 +92,12 @@ start:  cld
         je help
         cmp al,'R'
         je report
-        cmp al,'C'
+        cmp al,'A'
+        jne .n0
+        call actopt
+        jc bad
+        jmp .op
+.n0:    cmp al,'C'
         jne .n1
         mov byte [only],1
         jmp .op
@@ -105,6 +117,9 @@ start:  cld
         je .num
         mov di,first
         cmp al,'F'
+        je .num
+        mov di,rounds
+        cmp al,'G'
         je .num
         mov di,maxms
         cmp al,'D'
@@ -142,23 +157,29 @@ start:  cld
         mov ax,0x4C02
         int 0x21
 .ours:  call mklist
+        call tmpopen
         call optline
         call flush
         call cmosin
+        mov cx,0x0585                   ; the debug ROM marks its steps from here on
+        call romflag
         call pit2
-        mov ax,[seed]                   ; the generator's start: any seed gives a state that is not 0
+        mov word [cur],0xFFFF
+        mov word [prev],0xFFFF
+        mov word [step],0
+        call refpass
+.round: mov ax,[seed]                   ; the generator's start: any seed gives a state that is not 0
         movzx eax,ax
         imul eax,eax,0x9E3779B1
         or eax,1
         mov [rstate],eax
         mov word [step],1
-        mov word [prev],0xFFFF
 .s:     call pick                       ; [ent], [flags], [wait_], [fillv] of this step
         mov ax,[step]
         cmp ax,[first]
         jb .skip
         call onestep
-        inc word [ran]
+        inc dword [ran]
         call esckey
         jc .stop
         mov ax,[step]
@@ -172,22 +193,37 @@ start:  cld
         mov [prev],ax
         mov ax,[step]
         cmp ax,[last]
-        jae .done
+        jae .rend
         inc word [step]
         jmp .s
+.rend:  dec word [rounds]
+        jz .done
+        inc word [seed]
+        jnz .r2
+        inc word [seed]                 ; no seed 0
+.r2:    mov si,s_round
+        call putz
+        movzx eax,word [seed]
+        call pdec
+        call crlf
+        call flush
+        jmp .round
 .stop:  mov byte [stopped],1
-.done:  call pit3
+.done:  xor cx,cx
+        call romflag
+        call pit3
         mov ax,0x1202                   ; 400 lines and mode 03h again
         mov bl,0x30
         int 0x10
         mov ax,0x0003
         int 0x10
         call cmosout
+        call tmpclose
         cmp byte [stopped],1
         jne .sum
         mov si,s_esc
         call putz
-.sum:   movzx eax,word [ran]
+.sum:   mov eax,[ran]
         call pdec
         mov si,s_sum1
         call putz
@@ -263,13 +299,26 @@ report: mov word [bp_],obuf
         mov si,s_p84
         cmp bl,0x84
         je .p
-        mov si,s_prom
+        mov si,s_pact
+        cmp bl,0x91
+        jb .q
+        cmp bl,0x91+NACT-1
+        jbe .act
+.q:     mov si,s_prom
         test bl,bl
         jz .u
         cmp bl,0x3F
         jbe .p
 .u:     mov si,s_pnone
 .p:     call putz
+        call crlf
+        call flush
+        mov ax,0x4C00
+        int 0x21
+.act:   call putz
+        mov bh,0
+        mov al,[actlet-0x91+bx]
+        call putc
         call crlf
         call flush
         mov ax,0x4C00
@@ -326,6 +375,17 @@ cmosout:
         mov ah,[cold+2]
         mov al,5
         call cmoswr
+.x:     ret
+
+; romflag: 0040:00F0h (free for programs to use) = CX, while the clock chip may be used.
+romflag:
+        cmp byte [cmos],1
+        jne .x
+        push es
+        push 0x40
+        pop es
+        mov [es:0xF0],cx
+        pop es
 .x:     ret
 
 ; phase: what the step is doing, AL = 81h-84h, to CMOS 01h. Keeps every register.
@@ -413,7 +473,11 @@ mklist: push es
         mov al,[vbuf]                   ; D4 = 0: a text mode, its buffer is at B800h
         and al,0x10
         shl al,1                        ; bit 13 of the word: graphics
-        or ch,al
+        jz .txt
+        cmp byte [vbuf+27],4            ; MemoryModel 4, packed (256 colours): bit 14, for the engine's fill
+        jne .txt
+        or al,0x40
+.txt:   or ch,al
         mov [di+E_MODE],cx
         mov word [di+E_LINES],0x00FF
         add di,E_SIZE
@@ -479,7 +543,31 @@ onestep:
         mov ah,[step+1]
         mov al,5
         call cmoswr
-.set:   mov bx,[ent]
+.set:   call actions
+        call setmode
+.chk:   mov al,0x82
+        call phase
+        call regchk
+        mov bx,[ent]
+        call window
+        cmp byte [keep],1
+        je .fill
+        call memchk
+.fill:  mov al,0x83
+        call phase
+        call memfill
+        mov al,0x84
+        call phase
+        mov cx,[wait_]
+        test cx,cx
+        jz .x
+        call waitms
+.x:     ret
+
+; setmode: the mode of [ent], with [keep]; [cur] = it.
+setmode:
+        mov bx,[ent]
+        mov [cur],bx
         mov al,[bx+E_LINES]
         cmp al,0xFF
         je .m
@@ -497,7 +585,7 @@ onestep:
         or al,0x80
 .k:     xor ah,ah
         int 0x10
-        jmp .chk
+        ret
 .vesa:  mov bx,ax
         and bx,0x01FF
         cmp byte [keep],1
@@ -506,31 +594,15 @@ onestep:
 .k2:    mov ax,0x4F02
         int 0x10
         cmp ax,0x004F
-        je .chk
+        je .x
         mov si,s_ref                    ; a mode of the list refused
         call diffstart
-        jc .chk
+        jc .x
         call crlf
-.chk:   mov al,0x82
-        call phase
-        call regchk
-        call window
-        cmp byte [keep],1
-        je .fill
-        call memchk
-.fill:  mov al,0x83
-        call phase
-        call memfill
-        mov al,0x84
-        call phase
-        mov cx,[wait_]
-        test cx,cx
-        jz .x
-        call waitms
 .x:     ret
 
-; window: the mode's buffer: [wseg], [wdw] dwords, [wclr] its clear value.
-window: mov bx,[ent]
+; window: the buffer of the mode whose entry is BX: [wseg], [wdw] dwords, [wclr] its clear value.
+window:
         mov ax,[bx+E_MODE]
         mov word [wseg],0xB800
         mov word [wdw],0x2000
@@ -883,7 +955,13 @@ diffhead:
         call putz
         mov bx,[prev]
         call modename
-        mov si,s_col
+        cmp byte [adone],0
+        je .na
+        mov si,s_with
+        call putz
+        mov si,adone
+        call putz
+.na:    mov si,s_col
         call putz
         pop si
         call putz
@@ -970,7 +1048,25 @@ optline:
         cmp byte [novesa],1
         jne .e
 .o:     call putz
-.e:     jmp crlf
+.e:     cmp word [amask],0
+        je .g
+        mov si,s_acts
+        call putz
+        xor bx,bx
+.a:     bt [amask],bx
+        jnc .an
+        mov al,[actlet+bx]
+        call putc
+.an:    inc bx
+        cmp bx,NACT
+        jb .a
+.g:     cmp word [rounds],1
+        je .z
+        mov si,s_rounds
+        call putz
+        movzx eax,word [rounds]
+        call pdec
+.z:     jmp crlf
 
 ; getnum: the decimal number after the option letter at SI (spaces or a colon first) -> AX, SI past
 ; it; CF when there is none or it is 0 or over 65535.
@@ -1143,6 +1239,7 @@ flush:  cmp byte [tofile],1
 .x:     ret
 
 %include "romid.inc"
+%include "actions.inc"
 
 section .data
 ; the standard modes: the mode, then AH=12h BL=30h AL (0 200 lines, 1 350, 2 400; FFh: the mode has one)
@@ -1236,6 +1333,10 @@ s_reg   db 0
 s_rdreg db 'read error (right when read again) ',0
 s_is    db ' is ',0
 s_exp   db ', expected ',0
+s_with  db ' and ',0
+s_acts  db ', actions ',0
+s_rounds db ', rounds ',0
+s_round db 'next round, seed ',0
 s_ref   db '4F02h refused the mode',0
 s_mem   db 'memory not clear, ',0
 s_holds db ' holds ',0
@@ -1261,7 +1362,8 @@ s_p81   db 'h, in the mode set',0
 s_p82   db 'h, in the checks after the mode set',0
 s_p83   db 'h, filling video memory',0
 s_p84   db 'h, in the wait after the step',0
-s_prom  db 'h, a step number of the debug ROM, in a set of mode 04h',0
+s_pact  db 'h, in action ',0
+s_prom  db 'h, a step number of the debug ROM, in the mode set',0
 s_pnone db 'h, not from MODEFUZZ',0
 s_bad   db 'MODEFUZZ ',VERSION,': bad option, MODEFUZZ /H lists them',13,10,'$'
 s_help  db 'MODEFUZZ ',VERSION,' - random chains of BIOS mode sets',13,10
@@ -1270,6 +1372,10 @@ s_help  db 'MODEFUZZ ',VERSION,' - random chains of BIOS mode sets',13,10
         db '  MODEFUZZ /N n   up to step n (1-65535)',13,10
         db '  MODEFUZZ /F n   from step n on; the steps before it are not run',13,10
         db '  MODEFUZZ /D n   waits of up to n ms after a step (1-5000, else 20)',13,10
+        db '  MODEFUZZ /A     actions of a program before each mode set (/A:list only some:',13,10
+        db '                  T text P palette F fonts V VESA S state M memory E engine',13,10
+        db '                  D driver registers L file)',13,10
+        db '  MODEFUZZ /G n   n rounds, each with the next seed',13,10
         db '  MODEFUZZ /C     only modes 00h-06h',13,10
         db '  MODEFUZZ /P     only 03h at 200 lines, then 04h, again and again',13,10
         db '  MODEFUZZ /X     no VESA modes',13,10
@@ -1284,8 +1390,9 @@ seed    dw 1
 first   dw 1
 last    dw 1000
 maxms   dw 20
+rounds  dw 1
 nents   dw 0
-ran     dw 0
+ran     dd 0
 nfail   dw 0
 nread   dw 0
 ndiff   dw 0
@@ -1304,6 +1411,7 @@ fillv   resd 1
 wclr    resd 1
 step    resw 1
 ent     resw 1
+cur     resw 1
 prev    resw 1
 wait_   resw 1
 wseg    resw 1

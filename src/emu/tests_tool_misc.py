@@ -24,6 +24,11 @@ Tests
       in a mode set is a FAIL with its step, a wrong read a WARN, memory not cleared a FAIL; the step
       and stage in the clock chip's alarm bytes, put back at the end, not written with the alarm on;
       /R; a ROM not ours refused, exit 2; bad options
+  tool.modefuzz.actions
+      MODEFUZZ.COM /A (issue #585): each action alone and all together PASS, and each runs (its stage in
+      the clock chip); the same seed runs the same actions; a register an action leaves wrong for the
+      next mode is a FAIL whose line names the action; /G goes on with the next seed; MODEFUZZ.TMP is
+      deleted at the end; /R names an action; a letter that is none refused
   tool.nextname.run
       NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
       modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
@@ -296,6 +301,7 @@ def modefuzz_run(c: Ctx, tail: str, code: int, m: Machine | None = None) -> list
     r = m.run_com(c.tool('MODEFUZZ.COM'), tail, name='MODEFUZZ.COM')
     lines = bytes(r.stdout).decode('latin1').split('\r\n')
     check(r.exit == ('exit', code), 'MODEFUZZ %s ended with %s, expected exit %d: %r' % (tail, r.exit, code, lines[-8:]))
+    check('MODEFUZZ.TMP' not in r.files, 'MODEFUZZ %s: MODEFUZZ.TMP is still there' % tail)
     check(lines[0].startswith('MODEFUZZ '), 'MODEFUZZ %s: title %r' % (tail, lines[:1]))
     return lines
 
@@ -314,6 +320,7 @@ def t_modefuzz(c: Ctx) -> str:
     modefuzz_run(c, '/P /N 5 /D 1', 0, p.m)
     check([v for i, v in p.writes if i == 0x03] == [1, 2, 3, 4, 5, 0x22], 'steps %r' % p.writes)
     check([v for i, v in p.writes if i == 0x01][:3] == [0x81, 0x82, 0x83], 'stages %r' % p.writes)
+    check(p.m.mem(0x4F0, 2) == b'\0\0', 'the flag for the debug ROM is still set')
     check((p.cmos[1], p.cmos[3], p.cmos[5]) == (0x11, 0x22, 0x33), 'alarm bytes not put back: %r' % p.cmos)
     p = FuzzPorts(c)
     p.cmos[0x0B] = 0x22
@@ -331,7 +338,7 @@ def t_modefuzz(c: Ctx) -> str:
     check('step 8: 04h after 03h/200: read error (right when read again) CR09 is C0, expected C1' in lines
           and '12 steps run, the last 12, errors 0, read errors 1: WARN' in lines, 'wrong read: %r' % lines)
     # /R after a freeze in step 300: in the mode set, and with a step number of the debug ROM
-    for stage, text in ((0x81, '81h, in the mode set'), (0x14, '14h, a step number of the debug ROM, in a set of mode 04h')):
+    for stage, text in ((0x81, '81h, in the mode set'), (0x14, '14h, a step number of the debug ROM, in the mode set')):
         p = FuzzPorts(c)
         p.cmos.update({0x01: stage, 0x03: 0x2C, 0x05: 0x01})
         lines = modefuzz_run(c, '/R', 0, p.m)
@@ -344,6 +351,35 @@ def t_modefuzz(c: Ctx) -> str:
     for opt in ('/N 0', '/S 0', '/F 5 /N 4', '/D 5001', '/Q'):
         modefuzz_run(c, opt, 1)
     return 'four chains, the clock chip, a wrong write, a wrong read, /R, not our ROM, options'
+
+
+def t_modefuzz_actions(c: Ctx) -> str:
+    """MODEFUZZ.COM /A: see the header."""
+    letters = 'TPFVSMEDL'
+    for i, a in enumerate(letters):
+        p = FuzzPorts(c)
+        lines = modefuzz_run(c, '/A:%s /N 24 /D 1' % a, 0, p.m)
+        check(lines[2].endswith(', actions ' + a) and lines[-2].endswith('errors 0, read errors 0: PASS'), '/A:%s: %r' % (a, lines))
+        ran = {v for r, v in p.writes if r == 0x01 and v > 0x90 and v < 0xA0}
+        check(ran == {0x91 + i}, '/A:%s ran the stages %r' % (a, sorted(ran)))
+    runs = []
+    for _ in range(2):
+        p = FuzzPorts(c)
+        modefuzz_run(c, '/A /N 40 /D 1 /S 9', 0, p.m)
+        runs.append([v for r, v in p.writes if r == 0x01])
+    check(runs[0] == runs[1] and len(set(runs[0]) - {0x81, 0x82, 0x83, 0x84}) >= 7, 'the actions of seed 9: %r' % runs)
+    p = FuzzPorts(c)
+    p.bad_write = 8
+    lines = modefuzz_run(c, '/A:M /P /N 12 /D 1 /G 2', 1, p.m)
+    check(any(re.fullmatch('step 8: 04h after 03h/200 and M{1,3}: CR09 is C0, expected C1', l) for l in lines), 'wrong write: %r' % lines)
+    check('next round, seed 2' in lines and '24 steps run, the last 12, errors 2, read errors 0: FAIL' in lines, '/G 2: %r' % lines)
+    p = FuzzPorts(c)
+    p.cmos.update({0x01: 0x97, 0x03: 0x2C, 0x05: 0x01})
+    lines = modefuzz_run(c, '/R', 0, p.m)
+    check(lines[0].endswith('the clock chip holds step 300, stage 97h, in action E'), '/R: %r' % lines)
+    for opt in ('/A:Q', '/A:', '/G 0'):
+        modefuzz_run(c, opt, 1)
+    return 'nine actions alone and together, the same twice, a wrong write, /G, /R, options'
 
 
 def dacsoak_neighbour(c: Ctx, every: bool = False) -> Machine:
@@ -942,6 +978,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.wrsoak.run', t_wrsoak, 'tools card cleanroom clean'),
     ('tool.dacsoak.run', t_dacsoak, 'tools card cleanroom clean'),
     ('tool.modefuzz.run', t_modefuzz, 'tools card cleanroom clean'),
+    ('tool.modefuzz.actions', t_modefuzz_actions, 'tools card cleanroom clean'),
     ('tool.nextname.run', t_nextname, 'tools s3 card cleanroom clean'),
     ('tool.ddcread.run', t_ddcread, 'vbe s3 tools card cleanroom clean'),
     ('tool.s3mclk.run', t_mclk, 's3 tools card cleanroom clean'),
