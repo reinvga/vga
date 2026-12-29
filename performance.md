@@ -417,8 +417,8 @@ Both ROMs run the card's memory clock at 59.96 MHz: the stock ROM does so itself
 question 4), and ours is built for the board's own clock (`build.mclk=59.96` in
 [bench/boards/vi941b.prf](bench/boards/vi941b.prf), #422). The build also writes CR68 = 80h
 (`build.s3.trio64.hardcode_cr68=0000`, bits 3-0 = 0000). Above 57 MHz the ROM leaves SRA bit 7 off (#467). Same card, same
-machine (AMD K6-2, plain DOS after a cold boot), issue #423. Q-2026-12-17-3 (pixel errors under
-Windows at this clock) is still open.
+machine (AMD K6-2, plain DOS after a cold boot), issue #423. The pixel errors under
+Windows at this clock came from that bit, on at every MCLK since ROM 1.0.5 (#463).
 
 - Stock: the card with its own BIOS, the dirty side's baseline of Q-2026-12-15-3
   ([fact-base/s3/results/456-M1-STOCK/764P-VI941B/](fact-base/s3/results/456-M1-STOCK/764P-VI941B/),
