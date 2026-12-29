@@ -9,7 +9,7 @@
 #                 one for the Trio64V+ cards, with VBE/DDC, build.py --chip 765; _m50, _m55 and
 #                 _m60 the memory clock, 50.11, 54.89 and 59.96 MHz, build.py --speed)
 #   make vbios VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
-#   make bench-roms   (build/bench/rom/<board>_64kb.vbi and _32kb.vbi, for each bench board profile bench/boards/<board>.prf
+#   make bench-roms   (build/bench/rom/<board>_64kb.vbi, for each bench board profile bench/boards/<board>.prf
 #                      with a chip that has an image: build.py --board)
 #   make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]
 #                      (build/profile/rom/<file>_64kb.vbi and _32kb.vbi, a ROM for one card from its PROFILER profile: its
@@ -256,14 +256,15 @@ build/video/rein/86c%_64kb.vbi build/listing/86c%.lst: src/rom/vga/rom.asm $(ROM
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o build/video/rein/86c$*_64kb.vbi --chip $(word 1,$(subst _, ,$*)) --speed $(word 2,$(subst _, ,$*)) --pad 64 $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
 	  --listing build/listing/86c$*.lst --map build/listing/86c$*.map
 
-# the file for a 32 KB ROM chip: the first half of the 64 KB file, the image once (the release and
-# the bench images)
+# the file for a 32 KB ROM chip: the first half of the 64 KB file, the image once (the release
+# images)
 %_32kb.vbi: %_64kb.vbi
 	head -c 32768 $< > $@
 
 vbios: $(VBIOS) $(NOTICE)
 
-# the bench boards' images: build/bench/rom/<board>_64kb.vbi and _32kb.vbi for each bench/boards/<board>.prf whose
+# the bench boards' images: build/bench/rom/<board>_64kb.vbi (no _32kb.vbi: the test cards have 64 KB
+# ROM chips) for each bench/boards/<board>.prf whose
 # chip has an image (764P, 764X: the 764 image; 765), built from its profile by build.py --board: the
 # chip, the MCLK (build.mclk) and, with build.s3.trio64.hardcode_cr68=<bits> (only the ECS VI-941B, 0000, whose
 # strapping pins float), the CR68 write: POST writes CR68 bits 3-0 = <bits> (POST-18, decision CR68-BOARD,
@@ -271,7 +272,7 @@ vbios: $(VBIOS) $(NOTICE)
 # chip with no image is skipped.
 BENCH_CHIPS = $(patsubst src/rom/s3-trio64/%.inc,%,$(wildcard src/rom/s3-trio64/[0-9]*.inc))
 BENCH_PRF = $(shell grep -l -E '^chip=($(subst $(eval) ,|,$(strip $(BENCH_CHIPS))))[A-Z]*$$' bench/boards/*.prf)
-BENCH_ROMS = $(foreach size,64kb 32kb,$(patsubst bench/boards/%.prf,build/bench/rom/%_$(size).vbi,$(BENCH_PRF)))
+BENCH_ROMS = $(patsubst bench/boards/%.prf,build/bench/rom/%_64kb.vbi,$(BENCH_PRF))
 
 build/bench/rom:
 	mkdir -p $@

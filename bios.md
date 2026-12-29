@@ -125,7 +125,7 @@ build.py says "not the default" on its MCLK line. `SRA7=` given as well replaces
 `--chip` or `--speed` with `--board` is an error. The guide, with the STB Powergraph 64 and the ECS
 VI-941B as examples, is [getting-started.md](getting-started.md), "A ROM for your card".
 
-Bench boards: `make bench-roms` builds `build/bench/rom/<board>_64kb.vbi` and `_32kb.vbi` from each test card's profile,
+Bench boards: `make bench-roms` builds `build/bench/rom/<board>_64kb.vbi` (the 64 KB file only) from each test card's profile,
 `bench/boards/<board>.prf` (8.3 names; PROFILER's `key=value` format, [tools.md](tools.md)
 "PROFILER"). Every profile has the board's `s3.trio64.cr68` as read (profile format 3); only the ECS VI-941B's
 has `build.s3.trio64.hardcode_cr68=0000`, the slowest CR68 timing (its straps float; the dirty side gave
