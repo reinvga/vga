@@ -11,9 +11,9 @@ build record, the emulator test output, the card logs and the questions file. It
 the ROM's source.
 
 The export carries every ROM image in --romdir: each *.vbi there (make return-export: the _m50
-images, 86c764_m50.vbi and 86c765_m50.vbi, built first; owner, 15 December 2026), where
-RX-3 names one ROM=<image>; the chip and the memory clock of each image are in its name,
-86c<chip>_<speed>.vbi (build.py --chip and --speed).
+images, 86c764_m50_64kb.vbi and 86c765_m50_64kb.vbi, built first; owner, 15 December 2026), where
+RX-3 names one ROM=<image>; the chip, the memory clock and the file size of each image are in its name,
+86c<chip>_<speed>_<size>.vbi (build.py --chip, --speed and --pad).
 
 The command
 - reads the commit (HEAD) and refuses a working tree with modified tracked files (exit code 2)
@@ -60,12 +60,13 @@ from typing import NamedTuple
 DEFAULT_BUILD = ('python3 src/rom/build.py --nasm {nasm} --fonts {fonts} -o {out} --sha {sha8}'
                  ' --pad {pad}{ids}')
 # the images in --romdir, and the chip in the name the build gives one (build.py --chip, the
-# Makefile's build/video/rein/86c<chip>_<speed>.vbi; a name without _<speed> is the default MCLK)
+# Makefile's build/video/rein/86c<chip>_<speed>_<size>.vbi; a name without _<speed> is the default MCLK, one without
+# _<size>, such as _64kb, is --pad KB)
 ROM_EXT = '.vbi'
-ROM_NAME = re.compile(r'86c(\d+)(?:_(m\d+))?\.vbi', re.I)
+ROM_NAME = re.compile(r'86c(\d+)(?:_(m\d+))?(?:_(\d+)kb)?\.vbi', re.I)
 # the emulator tests: NAME=command, placeholders {nasm} {rom} {logs} {jobs} {chip} (the emulator's model:
 # 764p for the 86c764_* images, 765 for 86c765_*); output to logs/emu/<image>/NAME.txt,
-# the files the command writes to {logs} to logs/emu/<image>/NAME/ (<image>: 86c764_m55 for 86c764_m55.vbi)
+# the files the command writes to {logs} to logs/emu/<image>/NAME/ (<image>: the name without .vbi)
 DEFAULT_EMU = [
     'rom_test=python3 src/emu/rom_test.py {rom} --chip {chip}',
     'tests=make -s tools NASM={nasm} && python3 src/emu/tests.py --nasm {nasm} --rom {rom} --chip {chip}'
@@ -104,12 +105,13 @@ class Usage(Exception):
 
 class Image(NamedTuple):
     """A ROM image of --romdir: its path, its file name, its chip (None: not a name the build
-    gives, which only a --build-cmd export takes) and the speed in its name (build.py --speed;
-    None: none in the name)."""
+    gives, which only a --build-cmd export takes), the speed in its name (build.py --speed;
+    None: none in the name) and the file size in KB in its name (build.py --pad; None: --pad's)."""
     path: str
     name: str
     chip: str | None
     speed: str | None = None
+    pad: str | None = None
 
 
 def sha256(path: str) -> str:
@@ -180,7 +182,7 @@ def build_image(a: argparse.Namespace, tree: str, export: str, source: str, imag
                   (('chip', image.chip), ('vendor', a.vendor), ('device', a.device),
                    ('speed', image.speed), ('mclk', None if image.speed else a.mclk)) if v)
     values = dict(nasm=a.nasm, fonts=os.path.abspath(a.fonts), out=out_rel, sha8=source[:8],
-                  pad=str(a.pad), ids=ids)
+                  pad=image.pad or str(a.pad), ids=ids)
     template = a.build_cmd if a.build_cmd is not None else DEFAULT_BUILD
     cmd = fill(template, **values)
     os.makedirs(os.path.join(tree, os.path.dirname(out_rel)), exist_ok=True)
@@ -482,7 +484,7 @@ def parse() -> argparse.Namespace:
     ap.add_argument('--device', help='the PCI device ID the image was built with (build.py --device)')
     ap.add_argument('--mclk', help='the MCLK in MHz an image without a speed in its name was built'
                     ' with (build.py --mclk; not given: the default)')
-    ap.add_argument('--pad', type=int, default=64, help='build.py --pad (default 64)')
+    ap.add_argument('--pad', type=int, default=64, help='build.py --pad for an image without a size in its name (default 64)')
     ap.add_argument('--build-cmd', help='the build, run in the committed tree: placeholders {nasm}'
                     ' {fonts} {out} {sha8} {pad} {ids}')
     ap.add_argument('--emu-cmd', action='append', help='NAME=command, repeatable: placeholders {nasm}'
@@ -492,7 +494,8 @@ def parse() -> argparse.Namespace:
 
 
 def rom_images(a: argparse.Namespace) -> list[Image]:
-    """The images of --romdir, each with the chip and speed its name gives (86c<chip>_<speed>.vbi)."""
+    """The images of --romdir, each with the chip, speed and size its name gives
+    (86c<chip>_<speed>_<size>.vbi)."""
     if not os.path.isdir(a.romdir):
         raise Usage('ROMDIR %s is not a folder' % a.romdir)
     images = []
@@ -502,8 +505,8 @@ def rom_images(a: argparse.Namespace) -> list[Image]:
             continue
         m = ROM_NAME.fullmatch(name)
         if not m and a.build_cmd is None:
-            raise Usage('%s: not a name the build gives an image (86c<chip>_<speed>%s)' % (path, ROM_EXT))
-        images.append(Image(path, name, m.group(1) if m else None, m.group(2) if m else None))
+            raise Usage('%s: not a name the build gives an image (86c<chip>_<speed>_<size>%s)' % (path, ROM_EXT))
+        images.append(Image(path, name, *(m.groups() if m else (None, None, None))))
     if not images:
         raise Usage('ROMDIR %s has no *%s image' % (a.romdir, ROM_EXT))
     return images

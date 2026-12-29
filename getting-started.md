@@ -82,12 +82,15 @@ repository, with its SHA-256 in `nasm-3.02-linux-x86_64_SHA256.txt`.
 
 ## Which ROM image
 
-The release has three images for each chip: `86c764_m50.vbi`, `_m55` and `_m60` for the Trio64
-(86C764) cards, `86c765_m50.vbi`, `_m55` and `_m60` for the Trio64V+ (86C765) cards. Pick the chip on
+The release has three images for each chip: `86c764_m50`, `_m55` and `_m60` for the Trio64
+(86C764) cards, `86c765_m50`, `_m55` and `_m60` for the Trio64V+ (86C765) cards. Pick the chip on
 your card, then the memory clock: _m50 (50.11 MHz) for a card with 1 MB, _m55 (54.89 MHz) for a 2 MB
 card that needs the bandwidth, such as for video playback at 1024x768 with 64K colours, _m60 (59.96
 MHz) only for a card whose memory takes it (its data sheet; "Memory clock" in [bios.md](bios.md)).
 In an emulator any one does.
+
+Each image is two files: `_64kb.vbi` for a 64 KB ROM chip, which most cards have (and for an
+emulator), and `_32kb.vbi` for a 32 KB chip ([docs/flashing.md](docs/flashing.md)).
 
 The PROFILER tells you what memory clock your card uses. It's safe to round down, e.g. 56.3 to 55. 
 See instructions in ([CONTRIBUTING.md](CONTRIBUTING.md)). 
@@ -97,7 +100,7 @@ Building the rom yourself means you can choose the best memory clock setting for
 
 ### Uncommon: Trio64v+ hardware locked to Trio64v-mode
 A Trio64V+ can be configured in hardware to run as a Trio64 (strapped on the board (CR6F bit 0)). Such a card needs our
-Trio64 image, `86c764_m50.vbi` or `86c764_m55.vbi`. This case does not appear to be common. If your card calls itself a Trio64
+Trio64 image, `86c764_m50_64kb.vbi` or `86c764_m55_64kb.vbi`. This case does not appear to be common. If your card calls itself a Trio64
 at boot but the chip on the board is labeled Trio64V+ (86C765), you likely need to use our 
 Trio64 image. Check this with the card's original BIOS.
 
@@ -117,7 +120,7 @@ you need", above) and the profile:
    make profile-rom PROFILE=MYCARD.TXT [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=off]
    ```
 
-   The ROM is `build/profile/rom/mycard.vbi`. Burn it as any other image
+   The ROM is `build/profile/rom/mycard_64kb.vbi`, or `mycard_32kb.vbi` for a 32 KB chip. Burn it as any other image
    ([docs/flashing.md](docs/flashing.md)); the sign-on shows the memory clock and the DRAM timing.
 
 | Option | Meaning |
@@ -247,7 +250,7 @@ stays at the default clock (`build.mclk=50.11` in its profile), so the profile a
 make profile-rom PROFILE=bench/boards/stb.prf
 ```
 
-This builds `build/profile/rom/stb.vbi`, the Trio64V+ image at 50.11 MHz with no CR68 write; the
+This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ image at 50.11 MHz with no CR68 write; the
 sign-on shows `1MB 1-cycle EDO at 50.1MHz`.
 
 **Example: the ECS VI-941B** (Trio64, 2 MB fast page). Its CR68 timing straps float (they read Dh,
@@ -259,7 +262,7 @@ MHz. Its profile holds `build.mclk=59.96`, the clock we chose for it (issue #422
 make profile-rom PROFILE=bench/boards/vi941b.prf
 ```
 
-This builds `build/profile/rom/vi941b.vbi`, the Trio64 image at 59.96 MHz that writes CR68 bits 3-0 =
+This builds `build/profile/rom/vi941b_64kb.vbi` (and `vi941b_32kb.vbi`), the Trio64 image at 59.96 MHz that writes CR68 bits 3-0 =
 0000b at every boot; the sign-on shows `at 60.0MHz, RAS 3.5+4.5 CAS +6.5ns` whatever the straps say. `MCLK=54.9`
 on the same line builds it at 54.89 MHz instead.
 
@@ -275,8 +278,8 @@ takes the place of the Phoenix BIOS that 86Box has for its S3 Trio64 and S3 Trio
 1. Set up 86Box's ROM set ([86Box/roms](https://github.com/86Box/roms)) next to the binary, as
    for any 86Box install.
 2. Copy the images from the latest release of reinVGA, `rom-<version>.zip`, over the two Phoenix BIOS
-   files of the ROM set, keeping their names: `86c764_m55.vbi` over `roms/video/s3/86c764x1.bin` (Trio64)
-   and `86c765_m55.vbi` over `roms/video/s3/octekmirage64.VBI` (Trio64V+). Keep a copy of the two original files if you want the
+   files of the ROM set, keeping their names: `86c764_m55_64kb.vbi` over `roms/video/s3/86c764x1.bin` (Trio64)
+   and `86c765_m55_64kb.vbi` over `roms/video/s3/octekmirage64.VBI` (Trio64V+). Keep a copy of the two original files if you want the
    Phoenix BIOS back.
 3. Make a PCI machine. Under Display, pick the "S3 Trio64V+ PCI" card (or the "S3 Trio64 PCI" card)
    and, in its settings, the BIOS "Phoenix", the default.

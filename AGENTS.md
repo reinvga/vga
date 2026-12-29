@@ -144,7 +144,7 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   b; c goes up by one in each pull request that changes src/rom, its Markdown files apart (`make rom-bump`,
   [src/rom/CLAUDE.md](src/rom/CLAUDE.md)).
 - Test coverage requirement: the emulator suite executes at least 90 % of the code of each of the two
-  images it tests, `86c764_m55.vbi` and `86c765_m55.vbi`. Check it with `make coverage` before a pull request
+  images it tests, `86c764_m55_64kb.vbi` and `86c765_m55_64kb.vbi`. Check it with `make coverage` before a pull request
   that adds ROM code or removes tests, or with the `coverage` workflow, which runs only when started by
   hand ([CI.md](CI.md), "Coverage"). Only the machines that run the image count, and the code is what
   NASM's listing of that build lists as instructions in `.text`
@@ -175,7 +175,7 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   function limit, [python-conventions.md](python-conventions.md); mypy comes with
   `pip install .[typecheck]`, in a venv if the system Python has none). Then run the emulator
   tests the change touches
-  (`python3 src/emu/tests.py --rom build/video/rein/86c764_m55.vbi -k <test>`, or `86c765_m55.vbi` with
+  (`python3 src/emu/tests.py --rom build/video/rein/86c764_m55_64kb.vbi -k <test>`, or `86c765_m55_64kb.vbi` with
   `--chip 765` for the Trio64V+ image), or `make check` for a
   ROM change. After a rebase on main, run them again: main may have changed what the branch
   relies on.

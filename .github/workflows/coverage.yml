@@ -1,6 +1,6 @@
 # Summary: CI.md, "Coverage".
 # The ROM's test coverage (AGENTS.md: at least 90 % of the code of each image make check tests,
-# 86c764_m55.vbi and 86c765_m55.vbi). One job, make coverage: it builds the tools, the ROMs and their
+# 86c764_m55_64kb.vbi and 86c765_m55_64kb.vbi). One job, make coverage: it builds the tools, the ROMs and their
 # NASM listings, runs the emulator suite as make check does with suite.py --coverage, and measures
 # each image with src/emu/codemap.py, the code taken from the image's listing (issue #394). It fails
 # when a test fails or an image is under 90 %. The suite runs slower with coverage on, so this
@@ -60,7 +60,7 @@ jobs:
             echo "## ROM test coverage (make coverage, at least 90 %)"
             echo
             echo '```'
-            cat build/coverage/86c76*_m55.txt 2>/dev/null || echo "(no figures: see the log)"
+            cat build/coverage/86c76*_m55_64kb.txt 2>/dev/null || echo "(no figures: see the log)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

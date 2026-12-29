@@ -11,7 +11,8 @@ DSP-3364P maps the upper half, issue #78), so one file serves every board. A sys
 scans the ROM window for 55h AAh may find the second copy and call its init too; the init
 knows a repeated call by the INT 10h vector (vga/rom.asm init).
 64 KB (--pad 64, the default) or 128 KB (--pad 128, four copies) parts are the usual sockets;
---pad 32 is a 32 KB part, one copy.
+--pad 32 is a 32 KB part, one copy. make names the file for its size: _64kb.vbi, built here, and
+_32kb.vbi, its first half (the same file --pad 32 gives).
 
 --mclk MHz is the memory clock POST loads, 50 to 60 MHz (default 50, both images), never 55 to 57 MHz
 (POST-23, MCLK-SKIP); above 60 MHz, up to 70, only with --overclock (POST-22, T64-MEM-7): the PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
@@ -20,12 +21,12 @@ on the MCLK too, so s3-trio64/vbe/vesaregs.inc is written here for that MCLK (ve
 temporary folder NASM runs in: NASM looks for an include in its current folder before the -i ones
 (NASM manual 4.6.1), so the build takes that file, not the tree's (the default MCLK's).
 
---speed m50, m55 or m60 is the MCLK by the name make gives the image (MCLK_SPEEDS): 86c764_m50.vbi
-is built with --speed m50 (50.11 MHz), 86c764_m55.vbi with --speed m55 (54.89 MHz), 86c764_m60.vbi
+--speed m50, m55 or m60 is the MCLK by the name make gives the image (MCLK_SPEEDS): 86c764_m50_64kb.vbi
+is built with --speed m50 (50.11 MHz), 86c764_m55_64kb.vbi with --speed m55 (54.89 MHz), 86c764_m60_64kb.vbi
 with --speed m60 (59.96 MHz); --speed overrides --mclk.
 
---chip picks the image by its profile, s3-trio64/<chip>.inc: 764 (86c764_m50.vbi, _m55 and _m60, the
-default) or 765 (86c765_m50.vbi, _m55 and _m60), the same source. NASM gets the profile as -DPROFILE and the main file includes it
+--chip picks the image by its profile, s3-trio64/<chip>.inc: 764 (86c764_m50_64kb.vbi, _m55 and _m60, the
+default) or 765 (86c765_m50_64kb.vbi, _m55 and _m60), the same source. NASM gets the profile as -DPROFILE and the main file includes it
 first; its capabilities (HAS_x) choose the chip's code, so the 765 image adds VBE/DDC through the
 Trio64V+ serial port (HAS_DDC, vga/vbe/ddc.inc, issue #136) and the 764 image answers 4F15h as a board
 without DDC lines (VBE-84). chips.py reads the profile for this script: the unit of the display
@@ -109,7 +110,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.13"
+VERSION = "1.0.14"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -138,8 +139,8 @@ MCLK_DEFAULT = 50.0
 MCLK_MIN, MCLK_MAX = 50.0, 60.0
 MCLK_OVERCLOCK = 70.0                           # the most with --overclock (T64-MEM-7)
 MCLK_SKIP = (55.0, 57.0)
-# the three MCLKs make builds each image at, by the speed in the image's name (86c764_m50.vbi,
-# 86c764_m55.vbi, 86c764_m60.vbi), "m" and the MHz rounded to the nearest whole number: m50 gives
+# the three MCLKs make builds each image at, by the speed in the image's name (86c764_m50_64kb.vbi,
+# 86c764_m55_64kb.vbi, 86c764_m60_64kb.vbi), "m" and the MHz rounded to the nearest whole number: m50 gives
 # 50.11 MHz, the default; m55 gives 54.89 MHz, the highest below MCLK_SKIP, for the 2 MB cards that
 # need the bandwidth (owner, 15 December 2026: the VI-941B played video at 1024x768x16 clean only at
 # 54.89 MHz); m60 gives 59.96 MHz (SR10/SR11 42h/41h), the highest PLL setting below the data book's
