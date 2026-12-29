@@ -3,6 +3,10 @@
 The caller supplies the mapped plane base, addressable plane size and fitted
 memory limit. No S3 registers, Unicorn hooks, bank mapping or virtual clock
 are needed here. The interleaved memory layout remains vram[4 * address + plane].
+
+Sources: T32/64 (the Trio32/Trio64 data book) 14.4, the graphics controller registers GR0 to
+GR8, and 14.2 SR2, the planes a write reaches; Ferraro 7.5.5 to 7.5.13 (the write modes, the
+rotator, the logical functions, set/reset) and 7.6.3, 7.6.4 (the read modes).
 """
 from __future__ import annotations
 
@@ -16,7 +20,12 @@ _BYTES = [bytes((v,)) for v in range(256)]
 
 
 def decode_planar(gc: dict[int, int], sr: dict[int, int], psize: int) -> PlanarConfig:
-    """Decode the VGA registers; the chip model supplies the addressable plane size."""
+    """Decode the VGA registers; the chip model supplies the addressable plane size.
+
+    T32/64 14.4: GR0 set/reset, GR1 its enable, GR2 colour compare, GR3 rotate count (bits 2-0)
+    and function (bits 4-3), GR4 read plane, GR5 write mode (bits 1-0) and read mode (bit 3), GR7
+    colour don't care, GR8 bit mask; 14.2 SR2 map mask. The values taken for a register never
+    written (all planes, all bits) are a model choice: the book leaves most of them undefined."""
     g3, g5, mask, sr_en, mapmask = gc.get(3, 0), gc.get(5, 0), gc.get(8, 0xFF), gc.get(1, 0), sr.get(2, 0x0F)
     mode, rot, fn = g5 & 3, g3 & 7, (g3 >> 3) & 3
     return (mode, mask, sr_en, gc.get(0, 0), mapmask, rot, fn,
@@ -27,7 +36,8 @@ def decode_planar(gc: dict[int, int], sr: dict[int, int], psize: int) -> PlanarC
 
 def write_planar(vm: bytearray, latch: Sequence[int], cfg: PlanarConfig, base: int,
                  lim: int, addr: int, size: int, val: int) -> None:
-    """Write the CPU bytes through VGA write modes 0-3 and the sequencer map mask."""
+    """Write the CPU bytes through VGA write modes 0-3 and the sequencer map mask
+    (T32/64 14.4 GR5 bits 1-0, 14.2 SR2; Ferraro 7.5.5 to 7.5.13)."""
     mode, mask, sr_en, sr_val, mapmask, rot, fn, on, plain, psize = cfg[:10]
     if plain:
         # the common case (the mode set clears, plane writes): every mapped plane gets the CPU byte
@@ -52,19 +62,21 @@ def write_planar(vm: bytearray, latch: Sequence[int], cfg: PlanarConfig, base: i
         for p in range(4):
             if not mapmask & (1 << p):
                 continue
-            if mode == 1:
+            if mode == 1:                           # the latches as they are (T32/64 GR5; Ferraro 7.5.11)
                 d = latch[p]
             else:
                 m = mask
-                if mode == 2:
+                if mode == 2:                       # CPU bit p fills plane p (T32/64 GR5; Ferraro 7.5.12)
                     d = 0xFF if cpu & (1 << p) else 0
-                elif mode == 3:                     # set/reset as data, GR8 AND the rotated byte as mask (Ferraro 7.5.13)
+                elif mode == 3:                     # set/reset as data, GR8 AND the rotated byte as mask (T32/64 GR5; Ferraro 7.5.13)
                     d = 0xFF if sr_val & (1 << p) else 0
                     m = mask & cpu
-                elif sr_en & (1 << p):
+                elif sr_en & (1 << p):              # write mode 0 with set/reset (T32/64 GR0, GR1; Ferraro 7.5.10)
                     d = 0xFF if sr_val & (1 << p) else 0
                 else:
                     d = cpu
+                # AND, OR or XOR with the latches (T32/64 GR3 bits 4-3; Ferraro 7.5.7), then the bit
+                # mask: a 0 bit keeps the latch's (T32/64 GR8; Ferraro 7.5.9)
                 if fn == 1:
                     d &= latch[p]
                 elif fn == 2:
@@ -77,7 +89,11 @@ def write_planar(vm: bytearray, latch: Sequence[int], cfg: PlanarConfig, base: i
 
 def read_planar(vm: bytearray, latch: list[int] | bytearray, cfg: PlanarConfig, base: int,
                 addr: int, size: int) -> tuple[bytes, list[int] | bytearray]:
-    """Read through VGA read modes 0 and 1; return the bytes and last loaded latches."""
+    """Read through VGA read modes 0 and 1; return the bytes and last loaded latches.
+
+    Every read loads the four latches. Mode 0 returns the plane of GR4 (T32/64 14.4 GR4; Ferraro
+    7.6.3); mode 1 a 1 for each pixel that matches GR2 in the planes GR7 selects (T32/64 GR2, GR5
+    bit 3, GR7; Ferraro 7.6.4)."""
     psize, plane, cmode, ccol, cdc = cfg[9:]
     if size == 1 and not cmode:                     # the common case: one byte of the read map
         o = 4 * ((base + (addr & 0xFFFF)) % psize)

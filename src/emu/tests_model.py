@@ -310,7 +310,10 @@ def t_engine_model(c: Ctx) -> str:
 
 
 def t_vga_registers(c: Ctx) -> str:
-    """Exercise standard register operations independently of Machine and the ROM."""
+    """Exercise standard register operations independently of Machine and the ROM. The expected
+    values are the data book's: T32/64 14.1 MISC bit 0, 14.3 CR11 bit 7, 14.2 SR4 bit 0, 14.5 the
+    attribute flip-flop, 14.7 the DAC indexes and DAC_STS (sources per routine in vgaregs.py). The
+    palette inhibition is card run 765_007's; the default pixel mask FFh is the model's choice."""
     for misc in (0, 1):
         for port in (0x3B4, 0x3B5, 0x3BA):
             check(port_selected(port, misc) == (misc == 0), 'mono I/O decode')
@@ -527,7 +530,9 @@ def t_sr8_lock(c: Ctx) -> str:
 
 
 def t_planar_memory(c: Ctx) -> str:
-    """Exercise the chip-independent VGA plane path without a Machine or a ROM."""
+    """Exercise the chip-independent VGA plane path without a Machine or a ROM. The expected bytes
+    are worked out by hand from T32/64 14.4 (GR0 to GR8) and 14.2 SR2, and Ferraro 7.5.5 to 7.5.13,
+    7.6.3 and 7.6.4 (sources per step in vgaplanar.py)."""
     vm = bytearray([0xAA] * 32)
     latch = [0xA0, 0xB0, 0xC0, 0xD0]
     cfg = decode_planar({4: 2}, {2: 6}, 8)
