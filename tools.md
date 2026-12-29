@@ -363,8 +363,8 @@ row, so a band below the last number, or a row that is cut off, can be seen), ev
 as its two hex digits in that attribute (the right block, bit 7 set, blinks), a column ruler, the
 info box in the middle and the cursor between two brackets, in the shape the BIOS set; `/L` shows
 columns of white blocks instead. A text mode smaller than 80x25 is refused. Their result line says
-`text`. On the current ROM 108h shows at 59.9 Hz and 109h-10Ch at 70.7 Hz (10Ch at 60.5 Hz). The
-emulator test `tool.vbeshow.text_modes` checks all five. In the 256-colour and direct colour modes
+`text`. On the current ROM 108h shows at 59.9 Hz, 109h and 10Bh at 73.5 Hz,
+10Ah at 70.7 Hz and 10Ch at 60.5 Hz. The emulator test `tool.vbeshow.text_modes` checks all five. In the 256-colour and direct colour modes
 VBESHOW also prints `INT 10h AH=0Eh text` through the BIOS teletype, one text row below the info
 box, white on black (issues #74, #77): on the current ROM the line is there in every such mode; a
 BIOS without it leaves the place empty, which VBE 1.2 allows. The emulator test

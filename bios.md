@@ -240,9 +240,9 @@ FFFFh sees no change. Checked by `rom.image.driver_reads`.
 | 105h | 1024x768 | 256 | DMT 60 Hz | 1 MB | 44h |
 | 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
 | 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
-| 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 47h |
+| 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 47h |
 | 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 344 of the frame's 350 lines, 70.7 Hz | 1 MB | 48h |
-| 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 lines, 70.7 Hz | 1 MB | 56h |
+| 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 56h |
 | 10Ch | 132x60 text, 8x8 | 16 | 132-column line, 480 lines, 60.5 Hz | 1 MB | 4Ah |
 | 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 42h, 4Ch, 4Dh |
 | 110h, 111h | 640x480 | 32K, 64K | DMT 60 Hz | 1 MB | 4Eh, 4Fh |
@@ -293,8 +293,8 @@ The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below th
 which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
 both stay 0 (MODE-173, T64-CLK-2; issue #232; at a pixel clock above 40 MHz
 the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, issue #98). 10Bh and 10Ch are
-listed as VBE-151 allows, for FreeDOS MODE (FD-14), on the line of 109h and 10Ah (MODE-172); nobody
-has shown either on a card yet. The emulator test `bios.vbe.text_modes` checks all five text modes
+listed as VBE-151 allows, for FreeDOS MODE (FD-14), on the line of 109h and 10Ah (MODE-172); both
+have been seen on a card (29 December 2026). The emulator test `bios.vbe.text_modes` checks all five text modes
 as text modes (issue #560).
 
 Choices the specification settled, or left to the project, through the questions to the dirty side
@@ -309,8 +309,13 @@ Choices the specification settled, or left to the project, through the questions
   sync of 32 (issue #90).
 - No public timing has 132 columns: 109h-10Ch use our own line (MODE-172 and MODE-173: the
   measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
-  of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz, 70.72 Hz),
-  with the IBM 400- or 350-line or the DMT 480-line vertical timing ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
+  of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz),
+  with 432 lines in 109h and 10Bh (next point), the IBM 350-line vertical timing in 10Ah and the DMT
+  480-line one in 10Ch ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
+- 109h and 10Bh have 432 lines in all, 73.5 Hz, where MODE-172 (should) has 449 and 70 Hz. A Dell 2001FP
+  takes every picture of 449 lines for the VGA's text mode, whatever the sync polarities, and shows 80 %
+  of its line: 124 of the 132 columns, whatever auto-adjust does. With 432 lines it shows them all, as
+  does a Hansol 720E (seen 29 December 2026). ROMs before 1.0.21 had 449 lines.
 - 10Ah shows its 344 lines on the 350-line frame, as 03h does with 43 rows. MODE-172 (should) has the
   400-line frame; both have 449 lines at 70 Hz and a monitor tells them apart by the sync polarities
   alone, so ROM 1.0.16 to 1.0.18, which followed it, left a black band of 56 lines below the text.

@@ -127,7 +127,11 @@ The rules each value follows (spec B unless named):
   a back porch of 8 (0.61, 2.44 and 1.63 us; DMT 640x480 has 0.64, 3.81 and 1.91 us), 155 in all,
   1240 pixels. The pixel clock aimed at is 1240 x 449 x 70.53 Hz = 39.27 MHz, which MODE-119 makes
   39.375 MHz: 31.75 kHz, 70.72 Hz at 449 lines (0.27 % above the measured rate), 60.48 Hz at the
-  525 lines of 10Ch. With 40 MHz or below neither CR31 bit 6 nor CR3A bit 5 is set (T64-CLK-2,
+  525 lines of 10Ch. 109h and 10Bh have 432 lines in all, 73.50 Hz: project choice against MODE-172
+  (should), which has 449. A Dell 2001FP takes 449 lines for the VGA's text mode, whatever the sync
+  polarities, and shows 80 % of the line, 720 of 900 pixels there, 124 of our 132 columns; its
+  auto-adjust moves the picture only. At 80 % the 132 columns want 165 character clocks, 30.3 kHz at
+  40 MHz. With 432 lines it shows them all, and so does a Hansol 720E (cards, 29 December 2026). With 40 MHz or below neither CR31 bit 6 nor CR3A bit 5 is set (T64-CLK-2,
   MODE-173): the common list's CR31 = 04h (bit 6 = 0) and CR3A bits 5-2 = 0 stay.
   The rule stays in the code for any text mode above 40 MHz, but none is defined.
 
@@ -202,6 +206,8 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
     assert v350 == (350, 37, 2, 60) and (h350pol, v350pol) == ('+', '-'), (v350, h350pol, v350pol)
     v344 = (344, 350 + v350[1] - 344, v350[2], v350[3])
     assert sum(v344) == sum(v350) == sum(v400) == 449
+    # 109h and 10Bh: 400 lines, but 432 in all, so that a monitor does not take them for 03h (the header)
+    v432 = (400, 6, 2, 24)
     h132 = (132 * 8, 3 * 8, 12 * 8, 8 * 8)
     p132 = sum(h132) * 449 * 70.53 / 1e6
     assert pll(p132)[3] <= 40.0, 'T64-CLK-2: no high speed text bits in 109h-10Ch'
@@ -219,9 +225,9 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
         # 108h keeps the VGA's fixed 25.175 MHz clock where MODE-174 has every text mode on the PLL: the
         # DMT rate exactly, where the PLL gives 25.057 MHz (project choice, issue #556)
         (0x108, 0x46, 'text', 80, 60, 8, DMT_640_480, {'vgaclock': True}),
-        (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v400, v400pol), {}),
+        (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v432, v400pol), {}),
         (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h350pol, v344, v350pol), {}),
-        (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v400, v400pol), {}),
+        (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v432, v400pol), {}),
         (0x10C, 0x4A, 'text', 132, 60, 8, (p132, h132) + DMT_640_480[2:], {}),
         (0x10D, 0x42, 'direct', 320, 200, 15, t320, {'double': True}),
         (0x10E, 0x4C, 'direct', 320, 200, 16, t320, {'double': True}),
