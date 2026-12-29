@@ -1204,7 +1204,7 @@ a card streaks at the bound.
 
 ## Q-2026-12-13-3
 
-**Status:** answered in part (cleanroom export 89e28ec, 17 December 2026) by open question 21 of [spec-a-post.md (S3)](../fact-base/s3/cleanroom/spec-a-post.md#open-questions), a black-box observation: seven Trio64V+ BIOSes leave SRD bits 1-0 the same after POST and after every mode set tried, below and above 37.5 MHz dot clock, 11b in five of them (the STB Powergraph 64's own among them) and 10b in two (the Hercules Terminator 64's own among them); the STB board shows its picture on the VGA connector with its own BIOS. POST-36e (SRD = 00h after POST) stands; the ROM meets it. Still open: (a) the connector wiring and pull-ups on each board, (b) whether that programming alone carries the mode's signal, (d) the 32-bit PD bus restriction on 2 MB.
+**Status:** part (c) answered, the rest withdrawn by the owner, 29 December 2026. Part (c) (cleanroom export 89e28ec, 17 December 2026): open question 21 of [spec-a-post.md (S3)](../fact-base/s3/cleanroom/spec-a-post.md#open-questions), a black-box observation: seven Trio64V+ BIOSes leave SRD bits 1-0 the same after POST and after every mode set tried, below and above 37.5 MHz dot clock, 11b in five of them (the STB Powergraph 64's own among them) and 10b in two (the Hercules Terminator 64's own among them); the STB board shows its picture on the VGA connector with its own BIOS. POST-36e has since allowed 11b on the Trio64V+ in LPB mode (decision SRD-LPB), which the ROM leaves. Withdrawn: (a) the connector wiring and pull-ups on each board and (b) whether that programming alone carries the mode's signal are the clean side's own bench test (issue #387); (d) the 32-bit PD bus restriction on 2 MB does not hold for the LPB connector (V+ 12.5), and the card runs of 17 December 2026 on the 2 MB board saw none.
 
 **Milestone:** later
 
@@ -1410,6 +1410,8 @@ acts as one bit with 4AE8h bit 0, and what CR66 bits 7 and 3 a BIOS leaves after
 VGA and packed mode sets, or that this cannot be answered for a chip without a board.
 
 ## Q-2026-12-21-3
+
+**Status:** withdrawn by the owner, 29 December 2026: the clean side follows MODE-177 in [spec-b-modeset.md](../fact-base/s3/cleanroom/spec-b-modeset.md) as it stands. No mode set writes SRD, so the connector stays on above 37.5 MHz, as the eight BIOS images of spec A open question 21 leave it. The data book gives the 37.5 MHz for pixel data into the chip (table 4-15) and for the Trio64-compatible connector (12.5), not for the output to the LPB connector (table 4-14).
 
 **Milestone:** later
 

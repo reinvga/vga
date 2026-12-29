@@ -168,7 +168,7 @@ Each answer has an issue of its own (owner, 17 December 2026).
 | Q-2026-12-12-2 | POST-49, MODE-153, MODE-162, POST-57 (decision VP-FIFO-5): MM81EC written once at POST, never in a mode set | meets it since #372; citations updated (issue #414, PR #429); question taken out |
 | Q-2026-12-13-1 | ROM-9, ROM-10 (decision ROM-IBM): "IBM" at 1Eh-20h allowed, not required | meets it; citations updated, ROM-14 not amended and read as not covering the mark (owner, issue #415, PR #429); question taken out |
 | Q-2026-12-13-2 | POST-23 (decision MCLK-50): the default 50 MHz on every chip | meets it since #378; citations updated (issue #416, PR #429); question taken out |
-| Q-2026-12-13-3 | spec A open question 21 (c): the boards' own BIOSes leave SRD bits 1-0 = 11b or 10b; POST-36e stands | meets POST-36e; (a), (b), (d) still open (issue #417, #387) |
+| Q-2026-12-13-3 | spec A open question 21 (c): the boards' own BIOSes leave SRD bits 1-0 = 11b or 10b; POST-36e stands | meets POST-36e; (a), (b), (d) withdrawn by the owner, 29 December 2026: (a) and (b) are our bench test, (d) is settled by V+ 12.5 and the card runs (issue #417, #387) |
 | Q-2026-12-14-1 | B0D-1, B101B-1, B12.32-1, VBE-25, VBE-34, readings rows 7 and 10 | meets them; the two IDs renamed in our citations (issue #418, PR #429); question taken out |
 | Q-2026-12-14-2 | B0B-8, BDA-10, BDA-11, B00-19 (decision B0B-KEEP) | meets it since #411 (PR #427): a mode set of 0Dh-13h leaves 0040:0065h and 0040:0066h; question taken out |
 | Q-2026-12-14-3 | POST-18 (decision CR68-MAY): CR68 bits 3-2 may be written 00b, bits 7-4 and 1-0 and CR37 never; CR58 bit 7 = 0 | meets it; whether to write CR68 bits 3-2 on the VI-941B is the owner's (issue #420); question taken out |
@@ -240,7 +240,8 @@ revision as an option: issue #502.
 
 The export (dirty-side commit dfe25e0) answered Q-2026-12-21-1 and the rest of Q-2026-11-24-3 (it had
 rates for 109h and 10Ah since 7851ace). Q-2026-12-21-2 (CR66 on the other Trio64V+-class chips)
-and Q-2026-12-21-3 (SRD bits 1-0 above 37.5 MHz) stay open, as does Q-2026-12-13-3 in part.
+stays open. Q-2026-12-21-3 (SRD bits 1-0 above 37.5 MHz) and the open parts of Q-2026-12-13-3 had no
+answer; the owner withdrew them the same day (issue #387).
 It left points 5 and 6 of Q-2026-12-17-3 open too; the owner withdrew them the same day (issue #506).
 Its [findings.md](../fact-base/common/cleanroom/findings.md) has no new rows. The ROM column is the
 clean side's reading of src/rom at main 03d395d, with emulator runs of `86c764_m55_64kb.vbi` (1 MB)
