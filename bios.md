@@ -147,10 +147,18 @@ bench-roms` skips them until then.
 | ECS VI-940 | 86C764-P, 1 MB fast page | 55.48 MHz, `build.s3.trio64.mclk_skip=allow` | its own BIOS's clock. It lies in the 55-57 MHz range every other build refuses (POST-23, decision MCLK-SKIP); allowing it for this bench profile is a project decision (owner, 17 December 2026), for our bench tests only, never in a release image. POST still leaves SR15 bit 7 = 0 there, which the data book asks to be set with SRA bit 7 when linear addressing is used (T64-MEM-4). The 1 MB VI-940 streaked in video playback at 54.89 MHz before (#254, #284, #305) |
 | ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz, `build.s3.trio64.hardcode_cr68=0000` | owner, 20 December 2026: its own BIOS's 59.96 MHz is an overclock its 70 ns TC514256AJ-70 parts are not fit for. Its streaks in video playback at 59.96 MHz came from that overclock (owner, 21 December 2026) |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz, `build.overclock=1` | its own BIOS's clock, the board overclock of T64-MEM-7; `S3MCLK /T /A 0` passed every step up to 74.84 MHz |
-| STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 50.11 MHz | a 1 MB board; streaked at 54.89 MHz (#378) |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 50.11 MHz | its own BIOS's clock |
+| STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 50.51 MHz | owner, 29 December 2026: as the Hercules Terminator 64 below, the same chip and memory (#571). A precaution: no palette error has been seen on this board. Its own BIOS runs 50.11 MHz. A 1 MB board; it streaked in windowed video at 54.89 MHz (#378), 50.51 MHz is still to be checked for that |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 50.51 MHz | owner, 29 December 2026: at its own BIOS's 50.11 MHz, exactly twice the 25.06 MHz pixel clock of the 640-pixel modes, palette transfers often slip a DAC entry, and at 49.72 MHz more often still; at 50.51 MHz far less often, not proven never (#571). It is 1 % above the 50 MHz the V+ data book's feature list gives for 1-cycle EDO, accepted by the owner |
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | its own BIOS's clock (no image yet) |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | its own BIOS's clock (no image yet) |
+
+Project decision MCLK-NOT-2X (owner, 29 December 2026, issue #571): a bench image for a Trio64V+ board does not
+run the memory clock at exactly twice the 25.06 MHz pixel clock of the 640-pixel modes, which 50.11 MHz is. On the
+Hercules Terminator 64 palette transfers slip a DAC entry at that clock. The clock to take is the next one above,
+50.51 MHz (47h/7Dh, ratio 2.016), never the one below: 49.72 MHz (47h/7Bh, ratio 1.984) is off 2:1 as well and was
+worse on the card (rounds of DACSOAK read wrong: 7.9 % at 49.72 MHz, 3.7 % at 50.11, 0.014 % at 50.51). So the
+ratio is the reason for the decision, not a proven cause, and the fault is rare at 50.51 MHz, not gone. The
+STB Powergraph 64 follows as a precaution. The _m50 release images still load 50.11 MHz (decision MCLK-50).
 
 Memory clock: `make` builds each chip's image at three memory clocks, named by the clock rounded to
 whole MHz (owner, 15 December 2026; [src/rom/build.py](src/rom/build.py) `MCLK_SPEEDS`, `--speed`):

@@ -11,5 +11,5 @@ mem.type=edo1
 mclk.khz=50113
 rom.ours=1
 source=765_036.zip
-build.mclk=50.11
+build.mclk=50.51
 end=1
