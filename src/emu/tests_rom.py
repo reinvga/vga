@@ -316,7 +316,7 @@ def t_mclk_build(c: Ctx) -> str:
     build = os.path.join(REPO, 'src', 'rom', 'build.py')
     # POST-23: the asked MHz, SR10, SR11, the sign-on's MHz, SRA bit 7 (POST-20) and the FIFO M of
     # 105h with 2 MB (MODE-137, 1024x768 at 65.15 MHz, a byte a pixel)
-    table = ((50, 0x41, 0x28, '50.1', 0x80, 9), (54.9, 0x41, 0x2C, '54.9', 0x80, 10), (60, 0x42, 0x41, '60.0', 0x80, 12),
+    table = ((50, 0x41, 0x28, '50.1', 0x80, 9), (50.51, 0x47, 0x7D, '50.5', 0x80, 10), (54.9, 0x41, 0x2C, '54.9', 0x80, 10), (60, 0x42, 0x41, '60.0', 0x80, 12),
              (69.8, 0x22, 0x25, '69.8', 0x80, 14), (70, 0x27, 0x56, '70.0', 0x80, 14))
     saved_mb = Machine.vram
     Machine.vram = 2
