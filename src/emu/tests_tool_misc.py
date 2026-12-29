@@ -15,7 +15,7 @@ Tests
       changed between two blocks of the Mode X test gives that test a FAIL with its first
       difference and exit 1; /H, and /P 0, /X, /T 601 refused
   tool.dacsoak.run
-      DACSOAK.COM /N 2: the ten tests PASS in order; in the model's DAC a read wrong once gives WARN
+      DACSOAK.COM /N 2: the twelve tests PASS in order; in the model's DAC a read wrong once gives WARN
       0002, a write lost once FAIL 0001, entry 17h read as 16h (run 765_043) is named as the value of
       the entry before, a start palette that never loads FAIL 0004; a ROM not ours refused, exit 2
   tool.nextname.run
@@ -166,7 +166,8 @@ def t_wrsoak(c: Ctx) -> str:
 # t_dacsoak: the result lines DACSOAK prints, in its order
 DACSOAK_TESTS = (' 1 Read a block, screen on', ' 2 Read a block, screen off', ' 3 Write a block', ' 4 BIOS mode set 13h',
                  ' 5 BIOS AX=1012h, 256 entries', ' 6 BIOS AX=101Bh, 256 entries', ' 7 Entry by entry',
-                 ' 8 Entry by entry, pause after write', ' 9 Entry by entry, pause before read', '10 Two blocks')
+                 ' 8 Entry by entry, pause after write', ' 9 Entry by entry, pause before read', '10 Two blocks',
+                 '11 BIOS mode set 12h, then 13h', '12 BIOS 12h, 13h, then AX=101Bh')
 
 
 def dacsoak_run(c: Ctx, m: Machine, tail: str, code: int) -> list[str]:
@@ -179,7 +180,8 @@ def dacsoak_run(c: Ctx, m: Machine, tail: str, code: int) -> list[str]:
 
 
 def t_dacsoak(c: Ctx) -> str:
-    """DACSOAK.COM /N 2: the ten result lines PASS in order with their counts, the ROM line names our ROM,
+    """DACSOAK.COM /N 2: the twelve result lines PASS in order with their counts, the ROM line names our
+    ROM, the card line the PCI IDs and revision,
     the DAC ends in mode 03h, exit code 0. Faults the card could make, in the model's DAC: a read wrong
     once (WARN 0002), a write lost once (FAIL 0001, the entry keeps the start value), and entry 17h
     read as entry 16h just after that was written (run 765_043), which AX=101Bh and the entry by entry
@@ -189,12 +191,13 @@ def t_dacsoak(c: Ctx) -> str:
     m = c.machine()
     lines = dacsoak_run(c, m, '/N 2', 0)
     check(lines[1].startswith('ROM reinVGA-'), 'ROM line %r' % lines[1])
+    check(re.fullmatch(r'Card 5333:[0-9A-F]{4} rev [0-9A-F]{2}', lines[2]), 'card line %r' % lines[2])
     res = [l for l in lines if l.startswith('VGA  ')]
     check([re.sub(r' \.* .*$', '', l[5:]) for l in res] == list(DACSOAK_TESTS), 'tests %r' % res)
     check(all(l.endswith('  PASS') for l in res), 'not all PASS: %r' % lines)
     counts = [l for l in lines if re.match(r'     2 rounds, 0 stored wrong, 0 read wrong once, \d+ us a round', l)]
-    check(len(counts) == 10, 'count lines %r' % lines)
-    check('Passed: 10  Failed: 0  Warnings: 0  Info: 0  Skipped: 0' in lines, 'summary missing: %r' % lines[-4:])
+    check(len(counts) == 12, 'count lines %r' % lines)
+    check('Passed: 12  Failed: 0  Warnings: 0  Info: 0  Skipped: 0' in lines, 'summary missing: %r' % lines[-4:])
     check(m.mem(0x449, 1)[0] == 0x03, 'mode %02Xh at the end, expected 03h' % m.mem(0x449, 1)[0])
     # the lost write counts twice: the mode set 13h before the first test takes one
     for op, count, code, bits, want in (
@@ -220,9 +223,9 @@ def t_dacsoak(c: Ctx) -> str:
     check(any(l.startswith('not our ROM') for l in lines) and not any(l.startswith('VGA') for l in lines),
           'no ROM of ours: %r' % lines)
     dacsoak_run(c, c.machine(), '/H', 0)
-    for opt in ('/N 0', '/N 60001', '/O 11', '/X'):
+    for opt in ('/N 0', '/N 60001', '/O 13', '/X'):
         dacsoak_run(c, c.machine(), opt, 1)
-    return '10 tests; a read and a write fault, entry 17h read as 16h, no start palette, not our ROM, options'
+    return '12 tests; a read and a write fault, entry 17h read as 16h, no start palette, not our ROM, options'
 
 
 def dacsoak_neighbour(c: Ctx) -> Machine:

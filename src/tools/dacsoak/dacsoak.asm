@@ -30,10 +30,14 @@
 ;      8 Entry by entry, pause after write  as 7, PAUSE after the 3 writes, before the next read index
 ;      9 Entry by entry, pause before read  as 7, PAUSE after the read index, before the 3 reads
 ;     10 Two blocks                         start C; 768 reads, then 768 writes of the values inverted
+;     11 BIOS mode set 12h, then 13h       start I; read back with the screen on
+;     12 BIOS 12h, 13h, then AX=101Bh      start I; the greys of C, read back with the screen on
+;   11 and 12 are what VALIDATE does before its checks: all three errors came right after a change from
+;   12h to 13h, where test 4 sets 13h in 13h.
 ;   PAUSE is 4 writes to port 80h, about 4 us on an ISA or PCI PC (src/assembly.md).
 ;   Where the start is C it is read back first; a start that is wrong is loaded again and counted, so
 ;   an error of the load is not taken for one of the test. Then entries 0-247 are read back with the
-;   screen off (248-255 are 0 in IBM's table and not compared, as in VALIDATE) and compared, the greys
+;   screen off (on in 11 and 12) (248-255 are 0 in IBM's table and not compared, as in VALIDATE) and compared, the greys
 ;   within 1. A difference is read again: right the second time, the read was wrong; else the DAC holds
 ;   a wrong value.
 ;
@@ -42,13 +46,14 @@
 ;   8 clean, 7 and 9 wrong         the last write needs time before the next read index
 ;   9 clean, 7 and 8 wrong         the read index needs time before the first read
 ;   3, 4 or 5 wrong as well        a plain block write goes wrong: not a matter of AX=101Bh
+;   11 or 12 wrong, 4 and 6 clean  the change of mode is what upsets the DAC, or the time after it
 ;   1 or 2 wrong                   reads alone go wrong; 1 but not 2: only with the screen on
 ;   A count of 0 is no proof: compare tests by rounds that ran and wrong rounds found.
 ;
 ; Usage
 ;   DACSOAK           2000 rounds of each test, one to two minutes
 ;   DACSOAK /N n      n rounds of each test (1-60000)
-;   DACSOAK /O n      only test n (1-10); the others print no line
+;   DACSOAK /O n      only test n (1-12); the others print no line
 ;   DACSOAK /H, /?    this help
 ;   Esc stops after the round in progress; the tests not run print SKIP lines.
 ;   Output on stdout: "> DACSOAK.LOG" keeps it. When stdout is a file each test's lines are written and
@@ -65,15 +70,15 @@
 ;   Then "Passed: n  Failed: n  Warnings: n  Info: 0  Skipped: n". Exit code 0 when nothing failed,
 ;   1 otherwise, 2 when the ROM in the card is not ours.
 ;
-; Expected on the current ROM: every test PASS in the emulator (tool.dacsoak.run) and on every board
-;   but the Hercules Terminator 64, where it is not known yet: the tool is there to find out.
+; Expected on the current ROM: every test PASS in the emulator (tool.dacsoak.run). On the card, ROM
+;   1.0.16, 29 December 2026: tests 1 to 10 PASS with 10000 rounds each; 11 and 12 not yet run.
 ;
 bits 16
 org 0x100
 cpu 386
 %include "version.inc"
 
-NTESTS  equ 10
+NTESTS  equ 12
 NCMP    equ 248                         ; entries compared
 NLINES  equ 8                           ; differences printed a test
 MAXLOAD equ 100                         ; loads of the start palette, at most
@@ -94,6 +99,7 @@ FL_OFF  equ 1                           ; the screen off for the access (a BIOS 
 FL_CHK  equ 2                           ; the start palette is checked first
 FL_READ equ 4                           ; the routine is itself the read to compare
 FL_GREY equ 8                           ; compared within 1
+FL_RDON equ 16                          ; read back with the screen on
 
 section .text
 start:  cld
@@ -144,7 +150,8 @@ start:  cld
         call flush
         mov ax,0x4C02
         int 0x21
-.ours:  movzx eax,word [rounds]
+.ours:  call cardline
+        movzx eax,word [rounds]
         call pdec
         mov si,s_rounds
         call putz
@@ -323,6 +330,39 @@ romline:
         call phex8
 .x:     jmp crlf
 
+; cardline: "Card 5333:8811 rev 54", the PCI IDs and revision of the first VGA class device (INT 1Ah
+; AX=B103h, class 030000h; AX=B108h, AX=B109h), which tells two boards with one chip apart. Nothing
+; without a PCI BIOS or such a device.
+cardline:
+        mov ax,0xB103
+        mov ecx,0x030000
+        xor si,si
+        int 0x1A
+        jc .x
+        test ah,ah
+        jnz .x
+        mov si,s_card
+        call putz
+        xor di,di                       ; the vendor
+        call .word
+        mov al,':'
+        call putc
+        mov di,2                        ; the device
+        call .word
+        mov si,s_rev
+        call putz
+        mov ax,0xB108
+        mov di,8                        ; the revision
+        int 0x1A
+        mov al,cl
+        call phex2
+        jmp crlf
+.word:  mov ax,0xB109
+        int 0x1A
+        mov ax,cx
+        jmp phex4
+.x:     ret
+
 ; tables: the inverted palette (invert) and the greys (grey) from dac_col.
 tables: mov si,dac_col
         mov di,invert
@@ -417,8 +457,10 @@ round:  mov bx,[tst]
         sub cx,ax                       ; the counter runs down
         movzx ecx,cx
         add [counts],ecx
+        test byte [bx+T_FLAGS],FL_RDON
+        jnz .want
         call scroff
-        mov si,[bx+T_WANT]
+.want:  mov si,[bx+T_WANT]
         mov dl,0
         test byte [bx+T_FLAGS],FL_GREY
         jz .t
@@ -779,6 +821,13 @@ op_set: mov ax,0x0013
         int 0x10
         ret
 
+op_12:  mov ax,0x0012
+        int 0x10
+        jmp op_set
+
+op_12g: call op_12
+        jmp op_101b
+
 op_1012:
         mov ax,0x1012
         xor bx,bx
@@ -964,6 +1013,8 @@ tests:  dw n_1, dac_col, dac_col, rdblock,  769, FL_CHK | FL_READ
         dw n_8, dac_col, invert,  op_enta,    0, FL_CHK | FL_OFF
         dw n_9, dac_col, invert,  op_entb,    0, FL_CHK | FL_OFF
         dw n_10, dac_col, invert, op_two,  1538, FL_CHK | FL_OFF
+        dw n_11, invert, dac_col, op_12,    0, FL_RDON
+        dw n_12, invert, grey,    op_12g,   0, FL_GREY | FL_RDON
 n_1     db 'Read a block, screen on',0
 n_2     db 'Read a block, screen off',0
 n_3     db 'Write a block',0
@@ -974,10 +1025,14 @@ n_7     db 'Entry by entry',0
 n_8     db 'Entry by entry, pause after write',0
 n_9     db 'Entry by entry, pause before read',0
 n_10    db 'Two blocks',0
+n_11    db 'BIOS mode set 12h, then 13h',0
+n_12    db 'BIOS 12h, 13h, then AX=101Bh',0
 
 s_title db 'DACSOAK ',VERSION,' - soak test of palette transfers',13,10,0
 s_rom   db 'ROM ',0
 s_crc   db ', CRC-32 ',0
+s_card  db 'Card ',0
+s_rev   db ' rev ',0
 s_notours db 'not our ROM: DACSOAK runs only with a reinVGA ROM in the card.',13,10,0
 s_rounds db ' rounds a test (/N)',13,10,0
 s_cat   db 'VGA  ',0
@@ -1012,7 +1067,7 @@ s_bad   db 'DACSOAK ',VERSION,': bad option; DACSOAK /H for help',13,10,'$'
 s_help  db 'DACSOAK ',VERSION,' - soak test of palette transfers',13,10
         db '  DACSOAK         2000 rounds of each test, one to two minutes',13,10
         db '  DACSOAK /N n    n rounds of each test (1-60000)',13,10
-        db '  DACSOAK /O n    only test n (1-10)',13,10
+        db '  DACSOAK /O n    only test n (1-12)',13,10
         db '  DACSOAK /H      this help',13,10
         db 'Writes and reads the 256 DAC entries by port and by the BIOS (mode set 13h,',13,10
         db 'AX=1012h, AX=101Bh) and counts the rounds that leave a wrong value or read one.',13,10
@@ -1055,4 +1110,4 @@ rbuf    resb 768
 invert  resb 768
 grey    resb 768
 lines_  resb NLINES * 100
-obuf    resb 10 * (NLINES + 4) * 100    ; every line of a run on the console
+obuf    resb NTESTS * (NLINES + 4) * 100   ; every line of a run on the console

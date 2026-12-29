@@ -524,18 +524,20 @@ entry 16h after AX=101Bh. It runs only with our own ROM in the card. RUNTESTS.BA
 | 7 Entry by entry | the port accesses of AX=101Bh: read index, 3 reads, write index, 3 writes |
 | 8, 9 Entry by entry with a pause | as 7, with 4 writes to port 80h after the 3 writes (8) or between the read index and the first read (9) |
 | 10 Two blocks | 768 reads, then 768 writes |
+| 11, 12 BIOS after a mode change | mode set 12h, then 13h (11), and AX=101Bh after them (12), read back with the screen on |
 
 Before each access the DAC holds another palette than the one expected, so a lost write shows. Each round
-is read back with the screen off; a difference is read again to tell a wrong read from a wrong stored
+is read back with the screen off (on in 11 and 12); a difference is read again to tell a wrong read from a wrong stored
 value. If 6 and 7 go wrong and 10 does not, the change from writing to reading is what the card gets
-wrong; 8 or 9 clean says where time is missing. A count of 0 is no proof: compare the wrong rounds with
+wrong; 8 or 9 clean says where time is missing. All three errors of
+VALIDATE came right after a change from 12h to 13h, which only 11 and 12 make. A count of 0 is no proof: compare the wrong rounds with
 the rounds that ran.
 
 | Option | Meaning |
 | --- | --- |
 | (none) | 2000 rounds of each test, one to two minutes |
 | `/N n` | `n` rounds of each test (1-60000) |
-| `/O n` | only test `n` (1-10) |
+| `/O n` | only test `n` (1-12) |
 | `/H`, `/?` | the help |
 
 Esc stops the run after the round in progress. Each test prints a result line and its rounds, the rounds
@@ -545,6 +547,8 @@ differences. `FAIL 0001`: a wrong value was stored; `WARN 0002`: a read was wron
 start palette could not be loaded. Exit code 0 when nothing failed, 1 otherwise, 2 when the ROM is not ours.
 
 Example: `DACSOAK /N 10000 > DACSOAK.LOG`
+
+On the card: tests 1 to 10 found no wrong entry in 10000 rounds each (ROM 1.0.16, 29 December 2026).
 
 ### DDCREAD
 
