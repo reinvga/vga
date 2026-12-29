@@ -1470,3 +1470,38 @@ lines only), MODE-173 (at most 40 MHz, so a line of 165 characters, whose 80 % h
 
 **Wanted:** MODE-172 amended for 109h, 10Ah and 10Bh: 432 lines as an allowed choice or as the rule, or
 the 449 lines confirmed with what depends on them.
+
+## Q-2026-12-29-2
+
+**Milestone:** later
+
+**Rules:** POST-49, POST-61, MODE-162, spec A open question 16
+
+**Question:** Open question 16 has three of four Trio64V+ BIOSes writing zero to MMFF00 (LPB Mode) at POST
+and one leaving it alone. The rest of the LPB's registers it does not name.
+1. Which BIOSes write MMFF00: do those of the two project boards (STB Powergraph 64, Hercules Terminator 64)?
+   Do they write it on a warm boot as on a cold one?
+2. Is the zero the only write, or is the LPB reset (bit 4) set first and cleared after it?
+3. Does any of the four write another LPB register at POST (MMFF04-MMFF5C, among them the interrupt
+   enables in MMFF08; MMFF20, the serial port, apart), and with what value?
+4. Should a POST write MMFF00 = 00000000h, with or without the LPB reset, so that a warm boot does not keep
+   what a display driver left, as POST-49 has it for MM81EC?
+
+**Observed:** The clean ROM writes MM81EC = 00003000h at POST and no other Streams Processor or LPB
+register. On the STB Powergraph 64 (1 MB), after video playback in a window in Windows 98 SE, a restart in
+MS-DOS mode and a warm restart (Ctrl-Alt-Del), read through the new MMIO after further standard and VESA
+mode sets: MMFF00 = 00000000h, MM81EC = 00003000h, and the driver's value still in MM81F4 (031F3258h, a
+primary stream of 800x600). Whether the driver had the LPB on during the playback is not known, and the
+other LPB registers were not read. On both Trio64V+ boards the PC has stopped now and then inside AH=00h
+AL=04h after mode 03h at 200 lines, four times on 29 December 2026, with and without a Windows session
+before it. Nothing seen so far ties that to the LPB: six runs of the same tests passed on the STB in the
+state above.
+
+**Tried:** the Trio64V+ data book: section 5 (a reset puts all registers in their power-on states; no list
+of registers a BIOS sets up), 10.4 and 21 (MM81EC), 22 (MMFF00: power-on 00000000h, the LPB reset by a system
+reset or bit 4, bit 4 set and then reset before a change of LPB mode); the Trio64V2 data book (section 4's
+register changes name writes the BIOS must make, none of them to a Streams Processor or LPB register); spec
+A POST-49, POST-61 and open question 16; spec B MODE-162.
+
+**Wanted:** POST-49 confirmed for MMFF00 (not written) or amended with the value and the order of the writes, and
+a rule for the other LPB registers at POST, if a BIOS writes any.

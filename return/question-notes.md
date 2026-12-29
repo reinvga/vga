@@ -778,3 +778,11 @@ characters a line at 39.773 MHz; that line would lose 6 columns on the Dell.
 
 **Plan while open:** no ROM change. If the answer keeps 449 lines without a reason a program can see, the
 three modes stay as they are, a project choice, unless the owner decides otherwise.
+
+### Q-2026-12-29-2: the LPB registers at POST on a Trio64V+ (open, 29 December 2026)
+
+Asked by the owner while looking for the freeze of issue #585 (the PC stops inside AH=00h AL=04h). Neither the
+Trio64V+ nor the Trio64V2 data book names an LPB or Streams Processor register a BIOS must set at POST. Open
+question 16 of spec A already has what four BIOSes write to MM81EC and MMFF00; the question asks for the rest:
+which of them write MMFF00, on a warm boot too, with the LPB reset or without, and the other LPB registers. No
+link between these registers and the freeze has been seen.
