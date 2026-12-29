@@ -16,7 +16,7 @@ names, and 7c on a Trio64 (added by the owner; cleanroom export 9e824e4).
 | 3 | Superscape 3D Bench 1.0c | met | owner, 18 December 2026 |
 | 4 | Chris's 3D Benchmark | met | owner, 18 December 2026 |
 | 5 | The monitor sense | dropped | decision M5-DROP, 24 November 2026 |
-| 6 | FreeDOS 1.4 | met | owner, 20 December 2026: every check passed; see below |
+| 6 | FreeDOS 1.4 | met | owner, 20 December 2026: every check passed; see below. Confirmed on 25 December 2026 (M6-CLOSED) |
 | 7a | DDC (VBE 4F15h) with interrupts enabled, on the Trio64V+ (86C765) | met | owner, 18 December 2026. DDC is in the ROM ([#136](https://github.com/reinvga/vga/issues/136)); the STB Powergraph 64 and the Hercules Terminator 64 reach the monitor (spec C VBE-110 to VBE-115) |
 | 7b | DDC (VBE 4F15h) with interrupts enabled, on the Trio64V2/DX (86C775) | not met | the GW503A, the card the pass condition names; no ROM of ours targets that chip yet ([#260](https://github.com/reinvga/vga/issues/260)) |
 | 7c | DDC (VBE 4F15h) with interrupts enabled, on a Trio64 (86C764) | not met | waits for a Trio64 board whose DDC wiring to the General Output Port is known (chip-rules T64-DDC-2); none of the project's three Trio64 boards wires the lines (spec C VBE-119) |
@@ -26,6 +26,8 @@ names, and 7c on a Trio64 (added by the owner; cleanroom export 9e824e4).
 | 11 | Faster banked VESA modes | not started | the owner wants it (18 December 2026); the rules are VBE-85 to VBE-90 and VBE-137 to VBE-146 (answer to Q-2026-12-18-2, [#508](https://github.com/reinvga/vga/issues/508)); judged with VIDSPEED on the DSP-3364P and the K6-2: 32-bit writes 1.25 times those of the same ROM built without the window, and the window off under Windows ([#487](https://github.com/reinvga/vga/issues/487)) |
 | 12 | The Trio64UV+ (86C767) | not started | opened 18 December 2026 (M12-CHIPS): milestones 1 to 4 on a Trio64UV+ board with a socketed video ROM and a CRT ([#516](https://github.com/reinvga/vga/issues/516)) |
 | 13 | The Aurora64V+ (86CM65) | not started | opened 18 December 2026 (M13-AURORA): milestones 1 to 4 on its CRT output; the flat panel is not judged ([#517](https://github.com/reinvga/vga/issues/517)) |
+| 14 | The Vision864 (86C864) | not started | opened 24 December 2026 (M14-VISION864): milestones 1 to 4 on a PCI card with a socketed video ROM, after milestones 11 to 13 ([#561](https://github.com/reinvga/vga/issues/561)) |
+| 15 | The ViRGE (86C325) | not started | opened 24 December 2026 (M15-VIRGE): milestones 1 to 4 on a card with a socketed video ROM; may be taken before 11 to 14 ([#562](https://github.com/reinvga/vga/issues/562)) |
 
 ## Milestone 6: FreeDOS 1.4
 

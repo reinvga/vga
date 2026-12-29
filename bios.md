@@ -277,8 +277,8 @@ other CR66 bits kept (MODE-163, VP-REG-1). The V+ data book calls that bit a dup
 bit 0, but on the Hercules Terminator 64 the two did not act as one bit: a CR66 bit 0 = 1 written on
 the Windows 98 desktop kept acting after a mode set that wrote 4AE8h = 0000h, and the VGA mode
 Windows set for its shut-down screen had wrong colours (issue #500). The packed modes leave CR66 as
-found (open question MQ-20, issue #501). MODE-150 lists CR66 among the registers no mode set
-writes; MODE-163 is the later, narrower rule (question Q-2026-12-21-1). The Trio64 images write no
+found (open question MQ-20, issue #501). MODE-177, in place of MODE-150, lists CR66
+among the registers no mode set writes, except this bit in a VGA mode set. The Trio64 images write no
 CR66 in a mode set: there bits 5-0 are reserved (T32/64 CR66). Checked by the emulator test
 `bios.mode.cr66_enh_off`.
 

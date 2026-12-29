@@ -2,10 +2,11 @@
 
 Source: S3 Trio64V+ Integrated Graphics/Video Accelerator, DB018-A, July 1995,
 [`datasheets/s3/pdf/DB018-A_Trio64V+_Integrated_Graphics_Video_Accelerator_Jul95.pdf`](../../../../datasheets/s3/pdf/DB018-A_Trio64V+_Integrated_Graphics_Video_Accelerator_Jul95.pdf)
-(section 16.2, "Unlock Extended Sequencer Register (SR8)", page 16-9). The Trio64V2 book
-describes only its differences from the Trio64V+, and the Trio64UV+ (Aurora64V+) book states
-the wider range SR9 - SR6F for the same register, so the rule applies to all three. Used for
-[`fact-base/s3/chip-rules.md`](../../chip-rules.md) REG-4 and the lock rows of
+(section 16.2, "Unlock Extended Sequencer Register (SR8)", page 16-10). The Trio64V2 book
+describes only its differences from the Trio64V+, the Trio64UV+ book does the same
+and does not name SR8, and the Aurora64V+ book (page 18-1) states the wider range SR9 - SR6F for the
+same register, so the rule applies to all four. Used for
+[`fact-base/s3/chip-rules.md`](../../chip-rules.md) REG-4 and REG-5 and the lock rows of
 [`fact-base/s3/cleanroom/spec-a-post.md`](../spec-a-post.md) (POST-3, POST-8, CONV-8) and
 [`fact-base/s3/cleanroom/spec-b-modeset.md`](../spec-b-modeset.md) (MODE-139, the VCLK term).
 

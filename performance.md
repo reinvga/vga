@@ -422,7 +422,10 @@ Windows at this clock) is still open.
 
 - Stock: the card with its own BIOS, the dirty side's baseline of Q-2026-12-15-3
   ([fact-base/s3/results/456-M1-STOCK/764P-VI941B/](fact-base/s3/results/456-M1-STOCK/764P-VI941B/),
-  `S_940.SPD` there despite its name; `RUN.txt` gives the VI-941B; received 15 December 2026).
+  `S_940.SPD` there despite its name; `RUN.txt` gives the VI-941B; received 15 December 2026). Since
+  29 December 2026 that folder holds a newer run at 51.90 MHz, the clock our ROM is built for now; the
+  figures below are of the 59.96 MHz run, in the git history up to commit 03d395d. A run of ours at
+  51.90 MHz to set against the new one is still to be made.
 - Ours: ROM 1.0.2 built from main at fe67f10, the last change to `src/rom` and `bench` before the
   run (`102_941b.spd`, 18 December 2026).
 
@@ -518,6 +521,11 @@ machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
   [STOCK.txt](fact-base/s3/results/490-WRENCH/765-HERC-STOCK/STOCK.txt)): GDI 323.40, DirectDraw
   249.84. Our 1.0.8 on the same board, `765_1`: GDI 318.28 (2 % lower), DirectDraw 255.37 (2 %
   higher, desktop 800x600x16), within the noise.
+- Four more boards with their own BIOSes, by the dirty side's WRENCH 0.9.0
+  ([STOCK-SCORES.txt](fact-base/s3/results/wrench/STOCK-SCORES.txt), cleanroom export bd4e183), GDI and
+  DirectDraw: VI-941B 277.70 and 208.87, DSP-3364P 302.77 and 255.75, VI-940 241.07 and 226.23, STB
+  301.82 and 249.64. The file says to compare only runs of the same EXE and switches, so they are no
+  measure of our 1.3.0 runs above.
 
 ## DRAM timing: no headroom on any test card (issues #186, #294)
 

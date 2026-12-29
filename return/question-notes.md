@@ -234,6 +234,41 @@ owner decision (issue #501). Milestones 12 (Trio64UV+) and 13 (Aurora64V+, AV-ID
 S3ALIAS and WRENCH (src/w9xbench), and its emulator counts engine commands through the MMIO window
 and takes the chip revision as an option: issue #502.
 
+### Answers in the cleanroom export of 29 December 2026 (bd4e183)
+
+The export (dirty-side commit dfe25e0) answered Q-2026-12-21-1 and the rest of Q-2026-11-24-3 (it had
+rates for 109h and 10Ah since 7851ace). Q-2026-12-21-2 (CR66 on the other Trio64V+-class chips)
+and Q-2026-12-21-3 (SRD bits 1-0 above 37.5 MHz) stay open, as do Q-2026-12-13-3 and Q-2026-12-17-3 in
+part. Its [findings.md](../fact-base/common/cleanroom/findings.md) has no new rows. The ROM column is the
+clean side's reading of src/rom at main 03d395d, with emulator runs of `86c764_m55_64kb.vbi` (1 MB)
+and `86c765_m55_64kb.vbi` (1 and 2 MB). Each answer has an issue of its own.
+
+| Question | Rule | ROM |
+| --- | --- | --- |
+| Q-2026-12-21-1 | MODE-177, in place of MODE-150: a mode set never writes CR66 except bit 0, which a VGA mode set on a Trio64V+ clears (MODE-163) | meets it since 1.0.13 (issue #559); question taken out |
+| Q-2026-11-24-3 | MODE-172 to MODE-176, VBE-151 to VBE-162: frames, clock, ModeInfoBlock, BIOS data and text functions of 108h-10Ch | to change: 10Ah on 344 lines, WinAAttributes 07h (issue #556); the rest is met (issue #560) |
+
+Most of the other new rules come from the dirty side's observation of 13 BIOSes of Trio64, Trio64V+
+and Trio64V2/DX boards in the emulator (28 December 2026). Those the ROM does not meet, all of them
+should rules:
+
+| Rule | What differs | Issue |
+| --- | --- | --- |
+| B0B-14 to B0B-17 | AH=0Bh outside 04h and 05h | #549 |
+| B00-25 | the DAC greys of 07h and 0Fh | #550 |
+| TAB-35 | INT 43h after a text mode set | #551 |
+| B12.30-5 | 07h with 200 lines selected | #552 |
+| B0E-15 | the attribute of the line AH=0Eh scrolls in | #553 |
+| B1110-10 | CR14 after AX=1110h-1114h in 07h | #554 |
+| B01-11 | the cursor shape 0606h in an 8-line cell | #555 |
+
+Met: MODE-31, B00-24, B00-26, B00-27, TAB-34, B0E-14, B1B-15, B1B-16, POST-65, PLL-3 and PLL-4 (B00-27,
+MODE-31, TAB-34 and B1B-16 but for the 07h case of #552). BDA-21 is a note: the ROM sets the mode again when the
+equipment word names the other display, and does not pass the call to INT 42h. The citations of the
+rules these replace are issue #558. Milestones 14 (Vision864) and 15 (ViRGE) are opened (issues #561,
+#562). The export's tools and emulator now know the Aurora64V+ and the ViRGE and show the VESA text
+modes: issue #557.
+
 ### 1. The full vgaref.inc, with the sequencer, attribute and graphics values (open, 22 November 2026)
 
 **Asked:** the version of VALIDATE's `vgaref.inc` that holds every register of the standard modes,

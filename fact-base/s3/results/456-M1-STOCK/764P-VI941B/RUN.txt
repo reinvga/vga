@@ -1,7 +1,7 @@
-Date: 15 December 2026 (the run files as received from the owner on that day)
+Date: 20 December 2026 (the later of the two runs in the owner's file s_941b.spd, received from the owner on that day; this file replaces the 15 December 2026 run)
 Card: VI-941B (86C764-P, PCI 5333:8811)
 Memory: 2 MB fast page
-BIOS: the board's own BIOS, not the clean ROM
+BIOS: the board's own BIOS in the version that loads MCLK 51.90 MHz (the 15 December 2026 run: 59.96 MHz), not the clean ROM
 Monitor: not recorded
 PC: AMD K6-2 (VIDSPEED's header reads 80486 on this PC)
 Command: VIDSPEED, output saved as S_940.SPD

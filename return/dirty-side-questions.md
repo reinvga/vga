@@ -315,7 +315,7 @@ meet B12.35-1's intent. The rules leave this open (open question 17).
 
 ## Q-2026-11-24-1
 
-**Status:** answered (export b88fe46) by MODE-109 (all modes) in [spec-b-modeset.md, "Later milestones"](../fact-base/s3/cleanroom/spec-b-modeset.md#later-milestones-not-reviewed-for-milestones-1-4-does-not-cross): 4 pixels a character clock in colour modes 9 and 10, 8 in modes 0, 8 and 13. The ROM meets it.
+**Status:** answered (export b88fe46) by MODE-109 (all modes) in [spec-b-modeset.md, "Later milestones"](../fact-base/s3/cleanroom/spec-b-modeset.md#later-milestones-outside-milestones-1-4): 4 pixels a character clock in colour modes 9 and 10, 8 in modes 0, 8 and 13. The ROM meets it.
 
 **Milestone:** later
 
@@ -341,7 +341,7 @@ statement that VALIDATE's prediction states it.
 
 ## Q-2026-11-24-2
 
-**Status:** answered (export b88fe46) by MODE-113 (all modes) in [spec-b-modeset.md, "Later milestones"](../fact-base/s3/cleanroom/spec-b-modeset.md#later-milestones-not-reviewed-for-milestones-1-4-does-not-cross): CR5D bits 3 and 5 stay 0, the sync is DMT's width or 32 character clocks, the blank at most 64. [findings.md](../fact-base/common/cleanroom/findings.md) flags 113h, 114h (sync 31 for 32) and 116h, 117h (sync 31, blank 63).
+**Status:** answered (export b88fe46) by MODE-113 (all modes) in [spec-b-modeset.md, "Later milestones"](../fact-base/s3/cleanroom/spec-b-modeset.md#later-milestones-outside-milestones-1-4): CR5D bits 3 and 5 stay 0, the sync is DMT's width or 32 character clocks, the blank at most 64. [findings.md](../fact-base/common/cleanroom/findings.md) flags 113h, 114h (sync 31 for 32) and 116h, 117h (sync 31, blank 63).
 
 **Milestone:** later
 
@@ -366,7 +366,7 @@ MODE-113.
 
 ## Q-2026-11-24-3
 
-**Status:** answered for 109h and 10Ah (export 7851ace, 28 November 2026) by open question 1 of [spec-c-vbe.md](../fact-base/s3/cleanroom/spec-c-vbe.md): 70.53 Hz, 449 lines a frame (31.67 kHz), 400 displayed lines in 109h and 345 in 10Ah; any 132-column line that gives these rates with a DCLK of at most 40 MHz meets the intent, the cell width and horizontal totals are the ROM's own choice. 10Bh and 10Ch stay open (a project choice; the data book names 132x43 as its limit).
+**Status:** answered (cleanroom export bd4e183, 29 December 2026) by MODE-172 to MODE-176 in [spec-b-modeset.md](../fact-base/s3/cleanroom/spec-b-modeset.md) and VBE-151 to VBE-162 in [spec-c-vbe.md](../fact-base/common/cleanroom/spec-c-vbe.md): 109h, 10Ah and 10Bh use the VGA's 400-line frame (449 lines), 108h and 10Ch its 480-line frame (525 lines), with 8-dot cells and a DCLK of at most 40 MHz; the horizontal totals are the BIOS's own choice, and 10Bh and 10Ch may be listed. Not met yet: 10Ah shows 350 lines, not 344, and 4F01h returns WinAAttributes 06h, not 07h (VBE-152).
 
 **Milestone:** later
 
@@ -393,7 +393,7 @@ meets the rules' intent; and whether 132x50 and 132x60, beyond the data book's 1
 
 ## Q-2026-11-24-4
 
-**Status:** answered (export b88fe46) by MODE-102 (all modes) in [spec-b-modeset.md, "Later milestones"](../fact-base/s3/cleanroom/spec-b-modeset.md#later-milestones-not-reviewed-for-milestones-1-4-does-not-cross): 106h is not offered; 4F01h and 4F02h return AX = 014Fh. The ROM meets it.
+**Status:** answered (export b88fe46) by MODE-102 (all modes) in [spec-b-modeset.md, "Later milestones"](../fact-base/s3/cleanroom/spec-b-modeset.md#later-milestones-outside-milestones-1-4): 106h is not offered; 4F01h and 4F02h return AX = 014Fh. The ROM meets it.
 
 **Milestone:** later
 
@@ -1374,27 +1374,6 @@ other VBE functions do while the window is in use, any chip, memory size or prog
 window must not be used, and the name of the program the milestone's 32-bit write measurement uses.
 
 
-## Q-2026-12-21-1
-
-**Milestone:** later
-
-**Rules:** MODE-150, MODE-163, VP-REG-1, MODE-132
-
-**Question:** MODE-150 (must) lists CR66 among the registers a mode set never writes, VGA or
-packed. MODE-163 (should, added 20 December 2026) asks a VGA mode set on the Trio64V+ to leave CR66
-bit 0 = 0 by read-modify-write. Does MODE-163 take CR66 bit 0 out of MODE-150 on the Trio64V+, with
-CR66 bits 7-1 still never written by a mode set and CR66 never written on the Trio64?
-
-**Observed:** From ROM 1.0.13 the clean ROM's AH=00h and 4F02h mode sets of the VGA, planar and
-text modes on a Trio64V+ clear CR66 bit 0 right after writing 4AE8h = 0000h and keep CR66 bits 7-1
-as found; its packed and direct colour mode sets and every mode set on a Trio64 write no CR66.
-
-**Tried:** spec B MODE-150, MODE-163, MODE-132; chip rules VP-REG-1; V+ CR66, 4AE8h; T32/64 CR66
-(bits 5-0 reserved).
-
-**Wanted:** MODE-150 amended to name the exception (or MODE-163 to say which rule yields), so both
-rows can be met as written.
-
 ## Q-2026-12-21-2
 
 **Milestone:** later
@@ -1434,7 +1413,7 @@ VGA and packed mode sets, or that this cannot be answered for a chip without a b
 
 **Milestone:** later
 
-**Rules:** MODE-150, POST-36e, VBE-131, VBE-135
+**Rules:** MODE-150, MODE-177, POST-36e, VBE-131, VBE-135
 
 **Question:** On a Trio64V+ in LPB mode with SRD bits 1-0 = 11b after POST (POST-36e's exception,
 decision SRD-LPB), the feature connector clock is limited to 37.5 MHz (V+ table 4-15 note 2). Many
@@ -1453,7 +1432,8 @@ or scope has been on the feature connector.
 
 **Tried:** V+ 12.5 (the LPB feature connector), table 12-3, table 4-15 note 2, 9.3 (SR15 bit 4, the
 DCLK halved), SRD; spec A POST-36e and open question 21 (the eight images keep SRD bits 1-0 the same
-in every mode); spec B MODE-150; spec C VBE-131, VBE-135.
+in every mode); spec B MODE-150, and MODE-177 in its place, which lists SRD without an exception and
+does not name its bits 1-0; spec C VBE-131, VBE-135.
 
 **Wanted:** a rule for SRD bits 1-0 in a Trio64V+ mode set: kept in every mode (MODE-150 as it
 stands), or cleared above 37.5 MHz dot clock and set again at or below it, with MODE-150 amended to

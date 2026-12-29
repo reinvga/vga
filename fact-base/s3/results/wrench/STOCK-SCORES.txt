@@ -1,0 +1,10 @@
+WRENCH: the stock-ROM scores that cross (decision WR-4, 25 December 2026)
+The latest run of each card with its stock BIOS, not the clean ROM.
+Written by the dirty side's tool; the logs themselves are held.
+Raw frames/s, no baseline, geometric mean: compare only runs of the same EXE and switches.
+
+Card                                       GDI    DDRAW  EXE; switches
+VI-941B (86C764-P, 2 MB)                277.70   208.87  WRENCH.EXE 0.9.0-7100cf3c8; GDI on, DirectDraw on, visual off, baseline off, passes 3
+ExpertColor DSP-3364P (86C764X, 2 MB)   302.77   255.75  WRENCH.EXE 0.9.0-7100cf3c8; GDI on, DirectDraw on, visual off, baseline off, passes 3
+VI-940 (86C764-P, 1 MB)                 241.07   226.23  WRENCH.EXE 0.9.0-7100cf3c8; GDI on, DirectDraw on, visual off, baseline off, passes 3
+STB Powergraph 64 (86C765, 1 MB)        301.82   249.64  WRENCH.EXE 0.9.0-7100cf3c8; GDI on, DirectDraw on, visual off, baseline off, passes 3

@@ -29,6 +29,40 @@ write a compatible BIOS from it.
 - **Strength.** *must*: IBM behaviour that programs rely on; a violation is a FAIL. *should*:
   documented, but BIOSes differ; a WARN at most. *note*: a known difference between BIOSes or
   documents; never a FAIL.
+- **Compatibility.** The aim is that DOS and Windows programs, games included, run as they did on the
+  VGA cards of their time (project decision, 28 December 2026). When the public sources leave a choice
+  open, a rule takes the behaviour those programs met: IBM's where VGATEST records it, otherwise what
+  the BIOSes of such cards do alike, labelled black-box observation.
+- **Replaced rules.** A rule that crossed to the clean side and then proved partly wrong keeps its text,
+  because other rules name it. A new rule with a new ID takes its place. It stands directly under the old one
+  and begins with "Replaces". The new rule holds wherever the two differ, and where another rule names a
+  replaced one, the replacement is meant. So the two are never both in force. As of 28 December 2026:
+
+  | Old rule | Replaced by | For |
+  | --- | --- | --- |
+  | B00-18 | B00-27 | everything |
+  | TAB-29 | TAB-35 | everything |
+  | B0E-11 | B0E-15 | everything |
+  | B1B-11 | B1B-15 | everything |
+  | B0B-3 | B0B-14 | mode 07h |
+  | B0B-7 | B0B-14, B0B-15 | modes 07h and 0Fh; BH=01h in 00h-03h |
+  | B0B-8 | B0B-14 | mode 0Fh, its advice to set 0040:0066h with AH=0Bh |
+  | BDA-1, MODE-15 | BDA-21 | the same mode set again with the equipment word naming the other display |
+- **Checks that cover less than their cell says** (28 December 2026). The rules named here stand; only what
+  "Checked by" says of them is too much. The VALIDATE lines "Mode nnh" run the text modes at 400 lines only,
+  and there are no lines "Mode nnh 350": 350 lines are checked for mode 03h by the line "AH=12 BL=30 350 / 400
+  scan lines" and for 07h by emu t_mono (MODE-3, MODE-12, MODE-25, B12.30-1, B1B-3, B1B-9). Their fail
+  1 and emu t_vga_registers compare the MISC register, the feature control register and CR00-18h, not the
+  sequencer, attribute and graphics controller registers, for which VGATEST's tables have no values
+  (MODE-12, B00-7, B00-8 but for CR11, B00-14, MODE-25, B1013-3). `make 775-ref-compare` compares those with the
+  reference BIOS at 200, 350 and 400 lines. Fail 2 sees two of them through AH=1Bh: the blink bit (MODE-25) at
+  offset 2Dh and SR03 (B00-14) at 2Bh and 2Ch. The restore line of B1C-2 compares the registers with the same
+  registers read before the save, not with IBM's. emu t_mono sets each mode of BDA-1 from another mode.
+- **Sources that say something else than their cell** (28 December 2026). The rules named here stand on
+  their other sources. Bit 5 of state block offset 2Dh is 1 in 0Fh as well as in the text modes, and 0 in the
+  other graphics modes (MODE-15, B1003-3; B1B-15). VGATEST has no SR01 and no AR10 (MODE-12; T32/64
+  SR1 bit 0 and AR10 bit 2 carry it), no SR03 (B00-14; its state blocks have 2Bh and 2Ch = 00h) and no 350-line text mode (B12.30-2;
+  T32/64 CR12, RBIL #00010 and Ferraro 11.13.3 carry it).
 - **Checked by.** The VALIDATE line, S3ROM line or emulator test ([`src/emu/tests.py`](https://github.com/reinvga/bios/blob/main/src/emu/tests.py)) that checks the
   rule, or "not checked". `make 775-ref-compare` compares every call in the CGA, EGA and MDA modes with
   the unpatched reference BIOS: it finds regressions, it does not prove IBM behaviour.
@@ -89,6 +123,8 @@ the clear; it finds regressions, it does not prove IBM behaviour.
 | MODE-14 | Monochrome addressing: in 07h and 0Fh the CRTC and input status 1 are at 3B4h/3BAh (MISC bit 0 = 0) and 0040:0063h = 3B4h; in every other mode at 3D4h/3DAh (MISC bit 0 = 1) and 0040:0063h = 3D4h | RBIL MEM 0040:0063h; Ferraro 9.5.3; IBM (VGATEST MISC and state block 1Eh = 3D4h) | must | emu t_mono (07h, 0Fh and back, a sequence of mono and colour modes); VALIDATE 'Mode nnh' fail 1, 2 |
 | MODE-15 | A VGA sets every mode on whatever display is attached ("all modes on all displays", AH=1Bh state block 2Dh bit 0 = 1); a monochrome mode on a colour display, or a colour mode on a monochrome display, is not refused | IBM (VGATEST state block 2Dh: 21h text, 01h graphics); RBIL #00041 bit 0; RBIL MEM 0040:0089h bit 0 | should | VALIDATE 'Mode nnh' fail 2 (2Dh); emu t_mono (07h on a colour equipment word) |
 | MODE-16 | 43- and 50-line text are not modes: a program sets 03h (07h) and then loads the 8x8 font with AX=1112h (at 350 or 400 lines). AH=0Fh still reports 03h (07h) | RBIL #00010 note [17]; RBIL INT 10/AH=0Fh | note | VALIDATE 'Text 80x50 (AX=1112)' |
+| MODE-29 | Attributes in 07h (AR10 bit 1 = 1, monochrome attributes): 07h normal, 0Fh bright, 70h reverse video; bit 7 blinks (AR10 bit 3 = 1, MODE-25); a foreground of 1 on a background of 0 (01h, bright 09h) is normal text with an underline, on the line CR14 names (MODE-31). The adapter draws this; the BIOS's part is AR10, AR00-0Fh (MODE-24), CR14 and the DAC (B00-25). In 00h-03h the same attributes are colours | RBIL INT 10/AH=08h note ("for monochrome displays, a foreground of 1 with background 0 is underlined"); Ferraro 6.3, Tables 6.2 and 6.3 (the attributes), 6.5.3; T32/64 AR10 bit 1, CR14; MODE-24, MODE-25, B00-25 | must | not checked |
+| MODE-30 | Pages of 43- and 50-line text (MODE-16): four 80-column pages fit in the 32 KB at B800h, although AH=1Bh state block 29h still reports 8. A program uses pages 0-3 only and takes a page's start from the page length in 0040:004Ch (B1110-8) | RBIL #00010 (80x43 and 80x50: 4 pages); black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards: 29h = 8 after AX=1112h) | note | not checked |
 
 ### INT 10h AH=00h: set video mode
 
@@ -114,11 +150,15 @@ Programs the hardware for a mode and resets the BIOS state that belongs to it.
 | B00-16 | Graphics modes: INT 43h (0000:010Ch) points to the ROM font of the cell height: 8x8 in 04h-06h, 0Dh, 0Eh and 13h, 8x14 in 0Fh and 10h, 8x16 in 11h and 12h; unless a graphics character set override (TAB-20) lists the mode, then to its font | RBIL INT 43 ("graphics data for characters 00h-7Fh of the current font in 8x8 dot modes, graphics data for all characters in 8x14 and 8x16 modes"); Ferraro 11.12.15; IBM (VGATEST state block 23h: 8, 14, 16) | must | VALIDATE 'AX=1130 BH=1 INT43 in mode 13'; VALIDATE 'Video save pointer table 0040:00A8' fail 8, 10h (mode 12h override) |
 | B00-17 | Cursor: all eight cursor positions (0040:0050h-005Fh) = 0000h, active page 0040:0062h = 0, page start 0040:004Eh = 0000h and the CRTC start address CR0Ch/CR0Dh = 0 | Ferraro 11.2.1 ("Host Memory Affected": 44Eh, 450h, 462h); IBM (VGATEST state block 09h-1Ah, 1Dh; CR0C/CR0D = 00h) | must | VALIDATE 'Mode nnh' fail 1, 2 |
 | B00-18 | Cursor shape: 0040:0060h and CR0Ah/CR0Bh get the mode's cursor start and end lines from the parameter table (0040:0061h = start, 0040:0060h = end); 0000h in the graphics modes, which show no cursor. The 400-line pair 0Dh/0Eh is **verified from the shipped VGATEST table** (CRTC.COL, modes 00h-03h, CR0A/CR0B = 0Dh/0Eh; the allowlisted SimTel distribution, 8 November 2026); the 350-line pair 0Bh/0Ch is not in the shipped tables: it is a project choice, the cursor on the same lines from the bottom of the 14-line cell as VGATEST's 0Dh/0Eh are in the 16-line cell (src/rom/vgaparm.py text350; no rule gives the IBM value: MODE-17 to MODE-28, which answered Q-2026-11-22-1, cover SR, GR, AR and CR0E/CR0F only). Ferraro Table 9.6's CRTC rows 0A/0B show 06h/07h for the text modes (its 350-line examples); the disagreement between the two public sources is recorded, and the rule follows VGATEST's table | Ferraro 11.2.1 ("460 = Cursor mode"); Ferraro Table 9.6 CRTC rows 0A/0B (legible, 8 November 2026); VGATEST CRTC.COL (allowlisted distribution, verified 8 November 2026) | must | VALIDATE 'Mode nnh', 'Mode nnh 350' fail 1, 2; emu t_vga_registers |
+| B00-27 | Replaces B00-18. Cursor shape after a mode set: 0040:0061h and CR0Ah get the start line, 0040:0060h and CR0Bh the end line, both from the parameter table: 0Dh/0Eh at 400 lines, 0Bh/0Ch at 350 lines and 06h/07h at 200 lines, in 07h (400 and 350 lines) as in 00h-03h; 0000h in the graphics modes, which show no cursor. B00-18 has the same pairs at 350 and 400 lines but not the one at 200 lines, names the IBM parameter table for the 350-line pair, which no source at hand shows for 00h-03h, and takes Ferraro Table 9.6 for 350-line examples; its text columns are the 200-line forms (Sources disagree 13), so it does not contradict VGATEST | Ferraro 11.2.1 ("460 = Cursor mode"); VGATEST CRTC.COL, CRTC.MON, DSTATE.COL, DSTATE.MON (400 lines; the allowlisted distribution); Ferraro Table 9.6 CRTC rows 0A/0B (200 lines) and Table 9.5 (07h at 350 lines, on an EGA); black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) (00h-03h at 350 lines, Sources disagree 17) | must | VALIDATE 'Mode nnh' fail 1, 2 and emu t_vga_registers (400 lines); make 775-ref-compare (200, 350 and 400 lines) |
 | B00-19 | BIOS data set by every mode set: 0040:0049h, 004Ah, 004Ch, 004Eh, 0050h-005Fh, 0060h, 0062h, 0063h, 0065h and 0066h (in modes 00h-07h only: a mode set of 0Dh-13h leaves these two as they were, B0B-8), 0084h, 0085h, 0087h bit 7, and the equipment word bits 5-4 (0040:0010h); the values are those of BDA-1 to BDA-13 | Ferraro 11.2.1 ("Host Memory Affected"); RBIL MEM 0040:0049h-0066h, 0084h, 0085h | must | VALIDATE 'Mode nnh' fail 2; emu t_mono |
 | B00-20 | BIOS data a mode set keeps: the cursor emulation flag (0040:0087h bit 0), the scan line choice, palette loading, grey summing and display switching bits of 0040:0089h, 0040:008Ah and 0040:00A8h. They are choices for later mode sets (AH=12h BL=30h-35h, AX=1A01h) | RBIL INT 10/AH=12h BL=30h-35h ("at next mode set"); RBIL MEM 0040:0087h-008Ah; Ferraro 11.13.3-11.13.7 | should | VALIDATE 'AH=12 BL=31 default palette loading', 'AH=12 BL=33 grey summing on mode set' (kept across mode 03h); emu t_mono (0040:008Ah) |
 | B00-21 | The mode set reads the parameter table and the overrides through the pointer at 0040:00A8h at each call, so a program can change a mode by pointing 0040:00A8h at a RAM copy of the tables | RBIL MEM 0040:00A8h (#M0037 note "copy to RAM to alter, then update 40h:A8h") | should | VALIDATE 'Video save pointer table 0040:00A8' (overrides through a RAM copy; the parameter table pointer is copied unchanged) |
 | B00-22 | For the same standard-mode input and documented control flags, the fields that B00-7 and B00-17 through B00-19 specify as initialized by AH=00h take their documented mode values after a preceding standard VGA mode or mode 101h. Preserve or override video memory, palettes, fonts and control state as B00-4 and B00-10 through B00-16 and B00-20 through B00-21 specify. This requirement does not erase state that those rules explicitly retain | AGENTS.md Hard rules (standard VGA compatibility) as a project postcondition; public sources cited by B00-4, B00-7 and B00-10 through B00-21 | must (project postcondition) | VALIDATE pass 2 mode-after-mode lines |
 | B00-23 | A mode number the BIOS has no mode for (AL bits 6-0 = 08h-0Ch, or 14h-7Fh where the BIOS has no extended mode of that number; AL bit 7 either value): nothing a program reads changes. The registers of the chip, the BIOS data area, video memory, the DAC and the fonts stay as before; every register comes back as given, AX included; AH=0Fh still reports the previous mode | RBIL #00010 (08h-0Ch not VGA modes); RBIL INT 10/AH=05h note (verify with AH=0Fh); black-box observation (14h-7Fh: ten vendor BIOSes for the Trio64 family, with AL bit 7 = 0 and 1); project design choice (08h-0Ch: those BIOSes do not produce a usable mode); decision B00-NONE | should | emu t_errors (AL = 14h-18h, 1Bh, 1Fh, 20h, 60h, 7Fh: the video state does not change); not checked: 08h-0Ch, AL bit 7 = 1, the registers returned |
+| B00-24 | DAC of the 200-line text modes 00h-03h (default palette loading on): entries 00h-3Fh get the CGA palette of B00-11, as in 04h-06h. The attribute registers hold 00h-07h and 10h-17h there (MODE-24), which give the 16 CGA colours with this palette only | MODE-24; B00-11; Ferraro 8.2.4 (in the CGA modes the colour registers are loaded so that the RGBI codes give the CGA colours); black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | must | make 775-ref-compare (200 lines) |
+| B00-25 | DAC of 07h and 0Fh (default palette loading on): entries 00h-3Fh are greys (red = green = blue) by bits 4 and 3 of the entry number: 00h with both 0, 2Ah with one of them 1, 3Fh with both 1; bits 5 and 2-0 make no difference. With the attribute registers of MODE-24 (00h, 08h, 10h, 18h) that shows black, normal and bright as an MDA does. With the EGA palette 08h would be dark blue | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards); Ferraro 8.2.2, Tables 8.3 and 8.4, and 6.3, Table 6.4 (the code of a monochrome palette register is in bits 4 and 3 alone); B00-11 (2Ah and 3Fh as the 66 and 100 per cent levels); MODE-24; VGATEST's DAC.MON is not this palette (Sources disagree 16) | should | emu t_vga_palettes (greys only, no level); make 775-ref-compare; VALIDATE 'Mode 07h' and 'Mode 0Fh' only warn (warn 1: they compare with DAC.MON) |
+| B00-26 | DAC entries 40h-FFh after a set of any standard mode but 13h: as they were before the call | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | should | make 775-ref-compare |
 
 ### Sequencer, graphics and attribute controller values of the standard modes
 
@@ -146,6 +186,7 @@ needed for milestones 1-6), answering Q-2026-11-22-1, Q-2026-11-22-2 and Q-2026-
 | MODE-26 | AR11 (overscan) = 00h and AR14 (colour select) = 00h in every mode (B00-7, B00-10). AR12 (colour plane enable) = 0Fh except: 03h in 04h and 05h (two bits per pixel, planes 0 and 1), 01h in 06h (plane 0), 05h in 0Fh (planes 0 and 2) | T32/64 AR11, AR12, AR14; MODE-4; Ferraro Table 9.6; B00-7 | must | not checked |
 | MODE-27 | AR13 (horizontal pixel panning) = 08h with 9-dot characters (07h at 350 and 400 lines, 00h-03h at 400 lines): in a 9-dot text mode the value 1000b is a shift of 0 pixels and 0000b a shift of 1. AR13 = 00h in every other mode | T32/64 AR13 (the panning table: 9 pixels/char, 1000b = 0, 0000b = 1); MODE-12; Q-2026-11-22-1, Q-2026-11-22-2 | must | not checked |
 | MODE-28 | CR0E and CR0F (cursor location) = 00h after every mode set, at 200, 350 and 400 lines: the cursor is at row 0, column 0 of page 0 and the page starts at offset 0 (B00-17) | B00-17; T32/64 CR0E, CR0F; VGATEST CRTC.COL (CR0E = CR0F = 00h in 00h-03h at 400 lines, the allowlisted distribution); Q-2026-11-22-4 | must | VALIDATE 'Mode nnh' fail 1 (at 400 lines); not checked at 350 and 200 lines |
+| MODE-31 | CR14 (underline location) in the text modes: 1Fh in 00h-03h at 200, 350 and 400 lines, a line no cell has, so attribute 01h is plain blue there; in 07h the last line of the cell, 0Fh at 400 lines and 0Dh at 350 lines | IBM (VGATEST CRTC.COL 00h-03h, CRTC.MON 07h: 400 lines); Ferraro 6.3, 6.5.3 (only mode 7 has the underline enabled at a mode set), Table 9.6 (00h-03h at 200 lines: 1Fh) and Table 9.5 (07h at 350 lines: 0Dh, on an EGA); T32/64 CR14 bits 4-0; black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) (00h-03h at 350 lines; the rest agrees) | must | VALIDATE 'Mode nnh' fail 1 (at 400 lines); make 775-ref-compare |
 
 ### INT 10h AH=0Fh: get current video mode
 
@@ -169,6 +210,7 @@ fields consistent or set the mode again.
 | ID | Rule | Source | Strength | Checked by |
 | --- | --- | --- | --- | --- |
 | BDA-1 | 0040:0010h (equipment word) bits 5-4, initial video mode: 00b adapter with its own BIOS, 01b 40x25 colour, 10b 80x25 colour, 11b 80x25 monochrome. A VGA mode set makes them 11b for 07h and 0Fh and 10b for every colour mode, so that programs that read the equipment word find the active display | RBIL MEM 0040:0010h (#M0006); VGADOC VGABIOS.TXT (0:410h) | should | emu t_mono (30h after 07h and 0Fh, 20h after 01h, 03h, 12h, 13h, whatever the word held before) |
+| BDA-21 | Replaces BDA-1 and MODE-15 in the case described here, for machines with two adapters: a program writes the equipment word bits 5-4 to choose the adapter before AH=00h. When the mode asked for is the one already set (0040:0049h) and the bits name the other display type (11b in a colour mode; 00b, 01b or 10b in 07h or 0Fh), BIOSes take the call as meant for the other adapter: the mode is not set again, 0040:0087h bit 3 (video system inactive) = 1 and the call goes to INT 42h. With 00b or 01b in a colour mode, the same mode is set again and the bits keep their value. In every other case the mode is set and BDA-1 holds. A program that wants this adapter sets the bits to match the mode, or sets another mode first | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards); Ferraro 9.5.1 Table 9.22 (the display each value of bits 5-4 names); RBIL MEM 0040:0087h (#M0024, bit 3), INT 42 | note | not checked |
 | BDA-2 | 0040:0049h (byte): current mode, without the no-clear bit. After a standard mode set (AH=00h with 00h-13h) it holds 00h-13h. After a VESA or OEM mode set, by 4F02h or by AH=00h with the mode's 7-bit number, it holds that number in 14h-7Fh (spec C VBE-45, S3M-1; 40h for 101h). Written only by a mode set (AH=00h, 4F02h) | RBIL MEM 0040:0049h; Ferraro 11.2.1, Table 9.8; VGADOC VGABIOS.TXT; spec C VBE-45, S3M-1 (the VESA and OEM numbers, which this file's scope leaves to spec C) | must | VALIDATE 'Mode nnh' fail 2 (state block 04h); emu t_mono, t_windows (03h after AL=83h) |
 | BDA-3 | 0040:004Ah (word): number of character columns (MODE-3, MODE-5). Written by AH=00h | RBIL MEM 0040:004Ah; Ferraro 11.2.1, 9.5.3 | must | VALIDATE 'Mode nnh' fail 2 (state block 05h) |
 | BDA-4 | 0040:004Ch (word): length of one page in bytes (MODE-8). Written by AH=00h; in text modes also by the font functions that recalculate (AX=1110h-1114h) | RBIL MEM 0040:004Ch; Ferraro 11.2.1; RBIL INT 10/AX=1110h | must | VALIDATE 'Mode nnh' fail 2 (state block 07h) |
@@ -188,6 +230,7 @@ fields consistent or set the mode again.
 | BDA-18 | 0040:008Ah (byte): index of the active display combination in the DCC table (TAB-22). Set at POST and by AX=1A01h (B1A01-1); AX=1A00h reads the pair through it. After POST it is the number of the entry that holds the pair 08h/00h (VGA with analog colour display, no alternate; POST always behaves as on a colour display, M-SENSE): 0Bh in the table of TAB-22. Programs read the byte directly: one game compares it with 07h and stops below that, whatever AX=1A00h returns (Q-2026-11-28-1; decision DCC-IBM) | RBIL MEM 0040:008Ah; VGADOC VGABIOS.TXT; black-box observation (0Bh after POST; the game's comparison); decision DCC-IBM | should | emu t_mono (AX=1A01h, every pair) |
 | BDA-19 | 0040:00A8h (dword): far pointer to the save pointer table (TAB-16). Set at POST to the table in the ROM; a program may point it to a copy in RAM, and the BIOS then uses the copy at the next call (B00-21) | RBIL MEM 0040:00A8h (#M0037 note); VGADOC VGABIOS.TXT; Ferraro 9.2.2 | must | VALIDATE 'Video save pointer table 0040:00A8' (points it to a RAM copy and back) |
 | BDA-20 | The VGA BIOS owns only 0040:0049h-0066h, 0084h-008Ah and 00A8h, and the video bits of 0040:0010h; it does not write 0040:0067h-0083h or 008Bh-00A7h (cassette/restart, keyboard, disk and timer data of the system BIOS), and it writes no byte of the inter-applications communication area 0040:00F0h-00FFh, which belongs to programs, at POST or in any INT 10h call | RBIL MEM 0040:0067h ff., MEM 0040:00F0h ("Inter-Application Communications Area"); Ferraro 9.3.2, Table 9.8 | must | make 775-ref-compare (the whole 0040:0000h-00FFh page against the reference BIOS) |
+| BDA-22 | 0040:0065h and 0040:0066h are copies only. A VGA has no mode select (3D8h, 3B8h), colour select (3D9h) or Hercules configuration (3BFh) register, so a CGA, MDA or Hercules program that writes those ports itself changes neither the picture nor these bytes, and the BIOS has nothing to do for it | T32/64 chapter 14 (the standard VGA registers: none at these ports); VGADOC CGA.TXT, HERCULES.TXT (what the ports are on those adapters); Ferraro 7.4.2 (programs that write the CGA registers directly may not work on an EGA or VGA); RBIL MEM 0040:0065h, 0066h | note | not checked |
 
 ### Video parameter table and save pointer table
 
@@ -218,10 +261,12 @@ mode set, and a program alters them by copying them to RAM and changing the poin
 | TAB-27 | INT 1Fh (0000:007Ch) and INT 43h (0000:010Ch) are data pointers, not handlers; a program must not call them | RBIL INT 43 ("this is not a callable vector"); RBIL INT 1F ("SYSTEM DATA") | must | not checked |
 | TAB-28 | After POST, INT 43h points to the ROM 8x8 font (codes 00h-7Fh are what CGA graphics modes take from it) and INT 1Fh to 1024 bytes of 8x8 glyphs for codes 80h-FFh; the VGA BIOS sets both when it initialises the video vectors | Ferraro 11.1 ("initializes the video vectors"), Table 9.7; RBIL INT 1F, INT 43 | should | VALIDATE 'AX=1120-1124 graphics fonts' fail 1 (INT 1Fh after AX=1120h only) |
 | TAB-29 | AH=00h sets INT 43h in the graphics modes only (B00-16); no public source says what it holds after a text mode set, or whether a mode set touches INT 1Fh | RBIL INT 43; Ferraro 11.12.10, 11.12.15 | note | not checked |
+| TAB-35 | Replaces TAB-29. INT 43h after a mode set of a text mode points to the ROM 8x8 font, as after POST (TAB-28); the graphics modes set it by B00-16. No mode set changes INT 1Fh, so a font a program put there for codes 80h-FFh in 04h-06h (as DOS's GRAFTABL does) stays in use. TAB-29 leaves both open | RBIL INT 1F, INT 43; Ferraro 11.12.10, 11.12.15; black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | should | not checked |
 | TAB-30 | INT 42h holds the system BIOS's INT 10h handler that an EGA or VGA adapter BIOS replaced (not on the PS/2 built-in VGA); many VGA BIOSes also point INT 6Dh to their own entry. Calls with an AH the adapter does not handle go to INT 42h | RBIL INT 42 ("relocated default INT 10 video services"), INT 6D ("many VGA - video BIOS entry point"); Ferraro 11.1 (AH above 1Ch "another interrupt is invoked. This interrupt is number 42 hex"), Table 9.7 | note | emu t_errors (undefined AH values return every register unchanged) |
 | TAB-31 | Entries 00h-03h (modes 00h-03h at 200 lines). Bytes 00h-04h: columns 28h (00h, 01h) or 50h (02h, 03h), rows minus one 18h, character height 08h, page length 0800h (00h, 01h) or 1000h (02h, 03h). Bytes 05h-3Fh: the registers of the 200-line form as TAB-13 lays them out: SR01-04 and AR00-13h and GR00-08h by MODE-17 to MODE-27, MISC and CR00-18h as Ferraro Table 9.6's 200-line text columns print them (MISC = 63h, CR09 = C7h: 8-line cells double-scanned to 400 lines, CR0A/CR0B = 06h/07h), except CR0E = CR0F = 00h (MODE-28). So Table 9.6's 200-line columns are what a program reads after a 200-line mode set of 00h-03h, with the errata of Sources disagree 13 applied. After AH=12h BL=30h AL=00h and AH=00h with mode 00h-03h a program reads these values back: 0040:004Ah, 004Ch, 0084h and 0085h from bytes 00h-04h (TAB-13), and MISC, SR01-04, CR00-18h, AR00-13h and GR00-08h as the entry holds them, with AR14h = 00h (B00-7) | RBIL MEM 0040:00A8h (#M0041, #M0042); MODE-3, MODE-5, MODE-8, MODE-11; MODE-17 to MODE-28; Ferraro Table 9.6 (the 200-line text columns, MISC and CRTC) with its errata (Sources disagree 13); Q-2026-11-22-4 | must | not checked |
 | TAB-32 | Entries 08h-0Ch: no mode set reads them on a VGA (TAB-14, TAB-15) and no public source gives their contents. A program must not use them. Project design choice: their bytes are not specified; 64 zero bytes per entry are a valid content | TAB-14, TAB-15; RBIL #M0041 (08h-0Ch not VGA modes); project design choice; Q-2026-11-22-4 | note | not checked |
 | TAB-33 | Entries 0Fh and 10h (modes 0Fh and 10h with 64 KB): a VGA has 256 KB, so TAB-15 never selects them; a program must not use them. Project design choice: their bytes are not specified; 64 zero bytes per entry are a valid content | TAB-14, TAB-15; RBIL #M0041; project design choice; Q-2026-11-22-4 | note | not checked |
+| TAB-34 | Entries 13h-16h (modes 00h-03h at 350 lines) and 07h (mode 07h at 350 lines). Bytes 00h-04h: the columns and page length of the mode (MODE-3, MODE-8), rows minus one 18h, character height 0Eh. SR01-04, AR00-13h and GR00-08h by MODE-17 to MODE-27. MISC and CR00-18h follow from two modes VGATEST gives, the same text mode at 400 lines and the 350-line graphics mode, 10h for 00h-03h and 0Fh for 07h: the horizontal timing and addressing (CR00-05, CR08, CR13, CR17, CR18) as in the text mode; the vertical timing (CR06, CR07, CR10-12, CR15, CR16) as in the graphics mode; CR09 = 4Dh (the text mode's bits 7-5, a 14-line cell); CR0A/CR0B = 0Bh/0Ch (B00-27); CR0C-0F = 00h; CR14 by MODE-31. MISC = A3h in 00h-03h, as in 10h (8-dot characters, MODE-12, take the same 25 MHz clock), and A6h in 07h (the sync polarities of 0Fh with the 28 MHz clock of 9-dot characters). After AH=12h BL=30h AL=01h and AH=00h with the mode a program reads these values back | IBM (VGATEST CRTC.COL, CRTC.MON, GENERAL.COL, GENERAL.MON: 00h-03h, 07h, 0Fh, 10h; the allowlisted distribution); Ferraro Table 9.6 (MISC = A6h for 07h) and Table 9.5; T32/64 3C2h, CR09, CR14; TAB-13, TAB-14; black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards: the registers read after these mode sets are the derived ones) | must | VALIDATE 'AH=12 BL=30 350 / 400 scan lines' (03h: CR12, 0040:0085h); emu t_mono (07h: 0040:0084h, 0085h); make 775-ref-compare |
 
 ### Open questions
 
@@ -234,12 +279,12 @@ for the clean specification must state its source and pass leak review.
    0040:0049h before it gives up?
 2. AH=00h: what does AL hold on return for each mode (unchanged, 20h/30h/3Fh, or something else)? Are
    bits 31-16 of the 32-bit registers kept?
-3. Mode 07h or 0Fh set while the equipment word (0040:0010h bits 5-4) says colour, and a colour mode
+3. **[Answered by MODE-15, BDA-1 and BDA-21]** Mode 07h or 0Fh set while the equipment word (0040:0010h bits 5-4) says colour, and a colour mode
    while it says monochrome: is the requested mode set as asked (the CRTC moved to 3B4h/3D4h), or is it
-   replaced by mode 00h or 07h? Is the equipment word changed in either case? Partially answered on the V1-940 (15 November 2026, #200 H4 run): setting 07h on a colour display sets the mode as asked, moves the CRTC to 3B4h, changes the equipment word bits 5-4 to 11b (27h -> 37h) and sets 0040:0087h bit 1 = 1, while 0040:0089h bit 2 stays 0 (set by the POST sense, not by the mode set). The 0Fh and colour-while-monochrome cases stay open.
-4. Which DAC does a mode set load in 07h and 0Fh (a monochrome palette, or the EGA palette), in the
+   replaced by mode 00h or 07h? Is the equipment word changed in either case? Partially answered on the V1-940 (15 November 2026, #200 H4 run): setting 07h on a colour display sets the mode as asked, moves the CRTC to 3B4h, changes the equipment word bits 5-4 to 11b (27h -> 37h) and sets 0040:0087h bit 1 = 1, while 0040:0089h bit 2 stays 0 (set by the POST sense, not by the mode set). The 0Fh and colour-while-monochrome cases stayed open then.
+4. **[Answered by B00-24 to B00-26]** Which DAC does a mode set load in 07h and 0Fh (a monochrome palette, or the EGA palette), in the
    200-line text modes (CGA or EGA palette), and what do entries 40h-FFh hold after a mode set of a mode
-   other than 13h (left as they were, or written)? Partially answered on the V1-940 (15 November 2026, #200 H4): a 07h mode set loads the monochrome grey ramp in DAC entries 0-63 and leaves entries 64-255 at 00 00 00. The 0Fh and 200-line cases stay open.
+   other than 13h (left as they were, or written)? Partially answered on the V1-940 (15 November 2026, #200 H4): a 07h mode set loads the monochrome grey ramp in DAC entries 0-63 and leaves entries 64-255 at 00 00 00. The 0Fh and 200-line cases stayed open then.
 5. Does every mode set with default palette loading on also set the PEL mask (3C6h) to FFh, and does it
    do so with palette loading disabled?
 6. Does the clear erase all of video memory (every plane of A000h-BFFFh, 256 KB) or only the mode's
@@ -248,17 +293,17 @@ for the clean specification must state its source and pass leak review.
 7. Which documented scan-line selection bits and switch fields are retained or changed after a mode
    set, and for how long does an AH=12h BL=30h choice persist? Identify differences by mode and by the
    public sources BDA-15 through BDA-17.
-8. 0040:0087h after a mode set: are bits 3 (inactive), 2 (wait for display enable) and 1 (monochrome
+8. **[Answered for bit 1 by BDA-14 and for bit 3 in the case of BDA-21; the rest stays open]** 0040:0087h after a mode set: are bits 3 (inactive), 2 (wait for display enable) and 1 (monochrome
    display) cleared or set according to the mode, or left as POST set them? Is 0040:0089h bit 2
    changed by the mode set of 07h or 0Fh? One data point on the V1-940 (15 November 2026, #200 H4 run): after a 07h set, 0040:0087h = 62h (bit 1 = 1, set per the mode) and 0040:0089h bit 2 stays 0.
-9. Mode 07h with 200 lines selected (AH=12h BL=30h AL=00h): 350 or 400 lines, and which font?
-10. 0040:0060h and CR0Ah/CR0Bh after a mode set of a 200-line text mode: 0607h (the 8x8 cell), or the
+9. **[Answered by B12.30-5]** Mode 07h with 200 lines selected (AH=12h BL=30h AL=00h): 350 or 400 lines, and which font?
+10. **[Answered by B00-27]** 0040:0060h and CR0Ah/CR0Bh after a mode set of a 200-line text mode: 0607h (the 8x8 cell), or the
     400-line value 0D0Eh? And after 07h at 350 and 400 lines? Is cursor emulation applied to the
     mode's own cursor value?
 11. **[Answered 15 December 2026: left from the previous mode, B0B-8, BDA-10, BDA-11]** 0040:0065h and
     0040:0066h after a mode set of 0Dh-13h: written (1Eh and 3Fh, as IBM's state blocks
     show) or left from the previous mode? The IBM values could be what mode 06h left before.
-12. INT 43h after a mode set of a text mode: unchanged, or set to a ROM font? Does any mode set
+12. **[Answered by TAB-35]** INT 43h after a mode set of a text mode: unchanged, or set to a ROM font? Does any mode set
     change INT 1Fh?
 13. Alphanumeric override: is it applied when its height does not match the scan line choice (a
     14-line font in a 400-line mode)? Is its row byte stored in 0040:0084h as rows or rows - 1? Is the
@@ -344,6 +389,21 @@ for the clean specification must state its source and pass leak review.
 14. SR04 bit 0: VGADOC VGAREGS.TXT gives it the EGA meaning ("Set if in an alphanumeric mode, clear in
     graphics modes"); the T32/64 data book gives "Reserved = 0". The rules follow the data book
     (MODE-19). A program must not depend on the bit.
+15. SR04 bit 2: VGADOC VGAREGS.TXT and EGAREGS.TXT say "Enables Odd/Even addressing mode if set"; the T32/64
+    data book says the opposite, 0 = odd/even and 1 = sequential, and GR05 bit 4 as its inverse; Ferraro
+    10.3.5 agrees with the data book. The rules follow them (MODE-19, MODE-21).
+16. The DAC of 07h and 0Fh: VGATEST's DAC.MON is not the palette of these modes. All but 11 of its 256
+    entries are the grey sums (30, 59 and 11 per cent, within 1) of DAC.COL, the 256-colour table, so
+    it holds what mode 13h loads on a monochrome display. In 07h its entry 08h (0Eh of 3Fh) would
+    make normal text almost black. B00-25 follows the BIOSes observed. Ferraro Table 8.2 gives normal
+    video as 50 per cent; their level is 2Ah of 3Fh, 66 per cent, that of a CGA colour without intensity.
+17. The cursor lines of 00h-03h at 350 lines: Ferraro Table 9.5 (EGA) prints 06h/07h, which in a 14-line
+    cell is a cursor in the middle of the character, and 0Bh/0Ch for 07h with the same cell. The BIOSes
+    observed give 0Bh/0Ch in both, and B00-27 follows them. Table 9.9 has the pairs with start and end
+    the other way round.
+18. AR08-0Fh of 0Dh and 0Eh, and of 00h-03h at 200 lines: Ferraro Table 8.11 gives 0Dh and 0Eh the EGA palette
+    of 10h (38h-3Fh, and 14h in AR06) and Table 8.5 gives 00h-03h the codes 00h-0Fh; his Table 9.6 gives
+    10h-17h. MODE-24 follows Table 9.6, as the BIOSes observed do.
 
 ## Cursor, pages and character output (AH=01h-0Eh, 13h)
 
@@ -383,6 +443,7 @@ emulation is on.
 | B01-8 | In graphics modes no cursor is shown; the shape is still stored in 0040:0060h | Ferraro 11.3.1 | should | not checked |
 | B01-9 | Cursor emulation on, a text mode with an 8-line or a 16-line character cell (0040:0085h = 8: the 200-line modes; 16: the 400-line modes 03h and 07h), CH bits 6-5 = 00b: with CH bits 4-0 not above CL and CL = the last line of the cell (07h or 0Fh), CH and CL go to CR0Ah/CR0Bh unchanged, as a shape already given for this cell (CX = 0E0Fh gives 0Eh/0Fh and 0F0Fh gives 0Fh/0Fh with 16 lines; 0307h gives 03h/07h with 8 lines). The scaling and adjustments of B01-4 and B01-5 apply to the other values (CX = 0607h gives 0Dh/0Eh with 16 lines). With a 14-line cell a CL of 0Dh is not always kept (open question 1) | black-box observation (the 8-line and 16-line cells, CL = the last line); decision CUR-0F | should | not checked |
 | B01-10 | Cursor emulation on, a text mode with any character cell (8, 14 or 16 lines), CH bits 6-5 = 00b: with CH bits 4-0 above CL and CL not 0, CR0Ah = CL and CR0Bh = the last line of the cell (07h, 0Dh or 0Fh): CX = 0201h gives 01h/0Fh with 16 lines, 01h/0Dh with 14 and 01h/07h with 8; with 16 lines 0706h gives 06h/0Fh, 0F08h 08h/0Fh, 1F10h 10h/0Fh. With CL = 0 the values go unchanged (B01-6). 0040:0060h keeps CX as given (B01-2) | black-box observation (start above end, the three cell heights); decision CUR-WRAP | should | not checked |
+| B01-11 | Cursor emulation on, a text mode, CH bits 6-5 = 00b: an underline of any thickness (CH not above CL, CH + 2 not below CL, CL at least 04h) keeps its thickness and moves to the bottom of the cell. CR0Bh = the last line but one of a 14- or 16-line cell (0Ch, 0Eh) or the last line of an 8-line cell (07h), CR0Ah = CR0Bh - (CL - CH): with 16 lines 0707h gives 0Eh/0Eh, 0607h 0Dh/0Eh and 0406h 0Ch/0Eh; with 14 lines 0B0Ch gives 0Bh/0Ch. A CL on the last line of the cell is left to B01-9 (8 and 16 lines) and open question 1 (14 lines). One shape differs: 0606h with 8 lines gives 06h/06h | Ferraro 11.13.7 Table 11.23 (the underline type, "Start+2 >= End", adjustable); black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards, every start and end line with the three cell heights) | should | 775-ref-compare (0607h only) |
 
 ### AH=02h: set cursor position
 
@@ -422,6 +483,7 @@ Sets the cursor of one page; the hardware cursor follows when that page is displ
 | B05-4 | Video memory is not changed: the new page shows what was written to it before | Ferraro 11.5.1 | must | 775-ref-compare (video memory after AX=0501h) |
 | B05-5 | Pages per mode: 8 in 00h/01h, 8 in 02h/03h and 07h on EGA/VGA (4 on a CGA), 8 in 0Dh, 4 in 0Eh, 2 in 0Fh and 10h, 1 in 04h-06h and 11h-13h | Ferraro tables 7.7, 7.8, 7.9; RBIL (#00010) | should | VALIDATE 'AH=05 pages' (mode 03h page 3, mode 0Dh page 7) |
 | B05-6 | A page number the mode does not have: what the BIOS does is not defined; RBIL tells programs to read the page back with AH=0Fh | RBIL INT 10/AH=05h note | note | not checked |
+| B05-7 | A page number the mode does not have is taken, not refused, by the BIOSes observed: 0040:0062h = AL, and 0040:004Eh and the CRTC start address follow B05-1, the byte offset modulo 64 KB. The picture is then whatever that memory holds. A program must not count on it | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | note | not checked |
 
 ### AH=06h and AH=07h: scroll a window up or down
 
@@ -513,8 +575,10 @@ Writes one character at the cursor and moves the cursor on, as a terminal does.
 | B0E-9 | BEL (07h): the speaker sounds; nothing is written and the cursor stays | Ferraro 11.9.3 table 11.4; RBIL INT 10/AH=0Eh | must | VALIDATE 'AH=13h write string' fail 1 (BEL not written) |
 | B0E-10 | A line feed on the last row (0040:0084h), or a wrap past the last column of the last row, scrolls the whole screen (rows 0 to 0040:0084h, columns 0 to 0040:004Ah - 1) of the active page up one line; the cursor stays on the last row | Ferraro 11.9.3; RBIL MEM 0040:0084h | must | VALIDATE 'AH=13h write string' fail 20h; S3ROM 'Mode 13h scroll AH=06h/07h/0Eh' fail 10h |
 | B0E-11 | Text modes: the new line gets the attribute of the far-left character of the bottom line (one attribute a line is assumed) | Ferraro 11.9.3 table 11.4 | should | 775-ref-compare |
+| B0E-15 | Replaces B0E-11. Text modes, when the screen scrolls: the new line gets the attribute of the cell at the cursor: after an LF the cell the cursor stands on, after a wrap the last cell of the row, just written. So text printed on a coloured background keeps that background on the new line, whatever the first column holds. B0E-11 takes the far-left character of the bottom line; the two differ only when that line has more than one attribute | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards); Ferraro 11.9.3 table 11.4 differs (Sources disagree 13) | should | 775-ref-compare |
 | B0E-12 | The new cursor is stored in 0040:0050h + 2 * page and, in text modes, written to CR0Eh/CR0Fh as AH=02h does | Ferraro 11.9.3 | must | VALIDATE 'AH=08/09/0A/0E text I/O mode 01/03' fail 4 |
 | B0E-13 | BX, CX, DX, SI, DI, BP, DS and ES come back as given, also when the screen scrolled (RBIL: destroying BP there is a bug) | RBIL INT 10/AH=0Eh BUG; project design choice (register preservation) | should | S3ROM 'Mode 13h scroll AH=06h/07h/0Eh' fail 10h (EAX bits 31-16); emu t_rom_patches; 775-ref-compare |
+| B0E-14 | Graphics modes: the new line is colour 0, whatever BL and the last line hold | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards, modes 04h, 06h, 0Dh and 13h) | should | 775-ref-compare (modes 04h-06h, 0Dh-10h) |
 
 ### AH=13h: write string
 
@@ -536,7 +600,7 @@ Writes one character at the cursor and moves the cursor on, as a terminal does.
 Open questions about externally observable behaviour. These are not requirements. Any answer proposed
 for the clean specification must state its source and pass leak review.
 
-1. **[Answered by B01-9, B01-10 and B01-5 (8-line cell), except a CL of 0Dh with the 14-line cell, which stays open]** AH=01h with emulation on: what goes to CR0Ah/CR0Bh for a start line above the end line, for CL = 0,
+1. **[Answered by B01-9, B01-10, B01-11 and B01-5 (8-line cell), except a CL of 0Dh with the 14-line cell, which stays open]** AH=01h with emulation on: what goes to CR0Ah/CR0Bh for a start line above the end line, for CL = 0,
    for CH or CL of 20h or more, for the 8-line fonts of the 200-line modes and for the 14-line fonts?
 2. **[Answered by B01-7 for CH; the CR0Bh skew bits stay open]** (Q-2026-11-23-4) AH=01h: does CH with bits 6-5 = 10b or 11b (40h-7Fh) hide the cursor (RBIL #00013) or show it at CH
    bits 4-0? Are CR0Bh bits 6-5 (cursor skew) written as 0?
@@ -546,8 +610,8 @@ for the clean specification must state its source and pass leak review.
 6. AH=02h: are a row past 0040:0084h or a column past 0040:004Ah - 1 stored unchanged, and what goes to
    CR0Eh/CR0Fh? In graphics modes, are CR0Eh/CR0Fh written?
 7. AH=03h with BH above 7: what comes back?
-8. AH=04h: do BX, CX and DX come back as given when AH = 00h?
-9. AH=05h with a page the mode does not have (AL above the page count, or above 7, or above 0 in modes
+8. **[Answered by B04-1: yes; black-box observation, 28 December 2026]** AH=04h: do BX, CX and DX come back as given when AH = 00h?
+9. **[Answered by B05-7: taken]** AH=05h with a page the mode does not have (AL above the page count, or above 7, or above 0 in modes
    04h-06h and 11h-13h): is it refused (0040:0062h unchanged) or taken?
 10. AH=06h/07h with AL larger than the window height: is the whole window blanked as with AL = 0?
 11. AH=06h/07h with the lower-right corner beyond the screen, or the upper-left corner below or right of
@@ -575,7 +639,7 @@ for the clean specification must state its source and pass leak review.
     page (or the next line), or refused?
 24. AH=0Dh: what is AH on return?
 25. AH=0Eh: does BH select the page, or is the active page always used? In modes 04h-06h?
-26. AH=0Eh in text modes when the screen scrolls: is the fill attribute that of the far-left character
+26. **[Answered by B0E-15 (the cell at the cursor) and B0E-14 (colour 0)]** AH=0Eh in text modes when the screen scrolls: is the fill attribute that of the far-left character
     of the bottom line (Ferraro), or that of the cell at the cursor after the line feed? In graphics
     modes, is the new line filled with colour 0?
 27. AH=0Eh in graphics modes: does BL bit 7 XOR the character as in AH=09h?
@@ -629,6 +693,10 @@ for the clean specification must state its source and pass leak review.
     with 01b and 11b (CR0Ah bit 5) and shown, unscaled, with 10b (open question 2, answered).
 12. Pages of modes 02h/03h: VGADOC's mode table gives 4 pages (an EGA line); Ferraro table 7.9 and RBIL
     (#00010) give 8 on EGA and VGA. B05-5 follows Ferraro and RBIL.
+13. The new line when AH=0Eh scrolls a text screen: Ferraro 11.9.3 table 11.4 takes the attribute of the
+    far-left character of the bottom line (B0E-11); the BIOSes observed take that of the cell at the cursor.
+    Ferraro assumes that a line has only one attribute, and then both give the same. B0E-15 follows the BIOSes,
+    because DOS programs ran on cards that do this (28 December 2026).
 
 ## Colours: AH=0Bh and AH=10h
 
@@ -653,16 +721,20 @@ the CGA colour select register (3D9h) did.
 | B0B-1 | Input BH=00h: BL bits 3-0 = colour (bit 0 blue, 1 green, 2 red, 3 intensity), BL bit 4 = intensity select (in 320x200 graphics: the intensified foreground colours). BH=01h: BL = palette ID, 00h background/green/red/brown, 01h background/cyan/magenta/white. No output | RBIL INT 10/AH=0Bh/BH=00h and BH=01h; Ferraro 11.8; VGADOC CGA.TXT (3D9h) | must | VALIDATE 'AH=0B CGA background, border, palette'; make 775-ref-compare (BX=0005h and 0101h in modes 00h-07h, 0Dh-10h) |
 | B0B-2 | The colour goes into the attribute registers in their RGBI coding: BL bits 2-0 as bits 2-0 and the intensity (BL bit 3) as bit 4 (BL=01h gives 01h, BL=09h gives 11h in bits 4-0) | Ferraro 11.10.1 Table 11.8 (RGBI monitor column); IBM (VGATEST) mode 04h-06h tables (intense colours 10h-17h) | should | VALIDATE 'AH=0B ...' (BL=01h and 04h only, no BL with bit 3 set) |
 | B0B-3 | BH=00h in a text mode (00h-03h, 07h): the colour goes into the border only, AR11 (overscan); AR00-0Fh are not changed | RBIL INT 10/AH=0Bh/BH=00h ("border only in text modes") | must | VALIDATE 'AH=0B ...' fail 40h (AR11 = 04h in mode 03h; AR00 unchanged is not checked); make 775-ref-compare |
+| B0B-14 | Replaces B0B-3, B0B-7 and the last advice of B0B-8 for 07h and 0Fh. In the monochrome modes 07h and 0Fh AH=0Bh does nothing, with BH=00h and BH=01h: AR00-0Fh, AR11 and 0040:0066h keep their values. An MDA has neither a border colour nor a palette | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | should | make 775-ref-compare (modes 07h, 0Fh) |
 | B0B-4 | BH=00h in modes 04h and 05h: the colour goes into the background, AR00, and the border, AR11 | VGADOC CGA.TXT (3D9h in 320x200: bits 3-0 the background colour); RBIL INT 10/AH=0Bh/BH=00h | must | VALIDATE 'AH=0B ...' fail 8 (AR00), 10h (AR11) |
 | B0B-5 | BH=00h in modes 04h and 05h: BL bit 4 sets the intensity of the three foreground colours: AR01-03 become the colours of the current palette (0040:0066h bit 5) with bit 4 = BL bit 4. Palette 1, BL=01h: AR01-03 = 03h/05h/07h | VGADOC CGA.TXT (3D9h bit 4 "alt. intens. colors"); IBM (VGATEST) mode 04h (AR01-03 = 13h/15h/17h with 0066h = 30h) | should | VALIDATE 'AH=0B ...' fail 20h |
 | B0B-6 | BH=01h in modes 04h and 05h: AR01-03 = 02h/04h/06h (palette 0: green, red, brown) or 03h/05h/07h (palette 1: cyan, magenta, white), each plus 10h when the intensity bit 0040:0066h bit 4 is set. Only BL bit 0 is defined. AR00 and AR11 are not changed | Ferraro 11.8 (the colours), Ferraro Table 11.8 (coding); IBM (VGATEST) mode 04h (13h/15h/17h after the mode set) | must | VALIDATE 'AH=0B ...' fail 1 (palette 0: 12h/14h/16h), 4 (palette 1: 13h/15h/17h) |
 | B0B-7 | 0040:0066h (copy of the CGA colour select value): BH=00h replaces bits 4-0 with BL bits 4-0; BH=01h replaces bit 5 with BL bit 0. The other bits are kept | RBIL MEM 0040h:0066h (#M0019); Ferraro 11.8 ("466 hex current color"), Ferraro 9.3.2 Table 9.8 | must | VALIDATE 'AH=0B ...' fail 2 and 4 (bit 5), 20h (bits 5-0 = 21h after BH=01h BL=01h, then BH=00h BL=01h) |
+| B0B-15 | Replaces B0B-7 for BH=01h in 00h-03h. BH=01h in the text modes 00h-03h changes nothing: AR00-0Fh, AR11 and 0040:0066h keep their values; BH=00h acts as B0B-7 says | RBIL INT 10/AH=0Bh/BH=01h note ("only valid in 320x200 graphics on the CGA"); Ferraro 11.8.1 (the call is for modes 4 and 5); black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | should | make 775-ref-compare (modes 00h-03h) |
 | B0B-8 | After a mode set 0040:0066h is 30h in modes 00h-05h (palette 1, intensity) and 07h, and 3Fh in 06h. A mode set of 0Dh-13h (0Fh included) leaves 0040:0066h as it was before the call, as it leaves 0040:0065h (B00-19, BDA-10, BDA-11); a program that needs a value there in those modes sets it with AH=0Bh (B0B-7). VGATEST's two runs give different values for the same modes 0Dh-13h at state block 20h and 21h: DSTATE.COL 1Eh and 3Fh, the values mode 06h sets, which that run sets before 0Dh; DSTATE.MON 29h and 30h, the values of mode 07h, which that run sets before 0Dh. So IBM's mode set of 0Dh-13h does not write these bytes, and a fixed value (Ferraro Table 9.15's 30h included) is what the mode before left. DSTATE.COL's records for 07h and 0Fh are not state blocks (record 7 holds DOS directory entries, record 10 the mode byte 00h and a CRTC address of 0801h), so the 48h and 75h read from them earlier are withdrawn | IBM (VGATEST DSTATE.COL records 00h-06h, 0Dh, 0Eh, 10h-13h and DSTATE.MON records 07h, 0Dh-13h, offsets 20h and 21h of the AH=1Bh state block; the allowlisted distribution, records checked byte for byte 15 December 2026); RBIL MEM 0040:0066h (#M0019), INT 10/AH=1Bh (#00040); backed by a **black-box observation** (emulator, 15 December 2026: eight BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards from five makers, with 0040:0065h and 0040:0066h = 5Ah put in before each mode set, return 30h in 00h-05h and 07h, 3Fh in 06h, and 5Ah in both bytes in 0Dh-13h); project decision B0B-KEEP (`decisions-milestones-1-4.md`, 15 December 2026; Q-2026-12-14-2) | must | VALIDATE 'Mode nnh' fail 2 (state block 20h and 21h; in 0Dh-13h against the value put in before the mode set) |
 | B0B-9 | AH=1Bh state block offset 21h ("current setting of port 3x9h") returns 0040:0066h, so it follows every AH=0Bh call | RBIL INT 10/AH=1Bh (#00040) | should | not checked after AH=0Bh |
 | B0B-10 | The function was made for modes 04h and 05h; in mode 06h and the EGA/VGA graphics modes (0Dh-13h) BIOSes differ, and a program should not rely on AH=0Bh there | Ferraro 11.8 (modes 4 and 5; mode 6 "in some nonstandard EGA implementations"); RBIL INT 10/AH=0Bh/BH=01h note ("newer cards support it in many or all graphics modes") | note | make 775-ref-compare (modes 06h, 0Dh-10h: the same as the reference BIOS) |
 | B0B-11 | Every attribute register value AH=0Bh writes (AR00-0Fh, AR11) is also stored in the dynamic save area, when there is one (offsets 00h-0Fh, 10h; see B10-5) | RBIL MEM 0040h:00A8h (#M0045: "last data written to" the palette and overscan registers) | should | not checked |
 | B0B-12 | Every register comes back as the caller gave it | RBIL INT 10/AH=0Bh ("Return: nothing"); project design choice (register preservation) | should | make 775-ref-compare (registers against the reference BIOS) |
 | B0B-13 | Mode 05h on a VGA: AH=0Bh BH=00h and BH=01h act exactly as in 04h (B0B-5, B0B-6): BH=01h BL=00h gives AR01-03 = 02h/04h/06h (or 12h/14h/16h with the intensity), BL=01h gives 03h/05h/07h (or 13h/15h/17h), and BH=00h BL bit 4 sets the intensity of the current palette. 05h differs from 04h only in 0040:0065h and the mode number (MODE-6). The original CGA's 05h, which turned off its colour burst, showed other colours on its own monitors; a VGA does not reproduce that, and a CGA test program's labels for 05h describe the CGA, not a VGA BIOS | MODE-6 (Ferraro 11.2: "these modes are identical"; IBM VGATEST: the same register and DAC tables for 04h and 05h); VGADOC CGA.TXT (3D8h bit 2, "BW mode if set"); black-box observation (AR01-03 after AH=0Bh in 05h equal those in 04h); Q-2026-11-23-2 | must | VALIDATE 'AH=0B ...' (mode 04h); not checked in 05h |
+| B0B-16 | Mode 06h and the colour EGA and VGA graphics modes (0Dh, 0Eh, 10h-13h): both calls act on AR00-03, AR11 and 0040:0066h exactly as in 04h (B0B-4 to B0B-7), and AR04-0Fh are not changed. So BH=00h sets the background and the border and also puts the colours of the current palette, with the intensity of BL bit 4, into AR01-03; BH=01h puts the palette of BL bit 0 there with the intensity of 0040:0066h bit 4. A mode set of 0Dh-13h does not write 0040:0066h (B0B-8), so before the first AH=0Bh call the palette and the intensity are those the mode before left. In 06h the foreground is AR01, so BH=01h BL=01h makes it cyan, not white | RBIL INT 10/AH=0Bh/BH=01h note ("newer cards support it in many or all graphics modes"); black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards, every BL value with each palette and intensity in 0040:0066h) | should | make 775-ref-compare (modes 06h, 0Dh, 0Eh, 10h) |
+| B0B-17 | Input bits without a meaning: BH=00h ignores BL bits 7-5 (0040:0066h bit 5 keeps the palette) and BL bit 3 goes into bit 4 of the attribute value only (BL=08h gives 10h); in 00h-03h BL bit 4 changes 0040:0066h and nothing else (AR10 bit 3, blink, stays). BH=01h uses BL bit 0 only. BH above 01h acts as 01h | black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards); B0B-2, B0B-6 | should | not checked |
 
 ### INT 10h AH=10h: rules for every subfunction
 
@@ -806,20 +878,20 @@ for the clean specification must state its source and pass leak review.
 
 AH=0Bh:
 
-1. BH=00h with BL bits 7-5 not zero: are they ignored, or do they reach 0040:0066h (BL bit 5 then
+1. **[Answered by B0B-17: ignored]** BH=00h with BL bits 7-5 not zero: are they ignored, or do they reach 0040:0066h (BL bit 5 then
    changing the palette bit)?
-2. BH=00h with BL bit 3 set: does the attribute register value keep bit 3 as well as getting the
+2. **[Answered by B0B-17: only bit 4]** BH=00h with BL bit 3 set: does the attribute register value keep bit 3 as well as getting the
    intensity in bit 4 (BL=08h giving 18h), or only bit 4 (10h)?
-3. BH=00h in modes 0Dh-13h: which of AR00, AR01-03 and AR11 change? Does the call also rewrite AR01-03
+3. **[Answered by B0B-16 and, for 0Fh, B0B-14]** BH=00h in modes 0Dh-13h: which of AR00, AR01-03 and AR11 change? Does the call also rewrite AR01-03
    with CGA palette colours in the planar and 256-colour modes?
-4. BH=00h in mode 06h: does BL set the background (AR00), as in modes 04h/05h, or the foreground
+4. **[Answered by B0B-16: the background]** BH=00h in mode 06h: does BL set the background (AR00), as in modes 04h/05h, or the foreground
    (AR01), as the CGA colour select register does in 640x200?
-5. BH=00h in text modes: does BL bit 4 change anything besides 0040:0066h (for example AR10 bit 3, as
+5. **[Answered by B0B-17: no]** BH=00h in text modes: does BL bit 4 change anything besides 0040:0066h (for example AR10 bit 3, as
    the CGA's intense background bit would)?
-6. BH=01h in text modes 00h-03h and in mode 07h: are AR01-03 changed, and is 0040:0066h bit 5 updated?
-7. BH=01h in modes 06h and 0Dh-13h: are AR01-03 rewritten (in mode 06h that changes the foreground
+6. **[Answered by B0B-14 and B0B-15: neither]** BH=01h in text modes 00h-03h and in mode 07h: are AR01-03 changed, and is 0040:0066h bit 5 updated?
+7. **[Answered by B0B-16: yes; in 0Fh, B0B-14: no]** BH=01h in modes 06h and 0Dh-13h: are AR01-03 rewritten (in mode 06h that changes the foreground
    colour, which is AR01-0Fh = 17h after the mode set)?
-8. BH=01h with BL other than 00h/01h: is only bit 0 used? BH other than 00h/01h: ignored, or treated
+8. **[Answered by B0B-17]** BH=01h with BL other than 00h/01h: is only bit 0 used? BH other than 00h/01h: ignored, or treated
    like 01h?
 9. Does AH=0Bh store what it writes in the dynamic save area, and the border at offset 10h or 11h?
 
@@ -891,6 +963,14 @@ AH=10h:
     (the "first" one, sixteen groups, is then explained with the six palette bits and C67, which is
     the four-group case); its field values (0: palette bits 5-4 give DAC bits 5-4, 1: C45 gives them)
     and Table 11.13 are consistent with RBIL. The rules follow the field values.
+12. AH=0Bh in the graphics modes other than 04h and 05h, which entry 7 leaves as a note: a program should not
+    rely on the call there (B0B-10). For those that make it, B0B-16 gives what the cards' BIOSes do.
+13. AH=0Bh BH=00h, BL bit 4 in modes 04h and 05h: Ferraro 11.8.1 says that the values 16-31 select
+    high-intensity background colours; VGADOC CGA.TXT (3D9h bit 4) and IBM's mode 04h make the bit the
+    intensity of the three foreground colours. The rules follow VGADOC and IBM (B0B-1, B0B-5).
+14. When the BIOS sets the PEL mask to FFh: Ferraro 10.7.5 says at a mode set, his 8.3.8 says in the
+    initialisation. B1018-2 names no moment; open question 23 here and open question 5 of the mode set stay
+    open.
 
 ## Fonts, alternate select and state (AH=11h, 12h, 1Ah, 1Bh, 1Ch)
 
@@ -939,6 +1019,7 @@ new character height. Meant to be called right after a mode set, with page 0 act
 | B1110-7 | The cursor is set to the bottom of the new cell: CR0A (cursor start) = H - 2, CR0B (cursor end) = H - 1 | Ferraro 11.12.6 (VGA values) | should | not checked |
 | B1110-8 | 0040:004Ch (page length) is recalculated from the new row count: rows x columns (0040:004Ah) x 2 | Ferraro 11.12.6 (Equation 11.5); RBIL AX=1110h ("CRT buffer length is recalculated") | should | not checked |
 | B1110-9 | Text in planes 0 and 1 is kept; the mode number (0040:0049h) and columns stay | RBIL AX=1110h; Ferraro 11.12.6 | must | VALIDATE 'AX=1100-1104, 1110 text fonts' (mode 03h, 50 rows after 1110h) |
+| B1110-10 | CR14 (underline location): in 07h it becomes H - 1, the last line of the new cell, so that underlined text (MODE-29) keeps its underline; in 00h-03h it stays 1Fh (MODE-31). Rows, height and CR09 are recalculated in 07h as in 03h (B1110-3 to B1110-5) | RBIL AX=1110h (R14, with its note that the value should be one less than bytes per character); Ferraro 12.16 Listing 12.37 (after loading the 8x14 font the program writes 0Dh into CR14 itself); T32/64 CR14; black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | should | make 775-ref-compare (AX=1111h, 1112h, 1114h in 07h) |
 
 ### AX=1120h-1124h: graphics-mode fonts
 
@@ -997,6 +1078,7 @@ Return a font pointer and the current text geometry.
 | B12.30-2 | After AL=01h, mode 03h has 350 displayed lines (vertical display end 349) and 0040:0085h = 14; after AL=02h, 400 lines and 16 | IBM (VGATEST: the 350-line entries of its shipped CRTC tables); Ferraro 11.13.3 | must | VALIDATE 'AH=12 BL=30 350 / 400 scan lines'; emu t_vga_registers |
 | B12.30-3 | The choice is kept in the BIOS data area: 0040:0089h bits 7 and 4 = 00b 350, 01b 400, 10b 200 lines; for 350 and 200 lines the switch nibble 0040:0088h bits 3-0 says EGA (3h or 9h: 350) or CGA emulation (any other: 200) | RBIL MEM 0040:0088h, 0040:0089h (#M0025, #M0027); VGADOC VGABIOS.TXT | should | not checked |
 | B12.30-4 | 200 lines cannot be used for mode 07h | Ferraro 11.13.3 | note | not checked |
+| B12.30-5 | With 200 lines selected, a set of mode 07h gives its 350-line form (TAB-34: 14-line cells), the only other form 07h has (TAB-14). The choice stays: a set of 00h-03h after it gives 200 lines | B12.30-4; Ferraro 11.13.3 (200 lines cannot be used in mode 7), 6.7.10; black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | should | make 775-ref-compare (07h with 200 lines selected) |
 
 ### AH=12h BL=31h: default palette loading on mode set
 
@@ -1073,8 +1155,10 @@ Fill a 64-byte buffer with the current state and a pointer to the static functio
 | B1B-7 | Offset 27h: colours of the mode (word): 16 in 00h-03h, 0Dh, 0Eh, 10h, 12h; 4 in 04h, 05h; 2 in 06h, 11h; 256 in 13h; 0 (monochrome) in 07h and 0Fh | IBM (VGATEST) (all but 07h, 0Fh); Ferraro Table 9.15 (07h, 0Fh); RBIL #00040 ("0000h = mono") | must | VALIDATE 'Mode xxh' lines (fail 2) |
 | B1B-8 | Offset 29h: display pages of the mode: 8 in 00h-03h, 07h, 0Dh; 4 in 0Eh; 2 in 0Fh, 10h; 1 in 04h-06h, 11h-13h | IBM (VGATEST); Ferraro Table 9.15 (07h, 0Fh) | must | VALIDATE 'Mode xxh' lines (fail 2) |
 | B1B-9 | Offset 2Ah: scan line code 00h 200, 01h 350, 02h 400, 03h 480. Text modes at 400 lines 02h, at 350 lines 01h; 04h-06h, 0Dh, 0Eh, 13h 00h; 0Fh, 10h 01h; 11h, 12h 03h | IBM (VGATEST); RBIL #00040; Ferraro Table 9.11 | must | VALIDATE 'Mode xxh' lines (fail 2) |
+| B1B-16 | Completes B1B-9, which names the text modes at 400 and 350 lines only. Offset 2Ah in the text modes at 200 lines: 00h | RBIL #00040 (the scan line code); B1B-9; black-box observation (emulator, 28 December 2026: 13 BIOSes of Trio64, Trio64V+ and Trio64V2/DX boards) | must | not checked |
 | B1B-10 | Offsets 2Bh, 2Ch: the character blocks of SR03: 2Bh the block for attribute bit 3 clear (SR03 bits 4, 1, 0), 2Ch the block for attribute bit 3 set (SR03 bits 5, 3, 2); both 00h after a mode set | RBIL AX=1100h note ("offsets 2Bh and 2Ch"), #00020, #00040; IBM (VGATEST: 00h) | should | VALIDATE 'Mode xxh' lines (fail 2, only the 00h of a fresh mode) |
 | B1B-11 | Offset 2Dh, miscellaneous flags: bits 3-0 = 0040:0089h bits 3-0 (0 all modes on all displays / VGA active, 1 grey summing on, 2 mono display, 3 default palette loading disabled); bit 5 = 1 when attribute bit 7 means blink (AR10 bit 3), 0 for background intensity; bits 7-6 = 0. IBM: 21h (text) and 01h (graphics) with bit 4 masked | RBIL #00041; VGADOC VGABIOS.TXT (0040:0089h); IBM (VGATEST) | must | VALIDATE 'Mode xxh' lines (fail 2, bit 4 ignored); emu t_vga_registers skips 2Dh |
+| B1B-15 | Replaces B1B-11, which gives 0Fh the 01h of the other graphics modes. Offset 2Dh, miscellaneous flags: bits 3-0 = 0040:0089h bits 3-0 (0 all modes on all displays / VGA active, 1 grey summing on, 2 mono display, 3 default palette loading disabled); bit 5 = 1 when attribute bit 7 means blink (AR10 bit 3), 0 for background intensity; bits 7-6 = 0. IBM, with bit 4 masked (B1B-12): 21h in the text modes and in 0Fh, whose pixels can blink (MODE-25), and 01h in the other graphics modes; on a monochrome display bits 2 and 1 are set as well (27h and 07h) | RBIL #00041; VGADOC VGABIOS.TXT (0040:0089h); IBM (VGATEST DSTATE.COL, DSTATE.MON); Ferraro Table 9.15 (with bit 4 set: 31h in the text modes and in 0Fh, 11h in the other graphics modes) | must | VALIDATE 'Mode xxh' lines (fail 2, bit 4 ignored); emu t_vga_registers skips 2Dh |
 | B1B-12 | Offset 2Dh bit 4 = cursor emulation enabled (0040:0087h bit 0 clear) by RBIL and VGADOC. **Verified from the shipped VGATEST table** (DSTATE.COL, the text-mode state blocks: offset 2Dh = 21h, bit 4 = 0, with emulation enabled — the allowlisted SimTel distribution, 8 November 2026), contrary to the bit's definition; programs must not depend on the bit | RBIL #00041; VGADOC VGABIOS.TXT; VGATEST DSTATE.COL (allowlisted distribution, verified 8 November 2026) | note | VALIDATE 'Mode xxh' lines ignore it |
 | B1B-13 | Offsets 2Eh-30h: 00h. Offset 31h: memory code as AH=12h BL=10h (0040:0087h bits 6-5; 03h = 256 KB on a VGA). Offsets 33h-3Fh: 00h on a VGA without flat panel (RBIL defines 33h for flat-panel PS/2 systems) | RBIL #00040, #00044; VGADOC VGABIOS.TXT; IBM (VGATEST: 31h = 03h) | must | VALIDATE 'Mode xxh' lines (fail 2: 2Eh-32h) |
 | B1B-14 | Offset 32h, save pointer state flags: bit 0 512-character set active, 1 dynamic save area present, 2 alphanumeric font override active, 3 graphics font override active, 4 palette override active, 5 DCC override active (the save pointer table at 0040:00A8h and its secondary table); 00h with the BIOS's own tables | RBIL #00043; VGADOC VGABIOS.TXT; IBM (VGATEST: 00h) | should | VALIDATE 'Mode xxh' lines (fail 2: 00h only) |
@@ -1157,7 +1241,7 @@ for the clean specification must state its source and pass leak review.
 7. After a recalculating font load, what public requirement determines page length, active page, page
    start and cursor state? Compare observable results with the geometry formulas in B1110-3 through
    B1110-8.
-8. AX=1110h-1114h: is CR14 (underline location) changed, and to H - 1 or H? Are CR09 bits 7-5 kept?
+8. **[Answered by B1110-10, except CR09 bits 7-5]** AX=1110h-1114h: is CR14 (underline location) changed, and to H - 1 or H? Are CR09 bits 7-5 kept?
    Are 0040:0084h, 0040:0085h and CR09 recalculated in mode 07h the same way as in mode 03h?
 9. Do the undefined AL values of AH=11h (05h-0Fh, 13h, 15h-1Fh, 25h-2Fh, 31h-FFh) change nothing
    and keep AL, or does any of them act as a defined subfunction?
@@ -1249,6 +1333,9 @@ for the clean specification must state its source and pass leak review.
   mode 03h.
 - AX=1110h-1114h CR14: RBIL and VGADOC give R14 = bytes/char ("BUG: should be 1 less"); Ferraro does
   not mention CR14. No rule; open question 8.
+- AX=1110h-1114h CR14, since 28 December 2026: B1110-10 is the rule the entry before this one misses. Ferraro
+  does not name CR14 with the calls, but his Listing 12.37 has the program write H - 1 into it after loading
+  a font. B1110-10 gives that value in 07h, the mode with an underline.
 - AX=1101h: Ferraro 11.12.2 calls it the 9x14 monochrome set (the 8x14 font with the 9x14
   supplement); RBIL says the patterns are 8x14. The rule (B1100-4, B1100-7) follows RBIL; open
   question 6.

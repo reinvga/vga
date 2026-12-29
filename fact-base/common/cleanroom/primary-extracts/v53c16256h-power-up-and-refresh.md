@@ -14,6 +14,15 @@ ASCII paraphrase of the cited pages for the leak reviewer. Prefer the PDF on any
 
 So the part needs 512 RAS-containing refresh cycles in every 8 ms window.
 
+## Note 17 (page 8; cited by AC parameter 52, tREF)
+
+> An initial 200 µs pause and 8 RAS-containing cycles are required when exiting an extended period of
+> bias without clocks. An extended period of time without clocks is defined as one that exceeds the
+> specified Refresh Interval.
+
+So after more than 8 ms without clocks the part needs the pause as well as the eight cycles; the
+Power-On section below names only the cycles for that case.
+
 ## Power-On (page 17; the section begins at the end of page 16's write-cycle text)
 
 > Power-On
@@ -32,7 +41,9 @@ Notes for the specification:
 
 - The printed sheet says **200 µs**; its text layer (OCR) reads `200 ms`. The µs reading is
   the primary one (verified on the rendered page in the second-pass leak review of 7 November
-  2026); POST-41 and an earlier version of this note repeated the OCR's 200 ms in error.
+  2026); POST-41 and an earlier version of this note repeated the OCR's 200 ms in error. Note 17 has
+  the same fault: printed 200 µs, text layer `200 ms` (checked on the rendered page 8, 28 November
+  2026).
 - The eight cycles must be RAS-containing initialization cycles. The sheet does not say that eight
   CPU reads of the VGA aperture are enough by themselves; the clean ROM must state which controller
   accesses produce qualifying RAS cycles on the Trio64.

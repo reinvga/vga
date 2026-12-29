@@ -191,7 +191,7 @@ monitor must see in each state, is not in hand; where a row goes beyond the inte
 - **The no-clear bit.** VBE12 4 and 6.4 use bit 15; Haakenson reports 1.2 programs that used bit 7.
   VBE-40 follows the standard; bit 7 with BH = 0 is open question 5.
 
-## Later milestones (not reviewed for milestones 1-4; does not cross)
+## Later milestones (outside milestones 1-4)
 
 ### INT 10h AX=4F03h: return current video mode
 
@@ -201,6 +201,21 @@ chapter 7 asks (FreeDOS 1.4 MODE relies on it, [`freedos-1.4.md`](freedos-1.4.md
 
 
 ### S3 OEM functions (INT 10h AX=4F14h)
+
+Sources that disagree on the later functions:
+
+- **BitsPerPixel of the 1:5:5:5 modes.** VBE12 6.3 says "BitsPerPixel is always defined to be the total
+  memory size of the pixel, in bits" (that would be 16), while its own mode table calls 110h "32K
+  (1:5:5:5)" and VBE implementations and the project's tests use 15 (VALIDATE 'VESA nnnn' fail 4
+  compares the sum of the red, green and blue mask sizes with BitsPerPixel). VBE-31 and the mode
+  table follow 15; the 32-bit modes give 32 (the total size), as both readings agree there.
+- **Display start not available.** VBE12 6.9 says nothing; VBE20 4.10 says to fail and make no change.
+  VBE-64 rounds the pixel down to the hardware's step (accepting the call), VBE-65 refuses only what
+  the registers or the memory cannot hold.
+- **4F08h below 6 bits.** VBE12 6.10 selects "the next lower value that the Super VGA is capable of";
+  for a request below 6 there is none. VBE-80 returns 6.
+
+The rows of these functions and sections:
 
 | ID | Rule | Source | Strength | Checked by |
 | --- | --- | --- | --- | --- |
@@ -217,6 +232,47 @@ chapter 7 asks (FreeDOS 1.4 MODE relies on it, [`freedos-1.4.md`](freedos-1.4.md
 | VBE-73 | The classes: D0 hardware state = the standard VGA registers, the same content as AH=1Ch class bit 0 (bios-rules B1C-2: MISC, feature control, SR01-SR04, CR00-CR18, AR00-AR14, GR00-GR08, the indexes, the CRTC base, the latches); D1 BIOS data state = the BIOS data of AH=1Ch class bit 1 (bios-rules B1C-4) plus the VESA mode number of VBE-46; D2 DAC state = as AH=1Ch class bit 2 (bios-rules B1C-5); D3 Super VGA state = the S3 registers of VBE-74. No S3 register is in D0: AH=1Ch must stay IBM-compatible and holds none, and 4F04h is "a superset" of it | VBE12 6.6 and its notes ("function 1Ch ... has not been extended to save the Super VGA video state ... no room for the Super VGA state"; "The complete Super VGA video state (except video memory) should be saveable/restoreable by setting ... 000Fh"); bios-rules B1C-2, B1C-4, B1C-5 | must (CX = 000Fh restores everything), should (the split) | VALIDATE '4F04 state masks' (fail 2 mask 4 DAC entry 7, 4 mask 2 cursor position, 8 mask 1 display start CR0C/CR0D, 10h the DAC-only restore changed the display start, 20h mask 8 failed); VALIDATE '4F04 save/restore round trip' (fail 2 registers, 4 DAC, 8 mode) |
 | VBE-82 | The answers of VBE-80 and VBE-81 are the same in every mode (standard, packed, direct, planar): 1.2 has no "invalid in this mode" code (the VBE 2.0 AH = 03h in direct colour modes is not used) | VBE12 6.10; VBE-1 | should | not checked: 4F08h in 111h and 03h compared with 101h |
 | VBE-83 | BL = 02h-FFh: AX = 014Fh, BH unchanged | VBE12 6.10 | must | VALIDATE 'VBE invalid subfunctions refused' (fail 40: 4F08h BL = 2) |
+
+### The VESA text modes 108h-10Ch
+
+What a BIOS must do when it lists any of the text modes 108h (80x60), 109h (132x25), 10Ah (132x43), 10Bh
+(132x50) and 10Ch (132x60). Written 27 December 2026; not reviewed yet. The timing and the Trio64 registers
+are part B's: MODE-172 to MODE-176 in
+[docs-s3/cleanroom/spec-b-modeset.md](../../s3/cleanroom/spec-b-modeset.md).
+
+What the sources say. VBE 1.2 gives these modes a number, columns and rows, and the 4F01h fields; it says
+nothing on the attributes of colour text modes, blinking on or off after the mode set, the palette, the font, the cursor or the timing. The IBM BIOS Interface
+Technical Reference of April 1987 is older than VBE and cannot name these modes. Ferraro is cited here only for the
+standard text modes (sections 10.6.3, 11.2, 11.10.4 and 11.12.6); its full text is not in the repository, and
+whether it treats 108h-10Ch was not checked. The attribute byte is the VGA's: the attribute controller reads it the
+same way whatever the columns and rows are (T32/64 AR10). So the rows below take mode 03h as the model (owner
+decision VBE-TEXT, 27 December 2026), and each says where that is a project design choice.
+
+| ID | Rule | Source | Strength | Checked by |
+| --- | --- | --- | --- | --- |
+| VBE-151 | The numbers and grids: 108h 80 columns by 60 rows, 109h 132 by 25, 10Ah 132 by 43, 10Bh 132 by 50, 10Ch 132 by 60. Each is optional on its own; a BIOS lists one only when it meets the rows here and in part B. They are colour text modes: CRTC at 3D4h, buffer at B800h | VBE12 4 (the mode table), 6.3 note ("Color modes have their CRTC address at 3D4h"); VBE-10; the buffer: bios-rules MODE-2 (the colour text modes) | must (grid, 3D4h), should (B800h) | emu t_vbeshow (columns and rows of 4F01h against the picture); not checked: the number against its grid |
+| VBE-152 | 4F01h in these modes. ModeAttributes = 000Fh when the mode is supported: D0 as VBE-31, D1 = 1, D2 = 1 (VBE-155), D3 = 1, D4 = 0. XResolution and YResolution in characters (132 and 25 in 109h); XCharSize and YCharSize the cell on the screen in pixels, so that columns x XCharSize by rows x YCharSize is the picture; MemoryModel = 00h; BitsPerPixel = 4 (16 colours); the direct colour fields 0. Window A: WinAAttributes 07h, WinASegment B800h, WinSize and WinGranularity 32 (KB); no window B. BytesPerScanLine = 2 x columns, the bytes from one row to the next. In place of VBE-32 and VBE-33 here | VBE12 6.3 (D3, D4, "In text modes, this resolution is in units of characters", MemoryModel 00h "Text mode", all fields valid in 1.2); [freedos-1.4.md](freedos-1.4.md) FD-14 (MODE takes a mode only with D1 = 1, D2 = 1 and D4 = 0); bios-rules MODE-22 (the 32 KB window at B8000h); BitsPerPixel, WinSize, WinGranularity and BytesPerScanLine: **project design choice** (VBE12 6.3 gives window size and granularity in KB and stride in bytes) | must (D1, D3, D4, sizes, MemoryModel), should (the rest) | emu t_vbeshow (D4, XResolution, YResolution, BitsPerPixel); not checked: the other fields (VALIDATE's 'VESA nnnn' lines judge only the rate, the clock and the picture height of a text mode) |
+| VBE-153 | BIOS data after 4F02h, in place of VBE-45: 0040:004Ah = columns (not columns / 8), 0040:0084h = rows - 1, 0040:0085h = the character height, 0040:004Ch = 2 x columns x rows or a larger page length, 0040:004Eh = 0, 0040:0050h-005Fh = 0, 0040:0062h = 0, 0040:0063h = 3D4h, 0040:0087h bit 7 = BX bit 15, 0040:0065h bit 5 = 1 (blinking on). Page p starts at p x 0040:004Ch | bios-rules BDA-9, BDA-12, BDA-13, B00-17, B1110-8 (rows x columns x 2), B1003-2, MODE-8; VBE-43; [freedos-1.4.md](freedos-1.4.md) FD-1 | must (004Ah, 0084h, 0085h, 0063h), should (the rest) | emu t_vbeshow (the cursor position of page 0 against CR0E/CR0F, which needs 004Ah); not checked: the other bytes |
+| VBE-154 | The mode number: 0040:0049h holds a number below 80h that is no standard mode (not 00h-13h) and no other mode's; AH=0Fh returns it (with 0040:0087h bit 7 as bit 7) and the columns in AH; AH=00h with that number sets the same mode again, and bit 7 keeps the text. AH=0Fh with a 132-column mode must not say 03h: the program would get 80 columns back from AH=00h. 4F03h returns the VESA number (VBE-46, VBE-48) | VBE12 3 ("whatever value returned by VGA BIOS function 0Fh ... should be used to reinitialize the video mode through VGA BIOS function 00h"), 4 (7-bit numbers); [freedos-1.4.md](freedos-1.4.md) "The 0449h number in the VBE text modes" | should | not checked: after 4F02h, AH=0Fh, then AH=00h with that number, compared with 4F03h and 0040:004Ah |
+| VBE-155 | The standard text functions work on the whole grid, with the columns and rows of the BIOS data and never 80 and 25 written in: AH=02h, 03h, 05h, 06h, 07h, 08h, 09h, 0Ah, 0Eh, 13h, and AH=11h, AH=10h, AX=1003h as in 03h. AH=0Eh wraps after the last column and scrolls the page after the last row; AH=06h and 07h accept a window up to the last column and row. That is what D2 = 1 says | VBE12 6.3 ("If bit D2 is 1 then the BIOS must support all of the standard output functions"); bios-rules B08-1, B09-1, B09-2 (cells by 0040:004Ah and 0040:004Ch); AH=11h, AH=10h: **project design choice** (as 03h) | must | not checked in this repository: a cell written with AH=09h at the last column and row, AH=0Eh past the last cell (scroll), AH=06h over the whole grid |
+| VBE-156 | Attributes and blinking, as 03h after a mode set: attribute bits 2-0 the foreground, bit 3 bright foreground, bits 6-4 the background, bit 7 blinking. AR10 bit 0 = 0, bit 1 = 0 (colour attributes), bit 3 = 1 (blinking on), bits 5-7 = 0; bit 2 (line graphics) acts on a ninth dot only: 1 with a 9-dot cell; with an 8-dot cell either value gives the same picture. AX=1003h BL = 00h turns bit 7 into a bright background and BL = 01h back into blinking (B1003-1). No underline shows: CR14 = 1Fh, below the cell, as in 03h, so foreground 1 is blue | T32/64 AR10 bits 1-3; bios-rules MODE-12, MODE-25, B1003-1; RBIL INT 10/AH=08h (#00014); VGADOC VGABIOS.TXT (AH=08h); T32/64 CR14 and IBM (VGATEST CRTC table: CR14 = 1Fh in 00h-03h); that these modes start with blinking on, as every standard text mode: **project design choice** (VBE12 is silent) | must (bits 0, 1), should (blinking on, no underline) | emu t_vbeshow (AR10 bit 3 = 1 in every text mode that 4F01h supports); `VBESHOW 109` on a card: the digits of the right block blink, blue has no underline |
+| VBE-157 | Palette and attribute controller, as 03h at 400 lines: AR00-0Fh the EGA defaults (00h-05h, 14h, 07h, 38h-3Fh) and the DAC the 64 EGA colours, unless default palette loading is off (B00-12); AR11 = 00h, AR12 = 0Fh, AR14 = 00h; AR13 = 00h with an 8-dot cell, 08h with a 9-dot cell. Grey summing applies as in any mode set | bios-rules MODE-24, MODE-26, MODE-27, B00-10, B00-11, B00-12; that they hold here: **project design choice** (VBE12 is silent) | should | VBESHOW on a card: background 6 is brown, foreground 6 brown, 0Eh yellow; not checked in the emulator |
+| VBE-158 | Font: the ROM font of the character height in block 0 of plane 2, SR03 = 00h (8x16 for 16 lines, 8x14 for 14, 8x8 for 8), with the 9-dot alternates only when the cell is 9 dots wide. INT 1Fh and INT 43h as after a set of 03h. AX=1110h-1114h recalculate rows, page length and cursor from the lines of the mode, as B1110-3 to B1110-8 | bios-rules B00-14, B1110-1 to B1110-8; that they hold here: **project design choice** | should | not checked: plane 2 after 4F02h 109h and 10Ah compared with AX=1130h's font |
+| VBE-159 | Cursor: visible, at row 0 and column 0 of page 0, a line at the bottom of the cell: CR0A = height - 2, CR0B = height - 1, or 0Dh/0Eh in a 16-line cell as in 03h; 0040:0060h says the same. CR0E/CR0F = page start / 2 + row x columns + column | bios-rules B00-17, B00-18, B1110-7; that they hold here: **project design choice** | should | emu t_vbeshow (CR0E/CR0F with these columns; the shape is the mode set's own after a cursor move) |
+| VBE-160 | The clear (BX bit 15 = 0) leaves spaces, 20h with attribute 07h, in the whole 32 KB text buffer, not 00h as VBE-43 has for the packed modes. BX bit 15 = 1 keeps characters and attributes; the font is loaded in both cases (VBE-158) | bios-rules B00-5, B00-6; VBE12 6.4 (D15); that the fill is that of 03h: **project design choice** | must (cleared, kept), should (the fill) | not checked: B800h after 4F02h 0109h over other text, and after 8109h |
+| VBE-161 | In place of VBE-34 here: NumberOfImagePages = the pages of 0040:004Ch bytes that fit the 32 KB buffer, minus 1, at most 7: with a page length of exactly 2 x columns x rows 2 in 108h, 3 in 109h, 1 in 10Ah and 10Bh, 1 in 10Ch. AH=05h takes these pages | VBE12 6.3 (NumberOfImagePages); bios-rules MODE-7 (8 pages at most in a text mode); the 32 KB buffer as the limit: **project design choice** | should | not checked: AH=05h with the last page against CR0C/CR0D |
+| VBE-162 | 4F06h and 4F07h in these modes, when a BIOS supports them there: 4F06h sets or reports logical width in pixels in CX and returns the maximum number of scan lines in DX. For a character position in 4F07h, CX = starting column x XCharSize and DX = starting row x YCharSize. A BIOS that does not support them there returns AX = 014Fh and changes nothing. 4F08h and 4F09h as in mode 03h; a linear request (BX bit 14) is refused (V2E-30) | VBE12 6.8, 6.9 ("This function is also valid in text modes ... multiply that times the desired number of characters per line"); part E V2E-30, V2E-55 | must (units, refusal without change) | not checked |
+
+Open questions of this section, for the owner or a source:
+
+- **NumberOfPlanes (4F01h offset 18h).** VBE 1.2 defines it as the memory planes available to software and names values for
+  graphics modes only. A program cannot use the value in a text mode; which value is given stays open.
+- **4F05h in these modes.** VBE-57 has it work in every listed mode that fits, but VBE-50 and VBE-51 count 64 KB
+  pages at A000h. With the one 32 KB window of VBE-152 only position 0 holds the text buffer. Whether 4F05h
+  accepts DX = 0 there and refuses the rest, or refuses every set, stays open.
+- **0040:0065h bits 4-0.** Whether they repeat mode 03h's 29h. Only bit 5 is asked for above.
+- **10Bh and 10Ch on a card.** Nobody has shown either on a card of this project (open question 1 in
+  [docs-s3/cleanroom/spec-c-vbe.md](../../s3/cleanroom/spec-c-vbe.md)), nor 108h.
 
 ### INT 10h AX=4F15h: VBE/DDC (milestone 7)
 
