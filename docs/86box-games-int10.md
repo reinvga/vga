@@ -140,8 +140,9 @@ Descent in a VESA mode (version 1.0 has none).
 - Calls nobody answers, which the games pass by: AH=F4h and F5h (The Incredible Machine; the EGA
   register interface, which a driver such as EGA.SYS gives, not the BIOS), AH=E0h (Lemmings) and
   AH=12h BL=08h (Blues Brothers), not standard functions. The ROM leaves them as given.
-- AH=0Bh BH=01h in mode 0Dh (Defender of the Crown, EGA) changes 0040:0066h only, as
-  [src/rom/vga/palette/cgapal.inc](../src/rom/vga/palette/cgapal.inc) chooses; the game sets its colours
+- AH=0Bh BH=01h in mode 0Dh (Defender of the Crown, EGA) changed 0040:0066h only in the ROM of this
+  run. Since ROM 1.0.19 it also sets AR01-03, as in 04h (B0B-16,
+  [src/rom/vga/palette/cgapal.inc](../src/rom/vga/palette/cgapal.inc)); the game sets its colours
   with AX=1002h afterwards.
 - SimCity 2000 pairs every window A bank change (4F05h BX = 0000h) with the same change for window
   B (BX = 0001h), which the ROM refuses with AX = 014Fh as VBE-32 and VBE-50 ask: 16 of the first
