@@ -24,6 +24,7 @@ Available from the [cleanroom-export repo](https://github.com/reinvga/cleanroom-
   - S3ALIAS (`src/tools/s3alias/s3alias.asm`): TSR: INT 10h AH=00h 49h and 4Bh set through VBE 4F02h 101h and 103h (/U unloads it);
   - WRSOAK (`src/tools/wrsoak/wrsoak.asm`): a soak test of CPU writes to video memory in 13h, Mode X and 12h, each byte checked;
   - DACSOAK (`src/tools/dacsoak/dacsoak.asm`): a soak test of palette transfers, by port and by the BIOS, each round read back;
+  - MODEFUZZ (`src/tools/modefuzz/modefuzz.asm`): random, repeatable chains of BIOS mode sets, each checked;
   - RUNTESTS.BAT (`src/tools/runtests.bat`): the test run for a card: VALIDATE, S3TESTS and the viewers under VGALOG, with VGAREGS snapshots, packed into a numbered archive in `RESULTS`;
   - the shared includes in `src/tools/common/`.
 - WRENCH (`src/tools/wrench/`, described in its README.md): the GDI and DirectDraw test for Windows 98 SE,

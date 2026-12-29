@@ -33,6 +33,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
   `key=value` lines, for a user or tester to attach to an issue;
 - `WRSOAK.COM`: a soak test of CPU writes to video memory (13h, Mode X, 12h), each byte checked;
 - `DACSOAK.COM`: a soak test of palette transfers (DAC writes and reads by port and by the BIOS);
+- `MODEFUZZ.COM`: random, repeatable chains of BIOS mode sets, each checked;
 - `RUNTESTS.BAT`: runs `PROFILER /N` and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and
   CGASHOW /R under VGALOG, with VGAREGS snapshots, then DDCREAD, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `WRENCH.EXE`: the GDI and DirectDraw test for Windows 98 SE (a Win32 program, C11, cross-compiled;
@@ -570,6 +571,50 @@ rounds. One clean start at 50.11 MHz therefore shows nothing: start it many time
 The mode changes follow each other in milliseconds: run tests 4 and 11 to 16 with a CRT monitor switched
 off (the results do not need it).
 
+### MODEFUZZ
+
+Random, repeatable chains of BIOS mode sets, each checked, to find freezes and errors that depend on which
+mode came before. Written for issue #585: two Trio64V+ cards froze now and then in the change from mode 03h
+at 200 lines to mode 04h. It sets modes by AH=12h BL=30h, AH=00h and AX=4F02h only and writes no random
+register values, so the monitor gets only timings the ROM has. It runs only with our own ROM in the card.
+RUNTESTS.BAT does not run it.
+
+A step picks one of the standard modes (00h-03h at 200, 350 and 400 lines, 07h at 350 and 400, 04h-06h,
+0Dh-13h) or a VESA mode that 4F01h calls supported, sets it (one set in eight keeps video memory), and checks:
+
+- the registers and the BIOS data: as after the first set of the same mode in this run. This shows a mode set
+  that depends on what came before it, not whether its values are right (VALIDATE and S3TESTS check that);
+- video memory clear, unless the set kept it: 32 KB of a text or CGA buffer, or the 64 KB window at A000h (in a
+  planar mode plane 0).
+
+Then it fills that memory with a random pattern and waits a random time.
+
+| Option | Meaning |
+| --- | --- |
+| (none) | 1000 steps with seed 1 |
+| `/S n` | seed `n` (1-65535); the same seed and options give the same chain |
+| `/N n` | up to step `n` (1-65535) |
+| `/F n` | from step `n` on, without running the steps before it: to shorten a chain that failed |
+| `/D n` | waits of up to `n` ms after a step (1-5000, else 20) |
+| `/C` | only modes 00h-06h |
+| `/P` | only 03h at 200 lines, then 04h, again and again |
+| `/X` | no VESA modes |
+| `/R` | after a freeze and a reset: the step it was in |
+| `/H`, `/?` | the help |
+
+After a freeze, reset the PC and run `MODEFUZZ /R`. The step number and what the step was doing are kept in the
+alarm bytes of the PC's clock chip (CMOS 01h, 03h, 05h), which a reset does not clear. The tool writes them only
+while the clock's alarm is off, and puts the old values back at a normal end.
+
+Esc stops the run after the step in progress. Each difference prints a line with the step, the mode and the
+mode before it, at most 40; a register that is right when read again is a read error. The last line has the
+counts and `PASS`, `WARN` (read errors only) or `FAIL`. Exit code 0 when nothing failed, 1 otherwise, 2 when the
+ROM is not ours.
+
+Example: `MODEFUZZ /P /N 20000 > MODEFUZZ.LOG`
+
+The modes follow each other in milliseconds: switch a CRT monitor off (the results do not need it).
+
 ### DDCREAD
 
 Reads a DDC2 monitor's EDID block 0 through the serial port register MMFF20 of a Trio64V+, Trio64V2,
@@ -996,7 +1041,7 @@ that wrote it, as the build line of the ROM's sign-on (`Build reinVGA-0.9.19-<sh
 
 ## Tests
 
-The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DACSOAK, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DACSOAK, MODEFUZZ, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
 VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
 result per check) against the ROM, with the tools built in `build/` (`--build`).
 The generic VGA planar memory operations live in [src/emu/vgaplanar.py](src/emu/vgaplanar.py);
