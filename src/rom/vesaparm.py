@@ -127,7 +127,7 @@ The rules each value follows (spec B unless named):
   a back porch of 8 (0.61, 2.44 and 1.63 us; DMT 640x480 has 0.64, 3.81 and 1.91 us), 155 in all,
   1240 pixels. The pixel clock aimed at is 1240 x 449 x 70.53 Hz = 39.27 MHz, which MODE-119 makes
   39.375 MHz: 31.75 kHz, 70.72 Hz at 449 lines (0.27 % above the measured rate), 60.48 Hz at the
-  525 lines of 10Ch. 109h and 10Bh have 432 lines in all, 73.50 Hz: project choice against MODE-172
+  525 lines of 10Ch. 109h, 10Ah and 10Bh have 432 lines in all, 73.50 Hz: project choice against MODE-172
   (should), which has 449. A Dell 2001FP takes 449 lines for the VGA's text mode, whatever the sync
   polarities, and shows 80 % of the line, 720 of 900 pixels there, 124 of our 132 columns; its
   auto-adjust moves the picture only. At 80 % the 132 columns want 165 character clocks, 30.3 kHz at
@@ -198,16 +198,12 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
     ibm_640_400 = (25.175, DMT_640_480[1], h400pol, v400, v400pol)
     # TEXT132 (see the header): 132 active, front porch 3, sync 12, back porch 8 character clocks,
     # the pixel clock for 70.53 Hz at 449 lines (MODE-172), at most 40 MHz (MODE-173)
-    # 10Ah: its 43 rows of 8 lines, 344, on the 350-line frame, as 03h at 350 lines with the 8x8 font.
-    # Project choice against MODE-172 (should), which has the 400-line frame: both are 449 lines at 70 Hz,
-    # and a monitor tells them apart by the sync polarities alone, so with those of 400 lines it leaves the
-    # 56 lines below the text as a black band (ROM 1.0.16 to 1.0.18)
-    v350, v350pol, h350pol = ibm_vertical(s, 0x10)
-    assert v350 == (350, 37, 2, 60) and (h350pol, v350pol) == ('+', '-'), (v350, h350pol, v350pol)
-    v344 = (344, 350 + v350[1] - 344, v350[2], v350[3])
-    assert sum(v344) == sum(v350) == sum(v400) == 449
-    # 109h and 10Bh: 400 lines, but 432 in all, so that a monitor does not take them for 03h (the header)
+    # 109h, 10Ah and 10Bh: 432 lines in all, so that a monitor does not take them for 03h (the header).
+    # 10Ah's 344 lines lie in the middle of the 400 of the other two, so all three have one signal and one
+    # setting of the monitor; the 28 lines above and below stay black
     v432 = (400, 6, 2, 24)
+    v344 = (344, 28 + v432[1], v432[2], v432[3] + 28)
+    assert sum(v344) == sum(v432) == 432
     h132 = (132 * 8, 3 * 8, 12 * 8, 8 * 8)
     p132 = sum(h132) * 449 * 70.53 / 1e6
     assert pll(p132)[3] <= 40.0, 'T64-CLK-2: no high speed text bits in 109h-10Ch'
@@ -226,7 +222,7 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
         # DMT rate exactly, where the PLL gives 25.057 MHz (project choice, issue #556)
         (0x108, 0x46, 'text', 80, 60, 8, DMT_640_480, {'vgaclock': True}),
         (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v432, v400pol), {}),
-        (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h350pol, v344, v350pol), {}),
+        (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h400pol, v344, v400pol), {}),
         (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v432, v400pol), {}),
         (0x10C, 0x4A, 'text', 132, 60, 8, (p132, h132) + DMT_640_480[2:], {}),
         (0x10D, 0x42, 'direct', 320, 200, 15, t320, {'double': True}),
