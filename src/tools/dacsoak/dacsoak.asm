@@ -32,14 +32,23 @@
 ;     10 Two blocks                         start C; 768 reads, then 768 writes of the values inverted
 ;     11 BIOS mode set 12h, then 13h       start I; read back with the screen on
 ;     12 BIOS 12h, 13h, then AX=101Bh      start I; the greys of C, read back with the screen on
+;     13 BIOS 12h, 13h, screen off         as 11, read back with the screen off
+;     14 BIOS 13h in 13h, screen on        as 4, read back with the screen on
+;     15 BIOS 12h, 13h, then write a block start I; C by the mode set, then REP OUTSB of I; screen on
+;     16 16 reads after 12h, 13h; 13h, 16  mode set 12h, then 13h, 16 reads of the block; 13h again, 16
+;                                          reads; screen on: does a bad state last, does 13h end it
 ;   11 and 12 are what VALIDATE does before its checks: all three errors came right after a change from
-;   12h to 13h, where test 4 sets 13h in 13h.
+;   12h to 13h, where test 4 sets 13h in 13h. 4, 11, 13 and 14 are the two mode changes, each with the
+;   screen on and off.
 ;   PAUSE is 4 writes to port 80h, about 4 us on an ISA or PCI PC (src/assembly.md).
 ;   Where the start is C it is read back first; a start that is wrong is loaded again and counted, so
-;   an error of the load is not taken for one of the test. Then entries 0-247 are read back with the
-;   screen off (on in 11 and 12) (248-255 are 0 in IBM's table and not compared, as in VALIDATE) and compared, the greys
-;   within 1. A difference is read again: right the second time, the read was wrong; else the DAC holds
-;   a wrong value.
+;   an error of the load is not taken for one of the test. Then entries 0-247 are read back, with the
+;   screen off (on in 11, 12 and 14 to 16), and compared, the greys within 1 (248-255 are 0 in IBM's
+;   table and not compared, as in VALIDATE). After a difference the block is read up to 7 times more:
+;   right once, the DAC is right and the read was wrong; never right, and two reads after each other the
+;   same, the DAC holds a wrong value; never right and never the same, it is not known. One more read
+;   is not enough: after 12h, 13h on the Hercules 16 % of the reads go wrong (SOAK11.LOG, 29 December
+;   2026).
 ;
 ; What the counts say
 ;   7 (and 6) wrong, 10 clean      the change from writing to reading is what the card gets wrong
@@ -51,40 +60,49 @@
 ;   A count of 0 is no proof: compare tests by rounds that ran and wrong rounds found.
 ;
 ; Usage
-;   DACSOAK           2000 rounds of each test, one to two minutes
+;   DACSOAK           2000 rounds of each test, about three minutes
 ;   DACSOAK /N n      n rounds of each test (1-60000)
-;   DACSOAK /O n      only test n (1-12); the others print no line
+;   DACSOAK /O n      only test n (1-16); the others print no line
+;   DACSOAK /F n      from test n (1-16) on; the tests before it print no line
 ;   DACSOAK /H, /?    this help
 ;   Esc stops after the round in progress; the tests not run print SKIP lines.
 ;   Output on stdout: "> DACSOAK.LOG" keeps it. When stdout is a file each test's lines are written and
 ;   committed as the test ends; on the console they are printed after the screen is back in mode 03h.
 ;
 ; Output: a line per test, "VGA  <n> <test> ....  PASS", "WARN <bits>" or "FAIL <bits>", then its counts:
-;   the rounds, those that left a wrong value ("stored wrong"), those with a wrong read ("read wrong
-;   once"), the time of the access under test a round and, where the port accesses are known, an
+;   the rounds, those that left a wrong value ("stored wrong"), those with a wrong read ("read
+;   wrong"), the time of the access under test a round and, where the port accesses are known, an
 ;   access. After a wrong value: the entries wrong in all, and how many of them held what the entry
-;   before should hold. Then the first 8 differences. The bits:
-;     FAIL 0001  the DAC held a wrong value in at least one round (two reads agree that it is wrong)
+;   before should hold. Then the first 8 differences. Test 16 prints for each half its
+;   wrong reads, the rounds by their number of wrong reads, and how often the first and the last read of
+;   the 16 were wrong. The bits:
+;     FAIL 0001  the DAC held a wrong value in at least one round (no read of 8 was right)
 ;     WARN 0002  a read was wrong and right when repeated; no stored value was wrong
+;     FAIL 0008  no read of 8 was right and no two were the same: what the DAC holds is not known
 ;     FAIL 0004  the start palette was wrong 100 times in a row: the test was given up
 ;   Then "Passed: n  Failed: n  Warnings: n  Info: 0  Skipped: n". Exit code 0 when nothing failed,
 ;   1 otherwise, 2 when the ROM in the card is not ours.
 ;
-; Expected on the current ROM: every test PASS in the emulator (tool.dacsoak.run). On the card, ROM
-;   1.0.16, 29 December 2026: tests 1 to 10 PASS with 10000 rounds each; 11 and 12 not yet run.
+; Expected on the current ROM: every test PASS in the emulator (tool.dacsoak.run). On the
+;   Hercules Terminator 64 with ROM 1.0.16, 29 December 2026: tests 1 to 10 PASS with 10000 rounds
+;   each; test 11 wrong in 1606 of 10000, the first wrong entry read as the one before it; test 12
+;   left wrong entries in about 5096 of 10000, some with their colour from before AX=101Bh.
 ;
 bits 16
 org 0x100
 cpu 386
 %include "version.inc"
 
-NTESTS  equ 12
+NTESTS  equ 16
+NREADS  equ 16                          ; reads after a mode set in test 16
+NAGAIN  equ 7                           ; reads after a wrong one
 NCMP    equ 248                         ; entries compared
 NLINES  equ 8                           ; differences printed a test
 MAXLOAD equ 100                         ; loads of the start palette, at most
 F_STORE equ 0x0001
 W_READ  equ 0x0002
 F_START equ 0x0004
+F_UNSURE equ 0x0008
 
 ; a test (the table tests): its name; the start palette; the palette it must leave; the routine; the
 ; port accesses a round (0: not known, no time an access); its flags
@@ -100,6 +118,16 @@ FL_CHK  equ 2                           ; the start palette is checked first
 FL_READ equ 4                           ; the routine is itself the read to compare
 FL_GREY equ 8                           ; compared within 1
 FL_RDON equ 16                          ; read back with the screen on
+FL_RPT  equ 32                          ; test 16, its own round (round16)
+
+; a half of test 16 (halves): the wrong reads, rounds with read 1 and with read 16 wrong, the rounds by
+; their number of wrong reads (0, 1-4, 5-12, 13-15, 16)
+NCLASS  equ 5
+H_WRONG equ 0
+H_FIRST equ 4
+H_LAST  equ 6
+H_CLASS equ 8
+H_SIZE  equ 8 + 2 * NCLASS
 
 section .text
 start:  cld
@@ -117,6 +145,8 @@ start:  cld
         je help
         cmp al,'N'
         je .on
+        cmp al,'F'
+        je .of
         cmp al,'O'
         jne bad
         call getnum
@@ -124,6 +154,12 @@ start:  cld
         cmp ax,NTESTS
         ja bad
         mov [only],ax
+        jmp .op
+.of:    call getnum
+        jc bad
+        cmp ax,NTESTS
+        ja bad
+        mov [first],ax
         jmp .op
 .on:    call getnum
         jc bad
@@ -166,6 +202,8 @@ start:  cld
         mov cx,1
 .t:     push bx
         push cx
+        cmp cx,[first]
+        jb .tn
         cmp word [only],0
         je .do
         cmp [only],cx
@@ -403,16 +441,25 @@ runtest:
         mov [nstore],ax
         mov [nread],ax
         mov [nstart],ax
+        mov [nunsure],ax
         mov [nlines],ax
         mov [nent],eax
         mov [nprev],eax
         mov [counts],eax
+        mov di,halves
+        mov cx,2 * H_SIZE / 2
+        rep stosw
         mov word [lp],lines_            ; the difference lines are kept until the result line is out
 .r:     mov ax,[done]
         cmp ax,[rounds]
         jae .end
-        call round
-        test word [bits_],F_START
+        mov bx,[tst]
+        test byte [bx+T_FLAGS],FL_RPT
+        jz .one
+        call round16
+        jmp .did
+.one:   call round
+.did:   test word [bits_],F_START
         jnz .end
         inc word [done]
         call esckey
@@ -471,10 +518,22 @@ round:  mov bx,[tst]
 .cmp:   call compare
         jnc .ok
         call keep                       ; the first read's difference, for its line
-        call rdblock
+        mov byte [same],0
+        mov cx,NAGAIN
+.again: call rdprev                     ; the block again; [same] = 1 when it equals the read before
         call compare
-        jc .bad
-        inc word [nread]
+        jnc .rd
+        dec cx
+        jnz .again
+        cmp byte [same],1
+        je .bad
+        inc word [nunsure]
+        or word [bits_],F_UNSURE
+        call keep
+        call tally
+        mov al,'U'
+        jmp diffline
+.rd:    inc word [nread]
         or word [bits_],W_READ
         mov al,'R'
         jmp diffline
@@ -485,6 +544,79 @@ round:  mov bx,[tst]
         mov al,'S'
         jmp diffline
 .ok:    ret
+
+; round16: test 16: mode set 12h, 13h, NREADS reads, the mode set 13h again, NREADS reads.
+round16:
+        call rdcnt
+        mov [cnt0],ax
+        call op_12
+        mov di,halves
+        call reads
+        call op_set
+        mov di,halves + H_SIZE
+        jmp reads
+
+; reads: NREADS reads of the block, compared with C, counted in the half at DI (H_*). All of them wrong
+; and the last two the same: a stored value. Changes AX, BX, CX, DX, SI.
+reads:  mov si,dac_col
+        mov dl,0
+        xor bx,bx                       ; BX = the wrong reads
+        mov byte [same],0
+        mov cx,NREADS
+.l:     mov byte [same],0
+        call rdprev
+        push di
+        call compare
+        pop di
+        jnc .n
+        inc bx
+        inc dword [di+H_WRONG]
+        cmp cx,NREADS
+        jne .nf
+        inc word [di+H_FIRST]
+.nf:    cmp cx,1
+        jne .n
+        inc word [di+H_LAST]
+.n:     dec cx
+        jnz .l
+        xor si,si                       ; SI = the class: 0, 1-4, 5-12, 13-15, 16 wrong reads
+        test bx,bx
+        jz .c
+        or word [bits_],W_READ
+        add si,2
+        cmp bx,4
+        jbe .c
+        add si,2
+        cmp bx,12
+        jbe .c
+        add si,2
+        cmp bx,NREADS
+        jb .c
+        add si,2
+        cmp byte [same],1
+        jne .c
+        inc word [nstore]
+        or word [bits_],F_STORE
+.c:     add si,di
+        inc word [si+H_CLASS]
+        ret
+
+; rdprev: rbuf kept in rprev, then the DAC read into rbuf; [same] = 1 when the compared entries of both
+; are equal, else as it was. Keeps all registers.
+rdprev: pusha
+        mov si,rbuf
+        mov di,rprev
+        mov cx,768 / 2
+        rep movsw
+        call rdblock
+        mov si,rbuf
+        mov di,rprev
+        mov cx,NCMP * 3 / 2
+        repe cmpsw
+        jne .x
+        mov byte [same],1
+.x:     popa
+        ret
 
 ; compare: entries 0 to NCMP-1 of rbuf with the palette at SI, each component within DL -> CF and
 ; DI = the offset of the first entry that differs (3 bytes an entry). Changes AX; keeps the rest.
@@ -565,7 +697,7 @@ isprev: test di,di
         ret
 
 ; diffline: a line for the difference keep saved, the first NLINES of a test, into lines_ (AL 'S'
-; stored wrong, 'R' read wrong once; SI = the palette wanted).
+; stored wrong, 'U' not known, 'R' read wrong; SI = the palette wanted).
 diffline:
         cmp word [nlines],NLINES
         jae .r
@@ -589,7 +721,7 @@ diffline:
         mov si,s_l3s
         cmp byte [d_kind],'S'
         je .k
-        mov si,s_l3r
+        mov si,s_l3r                    ; 'R' and 'U': what a read gave
 .k:     call putz
         mov si,d_got
         call rgb
@@ -600,19 +732,19 @@ diffline:
         push si
         call rgb
         pop si
-        cmp byte [d_kind],'S'
-        jne .rd
         cmp word [d_off],0
-        je .cnt
+        je .kind
         mov ax,[d_got]                  ; the value of the entry before?
         cmp ax,[si-3]
-        jne .cnt
+        jne .kind
         mov al,[d_got+2]
         cmp al,[si-1]
-        jne .cnt
+        jne .kind
         mov si,s_lprev
         call putz
-.cnt:   mov si,s_l5
+.kind:  cmp byte [d_kind],'R'
+        je .rd
+        mov si,s_l5
         call putz
         movzx eax,word [d_n]
         call pdec
@@ -641,7 +773,7 @@ rgb:    lodsb
 resline:
         call testname
         mov ax,[bits_]
-        test ax,F_STORE | F_START
+        test ax,F_STORE | F_START | F_UNSURE
         jnz .f
         test ax,W_READ
         jnz .w
@@ -672,8 +804,28 @@ resline:
         call pdec
         mov si,s_c3
         call putz
+        cmp word [nunsure],0
+        je .nu
+        mov si,s_t0
+        call putz
+        movzx eax,word [nunsure]
+        call pdec
+        mov si,s_c4
+        call putz
+.nu:    mov bx,[tst]
+        test byte [bx+T_FLAGS],FL_RPT
+        jnz .hv
         call ptimes
         call crlf
+        jmp .en
+.hv:    call crlf
+        mov si,s_h1
+        mov di,halves
+        call half
+        mov si,s_h2
+        mov di,halves + H_SIZE
+        call half
+.en:
         cmp dword [nent],0
         je .ns
         mov si,s_ind
@@ -704,6 +856,36 @@ resline:
         jmp .l
 .x:     mov byte [col],0
         jmp flush
+
+; half: the counts of the half at DI, its name at SI. Changes EAX, CX, SI.
+half:   call putz
+        mov eax,[di+H_WRONG]
+        call pdec
+        mov si,s_h3
+        call putz
+        movzx eax,word [done]
+        shl eax,4                       ; NREADS reads a round
+        call pdec
+        mov si,s_h4
+        call putz
+        movzx eax,word [di+H_FIRST]
+        call pdec
+        mov si,s_h5
+        call putz
+        movzx eax,word [di+H_LAST]
+        call pdec
+        call crlf
+        mov si,s_h6
+        call putz
+        xor bx,bx
+.c:     mov al,' '
+        call putc
+        movzx eax,word [di+bx+H_CLASS]
+        call pdec
+        add bx,2
+        cmp bx,2 * NCLASS
+        jb .c
+        jmp crlf
 
 ; ptimes: ", <n> us a round" and, where the accesses are known, ", <n> ns an access", from the PIT
 ; counts of all rounds (838.095 ns a count, taken as 838).
@@ -827,6 +1009,10 @@ op_12:  mov ax,0x0012
 
 op_12g: call op_12
         jmp op_101b
+
+op_12w: call op_12
+        mov si,invert
+        jmp wrblock
 
 op_1012:
         mov ax,0x1012
@@ -1015,6 +1201,10 @@ tests:  dw n_1, dac_col, dac_col, rdblock,  769, FL_CHK | FL_READ
         dw n_10, dac_col, invert, op_two,  1538, FL_CHK | FL_OFF
         dw n_11, invert, dac_col, op_12,    0, FL_RDON
         dw n_12, invert, grey,    op_12g,   0, FL_GREY | FL_RDON
+        dw n_13, invert, dac_col, op_12,    0, 0
+        dw n_14, invert, dac_col, op_set,   0, FL_RDON
+        dw n_15, invert, invert,  op_12w,   0, FL_RDON
+        dw n_16, invert, dac_col, op_12,    0, FL_RPT
 n_1     db 'Read a block, screen on',0
 n_2     db 'Read a block, screen off',0
 n_3     db 'Write a block',0
@@ -1027,6 +1217,10 @@ n_9     db 'Entry by entry, pause before read',0
 n_10    db 'Two blocks',0
 n_11    db 'BIOS mode set 12h, then 13h',0
 n_12    db 'BIOS 12h, 13h, then AX=101Bh',0
+n_13    db 'BIOS 12h, 13h, screen off',0
+n_14    db 'BIOS 13h in 13h, screen on',0
+n_15    db 'BIOS 12h, 13h, then write a block',0
+n_16    db '16 reads after 12h, 13h; 13h, 16',0
 
 s_title db 'DACSOAK ',VERSION,' - soak test of palette transfers',13,10,0
 s_rom   db 'ROM ',0
@@ -1043,7 +1237,14 @@ s_skip  db '  SKIP: stopped by Esc',0
 s_ind   db '     ',0
 s_c1    db ' rounds, ',0
 s_c2    db ' stored wrong, ',0
-s_c3    db ' read wrong once',0
+s_c3    db ' read wrong',0
+s_c4    db ' not known (no read right, no two the same)',0
+s_h1    db '     after 12h, 13h: ',0
+s_h2    db '     after 13h again: ',0
+s_h3    db ' of ',0
+s_h4    db ' reads wrong; read 1 wrong ',0
+s_h5    db ', read 16 wrong ',0
+s_h6    db '       rounds with 0, 1-4, 5-12, 13-15, 16 wrong reads:',0
 s_t0    db ', ',0
 s_t1    db ' us a round',0
 s_t2    db ' ns an access',0
@@ -1065,9 +1266,10 @@ s_sum3  db '  Warnings: ',0
 s_sum4  db '  Info: 0  Skipped: ',0
 s_bad   db 'DACSOAK ',VERSION,': bad option; DACSOAK /H for help',13,10,'$'
 s_help  db 'DACSOAK ',VERSION,' - soak test of palette transfers',13,10
-        db '  DACSOAK         2000 rounds of each test, one to two minutes',13,10
+        db '  DACSOAK         2000 rounds of each test, about three minutes',13,10
         db '  DACSOAK /N n    n rounds of each test (1-60000)',13,10
-        db '  DACSOAK /O n    only test n (1-12)',13,10
+        db '  DACSOAK /O n    only test n (1-16)',13,10
+        db '  DACSOAK /F n    from test n on',13,10
         db '  DACSOAK /H      this help',13,10
         db 'Writes and reads the 256 DAC entries by port and by the BIOS (mode set 13h,',13,10
         db 'AX=1012h, AX=101Bh) and counts the rounds that leave a wrong value or read one.',13,10
@@ -1076,6 +1278,8 @@ s_help  db 'DACSOAK ',VERSION,' - soak test of palette transfers',13,10
 
 rounds  dw 2000
 only    dw 0
+first   dw 1
+same    db 0
 tofile  db 0
 stopped db 0
 col     db 0
@@ -1098,6 +1302,8 @@ done    resw 1
 nstore  resw 1                          ; rounds with a wrong value stored
 nread   resw 1                          ; rounds with a wrong read
 nstart  resw 1
+nunsure resw 1                          ; rounds with no right read and no two the same
+halves  resb 2 * H_SIZE
 tries   resw 1
 cnt0    resw 1
 nlines  resw 1
@@ -1107,6 +1313,7 @@ d_n     resw 1
 d_got   resb 3
 d_kind  resb 1
 rbuf    resb 768
+rprev   resb 768
 invert  resb 768
 grey    resb 768
 lines_  resb NLINES * 100

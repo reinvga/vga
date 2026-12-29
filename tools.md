@@ -525,30 +525,40 @@ entry 16h after AX=101Bh. It runs only with our own ROM in the card. RUNTESTS.BA
 | 8, 9 Entry by entry with a pause | as 7, with 4 writes to port 80h after the 3 writes (8) or between the read index and the first read (9) |
 | 10 Two blocks | 768 reads, then 768 writes |
 | 11, 12 BIOS after a mode change | mode set 12h, then 13h (11), and AX=101Bh after them (12), read back with the screen on |
+| 13, 14 BIOS | as 11 with the screen off (13); 13h set in 13h with the screen on (14; test 4 is that with the screen off) |
+| 15 BIOS, then a block | mode set 12h, 13h, then `rep outsb` of the palette inverted |
+| 16 Many reads | mode set 12h, 13h, 16 reads of the block, 13h again, 16 reads: does a bad state last, does a mode set end it |
 
 Before each access the DAC holds another palette than the one expected, so a lost write shows. Each round
-is read back with the screen off (on in 11 and 12); a difference is read again to tell a wrong read from a wrong stored
-value. If 6 and 7 go wrong and 10 does not, the change from writing to reading is what the card gets
+is read back with the screen off (on in 11, 12 and 14 to 16); after a difference the block is read up to 7 times
+more: right once, the read was wrong, never right, the stored value is. If 6 and 7 go wrong and 10 does not, the change from writing to reading is what the card gets
 wrong; 8 or 9 clean says where time is missing. All three errors of
-VALIDATE came right after a change from 12h to 13h, which only 11 and 12 make. A count of 0 is no proof: compare the wrong rounds with
+VALIDATE came right after a change from 12h to 13h, which tests 1 to 10 do not make. A count of 0 is no proof: compare the wrong rounds with
 the rounds that ran.
 
 | Option | Meaning |
 | --- | --- |
-| (none) | 2000 rounds of each test, one to two minutes |
+| (none) | 2000 rounds of each test, about three minutes |
 | `/N n` | `n` rounds of each test (1-60000) |
-| `/O n` | only test `n` (1-12) |
+| `/O n` | only test `n` (1-16) |
+| `/F n` | from test `n` (1-16) on |
 | `/H`, `/?` | the help |
 
 Esc stops the run after the round in progress. Each test prints a result line and its rounds, the rounds
 with a wrong stored value and with a wrong read, and the time a round and an access (Ferraro 8.3 asks for
 240 ns between two accesses of the data port; the S3 data books give no minimum), then its first 8
 differences. `FAIL 0001`: a wrong value was stored; `WARN 0002`: a read was wrong once; `FAIL 0004`: the
-start palette could not be loaded. Exit code 0 when nothing failed, 1 otherwise, 2 when the ROM is not ours.
+start palette could not be loaded; `FAIL 0008`: no read of 8 was right and no two were the same. Exit code 0 when nothing failed, 1 otherwise, 2 when the ROM is not ours.
 
 Example: `DACSOAK /N 10000 > DACSOAK.LOG`
 
-On the card: tests 1 to 10 found no wrong entry in 10000 rounds each (ROM 1.0.16, 29 December 2026).
+On the Hercules Terminator 64 (ROM 1.0.16, 29 December 2026) tests 1 to 10 found no wrong entry in 10000
+rounds each; test 11 read a wrong palette in 1606 of 10000: the read slips by one entry, the first wrong
+entry reads as the one before it; test 12 left wrong entries in about half of them, some with their
+colour from before AX=101Bh.
+
+The mode changes follow each other in milliseconds: run tests 4 and 11 to 16 with a CRT monitor switched
+off (the results do not need it).
 
 ### DDCREAD
 
