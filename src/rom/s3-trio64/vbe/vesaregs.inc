@@ -48,7 +48,7 @@
 ;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 70.72 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 6600 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
 ; 10Ah: 132x43 chars, 8x8 cells, text; AH=00h 48h
-;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 +, V 350/37/2/60 -
+;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 344/68/2/35 +
 ;   DCLK 39.375 MHz (M 31 N 1 R 2): 31.75 kHz, 70.72 Hz; HT 155, active 132, sync 135-147, blank 132-153 character clocks
 ;   memory 11352 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
 ; 10Bh: 132x50 chars, 8x8 cells, text; AH=00h 56h
