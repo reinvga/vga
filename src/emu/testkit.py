@@ -100,8 +100,9 @@ def read_vgaref() -> tuple[list[tuple[int, int, list[int], list[int]]], bytes]:
 
 
 def mono(i: int) -> int:
-    """The mono palette grey of DAC entry i (modes 07h, 0Fh): 2Ah for bit 3 (video), 15h for bit 4."""
-    return (0x2A if i & 8 else 0) + (0x15 if i & 0x10 else 0)
+    """The mono palette grey of DAC entry i (modes 07h, 0Fh; B00-25): 2Ah for bit 3 (video) or bit 4
+    (intensify), 3Fh for both."""
+    return {0x00: 0x00, 0x08: 0x2A, 0x10: 0x2A, 0x18: 0x3F}[i & 0x18]
 
 
 def cga(i: int) -> tuple[int, int, int]:

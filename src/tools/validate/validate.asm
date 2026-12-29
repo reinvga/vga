@@ -1354,9 +1354,10 @@ dac_ega:
         mov cx,64
         jmp dac_mode
 
-; Modes 07h/0Fh: the mono palette, a formula: entry i grey (R=G=B) = 2Ah if bit 3 + 15h if bit 4. In
+; Modes 07h/0Fh: the mono palette, a formula: entry i grey (R=G=B) = 00h with bits 3 and 4 both 0, 2Ah
+; with one of them 1, 3Fh with both 1 (B00-25; before issue #550 bit 4 alone was 15h here). In
 ; these modes the palette registers put out bit 3 video and bit 4 intensify (Ferraro Tables 6.4, 8.3,
-; 11.8: AR 08h normal, 18h intense), at the two levels of the EGA palette (Ferraro 8.2.11). VGATEST's
+; 11.8: AR 08h normal, 18h intense). VGATEST's
 ; DAC.MON is a ramp for the 16-colour values 00h-0Fh, whose entries 08h/18h (0Eh/1Ch) make
 ; MDA text dark, so it is not the reference. IBM's mode 07h DAC is not published: another palette is
 ; WARN 1, not FAIL (vga_one). Entries 0-63, as dac_ega does.
@@ -1365,11 +1366,16 @@ dac_mono:
         xor bx,bx
         mov di,dacexp
         mov byte [cgapal],0
-.l:     mov ax,0x1008                   ; 2Ah if bit 3, 15h if bit 4
-        call dexp
-        mov [di],dl
-        mov [di+1],dl
-        mov [di+2],dl
+.l:     mov al,bl
+        and al,0x18
+        jz .put                         ; neither bit: 00h
+        cmp al,0x18
+        mov al,0x2A                     ; one of them
+        jne .put
+        mov al,0x3F                     ; both
+.put:   mov [di],al
+        mov [di+1],al
+        mov [di+2],al
         add di,3
         inc bx
         cmp bx,64
