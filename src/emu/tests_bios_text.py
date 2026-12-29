@@ -9,8 +9,13 @@ Tests
   bios.text.tty
       in mode 03h: AH=02h sets the cursor (BIOS data, CR0Eh/0Fh),
       AH=0Eh writes characters and does CR and LF, a wrap in the
-      last cell scrolls the page up with the bottom line's first
-      attribute, AH=03h reads the cursor and shape back
+      last cell scrolls the page up, AH=03h reads the cursor and shape
+      back
+  bios.text.scroll_attribute
+      in mode 03h, on pages 0 and 1, a bottom line of 80 cells that differ in attribute from
+      their neighbours: the line AH=0Eh and AH=13h scroll in has the attribute of the cell at the
+      cursor (B0E-15), after an LF at columns 0, 40 and 79 that of the cell the cursor stands on,
+      after a wrap that of the last cell, just written
   bios.text.window
       in mode 03h: AH=01h stores CX and scales 0607h to CR0A/0B =
       0Dh/0Eh, CX=2000h gives 1Eh/00h (cursor off); AH=06h/07h scroll a window up and down (only the
@@ -76,8 +81,8 @@ def i10(ah: int, al: int = 0, bh: int = 0, dx: int | None = None) -> bytes:
 
 def t_int10_tty(c: RomCtx) -> None:
     """In mode 03h: AH=02h sets the cursor (BIOS data, CR0Eh/0Fh), AH=0Eh writes characters and does
-    CR and LF, a wrap in the last cell scrolls the page up with the bottom line's first
-    attribute, AH=03h reads the cursor and shape back."""
+    CR and LF, a wrap in the last cell scrolls the page up, AH=03h reads the cursor and shape
+    back."""
     m, _ = c.hooked()
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')   # mov ax,0003h ; int 10h ; hlt
     if m.mem(0x449, 1)[0] != 3:
@@ -99,8 +104,8 @@ def t_int10_tty(c: RomCtx) -> None:
           % m.mem(0x450, 2))
     check(crtc() == 6 * 80 + 1, 'CR0E/0F = %d, expected %d' % (crtc(), 6 * 80 + 1))
     # the last cell, then one more: the page scrolls up a line, the new bottom line in the
-    # attribute of the bottom line's first cell (set to 1Eh here)
-    m.mu.mem_write(0xB8000 + 2 * (24 * 80) + 1, b'\x1E')
+    # attribute of the last cell (set to 1Eh here; B0E-15)
+    m.mu.mem_write(0xB8000 + 2 * (24 * 80 + 79) + 1, b'\x1E')
     m.far_call(i10(0x02, dx=0x184F) + i10(0x0E, ord('X')) + i10(0x0E, ord('Y')) + b'\xF4')
     check(cell(23, 79)[0:1] == b'X', 'after the scroll, X is not at row 23 column 79: %r' % cell(23, 79))
     check(cell(24, 0) == b'Y\x1E' and cell(24, 1) == b' \x1E',
@@ -109,6 +114,45 @@ def t_int10_tty(c: RomCtx) -> None:
     m.far_call(i10(0x03) + b'\xF4')
     dx, cx = m.mu.reg_read(UC_X86_REG_EDX) & 0xFFFF, m.mu.reg_read(UC_X86_REG_ECX) & 0xFFFF
     check(dx == 0x1801 and cx == 0x0D0E, 'AH=03h: DX %04X CX %04X, expected 1801h 0D0Eh' % (dx, cx))
+
+
+def t_scroll_attribute(c: RomCtx) -> None:
+    """In mode 03h, on pages 0 and 1, a bottom line of 80 cells that differ in attribute from their
+    neighbours: the line AH=0Eh and AH=13h scroll in has the attribute of the cell at the cursor
+    (B0E-15), after an LF at columns 0, 40 and 79 that of the cell the cursor stands on, after a wrap
+    that of the last cell, just written."""
+    m, _ = c.hooked()
+    STR = 0x6000                                 # AH=13h's string, at 0000:6000h
+    attrs = bytes(range(0x10, 0x60))             # the bottom line's attributes, one a column
+    line = b''.join(bytes([0x61 + n % 26, a]) for n, a in enumerate(attrs))
+
+    def string(ch: int, page: int, col: int) -> bytes:
+        """AH=13h AL=01h: the character ch in attribute 6Eh at column col of the bottom line."""
+        m.mu.mem_write(STR, bytes([ch]))
+        return (b'\x31\xC0\x8E\xC0' + b'\xBD' + struct.pack('<H', STR) + b'\xB3\x6E'   # es = 0, bp, bl
+                + i10x(0x13, al=1, bh=page, cx=1, dx=0x1800 | col))
+
+    for page in (0, 1):
+        m.far_call(b'\xB8\x03\x00\xCD\x10' + bytes([0xB8, page, 0x05, 0xCD, 0x10]) + b'\xF4')
+        base = 0xB8000 + page * 0x1000
+        # the call, the character, the column, the attribute of the new line
+        for what, ch, col, want in (('AH=0Eh LF', 0x0A, 0, attrs[0]), ('AH=0Eh LF', 0x0A, 40, attrs[40]),
+                                    ('AH=0Eh LF', 0x0A, 79, attrs[79]), ('AH=0Eh wrap', 0x58, 79, attrs[79]),
+                                    ('AH=13h LF', 0x0A, 40, attrs[40]), ('AH=13h wrap', 0x58, 79, 0x6E)):
+            m.mu.mem_write(base + 24 * 160, line)
+            call = i10(0x0E, ch) if what.startswith('AH=0Eh') else string(ch, page, col)
+            m.far_call(i10(0x02, bh=page, dx=0x1800 | col) + call + b'\xF4')
+            new = m.mem(base + 24 * 160, 160)
+            check(new == bytes([0x20, want]) * 80, 'page %d, %s at column %d: the new line starts %r, expected '
+                  'blanks in %02Xh' % (page, what, col, new[:4], want))
+            up = bytearray(line)
+            if ch == 0x58:
+                up[158:160] = bytes([ch, want])
+            check(m.mem(base + 23 * 160, 160) == up, 'page %d, %s at column %d: the old bottom line is not in '
+                  'row 23 as it was' % (page, what, col))
+            cur = 0x1800 | (0 if ch == 0x58 else col)
+            check(bda(m, 0x50 + 2 * page, 2) == cur, 'page %d, %s at column %d: cursor %04Xh, expected %04Xh'
+                  % (page, what, col, bda(m, 0x50 + 2 * page, 2), cur))
 
 
 def t_int10_window(c: RomCtx) -> None:
@@ -287,12 +331,13 @@ def sizes_40(m: Recorder) -> None:
           % (cell(4, 2), cell(5, 0)))
     check(m.mem(0x450, 2) == b'\x03\x04', 'mode 01h: AH=13h AL=1 left the cursor %r, expected row 4 column 3'
           % m.mem(0x450, 2))
-    # from row 24 column 38: c wraps below the last row, the page scrolls up a line (B13-6)
+    # from row 24 column 38: c wraps below the last row, the page scrolls up a line (B13-6),
+    # the new line in b's attribute, 4Eh (B0E-15)
     m.far_call(string(0x1826))
     got = chars(23, range(37, 40)) + chars(24, range(0, 3))
-    check(got == b'Yabcde' and cell(24, 3) == b' \x07' and chars(0, range(1)) == b'B',
+    check(got == b'Yabcde' and cell(24, 3) == b' \x4E' and chars(0, range(1)) == b'B',
           'mode 01h: AH=13h from row 24 column 38: rows 23-24 %r, row 24 column 3 %r, row 0 %r, expected Y ab '
-          'cde, a blank in 07h, B (B13-6)' % (got, cell(24, 3), cell(0, 0)))
+          'cde, a blank in 4Eh, B (B13-6, B0E-15)' % (got, cell(24, 3), cell(0, 0)))
     check(m.mem(0x450, 2) == b'\x03\x18', 'mode 01h: AH=13h on the last row left the cursor %r, expected row 24 '
           'column 3' % m.mem(0x450, 2))
 
@@ -615,6 +660,7 @@ def t_int10_prtsc(c: Ctx) -> None:
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.text.tty', RomTest(t_int10_tty), 'rom emu cleanroom clean'),
+    ('bios.text.scroll_attribute', RomTest(t_scroll_attribute), 'rom emu cleanroom clean'),
     ('bios.text.window', RomTest(t_int10_window), 'rom emu cleanroom clean'),
     ('bios.text.pages', RomTest(t_int10_pages), 'rom emu cleanroom clean'),
     ('bios.text.sizes', RomTest(t_int10_sizes), 'rom emu cleanroom clean'),
