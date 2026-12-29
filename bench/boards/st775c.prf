@@ -12,4 +12,5 @@ mclk.khz=59956
 rom.ours=0
 source=st775.prf (share, 2026-12-17)
 build.mclk=59.96
+build.rom.kb=64
 end=1

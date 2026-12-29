@@ -12,4 +12,5 @@ mclk.khz=50113
 rom.ours=1
 source=765_035.zip
 build.mclk=50.51
+build.rom.kb=64
 end=1

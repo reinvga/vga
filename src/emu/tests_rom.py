@@ -47,6 +47,10 @@ Tests
       50.11 and 69.8 MHz, --sra7 auto and no option keep the default (on), --sra7 replaces
       the profile's key, and build.py says the bit is not the default; build.s3.trio64.sra7=yes is
       refused. Needs NASM and build/fonts (make fonts): without them a SKIP
+  rom.image.rom_kb_build
+      a --board profile's build.rom.kb=32|64 (make bench-roms) is the file's size in KB: 64, and
+      no key, the 32 KB image twice, 32 the same image once; --pad replaces the key;
+      build.rom.kb=48 is refused. Needs NASM and build/fonts (make fonts): without them a SKIP
   rom.image.layers
       generic code touches no extension register: both images built from this source with
       build.py --symbols, POST and the calls of romcompare.py in a mode of each kind; every
@@ -485,6 +489,42 @@ def t_sra7_build(c: Ctx) -> str:
         check(r.returncode != 0 and 'build.s3.trio64.sra7=yes' in r.stderr,
               'build.s3.trio64.sra7=yes: not refused (exit %d, %r)' % (r.returncode, r.stderr))
     return '%d builds: SRA bit 7 as --sra7 or build.s3.trio64.sra7 asks, else on; build.s3.trio64.sra7=yes refused' % len(SRA7_BUILDS)
+
+
+# t_rom_kb_build: (build.rom.kb or None, --pad or None, the file's size in KB expected)
+ROM_KB_BUILDS = ((None, None, 64), ('64', None, 64), ('32', None, 32), ('32', '64', 64), ('64', '32', 32))
+
+
+def t_rom_kb_build(c: Ctx) -> str:
+    """A --board profile's build.rom.kb=32|64, the board's ROM chip, is the size of the file build.py
+    writes (make bench-roms): the 32 KB image in each 32 KB block (ROM-4), 64 KB without the key;
+    --pad replaces it (make profile-rom), and a size other than 32 or 64 is refused."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    image = b''
+    with tempfile.TemporaryDirectory() as tmp:
+        prf, out = os.path.join(tmp, 'card.prf'), os.path.join(tmp, 'card.vbi')
+        cmd = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+               '-o', out, '--sha', '00000000', '--board', prf]
+        for key, pad, want in ROM_KB_BUILDS + (('48', None, 0),):
+            what = 'build.rom.kb=%s, --pad %s' % (key, pad)
+            with open(prf, 'w') as f:
+                f.write('profiler=unknown\nformat=3\nbios=ours\nchip=765\nbuild.mclk=50.51\n%send=1\n'
+                        % ('build.rom.kb=%s\n' % key if key else ''))
+            r = subprocess.run(cmd + (['--pad', pad] if pad else []), capture_output=True, text=True)
+            if not want:
+                check(r.returncode != 0 and 'build.rom.kb=48' in r.stderr,
+                      '%s: not refused (exit %d, %r)' % (what, r.returncode, r.stderr))
+                continue
+            check(r.returncode == 0, '%s: %s' % (what, r.stderr.strip()))
+            with open(out, 'rb') as rom:
+                data = rom.read()
+            image = image or data[:0x8000]
+            check(data == image * (want // 32), '%s: %d bytes, expected the 32 KB image %d time(s)'
+                  % (what, len(data), want // 32))
+    return '%d builds: the file is build.rom.kb KB, 64 without it, --pad first; 48 refused' % len(ROM_KB_BUILDS)
 
 
 def t_dmt_timings(c: Ctx) -> str:
@@ -1475,6 +1515,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.pll_limits', t_pll_limits, 'rom s3 emu cleanroom clean'),
     ('rom.image.cr68_build', t_cr68_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.sra7_build', t_sra7_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.rom_kb_build', t_rom_kb_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),
     ('rom.image.listing', t_listing, 'rom emu cleanroom clean'),
     ('rom.image.dmt_timings', t_dmt_timings, 'vbe emu cleanroom clean'),

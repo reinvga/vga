@@ -13,4 +13,5 @@ rom.ours=1
 source=764p_028.zip
 build.mclk=55.48
 build.s3.trio64.mclk_skip=allow
+build.rom.kb=64
 end=1

@@ -132,14 +132,16 @@ build.py says "not the default" on its MCLK line. `SRA7=` given as well replaces
 `--chip` or `--speed` with `--board` is an error. The guide, with the STB Powergraph 64 and the ECS
 VI-941B as examples, is [getting-started.md](getting-started.md), "A ROM for your card".
 
-Bench boards: `make bench-roms` builds `build/bench/rom/<board>_64kb.vbi` and `_32kb.vbi` from each test card's profile,
+Bench boards: `make bench-roms` builds `build/bench/rom/<board>.vbi` from each test card's profile,
 `bench/boards/<board>.prf` (8.3 names; PROFILER's `key=value` format, [tools.md](tools.md)
 "PROFILER"). Every profile has the board's `s3.trio64.cr68` as read (profile format 3); only the ECS VI-941B's
 has `build.s3.trio64.hardcode_cr68=0000`, the slowest CR68 timing (its straps float; the dirty side gave
 no value for it, and 0000 meets its TC514256AJ-70's tRP, tRAS and tRC at its 51.90 MHz and at 59.96 MHz). Each profile's
 `build.mclk` is the clock its board runs: the owner's choice of 17 December 2026, each board's own
 BIOS clock from issue #422 (decision MCLK-RANGE: any clock of the data book range is ours to choose
-per board). The 775 profiles hold their clocks for when a Trio64V2/DX image exists; `make
+per board). Each profile's `build.rom.kb`, 32 or 64, is the size of the board's ROM chip in KB and so of
+the file: 64 the image twice, 32 once, 64 without the key. Every bench profile has 64. `make profile-rom`
+builds both sizes and does not use it. The 775 profiles hold their clocks for when a Trio64V2/DX image exists; `make
 bench-roms` skips them until then.
 
 | Board | Chip, memory | MCLK | Why |
