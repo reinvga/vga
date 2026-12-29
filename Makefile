@@ -187,9 +187,10 @@ build/ZIP.EXE: src/tools/ZIP.EXE | build
 # pinned mingw-lite toolchain (i486, msvcrt.dll), which the first build installs into $(WRENCH_TC)
 # from the download cache cache/ (the 103 MB archive, SHA-256 checked, downloaded only when the cache
 # has no good copy; WRENCH_TC=dir names another copy). The EXE must pass the CPU and import
-# gates of gates.sh, or it is not kept. Not in TOOLS: make check and make coverage need no toolchain;
-# make (all) and TOOLS.ZIP build it. Its version is the tools' (version.inc) with the same SHA.
-#   make wrench           build/bench/wrench/WRENCH.EXE
+# gates of gates.sh, or it is not kept. It is built in $(WRENCH_DIR) and copied next to the tools, as
+# build/WRENCH.EXE, by make tools. Not in TOOLS: make check and make coverage build $(TOOLS) alone and
+# need no toolchain. Its version is the tools' (version.inc) with the same SHA.
+#   make wrench           build/WRENCH.EXE alone
 #   make wrench-toolchain only the toolchain
 WRENCH_SRC = src/tools/wrench
 WRENCH_TC ?= cache/mingw-lite-16.2.0-r1
@@ -217,12 +218,15 @@ $(WRENCH): $(WRENCH_SRC)/bench.c $(WRENCH_DIR)/wrench-rc.o $(WRENCH_SRC)/gates.s
 	bash $(WRENCH_SRC)/gates.sh "$(WRENCH_CROSS)objdump" $@.part $(WRENCH_SRC)/exports
 	mv $@.part $@
 
-wrench: $(WRENCH)
+build/WRENCH.EXE: $(WRENCH) | build
+	cp $< $@
 
-tools: $(TOOLS)
+wrench: build/WRENCH.EXE
+
+tools: $(TOOLS) build/WRENCH.EXE
 
 # the tools in one flat archive, to copy to the DOS machine
-build/TOOLS.ZIP: $(TOOLS) $(WRENCH)
+build/TOOLS.ZIP: $(TOOLS) build/WRENCH.EXE
 	rm -f $@
 	zip -j -q $@ $^
 
@@ -357,7 +361,7 @@ typecheck:
 # process's output and logs in src/emu/logs/; a test or check listed in tests.py EXPECTED_FAIL reports
 # XFAIL, so only a new failure fails (exit code 1); first, the generated tables must be what their
 # generators write from the public sources
-check: tools $(if $(ROM),,$(VBIOS764)) $(if $(ROM765),,$(VBIOS765)) | nasm-check
+check: $(TOOLS) $(if $(ROM),,$(VBIOS764)) $(if $(ROM765),,$(VBIOS765)) | nasm-check
 	python3 src/rom/layers.py
 	python3 src/tools/validate/vgaref.py --check
 	python3 src/rom/vgaparm.py --check
@@ -372,7 +376,7 @@ check: tools $(if $(ROM),,$(VBIOS764)) $(if $(ROM765),,$(VBIOS765)) | nasm-check
 # coverage files and the code no test executes (86c<chip>_m55_64kb.txt) go to build/coverage/. The
 # coverage workflow (.github/workflows/coverage.yml, started by hand) runs this.
 COVER_MIN ?= 90
-coverage: tools $(VBIOS764) $(VBIOS765) | nasm-check
+coverage: $(TOOLS) $(VBIOS764) $(VBIOS765) | nasm-check
 	rm -rf build/coverage && mkdir -p build/coverage
 	python3 src/emu/suite.py --out build/coverage/logs --at-once $(JOBS) --coverage build/coverage --rom765 "$(VBIOS765)" \
 	  -- --nasm "$(NASMBIN)" --rom "$(VBIOS764)" --build build -t clean --chip $(CHIP) > build/coverage/suite.txt \
