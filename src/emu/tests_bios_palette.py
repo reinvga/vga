@@ -7,7 +7,7 @@ tests.py runs these tests (its header: every group, the options, how CI splits t
 Tests
   bios.palette.mode_defaults
       default DAC after each mode set: 256-colour table (13h), CGA (04h-06h, 0Dh, 0Eh),
-      mono (07h, 0Fh: grey 2Ah for bit 3, 15h for bit 4), EGA (all others)
+      mono (07h, 0Fh: grey 2Ah for bit 3 or bit 4, 3Fh for both; B00-25), EGA (all others)
   bios.palette.upper_kept
       DAC entries 40h-FFh after every standard mode set but 13h, the text modes at 200, 350 and
       400 lines: as a program left them (B00-26); 13h writes them
@@ -71,7 +71,7 @@ def t_vga_palettes(c: Ctx) -> str:
                 err = '13h not the IBM 256-colour table'
         elif mode in (0x07, 0x0F):
             # the mono palette (modepal.inc dac_mono): the palette registers put out bit 3 video and
-            # bit 4 intensify (Ferraro Tables 6.4, 8.3, 11.8), grey 2Ah and 15h as in the EGA palette;
+            # bit 4 intensify (Ferraro Tables 6.4, 8.3, 11.8), grey 2Ah for one, 3Fh for both (B00-25);
             # not VGATEST's DAC.MON, a ramp for the values 00h-0Fh that made MDA text dark (CT770R CT 7)
             for i in range(64):
                 if tuple(d[3 * i:3 * i + 3]) != (mono(i),) * 3:

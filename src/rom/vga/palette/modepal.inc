@@ -191,21 +191,25 @@ dac_256:
         ret
 
 ; dac_mono: DAC entries 00h-3Fh = the monochrome palette of modes 07h and 0Fh (a formula, so no
-; table): for entry i, grey = 2Ah if bit 3 + 15h if bit 4, on red, green and blue alike. In these
-; modes the palette registers put out the MDA attribute as two bits, bit 3 video and bit 4
-; intensify (Ferraro 6.3.1 Table 6.4, 8.2.2 Table 8.3, 11.10 Table 11.8): AR = 00h black, 08h
-; normal, 18h intense, so attribute 07h shows as 2Ah grey, the light grey of attribute 07h in
-; the colour text modes, and 0Fh as 3Fh white. Bit 4 alone (attribute 08h) is 15h, the dark grey
-; of attribute 08h there. The two levels are those of the EGA palette (B00-11; Ferraro 8.2.11).
-; A project choice: B00-10 names no palette for 07h and 0Fh. VGATEST's DAC.MON, loaded here
-; before, is a ramp for the 16-colour attribute values 00h-0Fh; its entries 08h and 18h are 0Eh
-; and 1Ch, so mode 07h text came out dark (CT770R CT 7 in 86Box, issue #54). The entries are
-; grey, so grey summing leaves them as they are. In: DS = 0040h. Clobbers: AL, BL, DX.
+; table), greys by bits 4 and 3 of the entry (B00-25): 00h with both 0, 2Ah with one of them 1,
+; 3Fh with both 1. In these modes the palette registers put out the MDA attribute as two bits,
+; bit 3 video and bit 4 intensify (Ferraro 6.3.1 Table 6.4, 8.2.2 Table 8.3, 11.10 Table 11.8):
+; AR = 00h black, 08h and 10h normal, 18h bright (MODE-24), so attributes 07h and 08h show as 2Ah
+; grey and 0Fh as 3Fh white, as on an MDA. ROMs up to 1.0.15 gave bit 4 alone 15h, a project
+; choice before B00-25 (issue #550). VGATEST's DAC.MON, loaded here before issue #54, is a ramp
+; for the attribute values 00h-0Fh and showed mode 07h text dark (CT770R CT 7 in 86Box). The
+; entries are grey, so grey summing leaves them as they are. In: DS = 0040h. Clobbers: AL, BL, DX.
 dac_mono:
         call dac_start
         xor bl, bl              ; BL = the entry
-.entry: EGA_LEVEL 0x08, 0x10    ; bit 3 video, bit 4 intensify
-        out dx, al              ; red
+.entry: mov al, bl
+        and al, 0x18            ; bit 3 video, bit 4 intensify
+        jz .level               ; neither: 00h
+        cmp al, 0x18
+        mov al, 0x2A            ; one of them
+        jne .level
+        mov al, 0x3F            ; both
+.level: out dx, al              ; red
         out dx, al              ; green
         out dx, al              ; blue
         inc bl
