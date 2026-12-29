@@ -774,9 +774,9 @@ def ega64(i: int) -> list[int]:
 # rom.image.dmt_timings), the
 # IBM 400-line timing (VGATEST, bios-rules MODE-11), 10Ah the 350-line one, the 320x200 modes as the 400-line
 # timing at half the pixel clock, double-scanned, and the 132-column text modes on a line of 1240
-# pixels at the pixel clock for spec C's measured 70.53 Hz at 449 lines (open question 1; 132
-# character clocks, front porch 3, sync 12, back porch 8, project choice), at most 40 MHz (open
-# question 18, issue #232). Not listed: 106h, 118h and 119h-11Bh (their DMT pixel clocks are above
+# pixels at the pixel clock for the measured 70.53 Hz at 449 lines (MODE-172; 132
+# character clocks, front porch 3, sync 12, back porch 8, project choice), at most 40 MHz
+# (MODE-173, issue #232). Not listed: 106h, 118h and 119h-11Bh (their DMT pixel clocks are above
 # the data book's limits, T32/64 table 8-1, CLK-1). VBE12_HELD: none now; 109h-10Ch were held back
 # from ROM 0.1.16 (issue #98: at 41.5 MHz they locked up the DSP-3364P with CR31 bit 6 on and showed
 # a garbled picture without it) until issue #232.

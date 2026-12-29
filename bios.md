@@ -291,10 +291,11 @@ CR66 in a mode set: there bits 5-0 are reserved (T32/64 CR66). Checked by the em
 
 The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below the 40 MHz above
 which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
-both stay 0 (spec C open question 18, Q-2026-11-24-5; issue #232; at a pixel clock above 40 MHz
-the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, issue #98). 10Bh and 10Ch were never
-measured on a card by the dirty side (the data book's feature list names 132x43); they share the
-line of 109h and 10Ah and are listed as a project choice, for FreeDOS MODE (FD-14).
+both stay 0 (MODE-173, T64-CLK-2; issue #232; at a pixel clock above 40 MHz
+the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, issue #98). 10Bh and 10Ch are
+listed as VBE-151 allows, for FreeDOS MODE (FD-14), on the line of 109h and 10Ah (MODE-172); nobody
+has shown either on a card yet. The emulator test `bios.vbe.text_modes` checks all five text modes
+as text modes (issue #560).
 
 Choices the specification settled, or left to the project, through the questions to the dirty side
 ([return/dirty-side-questions.md](return/dirty-side-questions.md),
@@ -306,8 +307,8 @@ Choices the specification settled, or left to the project, through the questions
 - CR5D bits 3 and 5 stay 0, so a horizontal blank is at most 64 and a sync at most 32 character
   clocks (MODE-113, all modes): 113h and 114h get a sync of 32, 116h and 117h a blank of 64 and a
   sync of 32 (issue #90).
-- No public timing has 132 columns: 109h-10Ch use our own line (spec C open question 1,
-  Q-2026-11-24-3: the measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
+- No public timing has 132 columns: 109h-10Ch use our own line (MODE-172 and MODE-173: the
+  measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
   of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz, 70.72 Hz),
   with the IBM 400- or 350-line or the DMT 480-line vertical timing ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
 - 10Ah shows its 344 lines on the 350-line frame, as 03h does with 43 rows. MODE-172 (should) has the

@@ -32,6 +32,13 @@ Tests
       offset, refusals, back to the default at 4F02h where a wider line fits) and 4F07h (the
       start in CR0C/CR0D/CR69, the get, refusals) in the graphics modes, both refused in
       the text modes
+  bios.vbe.text_modes
+      the VESA text modes 108h-10Ch as text modes (issue #560), one check per mode
+      (bios.vbe.text_modes.<mode>): the BIOS data and the registers of the grid after 4F02h, the
+      font in plane 2, the round trip AH=0Fh, AH=00h, 4F03h, bit 15 and AH=00h bit 7 keeping the text,
+      the text calls to the last cell of the first and the last page, AH=05h with every page,
+      4F06h/4F07h refused with nothing changed, and 03h, 07h and 101h after it as after 03h
+      (MODE-173, MODE-175, MODE-176, VBE-153 to VBE-155, VBE-158 to VBE-162)
   bios.vbe.planar_output
       102h: 4F06h accepts 864 pixels, refuses 865 and larger without changing state.
       Check the bottom pixel and text row directly in all four planes, and check that
@@ -620,7 +627,7 @@ def hpulse(start: int, field: int, mask: int) -> int:
 
 def vbe_text_clock(m: Machine, mhz: float) -> tuple[bool, str]:
     """A VESA text mode's pixel clock mhz (measured) is 40 MHz or below and CR31 bit 6 and CR3A bit 5
-    (high speed text font fetch and writing) are 0 (T64-CLK-2, spec C open question 18; issue #98:
+    (high speed text font fetch and writing) are 0 (T64-CLK-2, MODE-173; issue #98:
     41.5 MHz with bit 6 locked up the DSP-3364P; issue #232): (passed, message) for chk."""
     cr31, cr3a = m.r['crtc'].get(0x31, 0), m.r['crtc'].get(0x3A, 0)
     return (0 < mhz <= 40.0 * 1.001 and not cr31 & 0x40 and not cr3a & 0x20,
@@ -960,7 +967,7 @@ def t_vbe_modes(c: Ctx) -> str:
     modes (VBE-31 D2); a mode that does not fit: 4F02h and AH=00h refuse it and change nothing
     (VBE-2, VBE-12). After each, AH=00h 03h gives the registers of a fresh mode 03h (MODE-144).
     A text mode runs at a pixel clock of 40 MHz or below with CR31 bit 6 and CR3A bit 5 (the high
-    speed text font fetch and writing) at 0 (T64-CLK-2, spec C open question 18; issue #98: 41.5 MHz
+    speed text font fetch and writing) at 0 (T64-CLK-2, MODE-173; issue #98: 41.5 MHz
     with bit 6 locked up the DSP-3364P; issue #232). The held-back modes (VBE12_HELD, none now):
     4F01h and 4F02h refuse them (AX = 014Fh) and change nothing. 4F01h of 112h and 108h into a buffer at ES:FF80h writes the same block, wrapped to
     ES:0000h."""
@@ -1011,6 +1018,206 @@ def mode_state(m: Machine) -> tuple[Any, ...]:
     s3cr = tuple(sorted((k, v) for k, v in m.r['crtc'].items() if k >= 0x30 and k not in (0x38, 0x39)))
     s3sr = tuple(sorted((k, v) for k, v in m.r['seq'].items() if k >= 0x08))
     return vga_state(m), s3cr, s3sr
+
+
+def text_cells(seed: int, n: int = 0x4000) -> bytes:
+    """n text cells, neighbours and rows different in character and attribute; seed makes another set."""
+    return b''.join(bytes([0x21 + (k * 7 + seed) % 0xD3, 1 + (k * 5 + seed) % 0xFB]) for k in range(n))
+
+
+def text_mode_data(m: Machine, mode: int, bx: int, chk: Callable[[object, str], None]) -> None:
+    """The state after 4F02h BX = bx of the text mode `mode`: BIOS data (VBE-153), the registers of the
+    grid (MODE-173, MODE-175), the cursor (VBE-159) and the font (VBE-158)."""
+    cols, rows, cell = VBE12_MODES[mode][0], VBE12_MODES[mode][1], VBE12_MODES[mode][5]
+    what = '4F02h %04Xh: ' % bx
+    page = bda(m, 0x4C, 2)
+    chk(2 * cols * rows <= page <= 0x8000, what + '0040:004Ch = %04X, the page has %04X bytes' % (page, 2 * cols * rows))
+    got = (bda(m, 0x4A, 2), bda(m, 0x4E, 2), m.mem(0x450, 16), bda(m, 0x62), bda(m, 0x63, 2), bda(m, 0x65) & 0x20,
+           bda(m, 0x84), bda(m, 0x85, 2), bda(m, 0x87) >> 7)
+    want = (cols, 0, bytes(16), 0, 0x3D4, 0x20, rows - 1, cell, bx >> 15)
+    chk(got == want, what + '0040:004Ah, 4Eh, 50h, 62h, 63h, 65h bit 5, 84h, 85h, 87h bit 7 = %s, expected %s' % (got, want))
+    cr, seq = m.r['crtc'], m.r['seq']
+    regs = (cr[0x01], cr[0x13], cr[0x09] & 0x9F, cr[0x0C], cr[0x0D], cr[0x0E], cr[0x0F], cr.get(0x51, 0) & 0x30,
+            cr.get(0x43, 0) & 4, seq[1] & 9, seq.get(3, 0))
+    wreg = (cols - 1, cols // 2, cell - 1, 0, 0, 0, 0, 0, 0, 1, 0)
+    chk(regs == wreg, what + 'CR01, 13, 09, 0C-0F, 51 bits 5-4, 43 bit 2, SR01 bits 0 and 3, SR03 = %s, expected %s' % (regs, wreg))
+    shape = (cr[0x0A] & 0x3F, cr[0x0B] & 0x1F)
+    chk(shape == ((0x0D, 0x0E) if cell == 16 else (cell - 2, cell - 1)) and m.mem(0x460, 2) == bytes(shape[::-1]),
+        what + 'cursor lines %02X-%02X, 0040:0060h %s' % (shape + (m.mem(0x460, 2).hex(),)))
+    # the ROM font: 8x16 whole (BH = 06h), 8x8 in two halves (BH = 03h and 04h)
+    if cell == 16:
+        r = m.int10(0x1130, bx=0x0600)
+        font = m.mem(r['es'] * 16 + r['bp'], 256 * 16)
+    else:
+        halves = [m.int10(0x1130, bx=bh << 8) for bh in (3, 4)]
+        font = b''.join(m.mem(r['es'] * 16 + r['bp'], 128 * 8) for r in halves)
+    m.sync()
+    plane2 = bytes(m.planes[2][:0x2000])
+    bad = [ch for ch in range(256) if plane2[ch * 32:ch * 32 + cell] != font[ch * cell:(ch + 1) * cell]]
+    chk(not bad, what + 'plane 2 is not the ROM 8x%d font at %d characters, the first %02Xh' % (cell, len(bad), (bad or [0])[0]))
+
+
+def text_mode_calls(m: Machine, mode: int, page: int, chk: Callable[[object, str], None]) -> None:
+    """The text calls on the whole grid of page `page`, which shows (VBE-155): every cell of the 32 KB
+    buffer is compared after each call, so a call that takes 80 columns or 25 rows, or leaves the page,
+    shows."""
+    cols, rows = VBE12_MODES[mode][0], VBE12_MODES[mode][1]
+    base, stride = page * bda(m, 0x4C, 2), 2 * cols
+    end, bh = base + stride * rows, page << 8
+    last = (rows - 1) << 8 | (cols - 1)
+    buf = bytearray()
+
+    def fill(seed: int) -> None:
+        buf[:] = text_cells(seed)
+        m.mu.mem_write(0xB8000, bytes(buf))
+
+    def same(what: str, cursor: int) -> None:
+        got = m.mem(0xB8000, 0x8000)
+        at = next((k for k in range(0x8000) if got[k] != buf[k]), None)
+        chk(at is None, 'page %d, %s: B800:%04X is wrong' % (page, what, at or 0))
+        where = bda(m, 0x50 + 2 * page, 2)
+        addr = (base + (where >> 8) * stride) // 2 + (where & 0xFF)
+        chk(where == cursor and m.r['crtc'][0x0E] << 8 | m.r['crtc'][0x0F] == addr,
+            'page %d, %s: cursor %04X, expected %04X, CR0E/0F %02X%02X' % (page, what, where, cursor,
+                                                                        m.r['crtc'][0x0E], m.r['crtc'][0x0F]))
+
+    fill(1)
+    m.int10(0x0200, bx=bh, dx=last)
+    r = m.int10(0x0300, bx=bh)
+    chk(r['dx'] == last, 'page %d: AH=03h DX %04X, expected %04X' % (page, r['dx'], last))
+    r = m.int10(0x0800, bx=bh)
+    chk(r['ax'] == buf[end - 1] << 8 | buf[end - 2], 'page %d: AH=08h at the last cell AX %04X' % (page, r['ax']))
+    m.int10(0x0958, bx=bh | 0x2E, cx=1)
+    buf[end - 2:end] = b'X\x2E'
+    same('AH=09h at the last cell', last)
+    m.int10(0x0A59, bx=bh | 0x3F, cx=1)
+    buf[end - 2] = 0x59
+    same('AH=0Ah at the last cell', last)
+    # AH=0Eh past the last column of a row below 24, or the first row, then past the last cell
+    row = rows - 2
+    m.int10(0x0200, bx=bh, dx=row << 8 | (cols - 1))
+    m.int10(0x0E51, bx=bh | 7)
+    buf[base + (row + 1) * stride - 2] = 0x51
+    same('AH=0Eh in the last column', (row + 1) << 8)
+    m.int10(0x0200, bx=bh, dx=last)
+    m.int10(0x0E52, bx=bh | 7)
+    buf[end - 2] = 0x52
+    buf[base:end] = buf[base + stride:end] + bytes([0x20, buf[end - 1]]) * cols       # B0E-10, B0E-15
+    same('AH=0Eh past the last cell', (rows - 1) << 8)
+    # AH=06h and AH=07h over the whole grid, then on its last row and column alone
+    fill(2)
+    m.int10(0x0602, bx=0x4E00, cx=0, dx=last)
+    buf[base:end] = buf[base + 2 * stride:end] + b' \x4E' * (2 * cols)
+    same('AH=06h over the grid', (rows - 1) << 8)
+    m.int10(0x0701, bx=0x1F00, cx=0, dx=last)
+    buf[base:end] = b' \x1F' * cols + buf[base:end - stride]
+    same('AH=07h over the grid', (rows - 1) << 8)
+    m.int10(0x0600, bx=0x5A00, cx=last, dx=last)
+    buf[end - 2:end] = b' \x5A'
+    same('AH=06h on the last cell', (rows - 1) << 8)
+    # AH=13h, attributes in BL, over the end of the last row but one
+    m.mu.mem_write(0x30000, b'wxyz')
+    m.int10(0x1301, bx=bh | 0x6B, cx=4, dx=row << 8 | (cols - 2), es=0x3000, bp=0)
+    at = base + (row + 1) * stride - 4
+    buf[at:at + 8] = b'w\x6Bx\x6By\x6Bz\x6B'
+    same('AH=13h over the end of a row', (row + 1) << 8 | 2)
+
+
+def text_mode_check(c: Ctx, mode: int, after: dict[tuple[int, int], tuple[Any, ...]], chk: Callable[[object, str], None]) -> None:
+    """The checks of t_vbe_text_modes for one mode. after: the state each mode has after 03h."""
+    cols = VBE12_MODES[mode][0]
+    m = c.machine()
+    # 4F02h with the clear and with bit 15, over a page 1 with cursors set, junk in the text and in the font
+    for bx in (mode, mode | 0x8000):
+        m.int10(0x0003)
+        m.int10(0x0501)
+        for page in range(8):
+            m.int10(0x0200, bx=page << 8, dx=0x0305 + page)
+        m.sync()
+        planes = [bytes(p) for p in m.planes]
+        m.planes = [planes[0], planes[1], b'\xA5' * 0x2000 + planes[2][0x2000:], planes[3]]
+        text = text_cells(mode & 0xFF)
+        m.mu.mem_write(0xB8000, text)
+        r = m.int10(0x4F02, bx=bx)
+        chk(r['ax'] == 0x004F, '4F02h %04Xh: AX %04X' % (bx, r['ax']))
+        chk(m.mem(0xB8000, 0x8000) == (text if bx >> 15 else b' \x07' * 0x4000),
+            '4F02h %04Xh: the 32 KB of text not %s (VBE-160)' % (bx, 'kept' if bx >> 15 else 'cleared to 0720h'))
+        text_mode_data(m, mode, bx, chk)
+    # the number of AH=0Fh sets the mode again (VBE-154), from 03h; bit 7 keeps the text
+    num = m.int10(0x0F00)['ax'] & 0x7F
+    chk(num == bda(m, 0x49) & 0x7F and num > 0x13, 'AH=0Fh AL %02X, 0040:0049h %02X' % (num, bda(m, 0x49)))
+    for keep in (0, 0x80):
+        m.int10(0x0003)
+        m.mu.mem_write(0xB8000, text)
+        m.int10(num | keep)
+        r, v = m.int10(0x0F00), m.int10(0x4F03)
+        got = (r['ax'], r['bx'] >> 8, v['ax'], v['bx'], bda(m, 0x4A, 2))
+        want = (cols << 8 | num | keep, 0, 0x004F, mode, cols)
+        chk(got == want, 'AH=00h %02Xh: AH=0Fh AX, BH, 4F03h AX, BX, 0040:004Ah = %s, expected %s' % (
+            num | keep, ' '.join('%04X' % g for g in got), ' '.join('%04X' % w for w in want)))
+        chk(m.mem(0xB8000, 0x8000) == (text if keep else b' \x07' * 0x4000), 'AH=00h %02Xh: the text not %s'
+            % (num | keep, 'kept' if keep else 'cleared'))
+    # AH=05h with every page 4F01h counts (VBE-161)
+    m.int10(0x4F02, bx=mode)
+    m.int10(0x4F01, cx=mode, es=0x3000)
+    size, pages = bda(m, 0x4C, 2), m.mem(0x3001D, 1)[0] + 1
+    chk(pages == min(8, 0x8000 // size), 'NumberOfImagePages %d with pages of %04X bytes' % (pages - 1, size))
+    for page in range(pages):
+        m.int10(0x0500 | page)
+        shown = (bda(m, 0x62), bda(m, 0x4E, 2), m.r['crtc'][0x0C] << 8 | m.r['crtc'][0x0D])
+        start = (page, page * size, page * size // 2)
+        chk(shown == start, 'AH=05h page %d: 0040:0062h, 004Eh, CR0C/0D = %s, expected %s' % (page, shown, start))
+        if page in (0, pages - 1):
+            text_mode_calls(m, mode, page, chk)
+    # 4F06h and 4F07h refused, nothing changed (VBE-162)
+    before = mode_state(m)
+    for ax, bx in ((0x4F06, 0), (0x4F06, 1), (0x4F07, 0), (0x4F07, 1)):
+        r = m.int10(ax, bx=bx, cx=cols * 8, dx=16)
+        chk(r['ax'] == 0x014F and mode_state(m) == before, '%04Xh BL=%02Xh: AX %04X, or the state changed' % (ax, bx, r['ax']))
+    # leaving (MODE-176)
+    for (ax, bx), state in after.items():
+        m.int10(0x4F02, bx=mode)
+        m.int10(ax, bx=bx)
+        chk(text_left(m) == state, 'AX=%04Xh BX=%04Xh after it is not as after 03h' % (ax, bx))
+
+
+def text_left(m: Machine) -> tuple[Any, ...]:
+    """What a mode set must not keep of a VESA text mode (MODE-176): the registers and the BIOS data."""
+    return vga_fresh(m), m.mem(0x449, 0x1E), m.mem(0x484, 7)
+
+
+def t_vbe_text_modes(c: Ctx) -> str:
+    """The VESA text modes 108h-10Ch as text modes, one check per mode (issue #560). 4F02h over other text, a font of
+    A5h and page 1 with cursors set: the text cleared to 0720h or, with bit 15, kept (VBE-160), the
+    BIOS data (VBE-153), CR01, CR13 and the other registers of the grid (MODE-173, MODE-175), the cursor (VBE-159) and
+    the ROM font in plane 2 (VBE-158). AH=00h with AH=0Fh's number gives the mode back, with bit 7
+    keeping the text (VBE-154). AH=05h shows every page of 4F01h (VBE-161); on the first and the last
+    AH=02h, 03h, 06h-0Ah, 0Eh and 13h work to the last row and column and touch no other cell of the 32 KB
+    (VBE-155, B0E-10, B0E-15). 4F06h and 4F07h refuse and change nothing (VBE-162). 03h, 07h and
+    101h set after it have the registers and BIOS data they have after 03h (MODE-176). 10Ah has the
+    vertical frame and the sync polarities of 03h with 43 rows, so a monitor fills its screen."""
+    ref = c.machine()
+    after = {}
+    for ax, bx in ((0x0003, 0), (0x0007, 0), (0x4F02, 0x101)):
+        ref.int10(0x0003)
+        ref.int10(ax, bx=bx)
+        after[ax, bx] = text_left(ref)
+    # 10Ah has the frame of the standard 43-row screen, 03h at 350 lines with the 8x8 font: the lines shown,
+    # VSYNC and, by which a monitor knows a 350-line picture, the polarities
+    frames = []
+    for calls in (((0x1201, 0x30), (0x0003, 0), (0x1112, 0)), ((0x1202, 0x30), (0x4F02, 0x10A))):
+        for ax, bx in calls:
+            ref.int10(ax, bx=bx)
+        cr = ref.r['crtc']
+        frames.append((ref.r['misc'] >> 6, cr[6], cr[7] & 0xE7, cr[0x10], cr[0x11] & 0x0F, cr[0x12]))
+    modes = [v for v in VBE12_LISTED if VBE12_MODES[v][2] == 0]
+    for mode in modes:
+        err: list[str] = []
+        if mode == 0x10A and frames[0] != frames[1]:
+            err.append('MISC bits 7-6, CR06, 07, 10, 11, 12 %s, expected those of 03h with 43 rows %s' % (frames[1], frames[0]))
+        text_mode_check(c, mode, after, lambda cond, msg: None if cond else err.append(msg))
+        c.sub('bios.vbe.text_modes.%03Xh' % mode, 'FAIL' if err else 'PASS', '; '.join(err[:4]))
+    return '%d modes' % len(modes)
 
 
 def _s3_numbers_ah00(c: Ctx, chk: Callable[[str, object, str], None]) -> None:
@@ -1947,6 +2154,7 @@ def t_vbe_pm(c: Ctx) -> str:
 TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.vbe.functions', t_vbe, 'vbe emu vram cleanroom clean'),
     ('bios.vbe.modes', t_vbe_modes, 'vbe emu vram cleanroom clean'),
+    ('bios.vbe.text_modes', t_vbe_text_modes, 'vbe emu vram cleanroom clean'),
     ('bios.vbe.planar_output', t_planar_output, 'vbe emu vram cleanroom clean'),
     ('bios.vbe.s3_mode_numbers', t_vbe_s3_numbers, 'vbe emu vram cleanroom clean'),
     ('bios.vbe.window_function', t_vbe_winfunc, 'vbe emu vram cleanroom clean'),
