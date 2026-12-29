@@ -174,8 +174,8 @@ build/DACSOAK.COM: src/tools/dacsoak/dacsoak.asm src/tools/validate/vgaref.inc $
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -isrc/tools/validate/ -o $@ $<
 
 # MODEFUZZ, random, repeatable chains of BIOS mode sets, each checked (issue #585): MODEFUZZ > MODEFUZZ.LOG
-build/MODEFUZZ.COM: src/tools/modefuzz/modefuzz.asm $(INCS) build/toolsha.txt | build
-	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
+build/MODEFUZZ.COM: src/tools/modefuzz/modefuzz.asm src/tools/modefuzz/actions.inc $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -isrc/tools/modefuzz/ -o $@ $<
 
 # RUNTESTS.BAT, the test run (PROFILER /N and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R
 # and CGASHOW /R under VGALOG, VGAREGS snapshots): copied next to the tools

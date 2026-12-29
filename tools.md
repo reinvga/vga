@@ -596,11 +596,34 @@ Then it fills that memory with a random pattern and waits a random time.
 | `/N n` | up to step `n` (1-65535) |
 | `/F n` | from step `n` on, without running the steps before it: to shorten a chain that failed |
 | `/D n` | waits of up to `n` ms after a step (1-5000, else 20) |
+| `/A` | actions of a program before each mode set (below) |
+| `/A:list` | only the actions of these letters, as `/A:ME` |
+| `/G n` | `n` rounds (1-65535), each with the next seed: for a run overnight |
 | `/C` | only modes 00h-06h |
 | `/P` | only 03h at 200 lines, then 04h, again and again |
 | `/X` | no VESA modes |
 | `/R` | after a freeze and a reset: the step it was in |
 | `/H`, `/?` | the help |
+
+With `/A` a step first does one to three things a program or a driver does between two mode sets, picked by
+its own numbers, and sets its mode at once after the last. The mode set after them must give what it gives
+after nothing: every mode is set once before step 1, with no actions, and compared with that.
+
+| Letter | Action |
+| --- | --- |
+| `T` | text by AH=0Eh, scrolls, the cursor, the active page |
+| `P` | the palette written, read or made grey by AH=10h |
+| `F` | fonts loaded by AH=11h (standard text modes) |
+| `V` | the bank, line length and display start by 4F05h-4F07h (VESA graphics modes) |
+| `S` | the video state saved and restored by AH=1Ch or 4F04h |
+| `M` | the mode's memory read and written at full speed up to the mode set |
+| `E` | the graphics engine left drawing when the mode is set (256-colour VESA modes) |
+| `D` | registers as a display driver leaves them: a hardware cursor, new MMIO, linear addressing, and CR66 bit 0 on a Trio64V+ |
+| `L` | 512 bytes written to `MODEFUZZ.TMP` in the current directory and committed, as CGASHOW /V writes its log |
+
+A line of a difference names the step's actions by these letters. If one shows up, `/A` with fewer letters and
+the same seed tells which it needs. `E` is harsher than a careful program, which waits for the engine first.
+The overlay (Streams Processor) is not among the actions.
 
 After a freeze, reset the PC and run `MODEFUZZ /R`. The step number and what the step was doing are kept in the
 alarm bytes of the PC's clock chip (CMOS 01h, 03h, 05h), which a reset does not clear. The tool writes them only
@@ -611,7 +634,7 @@ mode before it, at most 40; a register that is right when read again is a read e
 counts and `PASS`, `WARN` (read errors only) or `FAIL`. Exit code 0 when nothing failed, 1 otherwise, 2 when the
 ROM is not ours.
 
-Example: `MODEFUZZ /P /N 20000 > MODEFUZZ.LOG`
+Examples: `MODEFUZZ /P /N 20000 > MODEFUZZ.LOG`, `MODEFUZZ /A /N 5000 /G 10 > MODEFUZZ.LOG`
 
 The modes follow each other in milliseconds: switch a CRT monitor off (the results do not need it).
 
