@@ -39,13 +39,12 @@ The modes (VBE12 4) and why some are not listed:
   in 32 bpp, CLK-1; 11Bh needs more than 4 MB as well). The
   data book's resolution table (T32/64 1.6, table 1-2) lists 1024x768x32 and 1280x1024x16 only
   interlaced, which these modes may not be (MODE-105).
-  109h-10Ch run at a DCLK of 40 MHz or below (spec C open question 18, answering Q-2026-11-24-5):
+  109h-10Ch run at a DCLK of 40 MHz or below (MODE-173, T64-CLK-2):
   ROM 0.1.16 to 0.8.6 held them back, because at their old 41.5 MHz DCLK the data book wants CR31
   bit 6 (high speed text font fetch, T64-CLK-2), with which the DSP-3364P locked up the machine at
   the next access to video memory, and without it the picture was garbled (card runs, issue #98).
-  10Bh and 10Ch are listed too, on the line of 109h and 10Ah (project choice, spec C open question
-  1 leaves it to the project; the data book's feature list names 132 columns by 43 rows, T32/64
-  1.6; FreeDOS MODE reaches all four, FD-14). HELD stays for a mode to be held back again.
+  10Bh and 10Ch are listed too (VBE-151), on the line of 109h and 10Ah (MODE-172, MODE-173; FreeDOS
+  MODE reaches all four, FD-14). HELD stays for a mode to be held back again.
 
 The rules each value follows (spec B unless named):
 
@@ -123,14 +122,13 @@ The rules each value follows (spec B unless named):
 - Text modes: 8-dot characters, the registers of mode 03h at 200 lines (Ferraro Table 9.6) but
   the palette (the EGA values, B00-11) and the timing; the 16-line cell's cursor and underline of
   mode 03h at 400 lines (VGATEST). TEXT132: no DMT or IBM timing has 132 columns, so the line is
-  our own (spec C open question 1, answering Q-2026-11-24-3: a line that gives the measured
-  70.53 Hz at 449 lines, 31.67 kHz, with a DCLK of 40 MHz or below, the cell width and totals the
-  project's choice): 132 active character clocks of 8 dots, a front porch of 3, a sync of 12 and
+  our own (MODE-172: the measured 70.53 Hz at 449 lines, 31.67 kHz; MODE-173: a DCLK of 40 MHz or
+  below, a cell of 8 dots, the totals the BIOS's own choice): 132 active character clocks of 8 dots, a front porch of 3, a sync of 12 and
   a back porch of 8 (0.61, 2.44 and 1.63 us; DMT 640x480 has 0.64, 3.81 and 1.91 us), 155 in all,
   1240 pixels. The pixel clock aimed at is 1240 x 449 x 70.53 Hz = 39.27 MHz, which MODE-119 makes
   39.375 MHz: 31.75 kHz, 70.72 Hz at 449 lines (0.27 % above the measured rate), 60.48 Hz at the
   525 lines of 10Ch. With 40 MHz or below neither CR31 bit 6 nor CR3A bit 5 is set (T64-CLK-2,
-  spec C open question 18): the common list's CR31 = 04h (bit 6 = 0) and CR3A bits 5-2 = 0 stay.
+  MODE-173): the common list's CR31 = 04h (bit 6 = 0) and CR3A bits 5-2 = 0 stay.
   The rule stays in the code for any text mode above 40 MHz, but none is defined.
 
 The mode list (4F00h's VideoModePtr) ends in FFFFh (VBE-25) followed at once by a second FFFFh
