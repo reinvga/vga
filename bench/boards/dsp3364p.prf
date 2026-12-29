@@ -13,4 +13,5 @@ rom.ours=1
 source=764x_010.zip
 build.mclk=69.8
 build.overclock=1
+build.rom.kb=64
 end=1

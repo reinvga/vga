@@ -9,8 +9,9 @@
 #                 one for the Trio64V+ cards, with VBE/DDC, build.py --chip 765; _m50, _m55 and
 #                 _m60 the memory clock, 50.51, 54.89 and 59.96 MHz, build.py --speed)
 #   make vbios VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
-#   make bench-roms   (build/bench/rom/<board>_64kb.vbi and _32kb.vbi, for each bench board profile bench/boards/<board>.prf
-#                      with a chip that has an image: build.py --board)
+#   make bench-roms   (build/bench/rom/<board>.vbi, for each bench board profile bench/boards/<board>.prf
+#                      with a chip that has an image: build.py --board; the profile's build.rom.kb, 32 or 64, is
+#                      the file's size in KB)
 #   make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]
 #                      (build/profile/rom/<file>_64kb.vbi and _32kb.vbi, a ROM for one card from its PROFILER profile: its
 #                      chip, its MCLK or MCLK=; HARDCODE_CR68=0000, off by default, writes CR68 bits 3-0 =
@@ -260,28 +261,27 @@ build/video/rein/86c%_64kb.vbi build/listing/86c%.lst: src/rom/vga/rom.asm $(ROM
 	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o build/video/rein/86c$*_64kb.vbi --chip $(word 1,$(subst _, ,$*)) --speed $(word 2,$(subst _, ,$*)) --pad 64 $(if $(VENDOR),--vendor $(VENDOR)) $(if $(DEVICE),--device $(DEVICE)) \
 	  --listing build/listing/86c$*.lst --map build/listing/86c$*.map
 
-# the file for a 32 KB ROM chip: the first half of the 64 KB file, the image once (the release and
-# the bench images)
+# the file for a 32 KB ROM chip: the first half of the 64 KB file, the image once (the release images)
 %_32kb.vbi: %_64kb.vbi
 	head -c 32768 $< > $@
 
 vbios: $(VBIOS) $(NOTICE)
 
-# the bench boards' images: build/bench/rom/<board>_64kb.vbi and _32kb.vbi for each bench/boards/<board>.prf whose
+# the bench boards' images: build/bench/rom/<board>.vbi for each bench/boards/<board>.prf whose
 # chip has an image (764P, 764X: the 764 image; 765), built from its profile by build.py --board: the
-# chip, the MCLK (build.mclk) and, with build.s3.trio64.hardcode_cr68=<bits> (only the ECS VI-941B, 0000, whose
+# chip, the MCLK (build.mclk), the file size (build.rom.kb, 64 the image twice, 32 once) and, with build.s3.trio64.hardcode_cr68=<bits> (only the ECS VI-941B, 0000, whose
 # strapping pins float), the CR68 write: POST writes CR68 bits 3-0 = <bits> (POST-18, decision CR68-BOARD,
 # issues #435, #505). A profile of a
 # chip with no image is skipped.
 BENCH_CHIPS = $(patsubst src/rom/s3-trio64/%.inc,%,$(wildcard src/rom/s3-trio64/[0-9]*.inc))
 BENCH_PRF = $(shell grep -l -E '^chip=($(subst $(eval) ,|,$(strip $(BENCH_CHIPS))))[A-Z]*$$' bench/boards/*.prf)
-BENCH_ROMS = $(foreach size,64kb 32kb,$(patsubst bench/boards/%.prf,build/bench/rom/%_$(size).vbi,$(BENCH_PRF)))
+BENCH_ROMS = $(patsubst bench/boards/%.prf,build/bench/rom/%.vbi,$(BENCH_PRF))
 
 build/bench/rom:
 	mkdir -p $@
 
-build/bench/rom/%_64kb.vbi: bench/boards/%.prf src/rom/vga/rom.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt | build/bench/rom nasm-check
-	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --board $< --pad 64
+build/bench/rom/%.vbi: bench/boards/%.prf src/rom/vga/rom.asm $(ROM_INCS) $(ROM_GEN) $(FONTS) build/sha.txt | build/bench/rom nasm-check
+	python3 src/rom/build.py --nasm "$(NASMBIN)" --fonts build/fonts -o $@ --board $<
 
 bench-roms: $(BENCH_ROMS)
 
@@ -289,6 +289,7 @@ bench-roms: $(BENCH_ROMS)
 # make profile-rom PROFILE=STB.TXT [MCLK=54.9] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] builds
 # build/profile/rom/<name>_64kb.vbi and _32kb.vbi (the file's name, lower case) with the profile's chip and its MCLK, or
 # MCLK= or the file's build.mclk= (one of them needed with a profile taken with the card's own BIOS;
+# both sizes are always built here, so the profile's build.rom.kb is not used;
 # OVERCLOCK=1 or build.overclock=1 above 60 MHz);
 # HARDCODE_CR68=<bits>, or build.s3.trio64.hardcode_cr68=<bits> in the profile (off by default), has POST write
 # CR68 bits 3-0 = <bits>, four binary digits chosen within the DRAM's data sheet at the MCLK, 0000 the slowest,

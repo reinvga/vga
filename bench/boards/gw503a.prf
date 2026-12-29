@@ -12,4 +12,5 @@ mclk.khz=50113
 rom.ours=0
 source=gw503.prf (share, 2026-12-17)
 build.mclk=50.11
+build.rom.kb=64
 end=1

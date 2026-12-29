@@ -267,7 +267,8 @@ This builds `build/profile/rom/vi941b_64kb.vbi` (and `vi941b_32kb.vbi`), the Tri
 on the same line builds it at 54.89 MHz instead.
 
 Both profiles are in [bench/boards/](bench/boards/), the profiles of our test cards. `make bench-roms`
-builds a ROM for each of them into `build/bench/rom/`, each at the clock in its profile.
+builds a ROM for each of them, `build/bench/rom/<board>.vbi`, each at the clock and for the ROM chip size
+(`build.rom.kb`) in its profile.
 
 ## Try it in an emulator 
 

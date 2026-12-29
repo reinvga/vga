@@ -11,8 +11,9 @@ DSP-3364P maps the upper half, issue #78), so one file serves every board. A sys
 scans the ROM window for 55h AAh may find the second copy and call its init too; the init
 knows a repeated call by the INT 10h vector (vga/rom.asm init).
 64 KB (--pad 64, the default) or 128 KB (--pad 128, four copies) parts are the usual sockets;
---pad 32 is a 32 KB part, one copy. make names the file for its size: _64kb.vbi, built here, and
-_32kb.vbi, its first half (the same file --pad 32 gives).
+--pad 32 is a 32 KB part, one copy. make names a release image for its size: _64kb.vbi, built here,
+and _32kb.vbi, its first half (the same file --pad 32 gives). A --board profile gives the size of its
+board's part, `build.rom.kb=32` or 64 (below), so make bench-roms names the file for the board alone.
 
 --mclk MHz is the memory clock POST loads, 50 to 60 MHz (default 50, both images), never 55 to 57 MHz
 (POST-23, MCLK-SKIP); above 60 MHz, up to 70, only with --overclock (POST-22, T64-MEM-7): the PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
@@ -78,6 +79,9 @@ that shows graphical glitches above 55 MHz (getting-started.md, "The 2-MCLK writ
 the bit on the bench (issue #467); off departs from POST-20. The release images keep the default. --sra7 given as well replaces the profile's key;
 --sra7 auto is the default.
 
+`build.rom.kb=32|64` in the --board profile is the size in KB of the board's ROM chip, and so of the
+file: 64 (the default) the image twice, 32 once. --pad given as well replaces it.
+
 Usage: build.py --nasm PATH -o OUT [--chip 764|765] [--vendor 0x8086] [--device 0x1229]
                 [--pad 64] [--fonts build/fonts] [--mclk 50] [--symbols FILE]
                 [--sra7 on|off] [--hardcode-cr68 0000]
@@ -110,7 +114,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.24"
+VERSION = "1.0.25"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -119,6 +123,7 @@ VERSION_FIELD = 24
 # digits of the SHA and its "+"
 ABC_FIELD = VERSION_FIELD - 10
 PAD_KB = 64
+ROM_KB = ("32", "64")       # a --board profile's build.rom.kb, the board's ROM chip in KB
 # the MCLK a build may ask for, in MHz: 50 to 60, the data book's maximum on the Trio32, Trio64 and
 # Trio64V+ with every memory type (MEM-1, POST-22, decision MCLK-RANGE, 16 December 2026). Above it is
 # an overclock: up to 70 MHz (the ExpertColor DSP-3364P's board overclock, T64-MEM-7) only with
@@ -324,10 +329,11 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--map", metavar="FILE",
                     help="also write NASM's section and symbol map to FILE, for src/emu/codemap.py (where"
                          " each section of the listing starts)")
-    ap.add_argument("--pad", type=int, default=PAD_KB,
+    ap.add_argument("--pad", type=int,
                     help="the file size in KB, the image repeated in every 32 KB block"
                          " (ROM-4): 64 for a 64 KB EEPROM (the default), 128 for a"
-                         " 128 KB EEPROM, 32 for a 32 KB part")
+                         " 128 KB EEPROM, 32 for a 32 KB part; a --board profile's"
+                         " build.rom.kb=32|64 does the same")
     return ap
 
 
@@ -339,11 +345,12 @@ def main() -> None:
         return
     if not args.out:
         ap.error("-o/--out is required")
+    skip_ok = board_args(args) if args.board else False
+    if args.pad is None:
+        args.pad = PAD_KB
     if args.pad < IMAGE_SIZE // 1024 or args.pad % (IMAGE_SIZE // 1024):
         die("--pad must be a multiple of %d KB (32, 64, 128, ...)"
             % (IMAGE_SIZE // 1024))
-
-    skip_ok = board_args(args) if args.board else False
     args.chip = args.chip or "764"
     if args.mclk is None:
         args.mclk = MCLK_DEFAULT
@@ -461,7 +468,7 @@ def cr68_defines(args: argparse.Namespace) -> list[str]:
 def board_args(args: argparse.Namespace) -> bool:
     """--board: the chip, the CR68 write (build.s3.trio64.hardcode_cr68 unless --hardcode-cr68 is given), SRA
     bit 7 (build.s3.trio64.sra7
-    unless --sra7 is given), and the MCLK and overclock flag unless --mclk is given, from the profile
+    unless --sra7 is given), the file size (build.rom.kb unless --pad is given), and the MCLK and overclock flag unless --mclk is given, from the profile
     into args; whether the profile allows 55 to 57 MHz (build.s3.trio64.mclk_skip=allow)."""
     if args.chip or args.speed:
         die("--board takes the chip from %s: give no --chip or --speed with it" % args.board)
@@ -470,6 +477,8 @@ def board_args(args: argparse.Namespace) -> bool:
     if args.hardcode_cr68 is None:
         args.hardcode_cr68 = prof.hardcode_cr68
     args.sra7 = args.sra7 or prof.sra7
+    if args.pad is None:
+        args.pad = prof.rom_kb
     if args.mclk is None:
         if not prof.ours:
             die("%s was taken with the card's own BIOS: its mclk.khz is that BIOS's choice,"
@@ -491,6 +500,7 @@ class Board(NamedTuple):
     skip_ok: bool           # build.s3.trio64.mclk_skip=allow: 55 to 57 MHz allowed (the bench, MCLK_SKIP)
     hardcode_cr68: int | None   # build.s3.trio64.hardcode_cr68=BITS: POST writes CR68 bits 3-0 (POST-18)
     sra7: str | None        # build.s3.trio64.sra7=on|off: SRA bit 7 on or off in place of SRA7_DEFAULT (issue #467)
+    rom_kb: int             # build.rom.kb=32|64: the board's ROM chip, the file size in KB; PAD_KB without it
 
 
 # the keys of a format 2 profile (or one with no format line) and their format 3 names: the chip
@@ -524,14 +534,17 @@ def board(path: str) -> Board:
     sra7 = values.get("build.s3.trio64.sra7")
     if sra7 is not None and sra7 not in SRA7_CHOICES:
         die("%s: build.s3.trio64.sra7=%s, expected one of %s" % (path, sra7, ", ".join(SRA7_CHOICES)))
+    kb = values.get("build.rom.kb", str(PAD_KB))
+    if kb not in ROM_KB:
+        die("%s: build.rom.kb=%s, expected one of %s" % (path, kb, ", ".join(ROM_KB)))
     if "build.mclk" in values:
         try:
-            return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7)
+            return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7, int(kb))
         except ValueError:
             die("%s: build.mclk=%s is not a clock in MHz" % (path, values["build.mclk"]))
     khz = values.get("mclk.khz", "unknown")
     mclk = int(khz) / 1000 if khz.isdigit() else None
-    return Board(chip, mclk, overclock, values.get("bios") == "ours", skip_ok, hard, sra7)
+    return Board(chip, mclk, overclock, values.get("bios") == "ours", skip_ok, hard, sra7, int(kb))
 
 
 def pcir(rom: bytearray) -> int:
