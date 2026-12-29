@@ -28,9 +28,9 @@
 ; load_palette: the DAC, unless default palette loading is off: entries 00h-3Fh get the CGA
 ; palette in 04h-06h, 0Dh and 0Eh, the EGA palette in the colour text modes and in 10h-12h
 ; (B00-10, B00-11), the mono palette in 07h and 0Fh (dac_mono); all 256 entries get the 256-colour defaults
-; in 13h (B00-10; dac_256 below). The colour text modes at 200 lines get the CGA palette: B00-10
-; names none for them, and their entries' AR00-0Fh are the CGA values 00h-07h, 10h-17h of
-; Ferraro Table 9.6, as in 0Dh and 0Eh, which B00-10 gives the CGA palette (project choice).
+; in 13h (B00-10; dac_256 below), and every other standard mode leaves entries 40h-FFh as they were
+; (B00-26). The colour text modes at 200 lines get the CGA palette (B00-24): their entries' AR00-0Fh
+; are the CGA values 00h-07h, 10h-17h (MODE-24), as in 0Dh and 0Eh.
 ; Clobbers: AX, BX, CX, DX, DI, FS.
 load_palette:
         test byte [BDA_VGA_FLAGS], VGA_FLAGS_NO_PAL
@@ -49,7 +49,7 @@ load_palette:
         mov al, [BDA_VGA_FLAGS] ; a text mode: at 200 lines (bits 7 and 4 = 10b) ...
         and al, VGA_FLAGS_200 | VGA_FLAGS_400
         cmp al, VGA_FLAGS_200
-        je .cga                 ; ... the CGA palette
+        je .cga                 ; ... the CGA palette (B00-24)
 .ega:   jmp dac_ega
 .cga:   jmp dac_cga
 .c256:  jmp dac_256

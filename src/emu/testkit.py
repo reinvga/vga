@@ -1170,7 +1170,7 @@ def fifo_m_table(mhz: float) -> dict[int, tuple[int | None, int]]:
 
 
 def set_image_mclk(rom: bytes) -> float:
-    """POST the image once and set IMAGE_MCLK to the MCLK it loads (SR10/SR11, PLL-1) and FIFO_M to
+    """POST the image once and set IMAGE_MCLK to the MCLK it loads (SR10/SR11, PLL-3) and FIFO_M to
     that MCLK's values. Returns the MHz."""
     global IMAGE_MCLK
     m = Recorder(rom[:IMAGE])

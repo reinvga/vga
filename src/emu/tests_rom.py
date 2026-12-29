@@ -29,13 +29,16 @@ Tests
       clock's (MODE-137); 49.9 and 70.1 MHz are refused (POST-22), so are 55,
       56 and 57 MHz (POST-23, MCLK-SKIP).
       Needs NASM and build/fonts (make fonts): without them a SKIP, a FAIL on our ROM
+  rom.image.pll_limits
+      the PLL search of build.py (MCLK) and vesaparm.py (DCLK) takes a VCO of exactly 135 MHz,
+      M = 64 with N = 5, both limits being in the range (PLL-3), and nothing below it
   rom.image.cr68_build
       build.py --board without the CR68 write, with --hardcode-cr68 BITS (make profile-rom
       HARDCODE_CR68=BITS) and with the profile's build.s3.trio64.hardcode_cr68=BITS (issues
       #435, #505), the 764 and the 765 image from a profile whose s3.trio64.cr68 line is a
       strap: POST's only CR68 writes set bits 3-0 to BITS and keep bits 7-4 as strapped, for
       several straps; no CR37 write; no CR68 write in modes 03h and 101h after POST
-      (MODE-150); CR58 bit 7 = 0 (POST-18, decision CR68-BOARD). Without it POST writes no
+      (MODE-177); CR58 bit 7 = 0 (POST-18, decision CR68-BOARD). Without it POST writes no
       CR68. A value that is not four binary digits (1, F, 00000) is refused. Needs NASM and
       build/fonts (make fonts): without them a SKIP
   rom.image.sra7_build
@@ -324,6 +327,22 @@ def t_mclk_build(c: Ctx) -> str:
     return '%d clocks as POST-23, out of range, overclock without the flag and 55-57 MHz refused' % len(table)
 
 
+def t_pll_limits(c: Ctx) -> str:
+    """The generators' PLL searches at the lower VCO limit (PLL-3: 135 to 270 MHz, both included).
+    M = 64 with N = 5 is exactly 135 MHz, 134.99998 with the 14.31818 MHz they compute with: 67.5 MHz
+    (R = 1) must give it, in vesaparm.pll (MODE-119: N = 1 to 4 give no VCO in the range within
+    0.5 %) and in build.mclk_pll (the nearest setting). M = 63 there, 132.95 MHz, is never taken."""
+    import build, vesaparm  # noqa: E401 (src/rom, on the path)
+    check(vesaparm.pll(67.5)[:3] == (64, 5, 1), 'vesaparm.pll(67.5): M, N, R = %s, expected 64, 5, 1'
+          % (vesaparm.pll(67.5)[:3],))
+    got = build.mclk_pll(67.5, top=build.MCLK_OVERCLOCK)
+    check(got == (0x25, 0x40), 'build.mclk_pll(67.5): SR10/SR11 = %02Xh/%02Xh, expected 25h/40h' % got)
+    lowest = min(vesaparm.FREF * (m + 2) / (n + 2) for n, m in
+                 ((s[0] & 0x1F, s[1]) for s in (build.mclk_pll(f / 100) for f in range(5000, 5500))))
+    check(lowest >= vesaparm.VCO_MIN, 'build.mclk_pll takes a VCO of %.3f MHz' % lowest)
+    return 'M = 64, N = 5 taken at 67.5 MHz; 50 to 55 MHz in the range'
+
+
 # t_cr68_build: the straps POST finds in CR68, bits 3-2 at each value, the other bits mixed
 CR68_STRAPS = (0x8D, 0xFF, 0x00, 0x74, 0xA8)
 # (how the build asks: a build.py option, a profile line or none; CR68 bits 3-0 POST writes or None;
@@ -347,7 +366,7 @@ def _cr68_build(tmp: str, build: list[str], chip: str, how: str) -> subprocess.C
 
 def _cr68_post(rom: bytes, what: str, strap: int, value: int | None, modeset: bool) -> None:
     """POST on CR68 = strap: CR68 written only as bits 7-4 of strap with bits 3-0 = value, none without, never
-    CR37; CR58 bit 7 = 0. With modeset also modes 03h and 101h after it: no CR68 write (MODE-150)."""
+    CR37; CR58 bit 7 = 0. With modeset also modes 03h and 101h after it: no CR68 write (MODE-177)."""
     m = Recorder(rom)
     m.r['crtc'][0x68] = strap
     m.wlog = []
@@ -372,7 +391,7 @@ def _cr68_post(rom: bytes, what: str, strap: int, value: int | None, modeset: bo
         writes = [w[2] for w in m.wlog if (w[0], w[1]) in (('CR', 0x68), ('CR', 0x37))]
         m.wlog = None
         check(not writes and m.r['crtc'][0x68] == want, '%s: modes 03h and 101h wrote CR68 or CR37 %s,'
-              ' CR68 = %02Xh (MODE-150: POST only)' % (what, ['%02Xh' % v for v in writes], m.r['crtc'][0x68]))
+              ' CR68 = %02Xh (MODE-177: POST only)' % (what, ['%02Xh' % v for v in writes], m.r['crtc'][0x68]))
     m.wlog = None
 
 
@@ -426,7 +445,7 @@ def t_sra7_build(c: Ctx) -> str:
     """build.py --sra7 on|off, or a --board profile's build.s3.trio64.sra7=on|off, sets SRA bit 7 (2-MCLK CPU
     writes, T32/64 SRA) whatever the MCLK (issue #467); auto, or neither, keeps the
     default, on at every MCLK (SRA7_DEFAULT, POST-20, decision SRA7-ALL);
-    --sra7 replaces the profile's key. No mode set writes SRA (MODE-150): the bit stays through modes
+    --sra7 replaces the profile's key. No mode set writes SRA (MODE-177): the bit stays through modes
     12h and 13h. build.py says so (not the default), and refuses build.s3.trio64.sra7 other than auto, on, off."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
@@ -600,7 +619,7 @@ def t_signon(c: RomCtx) -> None:
     # (CR2E = 11h; CR2F 02h for --chip 764p, 20h for 764x, 00h for 764: signon_name) strapped for
     # PCI, sized 1, 2 or 4 MB (--vram), with the MCLK POST loaded into SR10/SR11: a build input of
     # 50 to 70 MHz but not 55 to 57 (build.py --mclk, POST-22, POST-23; the default 50.11 MHz for both
-    # images, issue #378), shown to 0.1 MHz (PLL-1)
+    # images, issue #378), shown to 0.1 MHz (PLL-3)
     want = re.compile(r'%srev ([0-9A-F]{2}), [124]MB( EDO| FPM| 1-cycle EDO)? at (\d+\.\d)MHz, %s$'
                       % (re.escape(family), re.escape(signon_timing(m.r['crtc'].get(0x68, 0)))))
     mm = want.match(chip)
@@ -611,7 +630,7 @@ def t_signon(c: RomCtx) -> None:
     n, r, mv = sr10 & 0x1F, (sr10 >> 5) & 3, sr11 & 0x7F
     mhz = 14.31818 * (mv + 2) / ((n + 2) << r)
     tenths = (14318180 * (mv + 2) // ((n + 2) << r) + 50000) // 100000    # as the ROM rounds
-    check(n >= 1 and 135 <= 14.31818 * (mv + 2) / (n + 2) <= 270 and 49.95 <= mhz <= 70.0,
+    check(n >= 1 and 134.998 <= 14.31818 * (mv + 2) / (n + 2) <= 270 and 49.95 <= mhz <= 70.0,
           'SR10/SR11 = %02Xh/%02Xh: %.2f MHz, expected a PLL setting of 50 to 70 MHz, VCO 135-270 MHz'
           % (sr10, sr11, mhz))
     check(mm.group(3) == '%d.%d' % divmod(tenths, 10), 'MCLK %s MHz, expected %d.%d (SR10/SR11 ='
@@ -1090,7 +1109,8 @@ def t_dram_init(c: Ctx) -> str:
 def t_power_up(c: RomCtx) -> None:
     """POST waits at least 2 ms of machine time before its first access to the chip (the 46E8h
     wake-up), with PIT channel 0 in mode 3 (counting by 2) and in mode 2, and not more than 5 ms
-    (POST-41: the DRAM sheets ask for at most 500 us; the 2 ms are the owner's choice)."""
+    (POST-41, and POST-65 on a warm start: the DRAM sheets ask for at most 500 us; the 2 ms are the
+    owner's choice)."""
     # the virtual clock counts PIT clocks (1193182 a second): 2 ms = 2387, 5 ms = 5966; the ROM
     # asks for 4800 counts of channel 0, 2400 clocks in mode 3 and 4800 in mode 2 (pit_delay)
     for mode in (3, 2):
@@ -1179,10 +1199,10 @@ def t_dclk_pll(c: RomCtx) -> None:
 
 
 def dclk_ok(sr12: int, sr13: int) -> bool:
-    """SR12/SR13 a valid pixel clock PLL setting: N >= 1 and M >= 1 (PLL-2), the VCO 14.31818 MHz x
-    (M + 2) / (N + 2) within 135-270 MHz (PLL-1, MODE-119)."""
+    """SR12/SR13 a valid pixel clock PLL setting: N >= 1 and M >= 1 (PLL-4), the VCO 14.31818 MHz x
+    (M + 2) / (N + 2) within 135-270 MHz (PLL-3, MODE-119), 135 MHz being 134.99998 with this reference."""
     n, m = sr12 & 0x1F, sr13 & 0x7F
-    return n >= 1 and m >= 1 and 135 <= 14.31818 * (m + 2) / (n + 2) <= 270
+    return n >= 1 and m >= 1 and 134.998 <= 14.31818 * (m + 2) / (n + 2) <= 270
 
 
 def t_dclk_load(c: RomCtx) -> None:
@@ -1452,6 +1472,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.unchanged_by_post', RomTest(t_image), 'rom emu cleanroom clean'),
     ('rom.image.driver_reads', RomTest(t_driver_reads), 'rom vbe emu cleanroom clean'),
     ('rom.image.mclk_build', t_mclk_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.pll_limits', t_pll_limits, 'rom s3 emu cleanroom clean'),
     ('rom.image.cr68_build', t_cr68_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.sra7_build', t_sra7_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),

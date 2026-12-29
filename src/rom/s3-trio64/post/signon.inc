@@ -126,7 +126,7 @@ signon_memory:
 
 ; signon_mclk: the memory clock read back from SR10/SR11, in MHz with one decimal:
 ; 14.31818 MHz x (M + 2) / ((N + 2) x 2^R), M = SR11 bits 6-0, N = SR10 bits 4-0,
-; R = SR10 bits 6-5 (PLL-1; T32/64 9.1), rounded to 0.1 MHz.
+; R = SR10 bits 6-5 (PLL-3; T32/64 9.1), rounded to 0.1 MHz.
 signon_mclk:
         mov si, s_at
         call puts

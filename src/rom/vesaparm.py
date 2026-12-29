@@ -153,7 +153,9 @@ import chips  # noqa: E402
 import vgaparm  # noqa: E402
 
 OUT = (os.path.join('vga', 'vbe', 'vesamodes.inc'), os.path.join('s3-trio64', 'vbe', 'vesaregs.inc'))   # under src/rom
-FREF = 14.31818                         # MHz, PLL-1
+FREF = 14.31818                         # MHz, PLL-3
+VCO_MIN = 134.998                       # MHz: 135 MHz, a valid VCO (PLL-3: both limits belong to the range), as
+                                        #   FREF gives it: M = 64 with N = 5 comes to 134.99998
 MCLK_DEFAULT = FREF * (0x28 + 2) / ((1 + 2) << 2)   # 50.11 MHz, SR10 41h / SR11 28h (build.py MCLK_DEFAULT)
 CLK_LIMIT = {0: 80.0, 1: 135.0, 3: 80.0, 5: 80.0, 13: 50.0}     # CR67 colour mode -> MHz (CLK-1)
 ENTRY = 9                               # MCLKs of an entry cycle, the slowest of T32/64 7.4 ("6-9 MCLKs", T64-MEM-8)
@@ -231,13 +233,13 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
 
 def pll(f: float) -> tuple[int, int, int, float]:
     """MODE-119: (M, N, R, MHz) for f MHz: R with 135 <= 2^R f <= 270, then the first N whose
-    rounded M is 1-127 with the VCO in 135-270 MHz and the output within 0.5 %."""
+    rounded M is 1-127 with the VCO in 135-270 MHz (VCO_MIN) and the output within 0.5 %."""
     r = next(r for r in range(4) if 135.0 <= f * (1 << r) <= 270.0)
     for n in range(1, 32):
         m = round(f * (n + 2) * (1 << r) / FREF) - 2
         vco = FREF * (m + 2) / (n + 2)
         out = vco / (1 << r)
-        if 1 <= m <= 127 and 135.0 <= vco <= 270.0 and abs(out - f) <= f * 0.005:
+        if 1 <= m <= 127 and VCO_MIN <= vco <= 270.0 and abs(out - f) <= f * 0.005:
             return m, n, r, out
     raise ValueError('no PLL setting for %.3f MHz' % f)
 

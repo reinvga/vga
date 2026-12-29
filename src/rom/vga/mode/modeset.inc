@@ -122,7 +122,7 @@ program_mode:
         test byte [BDA_VIDEO_CTL], VIDEO_CTL_KEEP_MEM
         jnz .keep
         call clear_buffer       ; B00-5
-.keep:  call mode_bda           ; B00-17 to B00-19
+.keep:  call mode_bda           ; B00-17, B00-19, B00-27
         call font_overrides     ; the character set overrides (B00-15, B00-16; vga/font/fontload.inc)
         call pal_profile        ; the user palette profile (B00-13; vga/palette/modepal.inc)
         mov al, 0x01            ; screen on: SR01 from the entry (B00-8)

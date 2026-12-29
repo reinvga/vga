@@ -25,7 +25,7 @@
 ; PM-SYNC); the chip's keys and the index registers come back as found (CONV-8, CONV-9).
 ;
 ; The state lasts until 4F10h BL=01h sets another, a 4F04h restore of a state saved before it, or
-; POST (VBE-135, decision PM-LASTS): no mode set writes the syncs' register (MODE-150; SR0D on the
+; POST (VBE-135, decision PM-LASTS): no mode set writes the syncs' register (MODE-177; SR0D on the
 ; S3 Trio64), nor AH=12h BL=36h, AH=11h
 ; or AX=1C02h. A program that wants the picture back after a mode set calls 4F10h BL=01h with BH
 ; = 00h. In ROM 0.9.16 and 0.9.17 every mode set ran the syncs again (issue #365).

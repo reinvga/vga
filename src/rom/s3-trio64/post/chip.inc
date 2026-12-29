@@ -53,7 +53,9 @@
 ; (28 November 2026): four times the DRAM's longest, and room for the chip, the Trio64V+ above
 ; all, to come up after reset; neither data book gives a time for that. 4800 counts of channel
 ; 0 last at least 2 ms whether it counts by 1 or by 2 (pit_delay, vga/hw/timer.inc). Every call
-; waits: it costs 2 to 4 ms and no flag is needed to skip it.
+; waits: it costs 2 to 4 ms and no flag is needed to skip it. So a warm start, after which the DRAM
+; may have gone more than 8 ms without a refresh, gets the pause of at least 200 us before the
+; eight refresh cycles too, which POST-65 asks for then (dram_init, s3-trio64/post/memsize.inc).
 ; ---------------------------------------------------------------------------
 POWER_UP_PAUSE equ 4800         ; PIT counts: at least 2 ms in mode 2 or 3 (2386 PIT clocks)
 
@@ -182,7 +184,7 @@ post_pci:
 ; build.py passes it as BOARD_CR68 (make bench-roms, make profile-rom). By read-modify-write: bits
 ; 7-4 (monitor information, memory data bus size, T64-MEM-6) and CR37 keep the strapping, as POST-18
 ; must. It comes before post_mclk and mem_size, so the memory runs the MCLK POST loads with it
-; (POST-23) and is sized with it; no mode set writes CR68 (MODE-150). Without the define nothing
+; (POST-23) and is sized with it; no mode set writes CR68 (MODE-177). Without the define nothing
 ; writes CR68. Clobbers: AX, BL.
 ; ---------------------------------------------------------------------------
 post_linear:
@@ -197,7 +199,7 @@ post_linear:
 ; ---------------------------------------------------------------------------
 ; post_mclk: the memory clock (MCLK), loaded at every POST (POST-21 to POST-27; T32/64 9.1 "Clock
 ; Synthesis", 9.2 "Clock Reprogramming", SR10, SR11, SR15).
-; MCLK = 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1). The MCLK is a build input (POST-23):
+; MCLK = 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-3). The MCLK is a build input (POST-23):
 ; build.py --mclk (make MCLK=, 50 to 60 MHz) computes the nearest PLL setting and passes it as
 ; MCLK_SR10/MCLK_SR11. The default of both images, 41h/28h (N = 1, R = 2, M = 40), gives 50.11 MHz,
 ; POST-23's default input of 50 MHz (decision MCLK-50, 15 December 2026, the answer to
@@ -214,7 +216,7 @@ post_linear:
 ;      loaded now: MISC selects a fixed clock. With SR15 bit 1 = 1 any later MISC write with clock
 ;      select 11b loads SR12/SR13 into the DCLK PLL (T64-PLL-1, POST-24). The cards read 00h/00h
 ;      there after our POST (every card run with our ROM before issue #320), an invalid setting
-;      (N = 0, PLL-2; a VCO of about 14 MHz), and the Hercules Terminator 64's PLL stopped on it
+;      (N = 0, PLL-4; a VCO of about 14 MHz), and the Hercules Terminator 64's PLL stopped on it
 ;      when a mode set wrote MISC before SR12 and SR13 slowly enough (single-stepped by VGALOG
 ;      /T), and started only at the next POST (issue #320, as #182). The mode set now writes them
 ;      before MISC (MODE-121, load_dclk in s3-trio64/mode/s3regs.inc); these values keep any other
@@ -232,7 +234,7 @@ post_linear:
 ; ---------------------------------------------------------------------------
 MCLK_PAUSE equ 600              ; PIT counts: at least 250 us in mode 3, 500 us in mode 2
 DCLK_POST_SR12 equ 0x61         ; SR12: N = 1, R = 3 (step 3)
-DCLK_POST_SR13 equ 0x28         ; SR13: M = 40: 25.057 MHz, VCO 200.5 MHz (MODE-119, PLL-1)
+DCLK_POST_SR13 equ 0x28         ; SR13: M = 40: 25.057 MHz, VCO 200.5 MHz (MODE-119, PLL-3)
 %ifndef MCLK_SR10
 %define MCLK_SR10 0x41          ; 50.11 MHz (POST-23, the build.py default)
 %define MCLK_SR11 0x28

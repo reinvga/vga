@@ -786,7 +786,7 @@ compat_run:
         ret
 
 ; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h (T64-REG-1: T32/64 data
-; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-4).
+; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-5).
 unlock: push ax
         push dx
         mov dx,0x3C4
@@ -872,7 +872,7 @@ t_chip: mov dx,s_chip
         ret
 
 ; ---------------- POST state: MCLK vs the datasheet PLL rules, memory type ----------------
-; SR10/SR11 set MCLK from the reference clock and the M, N and R fields (PLL-1, PLL-2).
+; SR10/SR11 set MCLK from the reference clock and the M, N and R fields (PLL-3, PLL-4).
 ; Project test policy: FAIL if the calculated VCO is outside 135 MHz to [mvcomax].
 ; WARN 01 for a reserved SR10 bit 7 or an N/M field below the documented range.
 ; WARN 02 for MCLK above [mclkmax] for the chip and strapped memory type (MEM-1, V2-MEM-1).
@@ -1143,7 +1143,7 @@ plst6a: dw 0x0601, 0x0E00, 0x0000, 0x2463, 0,  99, 0,  36, 1
 ;           command loop is not in the time: the 32 row fills of 256 pixels used before took the
 ;           engine less time each than the loop that gave them, which timed the CPU (issue #493).
 ; Each line: MCLKs a pixel = PIT counts x MCLK / (1193.182 kHz x the pixels), then the time of the
-; best of 3 runs (the shortest) and the MCLK from SR10/SR11 (PLL-1, as t_post). The column time
+; best of 3 runs (the shortest) and the MCLK from SR10/SR11 (PLL-3, as t_post). The column time
 ; includes the 32 commands' register writes; the next command goes into the FIFO while one runs (5
 ; slots free, 9AE8h bit 3 = 0, T32/64 18 GP_STAT), so only the first one's and the last idle read
 ; are not hidden. The row time starts at its one command, with the other registers written before.
@@ -1469,8 +1469,8 @@ efvlog: cmp byte [vflag],1
         jmp .t
 .tr:    ret
 
-; mclkrd: EAX = MCLK (kHz) from SR10/SR11: VCO = 14318 x (M+2) / (N+2), MCLK = VCO / 2^R (PLL-1,
-; PLL-2; as t_post). The S3 registers unlocked. Keeps the other registers.
+; mclkrd: EAX = MCLK (kHz) from SR10/SR11: VCO = 14318 x (M+2) / (N+2), MCLK = VCO / 2^R (PLL-3,
+; PLL-4; as t_post). The S3 registers unlocked. Keeps the other registers.
 mclkrd: push bx
         push cx
         push edx
@@ -1509,7 +1509,7 @@ efregs: dw ENG_MULTI,0x1000, ENG_MULTI,0x2000, ENG_MULTI,0x3FFF, ENG_MULTI,0x4FF
 post_tests:
         call memabove                   ; the memory size POST found (issue #331)
         call unlock
-; MCLK PLL check: FAIL 01 for a VCO outside [vcodsmin] to [mvcomax] (PLL-1, PLL-2).
+; MCLK PLL check: FAIL 01 for a VCO outside [vcodsmin] to [mvcomax] (PLL-3, PLL-4).
 ; WARN 01 for SR10 bit 7 set or N/M below the specified field ranges.
 ; WARN 02 for MCLK above the chip and memory rating (MEM-1, V2-MEM-1); INFO instead, with
 ; ' board max 70000', for an MCLK inside a board policy (mclkbrd) when nothing else warns or fails.
@@ -3083,7 +3083,7 @@ s3m4_one:
 ; CONV-3 (b)). A "should": a BIOS without the number (4F02h not 004Fh) is a WARN, a wrong set a FAIL.
 ; 4F03h afterwards must return the VESA number of the mode set (0101h, 0103h: S3M-7 as amended by
 ; decision S3-2XX-2, the answer to Q-2026-12-05-1, issue #369: the state after 0201h equals the
-; state after 0101h and MODE-150 leaves no register to record the difference, so 4F03h follows
+; state after 0101h and MODE-177 leaves no register to record the difference, so 4F03h follows
 ; VBE-48). The S3 number itself (0201h, 0203h, the rule before the amendment) is a WARN. The next
 ; number ([s3n] + 1: 0202h, 0204h) must be refused with nothing changed (S3M-7: every other number
 ; from 0200h to 02FFh gives 014Fh; VBE-30, VBE-41).
@@ -4359,8 +4359,8 @@ dmttab: DMT  640, 350,  832, 445,  64, 0        ; 85 Hz
 ; CR67 colour mode fits the bpp, packed 24 bpp needs SR0B 7xh, clock doubling (CR67 mode 1) needs
 ; SR18 bit 7 and SR15 bit 4 or 6 and nothing else may use SR18 bit 7, DCLK VCO in the datasheet range
 ; [vcodsmin]-[vcomax] (fail 200): 135-340 MHz on the Trio64V2 (section 3.6 raises the maximum, the
-; minimum stays the Trio64V+ one; PLL-1, V2-PLL-1), 135-270 MHz on the Trio32/64/V+ (section 9.1), the
-; PLL N and M values at least 1 (section 9.1, PLL-2, printed as 'PLL N=0' and 'PLL M=0'), clock
+; minimum stays the Trio64V+ one; PLL-3, V2-PLL-1), 135-270 MHz on the Trio32/64/V+ (section 9.1), the
+; PLL N and M values at least 1 (section 9.1, PLL-4, printed as 'PLL N=0' and 'PLL M=0'), clock
 ; doubling never with the Streams Processor active (CLK-4), packed 24 bpp (mode 12, CLK-2) either by
 ; CR67 = 0111b or by SRB bits 7-4 = 0111b with SRB bit 3 = 1 and CR67 = 0000b, and not on a Trio64
 ; (the Trio32/Trio64 book: Trio32 only) and, on the Trio64V2, no reserved R code
@@ -4543,16 +4543,16 @@ dschk:  call rdall
         FAILB 0x200
         PS 'PLL R code '
 .rc:    call dmasks
-        test [q_rs12],bl                ; datasheet: N at least 1 (PLL-2)
+        test [q_rs12],bl                ; datasheet: N at least 1 (PLL-4)
         jnz .n0
         FAILB 0x200
         PS 'PLL N=0 '
 .n0:    call dmasks
-        test [q_rs13],bh                ; and M at least 1 (PLL-2)
+        test [q_rs13],bh                ; and M at least 1 (PLL-4)
         jnz .n1
         FAILB 0x200
         PS 'PLL M=0 '
-.n1:    mov eax,[vco]                   ; the datasheet VCO range (src/tools/common/chip.inc, PLL-1, V2-PLL-1)
+.n1:    mov eax,[vco]                   ; the datasheet VCO range (src/tools/common/chip.inc, PLL-3, V2-PLL-1)
         cmp eax,[vcodsmin]
         jb .vb
         cmp eax,[vcomax]
@@ -5027,12 +5027,12 @@ predict:                                ; -> AX = Hz*10 (0 = unknown), [csel], [
 ; of 4F00h (text too) and every rate its 4F14h BH=02h list gives: the rate set with 4F14h BH=00h, the
 ; mode with 4F02h, then SR12/SR13 read back. Fail bits:
 ;   1 VCO outside the datasheet range [vcodsmin]-[vcomax] (135-270 MHz, 135-340 MHz on the Trio64V2;
-;     PLL-1, V2-PLL-1), 2 the refresh registers CR41, CR52, CR6B not as before afterwards (they are
-;     written back directly), 4 PLL code outside the datasheet: N = 0 or M = 0 (PLL-2), or on the
+;     PLL-3, V2-PLL-1), 2 the refresh registers CR41, CR52, CR6B not as before afterwards (they are
+;     written back directly), 4 PLL code outside the datasheet: N = 0 or M = 0 (PLL-4), or on the
 ;     Trio64V2 a reserved R code in SR12 bits 7-5 (only 100b of the codes with bit 7 set is defined,
 ;     V2-PLL-3)
 ; warn bits: 8 VCO inside the datasheet range but below [vcomin] ([vcomin] = [vcodsmin] = 135 MHz on
-;   every chip, so never; the books word the range as 'should', PLL-1/V2-PLL-2)
+;   every chip, so never; the books word the range as 'should', PLL-3/V2-PLL-2)
 ; The first bad or warned rates are listed as mode@Hz.
 ;   INFO when the BIOS has no 4F14h (BL=00h returns AL other than 4Fh)
 ; The monitor sees every rate of every mode (up to 85 Hz at 1280x1024); an LCD may show out of range.
@@ -5123,7 +5123,7 @@ tvco:   TB C_S3,'DCLK VCO at every refresh rate'
         pop bx
         mov al,bh                       ; AL = SR12 (N, R), AH = SR13 (M)
         call dmasks
-        test al,bl                      ; N = 0 or M = 0 (PLL-2)
+        test al,bl                      ; N = 0 or M = 0 (PLL-4)
         jz .pc
         test ah,bh
         jz .pc
@@ -5727,7 +5727,7 @@ dpllcalc:
         pop ebx
         ret
 
-; dmasks: BL, BH = the bits of N in SR12 and of M in SR13 on [chip] (PLL-2, AV-PLL-1). Keeps the rest
+; dmasks: BL, BH = the bits of N in SR12 and of M in SR13 on [chip] (PLL-4, AV-PLL-1). Keeps the rest
 ; except flags.
 dmasks: mov bx,0x7F1F
         cmp byte [chip],CHIP_AV

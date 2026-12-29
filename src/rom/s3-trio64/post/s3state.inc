@@ -143,7 +143,7 @@ post_streams:
 ; VBE-110, decision DDC-LPB-1). Takes POST-50 (g)'s place: SRD bit 1 = 1, not 0. While SRD bit 1 = 1
 ; the DDC clock pin may not follow MMFF20 (VP-DDC-2, open question 21), so 4F15h clears bits 1-0 for
 ; its transfer and puts them back (VBE-131, s3-trio64/765/ddcserial.inc); no mode set writes SRD
-; (MODE-150), and 4F10h keeps bits 3-0 (s3-trio64/vbe/pm.inc). On a chip that is not a Trio64V+
+; (MODE-177), and 4F10h keeps bits 3-0 (s3-trio64/vbe/pm.inc). On a chip that is not a Trio64V+
 ; (ext_chip_match, s3-trio64/post/chip.inc; the image may boot on a Trio64, which shares its PCI ID)
 ; SRD stays 00h: there bit 0 = 1 would force the 32-bit PD bus (POST-36e, T32/64 10.2).
 ; In: the S3 registers unlocked (SR08 = 06h). Clobbers: AX, BL.

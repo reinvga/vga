@@ -221,7 +221,7 @@ every chip but the Trio64V2:
   Windows 98 SE S3 driver asks for 8201h before 8101h, spec A CONV-3 (b)): against 4F02h 0101h and
   0103h. 4F03h afterwards must return the VESA number, 0101h or 0103h: S3M-7 as amended by decision
   S3-2XX-2, the answer to Q-2026-12-05-1 (issue #369; the state after 0201h equals the state after
-  0101h, and MODE-150 leaves no register to record the difference). Warn bits: 1 4F02h refused the
+  0101h, and MODE-177 leaves no register to record the difference). Warn bits: 1 4F02h refused the
   number (a BIOS without it; the others but 20 not tested), 2 4F03h returned the number set, 0201h or
   0203h (S3M-7 before the amendment), instead of the VESA number. Fail bits: 2 registers or
   0040:0049h differ, 4 4F01h with the number not 004Fh or its block not that of the VESA mode, 8 the

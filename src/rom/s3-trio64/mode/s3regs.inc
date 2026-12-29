@@ -7,8 +7,8 @@
 ; Routines: chip_mode_prepare (load_engine, load_dclk), chip_mode_ext (hooks of vga/hooks.inc);
 ; the tables mode_vga_cr, mode_vga_sr, mode_enh_cr, mode_enh_sr. No mode set writes the Trio64V+ streams FIFO register MM81EC: POST does
 ; (post_streams in s3-trio64/post/s3state.inc; issue #372). CR66 is written by a VGA mode set on the
-; Trio64V+ alone, bit 0 (load_engine; MODE-163, VP-REG-1, issue #500): MODE-150 lists CR66 among the
-; registers no mode set writes, and MODE-163, the later and narrower rule, takes bit 0 out of it.
+; Trio64V+ alone, bit 0 (load_engine; MODE-163, VP-REG-1, issue #500): MODE-177 lists CR66 among the
+; registers no mode set writes, except that bit in a VGA mode set there.
 
 ; chip_mode_prepare: the mode set's first chip steps, before MISC and the standard registers:
 ; the engine's mode (load_engine) and a VESA mode's pixel clock (load_dclk). In: DS = 0040h, the
@@ -174,7 +174,7 @@ ext_row:
 ;     13h +39-44 %). POST sets it (post_sr, s3-trio64/post/s3state.inc), at every MCLK, as POST-20
 ;     and POST-36c ask (decision SRA7-ALL, owner, 18 December
 ;     2026: with the bit 0 at 59.96 MHz the VI-941B showed pixel errors under Windows that the bit
-;     cured, issue #463; build.py SRA7_DEFAULT). A mode set never writes SRA (MODE-150, issue #365;
+;     cured, issue #463; build.py SRA7_DEFAULT). A mode set never writes SRA (MODE-177, issue #365;
 ;     from ROM 0.8.9 to 0.9.17 both tables wrote bit 7), so a value a driver left there stays.
 ;     SR15 bit 7, its pair for linear addressing, stays 0 (POST-25): the ROM has no linear window.
 ;   Both on: 16- and 32-bit writes faster than with either alone in every standard mode; 8-bit
@@ -218,7 +218,7 @@ mode_vga_sr:
         db 0x15, 0x71, 0x02     ; SR15 bits 6, 5, 4, 0 = 0, bit 1 = 1 (MODE-145)
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-145)
         db 0x0B, 0xF8, 0x00     ; SRB bits 7-3 = 0 (MODE-145)
-        db 0xFF                 ; not SRA or SRD (MODE-150): POST's values, a driver's, or the
+        db 0xFF                 ; not SRA or SRD (MODE-177): POST's values, a driver's, or the
                                 ;   power state 4F10h set stay (VBE-135; issue #365)
 
 ; The S3 registers every packed and direct colour VESA mode shares (spec B MODE-104 to MODE-136;
@@ -258,5 +258,5 @@ mode_enh_cr:
 mode_enh_sr:
         db 0x18, 0x80, 0x00     ; SR18 bit 7 = 0: no clock doubling (MODE-122; 107h sets it again)
         db 0x0B, 0xFF, 0x00     ; SRB = 00h (MODE-123)
-        db 0xFF                 ; not SRA or SRD, as in the VGA table above (MODE-150)
+        db 0xFF                 ; not SRA or SRD, as in the VGA table above (MODE-177)
 section .text

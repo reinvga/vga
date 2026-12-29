@@ -304,7 +304,7 @@ def t_ddcread(c: Ctx) -> str:
 
 def mclk_khz(sr10: int, sr11: int) -> int:
     """The MCLK in kHz of an SR10/SR11 pair by the tools' integer formula (pll.inc, VALIDATE pllcalc,
-    PLL-1): (14318 x (M + 2) / (N + 2)) >> R."""
+    PLL-3): (14318 x (M + 2) / (N + 2)) >> R."""
     n, r, m = sr10 & 0x1F, (sr10 >> 5) & 3, sr11 & 0x7F
     return (14318 * (m + 2) // (n + 2)) >> r
 
