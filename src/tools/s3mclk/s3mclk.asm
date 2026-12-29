@@ -6,7 +6,7 @@
 ; without the underscore, since 21 December 2026 (owner).
 ; The chip is identified by its PCI ID (5333:[chipdev], public PCI ID database) with the
 ; match groups below: 5333:8811 is one match, Trio64/Trio64V+; 5333:8901 is the Trio64V2,
-; DX and GX as its matches; 5333:8814 the Trio64UV+.
+; DX and GX as its matches; 5333:8814 the Trio64UV+; 5333:8812 the Aurora64V+; 5333:5631 the ViRGE.
 ;
 ; Purpose
 ;   A bench utility, not a BIOS test: it prints no PASS/FAIL result lines (the test tool rules of
@@ -23,9 +23,14 @@
 ;   clock in the Trio64V+ feature list (MEM-1). This floor is the tool's choice: the data books'
 ;   timing tables give only a 100 ns maximum cycle, a 10 MHz minimum. The high end is
 ;   the chip's datasheet MCLK maximum (MEM-1, V2-MEM-1): 60 MHz on the Trio32, Trio64 and Trio64V+,
-;   66.67 MHz on the Trio64UV+, on the Trio64V2 60 MHz for 1-cycle EDO and 66.67 MHz for the other
+;   66.67 MHz on the Trio64UV+, 50 MHz on the Aurora64V+ (AV-MEM-1; below the lowest pair, so the
+;   range line reads "up to 50.000 MHz" and /S and /T always ask), on the Trio64V2 60 MHz for 1-cycle EDO and 66.67 MHz for the other
 ;   strapped memory types (CR36 bits 3-2). On the Trio64 the 70 MHz board policy (T64-MEM-7) is
-;   not used here. The cap is that maximum plus 25 percent: 60 MHz gives 75 MHz, 66.67 MHz gives
+;   not used here. On the Aurora64V+ SR27 bits 3-2 divide the clock after the PLL by 1 to 4 and bits 1-0
+;   select its source (AV-CLK-1): the report applies the divider, and with a divider of 2 /S and /T load
+;   the PLL at twice the clock (R one lower, the same VCO) and leave SR27 as found. With a divider of 3
+;   or 4, or a source other than the MCLK PLL, /S and /T refuse.
+;   The cap is that maximum plus 25 percent: 60 MHz gives 75 MHz, 66.67 MHz gives
 ;   83.333 MHz. Trio3D and Trio3D/2X have no datasheet maximum in this tree: /S and /T refuse.
 ;
 ; Output without a switch (also the start of /S and /T)
@@ -116,6 +121,7 @@ cpu 386
 FLOOR_KHZ equ 50113
 BOOK60    equ 60000
 BOOK67    equ 66667
+BOOK50    equ 50000                       ; Aurora64V+ (AV-MEM-1): just below FLOOR_KHZ
 PSTEP_KHZ equ 100                       ; /P: the smallest step, 0.1 MHz
 
 start:  cld
@@ -158,6 +164,8 @@ start:  cld
         int 0x21
 .test:  cmp byte [nobook],1
         je nodata
+        cmp byte [nosr27],1
+        je badsr27
         call choose_start
         jc toohigh
         call confirm
@@ -385,7 +393,25 @@ read_clocks:
         mov al,0x15
         call rdsr
         mov [post15],al
-        ret
+        cmp byte [chip],CHIP_AV         ; SR27 is an Aurora64V+ register (AV-CLK-1)
+        jne .r
+        mov al,0x27
+        call rdsr
+        mov [post27],al
+        test al,1                       ; IMCLK source: 01b DCLK, 11b SCLK; 00b and 10b the MCLK PLL
+        jz .d
+        mov byte [nopll],1
+        mov byte [nosr27],1
+.d:     shr al,2
+        and al,3
+        inc al
+        mov [mdiv],al
+        cmp al,2
+        jb .r
+        mov byte [rsub],0x20            ; divided by 2: the pairs of pll.inc with R one lower. R is 1
+        je .r                           ; or 2 in every pair, so it stays 0 or more
+        mov byte [nosr27],1             ; by 3 or 4: no pair for every clock
+.r:     ret
 
 ; CR36, with the CRTC index and the lock bytes put back. Byte I/O only.
 read_cr36:
@@ -468,10 +494,18 @@ choose_book:
         cmp byte [chip],CHIP_T3D2X
         je .no
         cmp byte [chip],CHIP_T64UVP
-        jne .v2
+        jne .av
         mov dword [book],BOOK67
         jmp .cap
-.v2:    cmp byte [chip],CHIP_T64V2
+.av:    cmp byte [chip],CHIP_AV
+        jne .v2
+        mov dword [book],BOOK50
+        jmp .cap
+.v2:    cmp byte [chip],CHIP_VIRGE      ; ViRGE: 50 MHz with either EDO type (VG-MEM-1)
+        jne .v2a
+        mov dword [book],BOOK50
+        jmp .cap
+.v2a:   cmp byte [chip],CHIP_T64V2
         jne .cap
         test byte [cr36],0x0C           ; 00b is 1-cycle EDO, 60 MHz; the others 66.67
         jz .cap
@@ -573,20 +607,45 @@ line_clock:
         call lstr
         mov bl,[post10]
         mov bh,[post11]
+        cmp byte [nopll],1
+        je .src
         call pll_khz
         call pmhz
-        call lend
+        cmp byte [mdiv],1
+        je .e
+        mov si,s_div1                   ; " (PLL 100.226 MHz / 2, SR27=04)"
+        call lstr
+        call pll_raw
+        call pmhz
+        mov si,s_div2
+        call lstr
+        mov al,[mdiv]
+        add al,'0'
+        call lc
+        mov si,s_div3
+        jmp .s27
+.src:   mov si,s_nopll                  ; "not from the MCLK PLL (SR27=05)"
+.s27:   call lstr
+        mov al,[post27]
+        call phex2
+        mov al,')'
+        call lc
+.e:     call lend
         ret
 
-; The range: the lowest pair to the datasheet maximum, on two lines.
+; The range: the lowest pair to the datasheet maximum, on two lines. When the maximum is below the
+; lowest pair (Aurora64V+, 50 MHz) there is no range: "The datasheet supports up to 50.000 MHz".
 line_book:
         call lbegin
+        mov si,s_bookup
+        cmp dword [book],FLOOR_KHZ
+        jb .up
         mov si,s_book1
         call lstr
         mov eax,FLOOR_KHZ
         call pmhz
         mov si,s_book2
-        call lstr
+.up:    call lstr
         mov eax,[book]
         call pmhz
         mov si,s_book3
@@ -637,6 +696,13 @@ size_si:
         shl bx,1
         cmp byte [chip],CHIP_T64UVP
         je .uv
+        cmp byte [chip],CHIP_VIRGE      ; ViRGE: 2 and 4 MB only (VG-MEM-3)
+        jne .st
+        mov ax,[vgkb+bx]
+        mov [szkb],ax
+        mov si,[vgtab+bx]
+        ret
+.st:
         mov ax,[szkb64+bx]
         mov [szkb],ax
         mov si,[sztab+bx]
@@ -656,13 +722,19 @@ type_si:
         je .t
         cmp byte [chip],CHIP_T32
         je .t
+        cmp byte [chip],CHIP_AV         ; the Aurora64V+ strap table is the Trio64V+ one (AV 5-1)
+        je .vp
         cmp byte [chip],CHIP_T64VP
         jne .v
-        mov si,[typevp+bx]              ; 01b is reserved on the Trio64V+ (VP-MEM-3)
+.vp:    mov si,[typevp+bx]              ; 01b is reserved on the Trio64V+ (VP-MEM-3)
         ret
 .t:     mov si,[type64+bx]
         ret
-.v:     mov si,[typetab+bx]
+.v:     cmp byte [chip],CHIP_VIRGE      ; ViRGE: 01b and 11b reserved (VG-MEM-2)
+        jne .vt
+        mov si,[typevg+bx]
+        ret
+.vt:    mov si,[typetab+bx]
         ret
 
 ; AX = KB the test will walk. Prefer the VBE total (64 KB units); else the CR36 size.
@@ -850,6 +922,8 @@ ask:    cmp byte [yesall],1
 ; SR08 and the sequencer index as found.
 setclk: cmp byte [nobook],1
         je nodata
+        cmp byte [nosr27],1
+        je badsr27
         mov eax,[sreq]
         cmp eax,FLOOR_KHZ
         jae .ckcap
@@ -1254,8 +1328,21 @@ sra_restore:
         pop ax
 .x:     ret
 
-; BL = SR10, BH = SR11 -> EAX kHz. f = (14318 * (M+2) / (N+2)) >> R.
+; BL = SR10, BH = SR11 -> EAX kHz, the memory clock: pll_raw divided by [mdiv] (SR27 bits 3-2 on the
+; Aurora64V+, AV-CLK-1; 1 on the other chips). Keeps every other register.
 pll_khz:
+        call pll_raw
+        push ecx
+        push edx
+        movzx ecx,byte [mdiv]
+        xor edx,edx
+        div ecx
+        pop edx
+        pop ecx
+        ret
+
+; BL = SR10, BH = SR11 -> EAX kHz, the PLL output. f = (14318 * (M+2) / (N+2)) >> R.
+pll_raw:
         push ecx
         push edx
         movzx eax,bh
@@ -1811,7 +1898,8 @@ find_le:
         pop ecx
         ret
 
-; BX = index -> EAX kHz, DL = SR10, DH = SR11. Keeps BX.
+; BX = index -> EAX kHz (the memory clock), DL = SR10, DH = SR11 (for the PLL output [mdiv] times the
+; clock, [mdiv] = 1 or 2: [rsub]). Keeps BX.
 entry:  push bx
         movzx eax,bx
         imul eax,eax,6
@@ -1819,6 +1907,7 @@ entry:  push bx
         add si,ax
         mov eax,[si]
         mov dl,[si+4]
+        sub dl,[rsub]
         mov dh,[si+5]
         pop bx
         ret
@@ -1837,6 +1926,19 @@ nochip: call lbegin
 nodata: call relock
         call lbegin
         mov si,s_nodat2
+        call lstr
+        call lend
+        mov ax,0x4C01
+        int 0x21
+
+badsr27:                                ; /S or /T with a divider or source they cannot use (AV-CLK-1)
+        call relock
+        call lbegin
+        mov si,s_bad27
+        call lstr
+        mov al,[post27]
+        call phex2
+        mov si,s_bad27b
         call lstr
         call lend
         mov ax,0x4C01
@@ -2058,6 +2160,11 @@ cridx   db 0
 cr38    db 0
 cr39    db 0
 cr36    db 0
+post27  db 0                    ; SR27 as found (Aurora64V+ only)
+mdiv    db 1                    ; the divider after the MCLK PLL (SR27 bits 3-2, plus 1)
+rsub    db 0                    ; taken off SR10 of a pll.inc pair: 20h (R - 1) when [mdiv] is 2
+nopll   db 0                    ; 1: the memory clock does not come from the MCLK PLL (SR27 bit 0)
+nosr27  db 0                    ; 1: /S and /T refuse (SR27)
 cur10   db 0
 cur11   db 0
 prv10   db 0
@@ -2085,8 +2192,9 @@ s_title db 'S3MCLK ',VERSION,0
 s_chip  db 'Chip:         ',0
 s_pci   db '5333:',0
 ; match groups by [chip] (CHIP_*), keyed by the PCI device ID chipfind searched: 8811h one
-; match Trio64/Trio64V+, 8901h the Trio64V2 with DX and GX, 8814h the Trio64UV+
-chipgroup dw s_gnone, s_g32, s_g64vp, s_g64vp, s_gv2, s_guvp, s_g3d, s_g3d2x
+; match Trio64/Trio64V+, 8901h the Trio64V2 with DX and GX, 8814h the Trio64UV+, 8812h the Aurora64V+,
+; 5631h the ViRGE
+chipgroup dw s_gnone, s_g32, s_g64vp, s_g64vp, s_gv2, s_guvp, s_g3d, s_g3d2x, s_gav, s_gvg
 s_gnone db 'unknown','$'
 s_g32   db 'Trio32','$'
 s_g64vp db 'Trio64/Trio64V+','$'
@@ -2094,11 +2202,14 @@ s_gv2   db 'Trio64V2/DX/GX','$'
 s_guvp  db 'Trio64UV+','$'
 s_g3d   db 'Trio3D','$'
 s_g3d2x db 'Trio3D/2X','$'
+s_gav   db 'Aurora64V+','$'
+s_gvg   db 'ViRGE','$'
 s_na    db 'not found (CR2D-CR30 ',0
 s_mem   db 'Memory:       ',0
 s_clock db 'Memory clock: ',0
 s_book1 db 'The datasheet supports ',0
 s_book2 db ' to ',0
+s_bookup db 'The datasheet supports up to ',0
 s_book3 db ' on this chip; the memory',0
 s_book4 db 'speed and the hardware determine what you can get.',0
 s_mb    db ' MB',0
@@ -2157,6 +2268,12 @@ s_setbd2 db '; the clock found at the start was put back',0
 s_nomode db 'Mode 101h was not set; the clock was not changed',0
 s_nomem db 'No video memory to test',0
 s_nodata db 'No datasheet MCLK maximum for this chip in S3MCLK',0
+s_div1  db ' (PLL ',0
+s_div2  db ' / ',0
+s_div3  db ', SR27=',0
+s_nopll db 'not from the MCLK PLL (SR27=',0
+s_bad27 db 'ERROR: needs the MCLK PLL divided by 1 or 2 (SR27=',0
+s_bad27b db '); clock not changed',0
 s_nodat2 db 'ERROR: /S and /T need the datasheet maximum; the clock was not changed',0
 s_warn1 db 'S3MCLK /T changes the memory clock of this card. It programs the PLL from',13,10,0
 s_warn2 db ' up to ',0
@@ -2190,8 +2307,11 @@ s_edo   db 'EDO',0
 sztab   dw s_4, s_res, s_res, s_res, s_2, s_res, s_1, s_05
 uvtab   dw s_res, s_res, s_res, s_res, s_2, s_15, s_1, s_05
 szkb64  dw 4096, 0, 0, 0, 2048, 0, 1024, 512
+vgtab   dw s_4, s_res, s_res, s_res, s_2, s_res, s_res, s_res
+vgkb    dw 4096, 0, 0, 0, 2048, 0, 0, 0
 uvkb    dw 0, 0, 0, 0, 2048, 1536, 1024, 512
 typetab dw s_edo1, s_sgram, s_edo2, s_fpm
+typevg  dw s_edo1, s_res, s_edo2, s_res
 typevp  dw s_edo1, s_res, s_edo2, s_fpm
 type64  dw s_res, s_res, s_edo, s_fpm
 

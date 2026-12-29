@@ -26,7 +26,8 @@
 ;   D:I10> AX= BX= CX= DX= SI= DI= BP= DS= ES= FL=    INT 10h call, before (I10>2 = nested call)
 ;   D:I10< AX= BX= CX= DX= SI= DI= BP= DS= ES= FL= T= after; T = duration in PIT counts (decimal,
 ;                                     1 count = 0.838 us)
-;   D:REG MISC= FEAT=, SR00:, GR00:, CRxx:, AR00:, DAC:, BDA49:, BDA84:   register dump
+;   D:REG MISC= FEAT=, SR00:, SR20: to SR60: (Aurora64V+), GR00:, CRxx:,
+;         AR00:, DAC:, BDA49:, BDA84:   register dump
 ;   D:FRM n=  c c c ...               PIT counts per frame of a refresh measurement (decimal)
 ;   D:MEM a= exp= got=                a memory mismatch (address, expected, read)
 ;   D:VRS pat= err= or= lanes=        S3TESTS VRAM test, one per pattern: errors (decimal), the OR of
@@ -798,6 +799,40 @@ vregs:  cmp byte [cs:vflag],1
         mov cx,32
         call .idx
         call vnl
+        mov dx,[cs:vcrt]                ; Aurora64V+ (CR2D/CR2E = 88h 12h, AV-ID-1): SR20-SR6F; SR49, the
+        mov al,0x2D                     ; icon colour stack, is not read (a read moves it)
+        out dx,al
+        inc dx
+        in al,dx
+        cmp al,0x88
+        jne .na
+        dec dx
+        mov al,0x2E
+        out dx,al
+        inc dx
+        in al,dx
+        cmp al,0x12
+        jne .na
+        mov ah,0x20
+.sl:    VS 'D:REG SR'
+        mov al,ah
+        call vhex2
+        mov al,':'
+        call vput
+        mov dx,0x3C4
+        mov cx,16
+        cmp ah,0x40
+        jne .s4
+        mov cx,9
+        call .idx
+        VS ' --'
+        inc ah
+        mov cx,6
+.s4:    call .idx
+        call vnl
+        cmp ah,0x70
+        jb .sl
+.na:
         VS 'D:REG GR00:'
         mov dx,0x3CE
         xor ah,ah

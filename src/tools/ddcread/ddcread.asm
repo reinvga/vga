@@ -3,7 +3,7 @@
 ;
 ; Purpose
 ;   Shows whether a monitor answers DDC2 on a board's DDC lines, and reads its EDID block 0, by driving
-;   the I2C transfer through the serial port register MMFF20 of a Trio64V+, Trio64V2 or Trio64UV+
+;   the I2C transfer through the serial port register MMFF20 of a Trio64V+, Trio64V2, Trio64UV+ or Aurora64V+
 ;   directly. No INT 10h call is made, so the answer does not depend on the BIOS on the card: it tells
 ;   whether the board's DDC lines reach the connector, and what a BIOS's 4F15h BL=01h should return.
 ;   On the Trio64V2 MMFF20 drives the chip's own SPCLK and SPD pins (V2-DDC-1); on the Trio64V+ it
@@ -175,6 +175,10 @@ start:  cld
         cmp al,CHIP_T64V2
         je .ok
         cmp al,CHIP_T64UVP
+        je .ok
+        cmp al,CHIP_AV                  ; Aurora64V+: MMFF20 as on the Trio64V+ (AV 13.4)
+        je .ok
+        cmp al,CHIP_VIRGE               ; ViRGE: MMFF20 in the same window (VG-DDC-1, VG-DDC-2)
         je .ok
         mov si,s_nomm
         call cpy
@@ -1017,7 +1021,7 @@ s_sum2  db ' of ',0
 s_sum3  db ' passes read an EDID',13,10,0
 s_bad   db 'DDCREAD ',VERSION,': bad argument. DDCREAD /H for help.',13,10,'$'
 s_help  db 'DDCREAD ',VERSION,' - reads a DDC2 monitor',39,'s EDID through the serial port register MMFF20',13,10
-        db 'of a Trio64V+, Trio64V2 or Trio64UV+, without a BIOS call. Passes: the MMIO window',13,10
+        db 'of a Trio64V+, V2, UV+ or Aurora64V+, without a BIOS call. Passes: the MMIO window',13,10
         db '(A000:FF20): as found, then with SR0D bits 1-0 cleared and CR5C bits 1-0 set (the DDC',13,10
         db 'setup), then variants that name the SR0D bit and the GOP pins a board needs; on the',13,10
         db 'Trio64V2 with CR6F bit 2 = 0 also the I/O port E8h or E2h.',13,10

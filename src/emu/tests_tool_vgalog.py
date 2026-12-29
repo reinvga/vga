@@ -64,6 +64,8 @@ def vgalog_info(c: Ctx, m: Machine, blk: bytes, what: str, tail: bytes = bytes(8
     cr36 = {1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram]
     if Machine.chip in ('trio64', 'trio32'):
         cr36 |= 0x0C if Machine.vram == 4 else 0x08
+    elif Machine.chip == 'uvplus':
+        cr36 |= 0x0C                                    # fast page, the reset default
     hardware = bytes(ids) + bytes([cr36, c.rom[2], m.r['seq'].get(0x10, 0), m.r['seq'].get(0x11, 0)])
     check(len(blk) == 32 and blk[:8] == hardware and blk[24:] == tail,
           '%s: unexpected chip, ROM-size, clock or window-function fields: %s' % (what, blk.hex(' ')))

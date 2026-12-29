@@ -28,6 +28,9 @@
 ; What is read
 ;   MISC (3CCh), FEAT (3CAh), PEL mask (3C6h), BIOS video mode (0040:0049), VBE mode (4F03h), BIOS tick
 ;   SR00-SR1F   with SR08 = 06h for the extended ones, SR08 restored (no Trio64-family card: SR00-SR04)
+;   SR20-SR6F   on the Aurora64V+ only (CR2D/CR2E = 88h 12h): clock control, paired registers, flat panel
+;               and power management (AV section 18). SR49 is not read (a read moves the icon colour
+;               stack) and shows as "--". The CRTC registers are the copy SR26 selects (AV-REG-1)
 ;   CR00-CRFF   (no Trio64-family card: CR00-CR18) with CR38 = 48h and CR39 = A5h, both restored; CR45, CR4A and CR4B are not read (a read
 ;               moves the hardware cursor colour stack) and show as "--", as do CRC5, CRCA and CRCB (the
 ;               same registers on the Trio32/Trio64, which decode CRTC index bits 6-0 only, #74).
@@ -75,6 +78,7 @@
 ;   (VGAREGSW: "VGAREGSW <version> [<label>] Win32", then "MISC=mm FEAT=ff PEL=pp TICK=tttttttt"
 ;   with the Windows tick count in ms, no MODE and no VBE)
 ;   SR00: 16 bytes, SR10: 16 bytes                     SR08 as found; "--" for registers not read
+;   SR20: ... SR60: 16 bytes each                      on the Aurora64V+ only
 ;   CR00: 16 bytes ... CRF0: 16 bytes                  CR38 and CR39 as found; "--" for registers not read
 ;   GR00: GR00 to GR08, 9 bytes
 ;   PCI00: 16 dwords, configuration 00h-3Ch            " n/a" when no Trio64-family card is found
@@ -275,7 +279,17 @@ snapshot:
         out dx,ax
         mov ax,0xA539
         out dx,ax
-        ; SR00-SR1F
+        ; SR00-SR1F, on the Aurora64V+ (CR2D/CR2E = 88h 12h, AV-ID-1) up to SR6F
+        mov byte [srend],0x20
+        mov al,0x2D
+        call rdcr
+        cmp ah,0x88
+        jne .sr0
+        mov al,0x2E
+        call rdcr
+        cmp ah,0x12
+        jne .sr0
+        mov byte [srend],0x70
 .sr0:   xor bl,bl
 .sr:    test bl,15
         jnz .sr1
@@ -290,6 +304,8 @@ snapshot:
         cmp bl,0x04                     ; SR00-SR04: every VGA
         jbe .srd
         cmp byte [chip],CHIP_NONE
+        je .srs
+        cmp bl,0x49                     ; the icon colour stack: a read moves it
         je .srs
 .srd:   mov dx,0x3C4
         mov al,bl
@@ -307,7 +323,7 @@ snapshot:
         test bl,15
         jnz .sr3
         call crlf
-.sr3:   cmp bl,0x20
+.sr3:   cmp bl,[srend]
         jb .sr
         ; CR00-CRFF
         xor bl,bl
@@ -396,7 +412,7 @@ snapshot:
         mov dx,0x3CE
         mov al,[gri]
         out dx,al
-        ; PCI configuration of the card (5333:8901, 8811 or 8814, src/tools/common/chip.inc)
+        ; PCI configuration of the card (5333:8901, 8811, 8812, 8814 or 5631, src/tools/common/chip.inc)
         mov si,s_pci
         call str
         cmp byte [chip],CHIP_NONE       ; chipfind ran at the start of the snapshot
@@ -633,6 +649,7 @@ cri     db 0
 cr38    db 0
 cr39    db 0
 sr08    db 0
+srend   db 0x20                         ; first SR index not read
 crtc    dw 0x3D4
 mflag   db 0
 mmok    db 0

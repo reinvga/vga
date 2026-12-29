@@ -5,6 +5,8 @@
 ; chipfind   finds the card through the PCI BIOS (INT 1Ah AX=B102h, vendor 5333h; the device IDs are
 ;            hardware facts of The PCI ID Repository, pci-ids.ucw.cz): 8901h Trio64V2/DX/GX, 8A13h
 ;            Trio3D/2X, 8904h Trio3D, 8814h Trio64UV+;
+;            8812h Aurora64V+ (AV-ID-1);
+;            5631h ViRGE (VG-ID-1: outside the Trio64 family, its own rules, the VG- rows);
 ;            8900h Trio64V2/DX ("86c755 [Trio 64V2/DX]" in The PCI ID Repository; no data book or
 ;            card of ours has one): the V2 limits, and CR6F bit 0 names DX or GX as on the 8901h;
 ;            8905h-890Fh Trio64V+ ("Trio 64V+ family" in The PCI ID Repository, no part number; no
@@ -44,6 +46,7 @@
 ;                     holds
 ;              732    Trio32            767   Trio64UV+          3D, 3D2X   Trio3D, Trio3D/2X (PCI 8904h,
 ;                     8A13h)
+;              M65    Aurora64V+        325   ViRGE
 ;              NONE   no chip that chipfind classifies (no S3 card, or an 8811h or 8813h it does not name)
 ;            CR2F 20h and 02h are card observations, as in S3TESTS's mclkbrd and the emulator's
 ;            CHIP_CR2F. Keeps every other register.
@@ -52,12 +55,17 @@
 ;
 ; Limits per chip (kHz), rule IDs from fact-base/s3/chip-rules.md:
 ;   [vcomin]   DCLK PLL VCO minimum below which a VCO in the datasheet range is a WARN: 135 MHz on every
-;              chip (datasheet section 9.1, PLL-1, worded "should": "Programmed PLL M and PLL N values
-;              should be consistent with the following constraints: 1. 135 MHz < (M+2)fREF/(N+2) < 270 MHz").
+;              chip (datasheet section 9.1, PLL-3, worded "should": "Programmed PLL M and PLL N values
+;              should be consistent with the following constraints: 1. 135 MHz <= (M+2)fREF/(N+2) <= 270
+;              MHz").
 ;              The Trio64V2 datasheet raises only the DCLK PLL maximum, 340 MHz (section 3.6), and states no
 ;              minimum (V2-PLL-2), so its minimum is the same 135 MHz
-;   [vcodsmin] DCLK PLL VCO minimum the datasheet gives: 135 MHz on every chip (the Trio64V2 datasheet
-;              changes only the maximum, section 3.6). A VCO from [vcodsmin] up to [vcomin] is a WARN
+;   [vcodsmin] DCLK and MCLK PLL VCO minimum the datasheet gives: 135 MHz on every chip (the Trio64V2
+;              datasheet changes only the maximum, section 3.6). A VCO from [vcodsmin] up to [vcomin] is a
+;              WARN
+;   VCO135     the 135 MHz of both as the tools compute it. The books print "less than or equal" (PLL-3), so
+;              135 MHz itself is allowed. The tools take 14318 kHz for fREF, not 14318.18, which makes 134998
+;              of it (M = 64, N = 5). No setting of M and N gives a value between 134919 and 134998
 ;   [vcomax]   DCLK PLL VCO maximum: 270 MHz, 340 MHz on the Trio64V2 (section 3.6, V2-PLL-1)
 ;   [mvcomax]  MCLK PLL VCO maximum: 270 MHz on every chip (the Trio64V2 raises the DCLK PLL only)
 ;   [r3bit]    1 when SR12 bit 7 is the third bit of the DCLK post divider R (Trio64V2 only; SR10 bit 7
@@ -68,13 +76,16 @@
 ;   [dstream]  highest single-clocked DCLK with the Streams Processor on (CR67 bits 3-2 = 11b): 80 MHz
 ;              (Trio64V2 table 5-7 note 2, V2-CLK-2; the same as [dsingle] on the other chips)
 ;   [mclkmax]  highest MCLK: 60 MHz (16.67 ns cycle) on the Trio32, Trio64 and Trio64V+ (clock tables
-;              4-6, MEM-1), 66.67 MHz (15 ns) on the Trio64UV+ (table 6-7); on the Trio64V2 the memory
+;              4-6, MEM-1), 66.67 MHz (15 ns) on the Trio64UV+ (table 6-7), 50 MHz
+;              (20 ns) on the Aurora64V+ (its table 4-7, AV-MEM-1) and the ViRGE (VG-MEM-1); on the Trio64V2 the memory
 ;              type decides (60 MHz 1-cycle EDO, else 66.67 MHz, V2-MEM-1), this field holds the higher
 ;              one (MEM-1). The 70 MHz of the DSP-3364P board policy (T64-MEM-7) is no chip limit and
 ;              not here. The Trio3D and Trio3D/2X have no row in the chip rules: their MCLK is not
 ;              assessed (FFFFFFFFh)
 ; The Trio64UV+ book lists only its changes from the Trio64V+: its PLL and colour mode limits are the
-; Trio64V+ ones (fact-base/s3/chip-rules.md, inheritance).
+; Trio64V+ ones (fact-base/s3/chip-rules.md, inheritance). The Aurora64V+ book gives the Trio64V+ PLL
+; constraints (8.1) and colour mode limits (table 10-1) again, but another SR12/SR13 layout (AV-PLL-1);
+; its flat panel and second display controller are not looked at.
 
 CHIP_NONE   equ 0
 CHIP_T32    equ 1
@@ -84,6 +95,8 @@ CHIP_T64V2  equ 4
 CHIP_T64UVP equ 5
 CHIP_T3D    equ 6                       ; Trio3D, PCI 8904h
 CHIP_T3D2X  equ 7                       ; Trio3D/2X, PCI 8A13h
+CHIP_AV     equ 8                       ; Aurora64V+, PCI 8812h
+CHIP_VIRGE  equ 9                       ; ViRGE (86C325), PCI 5631h
 
 chipfind:
         pushad
@@ -122,6 +135,12 @@ chipfind:
         je .set
         mov al,CHIP_T64UVP
         cmp word [chipdev],0x8814
+        je .set
+        mov al,CHIP_AV                  ; 8812h Aurora64V+ (AV-ID-1)
+        cmp word [chipdev],0x8812
+        je .set
+        mov al,CHIP_VIRGE               ; 5631h ViRGE (VG-ID-1)
+        cmp word [chipdev],0x5631
         je .set
         mov al,CHIP_T64VP               ; 8905h-890Fh: "Trio 64V+ family" (The PCI ID Repository)
         mov cx,[chipdev]
@@ -265,9 +284,9 @@ chipcode:
         ret
 
 chipdevs    dw 0x8901, 0x8900, 0x8A13, 0x8904, 0x8811, 0x8813, 0x8814, 0x8905, 0x8906, 0x8907, 0x8908, \
-               0x8909, 0x890A, 0x890B, 0x890C, 0x890D, 0x890E, 0x890F, 0
+               0x8909, 0x890A, 0x890B, 0x890C, 0x890D, 0x890E, 0x890F, 0x8812, 0x5631, 0
 chipnames   dw s_chipnone, s_chipt32, s_chipt64, s_chipt64vp, s_chipt64v2dx, s_chipt64uvp, \
-               s_chipt3d, s_chipt3d2x
+               s_chipt3d, s_chipt3d2x, s_chipav, s_chipvg
 s_chipnone  db 'no Trio64-family chip found$'
 s_chipt32   db 'Trio32$'
 s_chipt64   db 'Trio64$'
@@ -277,7 +296,11 @@ s_chipt64v2gx db 'Trio64V2/GX$'           ; CR6F bit 0 set
 s_chipt64uvp db 'Trio64UV+$'
 s_chipt3d   db 'Trio3D$'                  ; PCI 8904h
 s_chipt3d2x db 'Trio3D/2X$'               ; PCI 8A13h
-chipcodes   dw c_none, c_732, c_764, c_765, c_775, c_767, c_3d, c_3d2x      ; by CHIP_*
+s_chipav    db 'Aurora64V+$'              ; PCI 8812h
+s_chipvg    db 'ViRGE$'                   ; PCI 5631h
+
+VCO135  equ 134998                      ; kHz: 135 MHz with the tools' fREF, see above
+chipcodes   dw c_none, c_732, c_764, c_765, c_775, c_767, c_3d, c_3d2x, c_m65, c_325      ; by CHIP_*
 c_none  db 'NONE',0
 c_732   db '732',0
 c_764   db '764',0
@@ -290,33 +313,41 @@ c_785   db '785',0
 c_767   db '767',0
 c_3d    db '3D',0
 c_3d2x  db '3D2X',0
+c_m65   db 'M65',0
+c_325   db '325',0
 
 ; vcomin, vcomax, dsingle, ddouble, dpack24, d32 (dd, kHz), r3bit (db), vcodsmin, mvcomax, dstream,
 ; mclkmax (dd, kHz): one row per chip, CHIP_T32 first. Trio3D / Trio3D/2X: no row in the chip rules;
 ; their MCLK is not assessed (FFFFFFFFh), the other values are the Trio64V2's.
 chiplims:
-        dd 135000, 270000, 80000, 135000, 75000, 50000      ; Trio32
+        dd VCO135, 270000, 80000, 135000, 75000, 50000      ; Trio32
         db 0
-        dd 135000, 270000, 80000, 60000
+        dd VCO135, 270000, 80000, 60000
 CHIPLIM equ $-chiplims
-        dd 135000, 270000, 80000, 135000, 75000, 50000      ; Trio64
+        dd VCO135, 270000, 80000, 135000, 75000, 50000      ; Trio64
         db 0
-        dd 135000, 270000, 80000, 60000                     ; MCLK 60 MHz (MEM-1)
-        dd 135000, 270000, 80000, 135000, 75000, 50000      ; Trio64V+
+        dd VCO135, 270000, 80000, 60000                     ; MCLK 60 MHz (MEM-1)
+        dd VCO135, 270000, 80000, 135000, 75000, 50000      ; Trio64V+
         db 0
-        dd 135000, 270000, 80000, 60000
-        dd 135000, 340000, 95000, 170000, 75000, 50000      ; Trio64V2/DX/GX
+        dd VCO135, 270000, 80000, 60000
+        dd VCO135, 340000, 95000, 170000, 75000, 50000      ; Trio64V2/DX/GX
         db 1
-        dd 135000, 270000, 80000, 66667
-        dd 135000, 270000, 80000, 135000, 75000, 50000      ; Trio64UV+
+        dd VCO135, 270000, 80000, 66667
+        dd VCO135, 270000, 80000, 135000, 75000, 50000      ; Trio64UV+
         db 0
-        dd 135000, 270000, 80000, 66667
-        dd 135000, 340000, 95000, 170000, 75000, 50000      ; Trio3D
+        dd VCO135, 270000, 80000, 66667
+        dd VCO135, 340000, 95000, 170000, 75000, 50000      ; Trio3D
         db 0
-        dd 135000, 270000, 80000, 0xFFFFFFFF                ; MCLK not assessed
-        dd 135000, 340000, 95000, 170000, 75000, 50000      ; Trio3D/2X
+        dd VCO135, 270000, 80000, 0xFFFFFFFF                ; MCLK not assessed
+        dd VCO135, 340000, 95000, 170000, 75000, 50000      ; Trio3D/2X
         db 0
-        dd 135000, 270000, 80000, 0xFFFFFFFF
+        dd VCO135, 270000, 80000, 0xFFFFFFFF
+        dd VCO135, 270000, 80000, 135000, 75000, 50000      ; Aurora64V+
+        db 0
+        dd VCO135, 270000, 80000, 50000                     ; MCLK 50 MHz (AV-MEM-1)
+        dd VCO135, 270000, 80000, 135000, 56600, 56600      ; ViRGE (VG-PLL-1, VG-CLK-2: 80 MHz of its table 4-7;
+        db 0                                                ; VALIDATE fails only above the 94.5 of table 8-1)
+        dd VCO135, 270000, 80000, 50000                     ; MCLK 50 MHz (VG-MEM-1)
 
 chip    db CHIP_NONE
 chiprev db 0
@@ -327,14 +358,14 @@ chipcr2e db 0
 chipcr2f db 0
 chipcr30 db 0
 chipcr6f db 0                           ; CR6F: V2 DX/GX strap (bit 0)
-vcomin  dd 135000                       ; the V2 values until chipfind ran
+vcomin  dd VCO135                       ; the V2 values until chipfind ran
 vcomax  dd 340000
 dsingle dd 95000
 ddouble dd 170000
 dpack24 dd 75000
 d32     dd 50000
 r3bit   db 1
-vcodsmin dd 135000
+vcodsmin dd VCO135
 mvcomax dd 270000
 dstream dd 80000
 mclkmax dd 66667

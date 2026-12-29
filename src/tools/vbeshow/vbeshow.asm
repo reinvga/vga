@@ -47,10 +47,15 @@
 ;   single-pixel checkers    bottom half: a sharp, even grey texture; smearing or moire = wrong LCD
 ;                            clock/phase or a monitor scaler
 ;   1-pixel white frame      all four edges visible and straight: the visible area is exactly XRes x YRes
-;   text modes (108h-10Ch)   the same picture in character cells (textpic): a frame of full blocks (DBh,
-;                            white) on every edge cell, 16 bars of full blocks in the top half and of
-;                            the 50 % shade (B1h) in the bottom half, the info box in the middle of the
-;                            text screen, the cursor hidden; /L: columns of white blocks and spaces.
+;   text modes (108h-10Ch)   a frame of full blocks (DBh, white) on every edge cell; every attribute byte
+;                            as its two hex digits in that attribute: backgrounds black, blue, green,
+;                            cyan, red, magenta, brown and light grey from the top; in the right block
+;                            (bit 7 set) the digits blink and the backgrounds do not (blink is on after
+;                            a mode set, fact-base/common/bios-rules.md MODE-25); a column ruler with
+;                            the tens digit at every tenth column; the cursor, in the shape the BIOS
+;                            set, between the brackets; the info box in the middle. Sources: VGADOC
+;                            VGABIOS.TXT (AH=08h), VBE 1.2 (4F01h: columns, rows, window). /L: columns
+;                            of white blocks and spaces, the cursor hidden.
 ;                            The result line says "text": "Mode 0108  80x60x4 text, 59.9 Hz  31.4 kHz
 ;                            525 lines total". Expected on the current ROM: 108h at 59.9 Hz, 31.4 kHz,
 ;                            525 lines (VESA 640x480 timing); 109h-10Bh at 70.7 Hz, 31.7 kHz, 449
@@ -79,8 +84,9 @@
 ;   needs more memory than 4F00 reports says so: "not supported: needs 2560 KB, the card has 1024 KB
 ;   (4F00)" (bytes per line times lines, four planes in a planar mode).
 ;
-; Supported: text modes (memory model 0, in the text buffer at window A's segment, B800h when 4F01
-; gives 0), 4 bpp planar, 8 bpp packed and 15/16/24/32 bpp direct colour modes, banked access through
+; Supported: text modes (memory model 0, at least 80x25, in the text buffer at window A's segment; B800h,
+; the standard address, when 4F01 gives no window, VBE 1.2 6.3), 4 bpp planar, 8 bpp packed and
+; 15/16/24/32 bpp direct colour modes, banked access through
 ; window A or B with the BIOS window granularity (no LFB use, so it also works without one).
 bits 16
 cpu 386
@@ -651,7 +657,7 @@ ovval:  mov ah,[otab+bx+3]
 ; set [mode], draw the test picture and the info box; CF + [emsg] on error (no mode change done then,
 ; except when the mode set itself failed)
 
-; Checks the 4F01 data (supported, graphics, memory model, a readable+writable window), sets the mode,
+; Checks the 4F01 data (supported, memory model, a writable window: accept), sets the mode,
 ; draws the picture and measures the timing. Expect the mode set to return 004Fh.
 showone:
         mov word [st],0
@@ -677,54 +683,11 @@ showone:
         jnz .i2
         call memneed                    ; DX: the reason, with the sizes when memory is short
         jmp sfail
-.i2:    test byte [mi],0x10
-        jnz .i3
-        cmp byte [mi+0x1B],0            ; a text mode: memory model 0 (VBE12 6.3), drawn by textpic
-        jne .munk
-        mov byte [istext],1
-        mov ax,[mi+8]                   ; the text buffer: window A's segment, B800h when 4F01 gives 0
-        or ax,ax
-        jnz .t1
-        mov ax,0xB800
-.t1:    mov [wseg],ax
-        jmp .w
-.i3:    mov al,[mi+0x1B]                ; memory model
-        mov bl,[mi+0x19]
-        cmp al,3
-        jne .m4
-        cmp bl,4
-        je .mok
-        jmp .munk
-.m4:    cmp al,4
-        jne .m6
-        cmp bl,8
-        je .mok
-        jmp .munk
-.m6:    cmp al,6
-        jne .munk
-        cmp bl,15
-        jb .munk
-        cmp bl,32
-        jbe .mok
-.munk:  mov dx,s_emodel
-        jmp sfail
-.mok:   ; window: A if readable+writable, else B
-        mov ax,[mi+8]
-        mov [wseg],ax
-        mov byte [wnum],0
-        mov al,[mi+2]
-        and al,5
-        cmp al,5
-        je .w
-        mov ax,[mi+0x0A]
-        mov [wseg],ax
-        mov byte [wnum],1
-        mov al,[mi+3]
-        and al,5
-        cmp al,5
-        je .w
-        mov dx,s_ewin
-        jmp sfail
+.i2:    call accept                     ; the window in [wseg] and [wnum], or the reason in DX
+        jc sfail
+        test byte [mi],0x10
+        jnz .w
+        mov byte [istext],1             ; a text mode, drawn by textpic
 .w:     movzx eax,word [mi+4]           ; granularity KB
         or eax,eax
         jnz .w2
@@ -1127,39 +1090,80 @@ menu:   mov dword [vib],'VBE2'
         jmp vexit
 
 ; Same acceptance rules as showone, without setting the mode: used to build the menu.
-modeok: ; mode info in mi: CF if VBESHOW cannot show it (same rules as showone); keeps BX
+modeok: ; mode info in mi: CF if VBESHOW cannot show it; keeps BX
+        test byte [mi],1
+        jz .no
         push bx
-        call .chk
+        call accept
         pop bx
         ret
-.chk:   test byte [mi],1
-        jz .no
+.no:    stc
+        ret
+
+; Can VBESHOW draw the supported mode in mi? In: [mi] from 4F01. Out: CF = 0 with the window in [wseg]
+; and [wnum], or CF = 1 with the reason in DX. A graphics mode needs a memory model putpix knows and
+; window A, else B, supported and writable (D0 and D2; nothing is read back through it). A text mode
+; needs memory model 0, 80x25 or more and window A supported and writable; with no window at all its
+; text is at B800h, the standard address (VBE 1.2 6.3, WinAAttributes). Clobbers AX, BX.
+accept: mov byte [wnum],0
+        mov al,[mi+0x1B]                ; memory model
+        mov bl,[mi+0x19]                ; bits per pixel
         test byte [mi],0x10
-        jnz .g
-        cmp byte [mi+0x1B],0            ; a text mode: memory model 0
-        je .yes
-        jmp .no
-.g:     mov al,[mi+0x1B]
-        mov bl,[mi+0x19]
+        jz .text
         cmp al,3
         jne .m4
         cmp bl,4
-        je .yes
-        jmp .no
+        je .gwin
+        jmp .model
 .m4:    cmp al,4
         jne .m6
         cmp bl,8
-        je .yes
-        jmp .no
+        je .gwin
+        jmp .model
 .m6:    cmp al,6
-        jne .no
+        jne .model
         cmp bl,15
-        jb .no
+        jb .model
         cmp bl,32
-        ja .no
-.yes:   clc
+        ja .model
+.gwin:  mov bx,[mi+8]
+        mov al,[mi+2]
+        and al,5
+        cmp al,5
+        je .ok
+        mov byte [wnum],1
+        mov bx,[mi+0x0A]
+        mov al,[mi+3]
+        and al,5
+        cmp al,5
+        je .ok
+.nowin: mov dx,s_ewin
+        stc
         ret
-.no:    stc
+.model: mov dx,s_emodel
+        stc
+        ret
+.text:  or al,al
+        jnz .model
+        cmp word [mi+0x12],80
+        jb .small
+        cmp word [mi+0x14],25
+        jb .small
+        mov bx,0xB800
+        mov al,[mi+2]
+        or al,[mi+3]
+        test al,1
+        jz .ok
+        mov bx,[mi+8]
+        mov al,[mi+2]
+        and al,5
+        cmp al,5
+        jne .nowin
+.ok:    mov [wseg],bx
+        clc
+        ret
+.small: mov dx,s_esmall
+        stc
         ret
 
 mdraw:  ; whole menu screen
@@ -1658,17 +1662,22 @@ putpl:  ; one planar pixel: colour AL at CX,BP (write mode 2 with bit mask)
         pop cx
         ret
 
-; Text modes: the test picture in the text buffer [wseg], [xres] columns by [yres] rows, [pitch] bytes
-; a row, the cursor hidden (AH=01h CX=2000h). The edge cells are a white frame (DBh, attribute 0Fh);
-; inside, 16 bars with the foreground colours 0-15 from left to right: full blocks (DBh) in the top
-; half, the 50 % shade (B1h, a pixel checker in every cell) in the bottom half. /L: columns of full
-; white blocks and spaces in turn. Expect a straight frame on all four edges, 16 distinct bars and an
-; even shade texture; a missing edge row or column means the CRTC shows fewer rows or columns.
+; Text modes: the test picture in the text buffer [wseg], [xres] columns by [yres] rows (at least 80x25,
+; accept), [pitch] bytes a row. The edge cells are a white frame of full blocks (DBh, attribute 0Fh).
+; Inside it the attribute blocks (rows 3-10), the column ruler (row 15) and the cursor in its brackets
+; (row TCROW), in the shape the mode set gave it; the middle rows of a 25-row screen, 11-13, stay free
+; for the info box. /L: columns of full white blocks and spaces in turn, the cursor hidden (AH=01h
+; CX=2000h). Expect a straight frame on all four edges; a missing edge row or column means the CRTC
+; shows fewer rows or columns. Clobbers AX, BX, CX, DX, SI, DI, BP.
+TCROW   equ 17
 textpic:
+        cmp byte [lines],1
+        jne .cur
         mov ah,1
         mov cx,0x2000
         int 0x10
-        push es
+.cur:   push es
+        cld
         mov es,[wseg]
         xor bp,bp                       ; row
 .y:     mov ax,bp
@@ -1688,23 +1697,12 @@ textpic:
         inc bx
         cmp bx,[xres]
         je .st
+        mov ax,0x0720                   ; inside: spaces, /L with white blocks in the even columns
         cmp byte [lines],1
-        jne .bar
-        test cl,1                       ; /L: white blocks in the even columns, spaces in the odd
-        jz .st
-        mov ax,0x0720
-        jmp .st
-.bar:   mov ax,cx
-        shl ax,4
-        xor dx,dx
-        div word [xres]                 ; AL = the bar, 0-15
-        mov ah,al
-        mov al,0xDB
-        mov bx,bp
-        shl bx,1
-        cmp bx,[yres]
-        jb .st
-        mov al,0xB1                     ; the bottom half: the shade
+        jne .st
+        test cl,1
+        jnz .st
+        mov ax,0x0FDB
 .st:    stosw
         inc cx
         cmp cx,[xres]
@@ -1712,7 +1710,98 @@ textpic:
         inc bp
         cmp bp,[yres]
         jb .y
-        pop es
+        cmp byte [lines],1
+        je .done
+        mov si,ttexts
+.t:     lodsw
+        cmp al,0xFF
+        je .g
+        mov dx,ax
+        mov bl,0x07
+        call twrite
+        jmp .t
+.g:     mov byte [tattr],0              ; 00h-7Fh, then 80h-FFh
+        mov dx,0x0305
+        call .grid
+        mov dx,0x032A
+        call .grid
+        mov ax,15                       ; the ruler, columns 1 to [xres] - 2
+        mul word [pitch]
+        inc ax
+        inc ax
+        mov di,ax
+        mov cx,1
+.r:     mov ax,cx
+        mov bl,10
+        div bl                          ; AL = tens, AH = units
+        or ah,ah
+        mov ah,0
+        mov bh,'.'
+        jnz .rp
+        div bl                          ; the tens digit: 0 again at column 100
+        mov bh,ah
+        add bh,'0'
+.rp:    mov al,bh
+        mov ah,0x07
+        stosw
+        inc cx
+        mov ax,[xres]
+        dec ax
+        cmp cx,ax
+        jb .r
+        mov ah,2                        ; the cursor between its brackets
+        xor bx,bx
+        mov dx,TCUR
+        int 0x10
+.done:  pop es
+        ret
+; 8 rows of 16 attributes from [tattr] on, at row DH, column DL: each as its two hex digits in that
+; attribute. [tattr] ends 128 higher.
+.grid:  mov cx,8
+.gr:    push cx
+        call taddr
+        mov cx,16
+.gc:    mov ah,[tattr]
+        mov al,ah
+        shr al,4
+        call .dig
+        mov al,ah
+        and al,15
+        call .dig
+        inc byte [tattr]
+        loop .gc
+        inc dh
+        pop cx
+        loop .gr
+        ret
+.dig:   add al,'0'
+        cmp al,'9'
+        jbe .dg
+        add al,7
+.dg:    stosw
+        ret
+
+; taddr: DI = the offset of row DH, column DL. Clobbers AX, CX.
+taddr:  movzx ax,dh
+        imul ax,[pitch]
+        movzx cx,dl
+        add ax,cx
+        add ax,cx
+        mov di,ax
+        ret
+
+; twrite: the zero-terminated text at SI to row DH, column DL in attribute BL; SI ends after the zero.
+; Clobbers AX, CX, DI.
+twrite: push es
+        mov es,[wseg]
+        call taddr
+        mov ah,bl
+.l:     lodsb
+        or al,al
+        jz .e
+        stosw
+        jmp .l
+.e:     pop es
         ret
 
 ; One line of the info box: tbuf as line [ln] (0-2) of the box in the middle of the screen. /V: the
@@ -2264,7 +2353,8 @@ s_use   db 'VBESHOW ',VERSION,' - VESA mode viewer for monitor and LCD checks',1
         db '  /S                  silent: no monitor warning, no key press before the modes',13,10
         db '  /H, /?, /HELP       this help',13,10
         db 'Each mode shows a white frame, the pattern, the mode, measured refresh,',13,10
-        db 'line frequency and total lines; any key returns.',13,10
+        db 'line frequency and total lines; any key returns. Text modes: a frame, every',13,10
+        db 'attribute (blinking in the right block), a column ruler and the cursor.',13,10
         db 'Monitor: the modes reach a 75 kHz line frequency (1600x1200 at 60 Hz). An LCD shows',13,10
         db 'out of range and takes no harm; an old fixed-frequency or low-end CRT can be damaged',13,10
         db 'by a line frequency above its range: do not use one.',13,10,'$'
@@ -2298,7 +2388,8 @@ s_need1 db 'not supported: needs $'
 s_need2 db ' KB, the card has $'
 s_need3 db ' KB (4F00)$'
 s_emodel db 'memory model / colour depth not supported by VBESHOW$'
-s_ewin  db 'no readable+writable window$'
+s_ewin  db 'no writable window$'
+s_esmall db 'text mode smaller than 80x25$'
 s_e4f02 db 'mode set (4F02) failed$'
 s_sep   db ', $'
 s_ver   db 'VBESHOW ',VERSION,': $'
@@ -2307,6 +2398,13 @@ s_ovr   db 'VBESHOW ',VERSION,': override',0
 s_hz    db ' Hz  ',0
 s_khz   db ' kHz  ',0
 s_lines db ' lines total',0
+; a text mode's picture: column, row, text, 0; FFh ends the list
+ttexts  db 5,1,'Text attributes, each as its hex value',0
+        db 5,2,'Bit 7 = 0',0
+        db 42,2,'Bit 7 = 1: blinking',0
+        db 5,TCROW,'The cursor, in the shape the BIOS set, blinks here: [ ]',0
+        db 0xFF,0xFF
+TCUR    equ TCROW*256+58                ; row and column of the cell between the last two brackets
 s_txt   db ' text',0
 s_tty   db 'INT 10h AH=0Eh text',0      ; ttyline
 S_TTYLEN equ $-s_tty-1
@@ -2347,6 +2445,7 @@ ncol    db 0
 col     db 0
 pat     db 0
 frm     db 0
+tattr   db 0                            ; textpic: the attribute of the cell
 grow    db 0
 mode    dw 0
 emsg    dw 0

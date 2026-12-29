@@ -25,7 +25,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `NEXTNAME.COM`: the name of the next results archive, from the chip on the card
   (`RESULTS\764P_004.ZIP`), for RUNTESTS.BAT;
 - `DDCREAD.COM`: reads a DDC2 monitor's EDID through the serial port register MMFF20 (Trio64V+,
-  Trio64V2, Trio64UV+), without a BIOS call;
+  Trio64V2, Trio64UV+, Aurora64V+, ViRGE), without a BIOS call;
 - `S3MCLK.COM`: shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and type;
 - `S3ALIAS.COM`: a TSR for Pinball Illusions' S3 driver: INT 10h AH=00h 49h and 4Bh set through VBE
   4F02h 101h and 103h;
@@ -175,6 +175,12 @@ same groups but `biosfn` (the VGA BIOS functions read no S3 register). The heade
 [src/tools/s3tests/s3tests.asm](src/tools/s3tests/s3tests.asm) lists every VALIDATE line or bit
 that moved here and its new line; the fail and warn bits keep their values. The S3 lock registers
 (SR08, CR38, CR39) are put back as found at the end (CONV-8).
+
+On a Trio64UV+, an Aurora64V+ or a ViRGE the `post` group has one line more for the chip's own registers
+(CR81-CR86; SR26, SR31 and the display path; CR36, SRA and CR65), a SKIP line on every other chip, and on
+the Aurora64V+ the clocks are the ones after the SR27 and SR28 dividers (AV-CLK-1, AV-CLK-2). No ROM here
+is for these chips: the lines are for a run of S3TESTS on such a card, and in the emulator
+`tool.s3tests.new_chips` checks them.
 
 ```
 S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
@@ -351,9 +357,11 @@ restart and S3TESTS `/G 765`. In the emulator `tool.s3tests.lpb_on` sets bit 0 (
 ### VBESHOW
 
 Shows the VESA modes the BIOS reports. Each mode shows a white frame and a pattern, and VBESHOW
-measures its refresh, line frequency and total lines. The VESA text modes (108h-10Ch) get the same
-picture in character cells: a frame of white full blocks, 16 colour bars of full blocks above and of
-the 50 % shade below, and the info box in the middle; their result line says `text`. On the current
+measures its refresh, line frequency and total lines. The VESA text modes (108h-10Ch) show a
+frame of white full blocks on every edge cell, every attribute byte as its two hex digits in that
+attribute (the right block, bit 7 set, blinks), a column ruler, the info box in the middle and the
+cursor between two brackets, in the shape the BIOS set; `/L` shows columns of white blocks instead. A
+text mode smaller than 80x25 is refused. Their result line says `text`. On the current
 ROM 108h shows at 59.9 Hz and 109h-10Ch at 70.7 Hz (10Ch at 60.5 Hz). The emulator test
 `tool.vbeshow.text_modes` checks all five. In the 256-colour and direct colour modes VBESHOW
 also prints `INT 10h AH=0Eh text` through the BIOS teletype, one text row below the info box, white
@@ -411,12 +419,20 @@ VGASHOW /R [/S]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 VGASHOW /I [/S]         interactive: arrows select a mode, Enter shows it, Esc quits
 ```
 
-EGASHOW and CGASHOW take the same options.
+EGASHOW and CGASHOW take the same options, but `/B`.
+
+VGASHOW shows an attribute chart in 02h, 03h and 07h in place of the checker: every attribute byte as
+its hex digits in 02h and 03h, seven monochrome attributes with a sample text in 07h, both with bit 7
+clear and set, runs of characters that join through the ninth dot (C4h, CDh, DBh) and one that does not
+(5Fh), and the cursor in the shape the BIOS set. Blinking, the underline and the ninth dot are for the
+eye on a card: use `VGASHOW 07` or `/A`, since `/R` is too short. EGASHOW shows 0Fh as four bars, its pixel
+values 0 black, 1 normal, 4 blinking and 5 bright. The tools' headers say what to expect.
 
 | Option | Meaning |
 | --- | --- |
 | `mode` | the mode to show, in hex (`0D`, `0x0D`, `0Dh`) |
 | `/A`, `/R`, `/I` | as in VBESHOW |
+| `/B` | VGASHOW only: 02h, 03h and 07h with blinking off (AX=1003h BL=00h), so attribute bit 7 selects the bright backgrounds |
 | `/V` | debug log in `VGASHOW.DBG` (`EGASHOW.DBG`, `CGASHOW.DBG`): the ROM version, the BIOS calls, registers and timing |
 | `/S` | silent: no key waits |
 | `/H`, `/?`, `/HELP` | the help |
@@ -492,8 +508,8 @@ cold boot and again warm, and with it off (18 December 2026, issue #467). With t
 
 ### DDCREAD
 
-Reads a DDC2 monitor's EDID block 0 through the serial port register MMFF20 of a Trio64V+, Trio64V2
-or Trio64UV+, driving the I2C transfer itself (START, A0h, offset 00h, repeated START, A1h, 128
+Reads a DDC2 monitor's EDID block 0 through the serial port register MMFF20 of a Trio64V+, Trio64V2,
+Trio64UV+, Aurora64V+ or ViRGE, driving the I2C transfer itself (START, A0h, offset 00h, repeated START, A1h, 128
 bytes, STOP), with no BIOS call. It tells whether a board's DDC lines reach the connector, and what a
 BIOS's 4F15h BL=01h should return, whatever ROM is on the card (#136). Ported from cleanroom export
 94d83ea (issue #282). It judges only the EDID header and checksum.
@@ -550,6 +566,10 @@ answer it. Exit code 0 for a report, a clock set and read back, or a `/T` run wi
 passed; 1 otherwise. The BIOS loads its own clock again at the next boot. RUNTESTS.BAT runs the
 report alone, first, into `S3MCLK.LOG`, so each results archive records the memory clock the card ran
 at; never `/S` or `/T` (they change the clock, and `/T` is slow on purpose).
+
+On the Aurora64V+ the clock is the PLL's divided by SR27 bits 3-2 plus 1 (AV-CLK-1): the report applies the
+divider, `/S` and `/T` load the PLL at twice the clock with a divider of 2, and refuse with a divider of 3 or
+4 or another clock source.
 
 Example: `S3MCLK /T > MCLKT.LOG`, then `S3MCLK /S 59.96` and the card run at that clock.
 
@@ -717,7 +737,8 @@ VGALOG /U
 
 Appends one snapshot of the registers (sequencer, CRTC, graphics controller, PCI) to `VGAREGS.TXT`.
 CR45, CR4A and CR4B, and their mirrors from CR80 on, are not read and show as `--`: a read moves the
-hardware cursor colour stack. On a Trio64V+, CR6F and CREF are not read either. On the STB Powergraph 64
+hardware cursor colour stack. On the Aurora64V+ the
+snapshot also has SR20-SR6F, but for SR49, the icon colour stack (`--`). On a Trio64V+, CR6F and CREF are not read either. On the STB Powergraph 64
 a read of CR6F leaves CR38 = CR39 = 10h until the next POST, which no restore undoes (issue #267). The
 `/V` debug dumps of the other tools skip CR6F on the Trio64V+ too, and the chip lookup reads it only on the
 Trio64V2, the one chip that needs it.
@@ -839,6 +860,7 @@ the card, found as S3TESTS finds it ([src/tools/common/chip.inc](src/tools/commo
 | `765`, `775`, `785` | Trio64V+, Trio64V2/DX, Trio64V2/GX (CR6F bit 0) |
 | `732`, `767` | Trio32, Trio64UV+ |
 | `3D`, `3D2X` | Trio3D, Trio3D/2X |
+| `M65`, `325` | Aurora64V+, ViRGE |
 | `NONE` | no chip found |
 
 CR2F 20h and 02h are what our cards read (card runs of 25 November 2026), as in S3TESTS's MCLK

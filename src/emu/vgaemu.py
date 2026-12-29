@@ -70,7 +70,8 @@ Model defaults (project design choices: no data book gives them; a test result t
 statement about the model, not about a card)
   - A sequencer, CRTC, graphics or attribute register that nothing has written reads 0; CR2D-CR30 and
     CR36 are fixed per chip model (CHIPS, the data books' ID values; the CR36 memory size and type are
-    the fixture's strapping, Machine.vram). CR36 bits 7-5, the size code, read back as last written
+    the fixture's strapping, Machine.vram; the type on the Trio64UV+ is its data
+    book's reset default). CR36 bits 7-5, the size code, read back as last written
     (POST writes the size it found, POST-15), so a wrong size shows in the sign-on and 4F00h as on a
     card (issue #330); bits 4-0 stay the straps.
   - A port the model does not decode reads FFh (FFFFh for a word), and so do the mono or colour CRTC
@@ -155,6 +156,12 @@ PCI_ADDR = 0x0048                   # the card: bus 0 (AH), device 9 function 0 
 # chip has the serial port register MMFF20 for the DDC lines (Trio64V+ data book 12.6 and MMFF20,
 # inherited by the Trio64V2; the Trio64UV+ data book's SPCLK and SPD pins; the Trio32/Trio64 data book
 # has neither: fact-base/s3/chip-rules.md VP-DDC-1, V2-DDC-1, UV-DDC-1, T64-DDC-1).
+# 8812 is the Aurora64V+ (CR2E 12h, revision "xxH": 00h here; MMFF20 by AV 13.4): the model has its IDs,
+# the SR12/SR13 layout (AV-PLL-1) and the SR28 divider (AV-CLK-2) only, none of its flat panel, second
+# controller (SR26) or power management registers. 5631 is the ViRGE (CR2D-CR30 56h 31h, revision "xxH":
+# 00h here, E1h; the VG- rows), outside the Trio64 family: s3d marks a chip with the S3d Engine, whose
+# x2E8h engine ports are not decoded. The model has its ID, power-on and PCI registers and MMFF20 only;
+# the memory-mapped registers (MM8200, MM8504, MM850C and the engine's) are not there.
 # The keys name the chips by their S3 part numbers (CHIP_CODES below), as the tests use them
 # (Machine.chip, rom.post.trio64vplus, the 764 and 765 groups):
 CHIPS: dict[str, dict[str, Any]] = {
@@ -163,11 +170,13 @@ CHIPS: dict[str, dict[str, Any]] = {
     'trio64': dict(name='Trio64', dev=0x8811, ids=(0x88, 0x11, 0x00, 0xE1), r3=False, mmff20=False),     # S3 86C764
     'trio32': dict(name='Trio32', dev=0x8811, ids=(0x88, 0x10, 0x00, 0xE1), r3=False, mmff20=False),     # S3 86C732
     'uvplus': dict(name='Trio64UV+', dev=0x8814, ids=(0x88, 0x14, 0x00, 0xE1), r3=False, mmff20=True),   # S3 86C767
+    'aurora': dict(name='Aurora64V+', dev=0x8812, ids=(0x88, 0x12, 0x00, 0xE1), r3=False, mmff20=True),  # S3 86CM65
+    'virge':  dict(name='ViRGE', dev=0x5631, ids=(0x56, 0x31, 0x00, 0xE1), r3=False, mmff20=True, s3d=True),  # S3 86C325
 }
 # The chip codes the command lines take (--chip, CHIP=): the S3 part numbers, mapped to the CHIPS keys.
 # The command-line aliases for the Trio64 select the same register model (T64-ID-1).
 CHIP_CODES = {'775': 'v2', '765': 'vplus', '764': 'trio64', '764x': 'trio64', '764p': 'trio64',
-              '767': 'uvplus', '732': 'trio32'}
+              '767': 'uvplus', 'm65': 'aurora', '732': 'trio32', '325': 'virge'}
 # CR2F of the chip codes whose cards we have read (CHIPS' ids come from the data books, which give no
 # per-part Trio64 values, T64-ID-1): 20h on the 86C764X (ExpertColor DSP-3364P) and 02h on the two
 # 86C764-P cards, card runs of 25 November 2026 (issue #109). '764' keeps the data book's 00h.
@@ -418,6 +427,9 @@ class Machine:
             self.r['crtc'][0x37] = 0x04         # CR37 bit 2 powers up 1 on the Trio64V2: until the BIOS
                                                 # clears it, a PCI read of 2Ch returns the ROM bytes
                                                 # C000:0040-0043 itself (V2-PCI-1)
+        if Machine.chip == 'virge':             # power-on values a BIOS has to deal with: new MMIO on
+            self.r['crtc'][0x53] = 0x08         # (PCI, VG-REG-1), CR65 bit 2 = 1 (VG-REG-5)
+            self.r['crtc'][0x65] = 0x04
         self.dac = [[0, 0, 0] for _ in range(256)]
         # Fault injection for the tests of VALIDATE's DAC retry (t_validate_dac_retry): None, or a dict
         # op 'r' (a 3C9h read returns value ^ xor) or 'w' (a 3C9h write is dropped, the entry keeps its
@@ -451,6 +463,8 @@ class Machine:
         self.vlim = len(self.vram) if Machine.fitted is None else min(len(self.vram), Machine.fitted << 10)
         self.vram[self.vlim:] = b'\xff' * (len(self.vram) - self.vlim)    # missing memory floats (fitted)
         self.win = ('packed', 0)                        # what A0000-AFFFF shows now: (kind, page base)
+        self.cr36: int | None = None                    # CR36 as read, in place of the model's straps
+        self.s3d_x2e8: set[int] = set()                 # x2E8h ports a BIOS wrote on a chip that has none (ViRGE)
         self.ge_cmds = 0                                # graphics engine commands written to 9AE8h
         self.engine = Engine(Machine.chip)              # the graphics engine (engine.py)
         self._advfunc = 0                               # the last word written to 4AE8h with CR40 bit 0 = 1
@@ -668,9 +682,16 @@ class Machine:
             n, m = seq.get(0x12, 0), seq.get(0x13, 0)
             rr = ((n >> 5) & 3) | (4 if n & 0x80 and CHIPS[Machine.chip]['r3'] else 0)
             clk = 14318180.0 * ((m & 0x7F) + 2) / (((n & 0x1F) + 2) * (1 << rr))
+            if Machine.chip == 'aurora':    # N 6 bits, R in SR12 bits 7-6, M 8 bits (AV-PLL-1)
+                clk = 14318180.0 * ((m & 0xFF) + 2) / (((n & 0x3F) + 2) * (1 << (n >> 6 & 3)))
         else:
             return None, None, None, None   # clock select 2: no defined clock source, so no invented
                                             # timing (VALIDATE's predict returns "unknown" for it)
+        if Machine.chip == 'aurora':        # SR28, the controller 1 path (AV-CLK-2): bit 1 = MCLK or SCLK as
+            s28 = seq.get(0x28, 0)          # the source (not modelled: unknown), bits 3-2 the divider - 1
+            if s28 & 2:
+                return None, None, None, None
+            clk /= (s28 >> 2 & 3) + 1
         if seq.get(1, 0) & 8:               # SR01 bit 3: the CRTC's character clock only (T32/64 14-6)
             clk /= 2
         if csel == 3 and seq.get(0x15, 0) & 0x10:
@@ -771,7 +792,8 @@ class Machine:
             # 1-cycle EDO (00b) on the Trio64V2/V+ models, EDO (10b) on the Trio32/Trio64, whose 00b is
             # reserved, and fast page (11b) on the Trio64 with 4 MB, which the data book requires for it
             # (pin 50 as RAS1, T64-MEM-3; tests.py --vram 4 by hand only, make check and CI stop at
-            # 2 MB on the Trio64; the Trio32 takes at most 2 MB)
+            # 2 MB on the Trio64; the Trio32 takes at most 2 MB). Fast page (11b) too on the Trio64UV+: it
+            # latches no strap into these bits, comes up with 11b and has no 1-cycle EDO (UV-MEM-2)
             if i == 0x6F:                               # counted for tool.common.no_cr6f_read (issue #267)
                 r['cr6f_reads'] = r.get('cr6f_reads', 0) + 1
             c = chip_ids()
@@ -779,6 +801,10 @@ class Machine:
             if Machine.chip in ('trio64', 'trio32'):
                 fpm = Machine.vram == 4 if Machine.fast_page is None else Machine.fast_page
                 cr36 |= 0x0C if fpm else 0x08
+            elif Machine.chip == 'uvplus':
+                cr36 |= 0x0C
+            if self.cr36 is not None:                   # a test holds the strapped register at a value
+                cr36 = self.cr36
             if 0x36 in r['crtc']:                       # bits 7-5 as written (POST-15, issue #330)
                 cr36 = cr36 & 0x1F | r['crtc'][0x36] & 0xE0
             # CR22: the CPU latch GR04 bits 1-0 select, read only (T32/64 14-32)
@@ -818,7 +844,7 @@ class Machine:
         if port == 0x61:
             r['p61'] ^= 0x30
             return r['p61']
-        if port in ENGINE_PORTS or port - 1 in ENGINE_PORTS:
+        if (port in ENGINE_PORTS or port - 1 in ENGINE_PORTS) and not CHIPS[Machine.chip].get('s3d'):
             if port in (0x9AE8, 0x9AE9):
                 self.gp_reads += 1                      # a GP_STAT read: a wait after the last command
             if not r['crtc'].get(0x40, 0) & 1 or self._mmio_only():  # CR40 bit 0 = 0: the engine registers
@@ -884,12 +910,12 @@ class Machine:
 
     def _dclk_load(self, why: str) -> None:
         """The DCLK PLL loads SR12/SR13. A setting that is no valid PLL setting (N or M 0, PLL-2; the VCO
-        outside 135-270 MHz, PLL-1) goes to Machine.pll_bad with the time and CS:IP: on the Hercules
+        outside 135-270 MHz, PLL-1; M = 64 with N = 5, 134.99998 MHz here, is in it, PLL-3) goes to Machine.pll_bad with the time and CS:IP: on the Hercules
         Terminator 64 the PLL stopped on 00h/00h when the next load came late (a single-stepped mode
         set, issue #320). tests.py fails any test that leaves an entry."""
         s12, s13 = self.r['seq'].get(0x12, 0), self.r['seq'].get(0x13, 0)
-        n, m = s12 & 0x1F, s13 & 0x7F
-        if n and m and 135 <= 14.31818 * (m + 2) / (n + 2) <= 270:
+        n, m = (s12 & 0x3F, s13) if Machine.chip == 'aurora' else (s12 & 0x1F, s13 & 0x7F)      # AV-PLL-1
+        if n and m and 134.999 <= 14.31818 * (m + 2) / (n + 2) <= 270:
             return
         cs, ip = self.mu.reg_read(UC_X86_REG_CS), self.mu.reg_read(UC_X86_REG_IP)
         Machine.pll_bad.append('%s loaded SR12/SR13 %02Xh/%02Xh at %04X:%04X' % (why, s12, s13, cs, ip))
@@ -916,6 +942,9 @@ class Machine:
         if not r.get('setup_3c3') and port == 0x46E8 and size == 1:
             r['asleep'] = not val & 0x08 or bool(val & 0x10)    # bit 3 the decoders on, bit 4 setup mode:
             return True                                 # then only 102h answers (T32/64 14.6, issue #143)
+        if port > 0x3FF and port & 0x3FF == 0x2E8 and CHIPS[Machine.chip].get('s3d'):
+            self.s3d_x2e8.add(port)                     # not decoded on the ViRGE (VG-REG-2): recorded only
+            return True
         return bool(r.get('asleep')) and 0x3B0 <= port <= 0x3DF
 
     def _ge_count(self, port: int, size: int, val: int) -> None:
@@ -1910,7 +1939,8 @@ class Machine:
     fast_page: Any = None                                    # Trio32/Trio64 memory type: None as the size
                                                              # gives it (fast page with 4 MB, else EDO),
                                                              # True fast page, False EDO (CR36 bits 3-2)
-    chip = 'v2'                                         # CHIPS key: v2 (the card), vplus, uvplus, trio64, trio32
+    chip = 'v2'                                         # CHIPS key: v2 (the card), vplus, uvplus, aurora,
+                                                        # virge, trio64, trio32
     setup_3c3 = False                                   # the board's setup register is 3C3h (CR65 = 04h at
                                                         # reset; the DSP-3364P, issue #58): the chip ignores
                                                         # 3B0h-3DFh, reads FFh there, until 3C3h bit 0 = 1
