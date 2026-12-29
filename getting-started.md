@@ -84,7 +84,7 @@ repository, with its SHA-256 in `nasm-3.02-linux-x86_64_SHA256.txt`.
 
 The release has three images for each chip: `86c764_m50`, `_m55` and `_m60` for the Trio64
 (86C764) cards, `86c765_m50`, `_m55` and `_m60` for the Trio64V+ (86C765) cards. Pick the chip on
-your card, then the memory clock: _m50 (50.11 MHz) for a card with 1 MB, _m55 (54.89 MHz) for a 2 MB
+your card, then the memory clock: _m50 (50.51 MHz) for a card with 1 MB, _m55 (54.89 MHz) for a 2 MB
 card that needs the bandwidth, such as for video playback at 1024x768 with 64K colours, _m60 (59.96
 MHz) only for a card whose memory takes it (its data sheet; "Memory clock" in [bios.md](bios.md)).
 In an emulator any one does.
@@ -244,14 +244,14 @@ as the board sets them. Leave it out on a card whose timing holds from boot to b
 the board maker's choice.
 
 **Example: the STB Powergraph 64** (Trio64V+, 1 MB 1-cycle EDO). Its straps hold, and with 1 MB it
-stays at the default clock (`build.mclk=50.11` in its profile), so the profile alone is enough:
+stays near the default clock (`build.mclk=50.51` in its profile, [bios.md](bios.md), "Bench boards"), so the profile alone is enough:
 
 ```
 make profile-rom PROFILE=bench/boards/stb.prf
 ```
 
-This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ image at 50.11 MHz with no CR68 write; the
-sign-on shows `1MB 1-cycle EDO at 50.1MHz`.
+This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ image at 50.51 MHz with no CR68 write; the
+sign-on shows `1MB 1-cycle EDO at 50.5MHz`.
 
 **Example: the ECS VI-941B** (Trio64, 2 MB fast page). Its CR68 timing straps float (they read Dh,
 4h, 2h or 0h from boot to boot), so its profile has `build.s3.trio64.hardcode_cr68=0000`. It also needs more than

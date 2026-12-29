@@ -17,14 +17,16 @@
 ;   which the video memory still works.
 ;
 ;   The clocks are pairs of the MCLK PLL (SR10, SR11) from src/tools/common/pll.inc, in rising order. A clock is
-;   loaded by writing SR11, SR10, then setting and clearing SR15 bit 0. The lowest pair, and the
-;   low end of the range on the screen, is SR10=41h SR11=28h (50.114 MHz at 14.31818 MHz; 50113
-;   kHz by the same integer formula as VALIDATE): the lowest pair at or above 50 MHz, the EDO
-;   clock in the Trio64V+ feature list (MEM-1). This floor is the tool's choice: the data books'
-;   timing tables give only a 100 ns maximum cycle, a 10 MHz minimum. The high end is
+;   loaded by writing SR11, SR10, then setting and clearing SR15 bit 0. The lowest pair is
+;   SR10=49h SR11=79h (40025 kHz by the same integer formula as VALIDATE): the tool's choice, a
+;   little under the chips' 45 MHz power-on clock (T64-CLK-1); the data books' timing tables give
+;   only a 100 ns maximum cycle, a 10 MHz minimum. /S and /I go down to it. /T without /I starts at
+;   SR10=41h SR11=28h (50.114 MHz at 14.31818 MHz, 50113 kHz here): the lowest pair at or above 50
+;   MHz, the EDO clock in the Trio64V+ feature list (MEM-1), also the low end of the range on the
+;   screen. The high end is
 ;   the chip's datasheet MCLK maximum (MEM-1, V2-MEM-1): 60 MHz on the Trio32, Trio64 and Trio64V+,
-;   66.67 MHz on the Trio64UV+, 50 MHz on the Aurora64V+ (AV-MEM-1; below the lowest pair, so the
-;   range line reads "up to 50.000 MHz" and /S and /T always ask), on the Trio64V2 60 MHz for 1-cycle EDO and 66.67 MHz for the other
+;   66.67 MHz on the Trio64UV+, 50 MHz on the Aurora64V+ (AV-MEM-1; below the range's low end, so the
+;   range line reads "up to 50.000 MHz"; /T always asks, /S above 50 MHz), on the Trio64V2 60 MHz for 1-cycle EDO and 66.67 MHz for the other
 ;   strapped memory types (CR36 bits 3-2). On the Trio64 the 70 MHz board policy (T64-MEM-7) is
 ;   not used here. On the Aurora64V+ SR27 bits 3-2 divide the clock after the PLL by 1 to 4 and bits 1-0
 ;   select its source (AV-CLK-1): the report applies the divider, and with a divider of 2 /S and /T load
@@ -56,8 +58,8 @@
 ;   start is put back).
 ;
 ; /T: test steps
-;   0.5 MHz steps from the lowest pair up to the cap, or /P for finer steps, or /I to start
-;   higher. Where pll.inc has no pair within 0.5 MHz the step is the next pair up (the table has
+;   0.5 MHz steps from 50.113 MHz up to the cap, or /P for finer steps, or /I to start higher or
+;   lower. Where pll.inc has no pair within 0.5 MHz the step is the next pair up (the table has
 ;   gaps of 511 to 651 kHz above 60 MHz), and the last step is the highest pair at or below the cap. The screen is blanked for the run and mode 03h is restored at the end, with the clock
 ;   found at the start put back.
 ;   The recommended maximum ("Recommended max" line) is always a clock this run tested and passed,
@@ -83,7 +85,8 @@
 ;   S3MCLK              report only, changes nothing
 ;   S3MCLK /S 57.5       set the pair at or below 57.5 MHz (below the lowest pair or above the
 ;                        cap the request is clamped to that limit)
-;   S3MCLK /T            test 0.5 MHz steps from the lowest pair up to the cap
+;   S3MCLK /S 49.72      below 50 MHz too, down to the lowest pair, 40.025 MHz
+;   S3MCLK /T            test 0.5 MHz steps from 50.113 MHz up to the cap
 ;   S3MCLK /T /P         finer steps: the next PLL pair at least 0.1 MHz up, instead of 0.5 MHz
 ;                        (the table has pairs 46 kHz apart; finer than 0.1 MHz is not needed)
 ;   S3MCLK /T /I 52.5    start at 52.5 MHz (a pair at or below the request, not below the lowest)
@@ -118,10 +121,11 @@ org 0x100
 cpu 386
 %include "version.inc"
 
-FLOOR_KHZ equ 50113
+FLOOR_KHZ equ 40025                       ; the lowest pair of pll.inc: /S and /I clamp to it
+TEST_KHZ  equ 50113                       ; /T's first step without /I, the low end of the range line
 BOOK60    equ 60000
 BOOK67    equ 66667
-BOOK50    equ 50000                       ; Aurora64V+ (AV-MEM-1): just below FLOOR_KHZ
+BOOK50    equ 50000                       ; Aurora64V+ (AV-MEM-1): just below TEST_KHZ
 PSTEP_KHZ equ 100                       ; /P: the smallest step, 0.1 MHz
 
 start:  cld
@@ -633,16 +637,16 @@ line_clock:
 .e:     call lend
         ret
 
-; The range: the lowest pair to the datasheet maximum, on two lines. When the maximum is below the
-; lowest pair (Aurora64V+, 50 MHz) there is no range: "The datasheet supports up to 50.000 MHz".
+; The range: TEST_KHZ to the datasheet maximum, on two lines. When the maximum is below TEST_KHZ
+; (Aurora64V+, 50 MHz) there is no range: "The datasheet supports up to 50.000 MHz".
 line_book:
         call lbegin
         mov si,s_bookup
-        cmp dword [book],FLOOR_KHZ
+        cmp dword [book],TEST_KHZ
         jb .up
         mov si,s_book1
         call lstr
-        mov eax,FLOOR_KHZ
+        mov eax,TEST_KHZ
         call pmhz
         mov si,s_book2
 .up:    call lstr
@@ -797,7 +801,7 @@ line_start:
 
 ; CF when /I is above the cap. Otherwise [curi] is the first pair.
 choose_start:
-        mov eax,FLOOR_KHZ
+        mov eax,TEST_KHZ
         cmp byte [havei],1
         jne .pick
         mov eax,[ireq]
@@ -927,8 +931,8 @@ setclk: cmp byte [nobook],1
         mov eax,[sreq]
         cmp eax,FLOOR_KHZ
         jae .ckcap
-        call lbegin                     ; "Requested 45.000 MHz is below the lowest clock MCLK sets;
-        mov si,s_below                  ;  setting the lowest 50.113 MHz"
+        call lbegin                     ; "Requested 30.000 MHz is below the lowest clock MCLK sets;
+        mov si,s_below                  ;  setting the lowest 40.025 MHz"
         call lstr
         mov eax,[sreq]
         call pmhz
@@ -2320,11 +2324,11 @@ s_use   db 'S3MCLK ',VERSION,' - show, set or test the memory clock (MCLK)',13,1
         db 13,10
         db '  S3MCLK         show the chip, the memory and the memory clock',13,10
         db '  S3MCLK /S 57.5  set the memory clock to 57.5 MHz (or the step just below;',13,10
-        db '                  below the lowest pair or above the cap it is clamped)',13,10
+        db '                  lowest 40.025 MHz, highest the datasheet maximum + 25%)',13,10
         db '  S3MCLK /T       test the memory in 0.5 MHz steps from 50.113 MHz up to the',13,10
         db '                  datasheet maximum + 25%, and recommend a clock',13,10
         db '  S3MCLK /T /P    test in steps of 0.1 MHz or more',13,10
-        db '  S3MCLK /T /I 55 start the test at 55 MHz',13,10
+        db '  S3MCLK /T /I 55 start the test at 55 MHz (lowest 40.025)',13,10
         db '  S3MCLK /S 70 /Y /Y answers yes to every question (no key is read)',13,10
         db '  S3MCLK /S 59.96 /A 1 also set SRA bit 7 (2-MCLK writes) and leave it set;',13,10
         db '                  /A 0 clears it; with /T it is restored at the end',13,10
