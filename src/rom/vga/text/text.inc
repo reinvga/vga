@@ -226,11 +226,11 @@ scroll_lines:
         neg bx
         ret
 
-; scroll_page_up: the page at DI up one line, as the teletype scrolls (B0E-10, B0E-11): the
-; bottom line becomes blanks in the attribute its first cell had. In: ES = the text buffer, or
-; the video memory in a graphics mode (gfx_begin), where the new line is colour 0
-; (gfx_scroll_window; chip_vesa_scroll in a VESA packed or direct colour mode, with the locals of
-; vga/gfx/vesa.inc).
+; scroll_page_up: the page at DI up one line, as the teletype scrolls (B0E-10, B0E-15): the
+; bottom line becomes blanks in the attribute its cell at column DL had, the cursor's cell. In:
+; DL = the column, ES = the text buffer, or the video memory in a graphics mode (gfx_begin), where
+; the new line is colour 0 (B0E-14; gfx_scroll_window; chip_vesa_scroll in a VESA packed or direct
+; colour mode, with the locals of vga/gfx/vesa.inc).
 ; Kept: everything.
 ; In a text mode the lines of a whole page follow each other in the buffer, so lines 1 to the
 ; last move up as one block and the bottom line is one fill: the teletype scrolls at every line
@@ -241,12 +241,14 @@ scroll_page_up:
         jc .graphics
         mov ax, di
         mov dh, [BDA_LAST_ROW]
+        movzx si, dl
+        add si, si              ; SI = the cursor's cell in its line
         xor dl, dl
         push di
         call cell_offset        ; DI = the bottom line's first cell
         mov bx, di              ; BX = the bottom line
         pop di
-        mov ah, [es:bx+1]       ; AH = its attribute
+        mov ah, [es:bx+si+1]    ; AH = the attribute of the cursor's cell
         movzx dx, byte [BDA_COLUMNS]    ; DX = the cells of a line
         mov si, di
         add si, dx
@@ -278,7 +280,7 @@ scroll_page_up:
         popa
         ret
 .planes:
-        xor ah, ah              ; the new line in colour 0, the background (project choice)
+        xor ah, ah              ; the new line in colour 0, the background (B0E-14)
         call gfx_scroll_window
         popa
         ret
