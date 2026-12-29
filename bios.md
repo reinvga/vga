@@ -241,7 +241,7 @@ FFFFh sees no change. Checked by `rom.image.driver_reads`.
 | 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
 | 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
 | 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 47h |
-| 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 344 of the frame's 350 lines, 70.7 Hz | 1 MB | 48h |
+| 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 344 of 432 lines, 73.5 Hz | 1 MB | 48h |
 | 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 56h |
 | 10Ch | 132x60 text, 8x8 | 16 | 132-column line, 480 lines, 60.5 Hz | 1 MB | 4Ah |
 | 10Dh-10Fh | 320x200 | 32K, 64K, 16.8M | IBM 400 lines, double-scanned | 1 MB | 42h, 4Ch, 4Dh |
@@ -310,15 +310,16 @@ Choices the specification settled, or left to the project, through the questions
 - No public timing has 132 columns: 109h-10Ch use our own line (MODE-172 and MODE-173: the
   measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
   of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz),
-  with 432 lines in 109h and 10Bh (next point), the IBM 350-line vertical timing in 10Ah and the DMT
-  480-line one in 10Ch ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
-- 109h and 10Bh have 432 lines in all, 73.5 Hz, where MODE-172 (should) has 449 and 70 Hz. A Dell 2001FP
+  with 432 lines in 109h-10Bh (next point) and the DMT 480-line vertical timing in 10Ch ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
+- 109h, 10Ah and 10Bh have 432 lines in all, 73.5 Hz, where MODE-172 (should) has 449 and 70 Hz. A Dell 2001FP
   takes every picture of 449 lines for the VGA's text mode, whatever the sync polarities, and shows 80 %
   of its line: 124 of the 132 columns, whatever auto-adjust does. With 432 lines it shows them all, as
   does a Hansol 720E (seen 29 December 2026). ROMs before 1.0.21 had 449 lines.
-- 10Ah shows its 344 lines on the 350-line frame, as 03h does with 43 rows. MODE-172 (should) has the
-  400-line frame; both have 449 lines at 70 Hz and a monitor tells them apart by the sync polarities
-  alone, so ROM 1.0.16 to 1.0.18, which followed it, left a black band of 56 lines below the text.
+- 10Ah shows its 344 lines in the middle of the 400 of 109h and 10Bh, with the same signal, so one setting
+  of the monitor suits all three; 28 lines above and 28 below stay black. ROM 1.0.19 and 1.0.20 had the
+  350-line frame of 03h with 43 rows, which fills the screen of a monitor that tells 350 lines by the sync
+  polarities, but which the Dell cut at the right. Frames of 416 lines and fewer make the bands smaller,
+  but reach the 75 Hz limit of such monitors (the Dell shows 75.1 Hz and refuses 75.7).
 - 106h is left out for its clock: MODE-102 (all modes).
 - BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
   checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
