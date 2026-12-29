@@ -7,7 +7,7 @@
 #                 image twice, so a board may map either half, ROM-4, _32kb the image once, for a
 #                 32 KB ROM chip; 86c765 is the
 #                 one for the Trio64V+ cards, with VBE/DDC, build.py --chip 765; _m50, _m55 and
-#                 _m60 the memory clock, 50.11, 54.89 and 59.96 MHz, build.py --speed)
+#                 _m60 the memory clock, 50.51, 54.89 and 59.96 MHz, build.py --speed)
 #   make vbios VENDOR=0x10B7 DEVICE=0x9055   (the same for another card's IDs)
 #   make bench-roms   (build/bench/rom/<board>_64kb.vbi and _32kb.vbi, for each bench board profile bench/boards/<board>.prf
 #                      with a chip that has an image: build.py --board)
@@ -57,7 +57,7 @@ VTINCS = src/tools/validate/vtshared.inc src/tools/validate/vgaref.inc
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
 TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3MCLK.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/RUNTESTS.BAT build/ZIP.EXE
-# six images: each chip's at three memory clocks (build.py MCLK_SPEEDS), 50.11 MHz (_m50), 54.89 MHz
+# six images: each chip's at three memory clocks (build.py MCLK_SPEEDS), 50.51 MHz (_m50), 54.89 MHz
 # (_m55) and 59.96 MHz (_m60), each as a 64 KB file (_64kb) and a 32 KB file (_32kb); make check,
 # vbios-test and CI test the _m55_64kb images (owner, 15 and 29 December 2026): a _32kb file is the
 # first half of its _64kb file, so it needs no test run of its own

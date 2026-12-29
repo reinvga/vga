@@ -43,7 +43,7 @@ VM = Path(os.environ.get("REIN_VM",
                          Path.home() / ".local/share/86Box/Virtual Machines/rein_1"))
 TOOLS = BIOS  # the tools are in this repository (src/tools); make tools builds them in build/
 # make builds six images in build/video/rein: 86c764_m50_64kb.vbi, _m55 and _m60 for the Trio64,
-# 86c765_m50_64kb.vbi, _m55 and _m60 (with VBE/DDC) for the Trio64V+, the memory clock 50.11, 54.89 and
+# 86c765_m50_64kb.vbi, _m55 and _m60 (with VBE/DDC) for the Trio64V+, the memory clock 50.51, 54.89 and
 # 59.96 MHz (and a _32kb.vbi file of each, its first half, not used here). REIN_SPEED picks the one 86Box gets (default m55, the images make check tests)
 BUILT = BIOS / "build/video/rein"
 SPEED = os.environ.get("REIN_SPEED", "m55")

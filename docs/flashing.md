@@ -7,7 +7,7 @@ emulator first" in [getting-started.md](../getting-started.md)); a real card is 
 ## The image
 
 - The file is `86c764_m50_64kb.vbi`, `_m55` or `_m60` for a Trio64 card (86C764-P, 86C764X) and
-  `86c765_m50_64kb.vbi`, `_m55` or `_m60` for a Trio64V+ card (86C765): _m50 loads a 50.11 MHz memory
+  `86c765_m50_64kb.vbi`, `_m55` or `_m60` for a Trio64V+ card (86C765): _m50 loads a 50.51 MHz memory
   clock, for 1 MB cards, _m55 54.89 MHz, for 2 MB cards that need the bandwidth, _m60 59.96 MHz, for
   memory that takes it ("Which ROM image" in
   [getting-started.md](../getting-started.md)). They are in `rom-<version>.zip` from [Releases](https://github.com/reinvga/vga/releases), or
