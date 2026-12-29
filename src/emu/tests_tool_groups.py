@@ -473,8 +473,9 @@ def validate_group_run(c: Ctx, group: str, name: str, tool: str = 'validate') ->
     c.save('%s-%s' % (tn, name.upper()), r)
     # the machine as found (src/tools/CLAUDE.md): INT 1Fh back as before the run (#288: the AX=1120h
     # test left it pointing into VALIDATE)
-    check(bytes(m.mem(0x7C, 4)) == i1f, '%s left INT 1Fh at %04X:%04X, found %04X:%04X (#288)'
-          % ((tn,) + struct.unpack('<HH', bytes(m.mem(0x7C, 4)))[::-1] + struct.unpack('<HH', i1f)[::-1]))
+    left_1f = bytes(m.mem(0x7C, 4))
+    (off, seg), (off0, seg0) = struct.unpack('<HH', left_1f), struct.unpack('<HH', i1f)
+    check(left_1f == i1f, '%s left INT 1Fh at %04X:%04X, found %04X:%04X (#288)' % (tn, seg, off, seg0, off0))
     check(r.exit and r.exit[0] == 'exit', '%s did not end: %s' % (tn, r.exit))
     out = r.stdout.decode('latin1')
     check('Passed:' in out, 'no summary line')
