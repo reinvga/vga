@@ -20,8 +20,8 @@ fact-base/s3/cleanroom/spec-b-modeset.md, MODE-104 to MODE-136) from one timing 
 - DMT: VESA Display Monitor Timing 1.0 rev. 13 (standards/vesa/VESA-DMT-1.13.pdf, the owner's copy;
   public copy https://glenwing.github.io/docs/VESA-DMT-1.13.pdf): 640x480, 800x600, 1024x768 and
   1280x1024 at 60 Hz.
-- IBM: the VGA's 400-line timing as VGATEST's tables carry it
-  (src/tools/validate/vgaref.inc, mode 03h; bios-rules MODE-11), read with vgaparm.py.
+- IBM: the VGA's 400- and 350-line timings as VGATEST's tables carry them
+  (src/tools/validate/vgaref.inc, modes 03h and 10h; bios-rules MODE-11), read with vgaparm.py.
 - Ferraro Table 9.6 (the cleared extract, through vgaparm.py): the sequencer, attribute and
   graphics registers of the planar mode 12h and of 8-dot text (mode 03h at 200 lines).
 
@@ -195,11 +195,15 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
     assert v400 == (400, 12, 2, 35) and (h400pol, v400pol) == ('-', '+'), (v400, h400pol, v400pol)
     ibm_640_400 = (25.175, DMT_640_480[1], h400pol, v400, v400pol)
     # TEXT132 (see the header): 132 active, front porch 3, sync 12, back porch 8 character clocks,
-    # the pixel clock for 70.53 Hz at 449 lines (spec C open question 1), at most 40 MHz (question 18)
-    # 10Ah: its 43 rows of 8 lines, 344, on the 400-line frame (MODE-172), VSYNC where that frame has it,
-    # so the 56 lines left over are blank below the text, as below an AX=1111h font's rows (B1110-6)
-    v344 = (344, 400 + v400[1] - 344, v400[2], v400[3])
-    assert sum(v344) == sum(v400) == 449
+    # the pixel clock for 70.53 Hz at 449 lines (MODE-172), at most 40 MHz (MODE-173)
+    # 10Ah: its 43 rows of 8 lines, 344, on the 350-line frame, as 03h at 350 lines with the 8x8 font.
+    # Project choice against MODE-172 (should), which has the 400-line frame: both are 449 lines at 70 Hz,
+    # and a monitor tells them apart by the sync polarities alone, so with those of 400 lines it leaves the
+    # 56 lines below the text as a black band (ROM 1.0.16 to 1.0.18)
+    v350, v350pol, h350pol = ibm_vertical(s, 0x10)
+    assert v350 == (350, 37, 2, 60) and (h350pol, v350pol) == ('+', '-'), (v350, h350pol, v350pol)
+    v344 = (344, 350 + v350[1] - 344, v350[2], v350[3])
+    assert sum(v344) == sum(v350) == sum(v400) == 449
     h132 = (132 * 8, 3 * 8, 12 * 8, 8 * 8)
     p132 = sum(h132) * 449 * 70.53 / 1e6
     assert pll(p132)[3] <= 40.0, 'T64-CLK-2: no high speed text bits in 109h-10Ch'
@@ -218,7 +222,7 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
         # DMT rate exactly, where the PLL gives 25.057 MHz (project choice, issue #556)
         (0x108, 0x46, 'text', 80, 60, 8, DMT_640_480, {'vgaclock': True}),
         (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v400, v400pol), {}),
-        (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h400pol, v344, v400pol), {}),
+        (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h350pol, v344, v350pol), {}),
         (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v400, v400pol), {}),
         (0x10C, 0x4A, 'text', 132, 60, 8, (p132, h132) + DMT_640_480[2:], {}),
         (0x10D, 0x42, 'direct', 320, 200, 15, t320, {'double': True}),
@@ -480,7 +484,7 @@ class Mode:
         """TM_STATE (AH=1Bh): colours as a power of two (0 where 2^16 and 2^24 do not fit the
         state block's word: its low 16 bits, project choice), scan line code, pages."""
         col = {4: 'ST_COL16', 8: 'ST_COL256', 15: 'ST_COL32K', 16: 'ST_MONO', 32: 'ST_MONO'}[self.depth]
-        lines = {200: 'ST_200', 344: 'ST_400', 350: 'ST_350', 400: 'ST_400'}.get(self.timing[3][0], 'ST_480')
+        lines = {200: 'ST_200', 344: 'ST_350', 350: 'ST_350', 400: 'ST_400'}.get(self.timing[3][0], 'ST_480')
         pages = 'ST_PAGES1'
         if self.text:
             pages = {1: 'ST_PAGES1', 2: 'ST_PAGES2', 3: 'ST_PAGES2', 4: 'ST_PAGES4'}.get(self.text_pages(), 'ST_PAGES8')
