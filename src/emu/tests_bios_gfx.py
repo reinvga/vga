@@ -10,6 +10,10 @@ Tests
   bios.gfx.text
       AH=06h-0Ah, 0Eh, 13h and AH=05h pages in every graphics mode; CGA: both halves of
       B800h, codes 80h-FFh from INT 1Fh
+  bios.gfx.cga_cell_height
+      A cell of 04h-06h is 8 lines and a glyph 8 bytes whatever font height AX=1121h, 1122h or 1124h
+      put in 0040:0085h (B06-6; Ferraro 7.1.5, 7.1.6): AH=08h-0Ah, 0Eh, 13h and the scrolls AH=06h/07h,
+      all of B800h compared; the modes above 7 take the font's height (0Dh, 12h, 7 and 9 lines). Issue #566.
   bios.gfx.page0
       AH=09h in the one-page graphics modes 04h, 05h, 06h, 11h, 12h and 13h writes at the cursor of
       page 0 whatever BH holds, and nowhere else (B09-1, B09-10): with page 0's cursor at row 2 column 3,
@@ -180,6 +184,118 @@ def t_int10_gfx_text(c: Ctx) -> None:
             m.int10(0x0E54, bx=col)
             check((at(3, 0, 1), at(3, 0, 0)) == (0x54, 0), 'mode %02Xh AH=0Eh on active page 1: pages read %02Xh %02Xh'
                   % (mode, at(3, 0, 1), at(3, 0, 0)))
+
+
+def cga_lines(m: Machine) -> list[bytes]:
+    """The 200 scan lines of a CGA mode, the even ones at B800:0000h, the odd at 2000h (Ferraro 7.4.3)."""
+    return [m.mem(0xB8000 + (y & 1) * 0x2000 + (y >> 1) * 80, 80) for y in range(200)]
+
+
+def cga_glyph(glyph: bytes, mode: int) -> list[bytes]:
+    """The bytes of a glyph's lines in a CGA mode, in colour 1: as they are in 06h, each bit two in
+    04h/05h (Ferraro 7.4.4, 7.4.6)."""
+    if mode == 0x06:
+        return [bytes([g]) for g in glyph]
+    return [sum((g >> b & 1) << 2 * b for b in range(8)).to_bytes(2, 'big') for g in glyph]
+
+
+def cga_scrolls(m: Machine, mode: int, what: str) -> None:
+    """AH=06h/07h in a CGA mode against the rule (B06-1, B06-4, B06-6, B06-8): the whole screen and
+    windows from odd rows, 1 and 3 rows of 8 lines, every byte of the 200 lines."""
+    cw = 1 if mode == 0x06 else 2
+    cols = 80 // cw
+    pattern = [bytes((7 * x + 13 * y) & 0xFF for x in range(80)) for y in range(200)]
+    for ah, n, top, left, bottom, right in ((6, 1, 0, 0, 24, cols - 1), (7, 1, 0, 0, 24, cols - 1),
+                                            (6, 3, 3, 5, 11, 20), (7, 1, 5, 2, 12, 33), (6, 0, 7, 1, 9, 8)):
+        for y, line in enumerate(pattern):
+            m.mu.mem_write(0xB8000 + (y & 1) * 0x2000 + (y >> 1) * 80, line)
+        m.int10(ah << 8 | n, bx=0x5A00, cx=top << 8 | left, dx=bottom << 8 | right)
+        want = list(pattern)
+        x0, x1, y0, y1 = left * cw, (right + 1) * cw, top * 8, (bottom + 1) * 8
+        shift = 8 * n if n else y1 - y0
+        for y in range(y0, y1):
+            src = y + shift if ah == 6 else y - shift
+            new = pattern[src][x0:x1] if y0 <= src < y1 else b'\x5A' * (x1 - x0)
+            want[y] = pattern[y][:x0] + new + pattern[y][x1:]
+        bad = [y for y, line in enumerate(cga_lines(m)) if line != want[y]]
+        check(not bad, '%s AH=%02Xh AL=%d rows %d-%d: scan lines %s wrong (B06-6)' % (what, ah, n, top, bottom, bad[:6]))
+
+
+def cga_text(m: Machine, mode: int, what: str, font: bytes, high: bytes) -> None:
+    """The text calls in a CGA mode: AH=09h, 0Ah, 13h and 0Eh put the 8 bytes of a glyph, from INT 43h
+    (font) or INT 1Fh (high), on the 8 lines of the cell and nothing elsewhere, AH=08h reads it back,
+    and AH=0Eh past the last row scrolls the screen up 8 lines (B09-5, B08-2, B08-3, B0E-10)."""
+    cw = 1 if mode == 0x06 else 2
+    want = [bytearray(80) for _ in range(200)]
+    codes = [(font[:0x400] + high)[8 * ch:8 * ch + 8] for ch in range(256)]
+
+    def put(ch: int, row: int, col: int) -> None:
+        for k, line in enumerate(cga_glyph(codes[ch], mode)):
+            want[row * 8 + k][col * cw:(col + 1) * cw] = line
+
+    def same(call: str) -> None:
+        bad = [y for y, line in enumerate(cga_lines(m)) if line != want[y]]
+        check(not bad, '%s %s: scan lines %s wrong' % (what, call, bad[:6]))
+
+    for ax, row, col in ((0x0941, 1, 0), (0x0A42, 3, 7), (0x0985, 5, 39), (0x0943, 24, 2)):
+        m.int10(0x0200, dx=row << 8 | col)
+        m.int10(ax, bx=1, cx=1)
+        put(ax & 0xFF, row, col)
+        same('AH=%02Xh at row %d' % (ax >> 8, row))
+        got = m.int10(0x0800)['ax'] & 0xFF
+        first = codes.index(codes[ax & 0xFF])       # two codes can have one pattern: the first (B08-2)
+        check(got == first, '%s AH=08h at row %d: %02Xh, not %02Xh' % (what, row, got, first))
+    m.mu.mem_write(0x7000, b'PQ')
+    m.int10(0x1301, bx=1, cx=2, dx=0x0700, es=0x0700, bp=0)
+    put(0x50, 7, 0)
+    put(0x51, 7, 1)
+    same('AH=13h')
+    m.int10(0x0200, dx=0x1800 | 80 // cw - 1)
+    m.int10(0x0E44, bx=1)
+    put(0x44, 24, 80 // cw - 1)
+    want[:] = want[8:] + [bytearray(80) for _ in range(8)]
+    same('AH=0Eh at the end of the last row')
+
+
+def t_cga_cell_height(c: Ctx) -> None:
+    """The cell of modes 04h-06h with a font of another height. The rule: below mode 7 "a CGA emulation
+    mode is in effect and the 8-by-8 character font is selected", the character code "is multiplied by
+    8", and only above mode 7 do the bytes per character at 0485h count, "because a user-specified
+    character size may be selected in these modes" (Ferraro 7.1.5, 7.1.6); 8 lines a cell, 4 in each half
+    of B800h (B06-6); the half at INT 1Fh is 1 KB for 128 characters (IBM BIOS reference, INT 10h AH=09h;
+    RBIL INT 1F). So AX=1121h with heights 1 to 16, 1122h and 1124h change 0040:0085h (B1121-3) and
+    neither the text calls nor the scrolls. The other side of the rule: in 0Dh and 12h the cell is as
+    high as the font, 7 and 9 lines. Until ROM 1.0.17 the CGA modes used 0040:0085h, and an odd height
+    also put the odd rows half a line to the right (issue #566)."""
+    m = c.machine()
+    font = bytes((37 * i + (i >> 3) + 1) & 0xFF for i in range(256 * 16))
+    high = bytes((91 * i + (i >> 3) * 5 + 3) & 0xFF for i in range(128 * 8))
+    m.mu.mem_write(0x8000, font)
+    m.mu.mem_write(0x9800, high)
+    for mode in (0x04, 0x05, 0x06):
+        for ax, height in ((0, 8), *((0x1121, h) for h in (1, 2, 3, 7, 8, 9, 14, 16)), (0x1122, 14), (0x1124, 16)):
+            what = 'mode %02Xh, %s of %d lines:' % (mode, 'AX=%04Xh' % ax if ax else 'its own font', height)
+            for scrolls in (False, True):
+                m.int10(mode)
+                m.int10(0x1120, es=0x0980, bp=0)
+                if ax:
+                    m.int10(ax, bx=2, cx=height, es=0x0800, bp=0)
+                check(bda(m, 0x85, 2) == height, '%s 0040:0085h = %d (B1121-3)' % (what, bda(m, 0x85, 2)))
+                if scrolls:
+                    cga_scrolls(m, mode, what)
+                else:
+                    off, seg = struct.unpack('<HH', m.mem(0x10C, 4))
+                    cga_text(m, mode, what, m.mem(seg * 16 + off, 0x400), high)
+    for mode in (0x0D, 0x12):
+        for height in (7, 9):
+            m.int10(mode)
+            m.int10(0x1121, bx=0, cx=height, dx=20, es=0x0800, bp=0)
+            m.int10(0x0200, dx=0x0100)
+            m.int10(0x0941, bx=1, cx=1)
+            got = bytes(sum((m.int10(0x0D00, cx=x, dx=y)['ax'] & 1) << (7 - x) for x in range(8))
+                        for y in range(3 * height))
+            want = bytes(height) + font[0x41 * height:0x42 * height] + bytes(height)
+            check(got == want, 'mode %02Xh, a font of %d lines: row 1 is not at line %d' % (mode, height, height))
 
 
 def t_int10_gfx_page0(c: Ctx) -> None:
@@ -530,6 +646,7 @@ def t_gfx_string_attributes(c: Ctx) -> str:
 TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.gfx.pixel', t_int10_pixel, 'vga emu cleanroom clean'),
     ('bios.gfx.text', t_int10_gfx_text, 'vga emu cleanroom clean'),
+    ('bios.gfx.cga_cell_height', t_cga_cell_height, 'cga vga emu cleanroom clean'),
     ('bios.gfx.page0', t_int10_gfx_page0, 'vga emu cleanroom clean'),
     ('bios.gfx.mono_colour', t_int10_mono_colour, 'vga emu cleanroom clean'),
     ('bios.gfx.mode_12h', RomTest(t_int10_mode12), 'rom emu cleanroom clean'),

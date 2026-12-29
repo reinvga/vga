@@ -83,6 +83,13 @@ fonts not be passed off as his, so they are labelled as ours here, in `FONTS.TXT
 source. The 8x8 and 8x14 fonts and the 9x16 alternates are his glyphs, unmodified. Gil's notice
 governs the use of the fonts and is kept whole with them.
 
+A font of another height (AX=1121h, 1122h, 1124h) changes the character cell in the graphics modes
+above 7 only. In 04h-06h a cell stays 8 lines and a glyph 8 bytes, whatever 0040:0085h then holds:
+below mode 7 "a CGA emulation mode is in effect and the 8-by-8 character font is selected", and the
+bytes per character at 0485h count above mode 7, "because a user-specified character size may be
+selected in these modes" (Ferraro 7.1.5, 7.1.6; B06-6). Up to ROM 1.0.17 these modes used 0040:0085h
+(issue #566).
+
 ## How to build 
 `make all` builds the ROM as `make vbios` does. The image carries the S3 Trio64's PCI IDs,
 5333:8811 (`86c764/765 [Trio32/64/64V+]` from the PCI ID database). 

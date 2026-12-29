@@ -64,6 +64,8 @@ TM_OUTPUT   equ 0x80            ; TM_FLAGS: a VESA graphics mode the text and pi
 TM_GRAPHICS equ TM_PLANAR | TM_256 | TM_CGA
 CGA_LINE    equ 80              ; the CGA modes: the bytes of a scan line (Ferraro 7.4.3, 7.4.6)
 CGA_ODD     equ 0x2000          ; the CGA modes: the odd scan lines from B800:2000h (Ferraro 7.4.3)
+CGA_HEIGHT  equ 8               ; the CGA modes: the scan lines of a cell and the bytes of a glyph,
+                                ;   whatever 0040:0085h holds (B06-6; Ferraro 7.1.5, 7.1.6)
 ; TM_STATE: the AH=1Bh state block bytes 27h-2Ah of the mode (B1B-7 to B1B-9). Bits 7-4: the
 ; colours as a power of two (0: monochrome, 0000h); bits 3-2: the scan line code of a graphics
 ; mode (a text mode's comes from the CRTC, as it has three); bits 1-0: the pages as a power of two.
@@ -288,15 +290,21 @@ cell_offset:
         ret
 
 ; ---------------------------------------------------------------------------
-; Graphics modes: a character cell is 8 pixels wide and 0040:0085h scan lines high (Ferraro
-; 7.1.5-7.1.7, 11.7.2; the terms of bios-rules.md "Cursor, pages and character output"):
+; Graphics modes: a character cell is 8 pixels wide and 0040:0085h scan lines high, always 8 in the
+; CGA modes (Ferraro 7.1.5-7.1.7, 11.7.2; the terms of bios-rules.md "Cursor, pages and character
+; output"):
 ;   planar (0Dh-12h)  8 pixels a byte, so a cell is 1 byte of each scan line, and a scan line is
 ;                     the columns (0040:004Ah) in bytes: 40 in 0Dh, 80 in the others
 ;   256-colour (13h)  a byte a pixel, so a cell is 8 bytes, a scan line 320
 ;   CGA (04h-06h)     2 bits a pixel in 04h/05h, so a cell is 2 bytes, 1 bit in 06h, 1 byte;
 ;                     a scan line is 80 bytes; the even lines are at B800:0000h, the odd ones at
 ;                     B800:2000h (Ferraro 7.4.3, 7.4.4, 7.4.6), so the 8 lines of a text row are 4
-;                     lines in each half, and a row is 4 x 80 bytes into each half
+;                     lines in each half, and a row is 4 x 80 bytes into each half (B06-6). A font
+;                     of another height (AX=1121h, 1122h, 1124h) changes 0040:0085h (B1121-3) but
+;                     not the cell: below mode 7 the BIOS emulates the CGA with 8x8 characters, and
+;                     only the modes above 7 take a user's character size from 0485h (Ferraro
+;                     7.1.5, 7.1.6; the 80h-FFh half at INT 1Fh is 8 bytes a character, RBIL INT 1F;
+;                     issue #566)
 ; gfx_page: AX = the offset of page BX (0-7) in video memory: BX x 0040:004Ch, the page length,
 ;           in the modes with more than one page (0Dh, 0Eh, 0Fh, 10h; B09-10, B0C-6, B05-5),
 ;           the page masked to the pages the mode has; 0 in the modes with one page, where the
@@ -307,8 +315,9 @@ cell_offset:
 ;           4-colour CGA modes, else 1. In: DS = 0040h. Kept: everything but AX.
 ; gfx_cell: DI = AX + the offset of the top scan line of the cell at row DH, column DL, AX being
 ;           the start of its page: DH x the bytes of a text row + DL x the bytes a cell is wide.
-;           A text row is the columns x the bytes a cell is wide x 0040:0085h scan lines, half of
-;           that in a CGA mode, whose cell is in the even half (B800:0000h). In: DS = 0040h.
+;           A text row is the columns x the bytes a cell is wide x 0040:0085h scan lines; in a
+;           CGA mode it is CGA_HEIGHT / 2 lines of the even half (B800:0000h), where the cell's
+;           top line is. In: DS = 0040h.
 ;           Kept: everything but DI.
 ; ---------------------------------------------------------------------------
 gfx_page:
@@ -349,15 +358,13 @@ gfx_cell:
         push cx
         call gfx_cw
         mov cx, ax              ; CX = the bytes a cell is wide
+        call gfx_model
+        test al, TM_CGA
+        mov ax, CGA_HEIGHT / 2 * CGA_LINE       ; CGA: half the lines in each half of B800h
+        jnz .row
         movzx ax, byte [BDA_CHAR_HEIGHT]
         imul ax, [BDA_COLUMNS]  ; full column count (BDA-3), bytes per line in 102h
         imul ax, cx             ; AX = the bytes of one text row
-        push ax
-        call gfx_model
-        test al, TM_CGA
-        pop ax
-        jz .row
-        shr ax, 1               ; CGA: half the lines in each half of B800h
 .row:   movzx di, dh
         imul di, ax
         movzx ax, dl

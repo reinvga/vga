@@ -5,9 +5,9 @@
 ;
 ; Background: a graphics mode has no text buffer; the BIOS draws each character's pattern from
 ; the graphics font as pixels and keeps the cursor in the BIOS data area only (B02-5, B01-8;
-; Ferraro 7.1.5-7.1.7, 11.7.2). A cell is 8 pixels wide and 0040:0085h scan lines high; where it
-; is in video memory is in vga/mode/modes.inc (gfx_cell), and the modes 0Dh-10h have more than one page
-; (B05-5), each 0040:004Ch bytes long (gfx_page, B09-10).
+; Ferraro 7.1.5-7.1.7, 11.7.2). A cell is 8 pixels wide and 0040:0085h scan lines high, always 8 in
+; the CGA modes (CGA_HEIGHT); where it is in video memory is in vga/mode/modes.inc (gfx_cell),
+; and the modes 0Dh-10h have more than one page (B05-5), each 0040:004Ch bytes long (gfx_page, B09-10).
 ;
 ; This file holds the INT 10h functions, the same for every graphics mode: the cursor, the page,
 ; the control codes, the font. What depends on the memory model (vga/mode/modes.inc, TM_FLAGS) is in
@@ -103,7 +103,8 @@ gfx_return:
 ; ---------------------------------------------------------------------------
 ; gfx_draw: character AL in colour BL at the cell at DI (B09-5 to B09-8, B09-12), its glyph from
 ; the graphics font, one byte per scan line, bit 7 the leftmost pixel: INT 43h, or in the CGA modes
-; INT 43h for codes 00h-7Fh and INT 1Fh for 80h-FFh (B09-5, B08-3); drawn by the routine of the
+; INT 43h for codes 00h-7Fh and INT 1Fh for 80h-FFh (B09-5, B08-3), 8 bytes a glyph there whatever
+; 0040:0085h holds (CGA_HEIGHT; Ferraro 7.1.6: "multiplied by 8"); drawn by the routine of the
 ; mode's memory model. In: ES = the video memory (gfx_begin), DS = 0040h. Kept: BX, DX, DI.
 ; Clobbers: AX, CX, SI, FS.
 ; ---------------------------------------------------------------------------
@@ -119,16 +120,18 @@ gfx_draw:
         test ch, TM_CGA
         jz .glyph
         cmp al, 0x80
-        jb .glyph
+        jb .cga
         lfs si, [VEC_INT1F]     ; CGA, 80h-FFh: the second half (B08-3)
         sub al, 0x80
+.cga:   pop ds
+        shl ax, 3               ; x CGA_HEIGHT
+        add si, ax              ; FS:SI = the glyph of the character
+        jmp draw_cga
 .glyph: pop ds
         mul byte [BDA_CHAR_HEIGHT]
         add si, ax              ; FS:SI = the glyph of the character
         test ch, TM_256
         jnz draw_256
-        test ch, TM_CGA
-        jnz draw_cga
         jmp draw_planar
 
 ; gfx_cursor: BX = page BH, 0 in a mode with one page (04h-06h, 11h-13h), AX = the start of
@@ -172,6 +175,8 @@ gfx_read_char:
         jmp .match
 .cga:   test al, TM_CGA
         jz .planar
+        mov dx, CGA_HEIGHT      ; 8 lines in the CGA modes, whatever 0040:0085h holds
+        mov cx, dx
         call cga_pattern
         jmp .match
 .planar:
