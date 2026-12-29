@@ -22,6 +22,12 @@ Tests
       AX=1110h installs two 11-line glyphs and recalculates rows, page
       length and the CRTC for 200, 350 and 400 lines, keeping the text.
       AX=1130h reports the new geometry (B1110-3 to B1110-8).
+  bios.font.underline
+      CR14 after AX=1110h (several heights), 1111h, 1112h and 1114h: the cell's last line in 07h
+      at 400 and 350 lines, 1Fh in 03h (B1110-10)
+  bios.font.int43_text
+      INT 43h after 00h-03h, 07h and 108h-10Ch set from 10h, 12h, 13h and 101h: the ROM 8x8 font
+      (TAB-35, VBE-158); INT 1Fh as a program set it
   bios.font.tables
       INT 1Fh after POST = AX=1130h BH=04h; the 9x14 and 9x16 alternate tables
       (BH=05h, 07h: code, glyph, ..., 00h) loaded by the mode set in 03h, 07h at
@@ -165,9 +171,56 @@ def t_int10_fonttabs(c: RomCtx) -> None:
     _fonttabs_high(m, fonts[8])
 
 
+def t_font_underline(c: Ctx) -> str:
+    """CR14 bits 4-0 after the font loads that recalculate the mode (B1110-10, issue #554): H - 1, the
+    last line of the new cell, in 07h at 400 and 350 lines; 1Fh, as the mode set leaves it (MODE-31),
+    in 03h at 200, 350 and 400 lines. CR14 bits 7-5 stay. AX=1101h, which recalculates nothing,
+    leaves CR14."""
+    m = c.machine()
+    m.mu.mem_write(0x20000, b'\x55' * 64)
+    loads = [(0x1110, h) for h in (6, 8, 11, 14, 16, 32)] + [(0x1111, 14), (0x1112, 8), (0x1114, 16)]
+    for mode, al in ((7, 1), (7, 2), (3, 0), (3, 1), (3, 2)):
+        for ax, h in loads + [(0x1101, 0)]:
+            m.int10(0x1200 | al, bx=0x30)
+            m.int10(mode)
+            before = m.r['crtc'].get(0x14, 0)
+            m.int10(ax, bx=h << 8 if ax == 0x1110 else 0, cx=1, dx=0x41, es=0x2000, bp=0)
+            got, want = m.r['crtc'].get(0x14, 0), before & 0xE0 | h - 1 if mode == 7 and h else before
+            check(got == want, 'mode %02Xh (BL=30h AL=%02Xh), AX=%04Xh, %d lines: CR14 %02Xh, expected %02Xh'
+                  % (mode, al, ax, h, got, want))
+    m.int10(0x1202, bx=0x30)
+    m.int10(0x03)
+    return '%d font loads' % (5 * (len(loads) + 1))
+
+
+def t_int43_text(c: Ctx) -> str:
+    """INT 43h after the set of a text mode is the ROM 8x8 font whatever graphics mode came before
+    (TAB-35, issue #551), in the VESA text modes too (VBE-158), and INT 1Fh keeps what a program
+    put there."""
+    m = c.machine()
+    r = m.int10(0x1130, bx=0x0300)
+    font8 = struct.pack('<HH', r['bp'], r['es'])
+    int1f = m.mem(0x1F * 4, 4)
+    n = 0
+    for before in ((0x10, 0), (0x12, 0), (0x13, 0), (0x4F02, 0x101)):
+        for ax, bx in [(mode, 0) for mode in (0, 1, 2, 3, 7)] + [(0x4F02, v) for v in range(0x108, 0x10D)]:
+            m.int10(before[0], bx=before[1])
+            m.mu.mem_write(0x1F * 4, b'\x34\x12\x78\x56')
+            m.int10(ax, bx=bx)
+            got = m.mem(0x43 * 4, 4), m.mem(0x1F * 4, 4)
+            check(got == (font8, b'\x34\x12\x78\x56'), 'AX=%04Xh BX=%04Xh after %04Xh: INT 43h %s, INT 1Fh %s; expected '
+                  '%s, 34127856' % (ax, bx, before[0], got[0].hex(), got[1].hex(), font8.hex()))
+            n += 1
+    m.mu.mem_write(0x1F * 4, int1f)
+    m.int10(0x03)
+    return '%d text mode sets' % n
+
+
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.font.ah11', RomTest(t_int10_fonts), 'rom emu cleanroom clean'),
     ('bios.font.user_geometry', t_user_font_geometry, 'vga emu cleanroom clean'),
+    ('bios.font.underline', t_font_underline, 'mda vga emu cleanroom clean'),
+    ('bios.font.int43_text', t_int43_text, 'vga vbe emu cleanroom clean'),
     ('bios.font.tables', RomTest(t_int10_fonttabs), 'rom emu cleanroom clean'),
 ]
