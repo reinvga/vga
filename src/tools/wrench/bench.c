@@ -3838,6 +3838,8 @@ static void sp_gdi_copy_diagnostics(SPGdi *g, const char *name,
 	} else {
 		out("  REPORT: %s %s: separate source readback failed\n", g_sp_mode_tag, name);
 	}
+	/* project choice: 50 ms, three frames at 60 Hz, tells a late or stale
+	 * readback from pixels that stay wrong (issue #539, "after a delay") */
 	Sleep(50);
 	if (sp_gdi_copy_readback(g, g->w, g->h))
 		sp_gdi_copy_regions(g, name, "after 50 ms", w, h, dx, dy);
