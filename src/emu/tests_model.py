@@ -39,7 +39,7 @@ Tests
       0000b whatever was written (F6h written reads 06h); bits 3-0, the lock key, read
       back as written
   model.sr8_lock
-      (emulator only, every chip model) REG-4: a write to SR9+ while SR8 does not hold
+      (emulator only, every chip model) REG-5: a write to SR9+ while SR8 does not hold
       the unlock key xxxx0110b is dropped, the Trio64V2 included (CLK-3; the V2 book
       does not redefine SR8); bits 3-0 of SR8 are the key, bits 7-4 don't-care
 """
@@ -500,10 +500,9 @@ def t_sr8_readback(c: Ctx) -> str:
 
 
 def t_sr8_lock(c: Ctx) -> str:
-    """REG-4: while SR8 does not hold the unlock code xxxx0110b (06h), writes to the extended
+    """REG-5: while SR8 does not hold the unlock code xxxx0110b (06h), writes to the extended
     sequencer registers (SR9 and above) are ignored - on every chip model, the Trio64V2 included
-    (CLK-3 lists the V2 among the chips whose SR15/SR18 writes need the unlock, and the V2 data
-    book does not redefine SR8, so the inherited rule stands). Only bits 3-0 of SR8 are the
+    (REG-5 names the range of each chip; SR15, checked here, is in all of them). Only bits 3-0 of SR8 are the
     key (bits 7-4 are reserved, T64-REG-1). The model drops a locked write to SR9+ and latches an
     unlocked one, whatever the chip."""
     m = c.machine()
@@ -519,11 +518,11 @@ def t_sr8_lock(c: Ctx) -> str:
     check(sr(0x15) == 0x5A, 'SR15 = 5Ah did not latch with SR8 key 06h')
     sr(8, 0x00)                             # relock (a key bit changed)
     sr(0x15, 0xA5)                          # dropped
-    check(sr(0x15) == 0x5A, 'a locked SR15 write latched on the %s model: SR15 = %02Xh (REG-4)'
+    check(sr(0x15) == 0x5A, 'a locked SR15 write latched on the %s model: SR15 = %02Xh (REG-5)'
           % (Machine.chip, sr(0x15)))
     sr(8, 0xF6)                             # bits 7-4 are don't-care: the key is bits 3-0 only
     sr(0x15, 0xA5)
-    check(sr(0x15) == 0xA5, 'SR8 = F6h did not unlock (key bits 3-0 only, REG-4)')
+    check(sr(0x15) == 0xA5, 'SR8 = F6h did not unlock (key bits 3-0 only, REG-5)')
     sr(8, 0x00)
     sr(0x15, 0x00)
     return 'locked SR9+ write dropped, unlocked latched, key = bits 3-0 (%s model)' % Machine.chip

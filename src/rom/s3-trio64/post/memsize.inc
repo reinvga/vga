@@ -16,8 +16,9 @@
 ; v53c16256h-power-up-and-refresh.md). The pause, at least 2 ms, is chip_post's
 ; (s3-trio64/post/chip.inc), before the first access to the chip. The eight cycles are dram_init's:
 ; CAS-before-RAS refresh cycles, the kind every fitted sheet accepts (POST-41's qualifying
-; sequence, decision A-1; issue #388).
-
+; sequence, decision A-1; issue #388). Both come on every start, warm ones too, as POST-65 asks
+; after more than 8 ms without a refresh (at least 200 us, then the eight cycles).
+;
 ; Size: 4 MB is tried, then 2 MB, then 1 MB (mem_try; POST-15). If none holds, the 1 MB code
 ; stays (decision A-5b), and the ROM stays installed with no report of its own, also when less
 ; than 1 MB holds (POST-62, decision A-5c). On a Trio64 4 MB is fast page memory only

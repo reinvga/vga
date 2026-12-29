@@ -68,7 +68,7 @@
 ;                             EDO), edo2 (2-cycle EDO), sgram (Trio64V2/GX), reserved (T64-MEM-5,
 ;                             VP-MEM-3, V2-MEM-2)
 ;     mclk.khz=50113          the memory clock from SR10/SR11 (N, R, M):
-;                             (14318 x (M + 2) / (N + 2)) >> R, the tools' integer formula (PLL-1,
+;                             (14318 x (M + 2) / (N + 2)) >> R, the tools' integer formula (PLL-3,
 ;                             VALIDATE pllcalc, S3MCLK)
 ;     rom.ours=1              1 when the video ROM (AA55 at C000:0000) holds our build line
 ;                             (romidtx, romid.inc), else 0

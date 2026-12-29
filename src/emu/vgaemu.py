@@ -909,10 +909,10 @@ class Machine:
             self._dclk_load('SR15 %02Xh' % v)
 
     def _dclk_load(self, why: str) -> None:
-        """The DCLK PLL loads SR12/SR13. A setting that is no valid PLL setting (N or M 0, PLL-2; the VCO
-        outside 135-270 MHz, PLL-1; M = 64 with N = 5, 134.99998 MHz here, is in it, PLL-3) goes to Machine.pll_bad with the time and CS:IP: on the Hercules
-        Terminator 64 the PLL stopped on 00h/00h when the next load came late (a single-stepped mode
-        set, issue #320). tests.py fails any test that leaves an entry."""
+        """The DCLK PLL loads SR12/SR13. A setting that is no valid PLL setting (N or M 0, PLL-4; the VCO
+        outside 135-270 MHz, PLL-3; M = 64 with N = 5, 134.99998 MHz here, is in it) goes to
+        Machine.pll_bad with the time and CS:IP: on the Hercules Terminator 64 the PLL
+        stopped on 00h/00h when the next load came late (a single-stepped mode set, issue #320). tests.py fails any test that leaves an entry."""
         s12, s13 = self.r['seq'].get(0x12, 0), self.r['seq'].get(0x13, 0)
         n, m = (s12 & 0x3F, s13) if Machine.chip == 'aurora' else (s12 & 0x1F, s13 & 0x7F)      # AV-PLL-1
         if n and m and 134.999 <= 14.31818 * (m + 2) / (n + 2) <= 270:
@@ -992,10 +992,10 @@ class Machine:
                                   r['crtc'].get(0x39, 0)))
             if p == 0x3C5:
                 if r['si'] >= 0x09 and (r['seq'].get(0x08, 0) & 0x0F) != 0x06:
-                    pass        # the SR8 lock on every chip (REG-4: all; CLK-3 includes the V2, and the
-                                # V2 data book does not redefine SR8, so the inherited rule stands,
-                                # SR9-SR6F): while SR8 does not hold the unlock code xxxx0110b,
-                                # writes to the extended sequencer registers are ignored.
+                    pass        # the SR8 lock on every chip (REG-5: SR9-SR18 on the Trio32/64,
+                                # SR9-SR1C on the V+, UV+ and V2, SR9-SR6F on the Aurora64V+):
+                                # while SR8 does not hold the unlock code xxxx0110b, writes to
+                                # the extended sequencer registers are ignored.
                 else:
                     if r['si'] == 0x14:
                         self._sr14(v)

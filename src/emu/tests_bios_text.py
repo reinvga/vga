@@ -50,7 +50,7 @@ Tests
       80x50 (AX=1112h, 8 lines) and in mode 07h at 400 lines: CR0Ah/CR0Bh get the adjustments of B01-5 in
       an 8-line cell too, a shape ending on the last line of an 8- or 16-line cell is kept (B01-9), a
       start above a non-zero end becomes CL / the last line (B01-10), and 0607h stays 0D0Eh at 16 lines
-      and 0B0Ch at 14 (B00-18). 0040:0060h keeps CX as given (B01-2). Issue #189 group B.
+      and 0B0Ch at 14 (B00-27). 0040:0060h keeps CX as given (B01-2). Issue #189 group B.
   bios.text.print_screen
       AH=12h BL=20h installs the ROM's INT 05h print screen (B12.20-1): it prints every row of the
       screen (25, and 50 after AX=1112h) to INT 17h, keeps the status in 0050:0000h (B12.20-2) and puts
@@ -518,7 +518,7 @@ def t_int10_cursor_emulate(c: Ctx) -> None:
     80x50 (AX=1112h, 8 lines) and in mode 07h at 400 lines: CR0Ah/CR0Bh get the adjustments of B01-5 in
     an 8-line cell too, a shape ending on the last line of an 8- or 16-line cell is kept (B01-9), a
     start above a non-zero end becomes CL / the last line (B01-10), and 0607h stays 0D0Eh at 16 lines
-    and 0B0Ch at 14 (B00-18). 0040:0060h keeps CX as given (B01-2). Issue #189 group B."""
+    and 0B0Ch at 14 (B00-27). 0040:0060h keeps CX as given (B01-2). Issue #189 group B."""
     m = c.machine()
     keep = [0x0E0F, 0x0F0F] + [ch << 8 | 0x0F for ch in (*range(0x03, 0x08), *range(0x09, 0x0D))]
     eight = [(0x0104, 0x0107), (0x0005, 0x0007), (0x0306, 0x0407), (0x0D0E, 0x0607), (0x0E0F, 0x0607),

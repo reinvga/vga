@@ -32,6 +32,10 @@ Tests
       mode set (00h-03h at 200, 350 and 400 lines, 07h at 350 and 400) against MODE-17 to
       MODE-28, one check per mode and scan line count; every parameter table entry of a VGA
       mode set against the same rules, entries 00h-03h against TAB-31 (mode_rules.table)
+  bios.mode.text_350_registers
+      MISC and CR00-18h after a set of 00h-03h and 07h at 350 lines, and in their parameter
+      table entries 13h-16h and 07h, against TAB-34: VGATEST's 400-line text mode with the
+      vertical timing of its 350-line mode; the cursor by B00-27, CR14 by MODE-31
   bios.mode.200_lines
       (emulator only) modes 00h-03h at 200 lines (AH=12h BL=30h AL=00h): the registers of
       Ferraro Table 9.6's 200-line columns, the BIOS data (8-line characters), the CGA
@@ -62,12 +66,12 @@ Tests
       POST sets SRA bit 7 (2-MCLK CPU writes, issue #186) at every MCLK (_m50, _m55, _m60;
       decision SRA7-ALL, issue #467), and it stays so in every standard mode and twelve VESA modes; after a
       driver's SRA = 00h
-      each mode set leaves it 00h (MODE-150, issue #365)
+      each mode set leaves it 00h (MODE-177, issue #365)
   bios.mode.never_written
       no mode set (AH=00h 00h-13h and 4F02h every VESA mode, with and without the keep
-      bit) writes a register of MODE-150: SR10/SR11, CR36, CR37, CR68, CR59/CR5A, CR41,
-      CR52, CR6B, CR6C, CR66, SRA, SRD (issue #365); on an image with HAS_CR66_ENH (86c765_*.vbi)
-      but CR66 bit 0 alone cleared in a VGA mode set (MODE-163, bios.mode.cr66_enh_off)
+      bit) writes a register of MODE-177: SR10/SR11, CR36, CR37, CR68, CR59/CR5A, CR41,
+      CR52, CR6B, CR6C, CR66, SRA, SRD (issue #365), except that a VGA mode set clears CR66 bit 0
+      alone on an image with HAS_CR66_ENH (86c765_*.vbi; MODE-163, bios.mode.cr66_enh_off)
   bios.mode.cr66_enh_off
       on an image with HAS_CR66_ENH (86c765_*.vbi) a VGA mode set (AH=00h 03h, 12h, 13h, 4F02h
       102h) leaves CR66 bit 0 = 0 and the other bits as found, and a packed or direct colour
@@ -398,6 +402,44 @@ def t_mode_rules(c: Ctx) -> str:
     return '%d mode sets, %d table entries' % (len(runs), len(TABLE_ENTRIES))
 
 
+def tab34(text: list[int], gfx: list[int], mode: int) -> list[int]:
+    """TAB-34's MISC and CR00-18h of a text mode at 350 lines, from the register rows of vgaref.inc
+    (MISC, FEAT, SR00-04, CR00-18h, ...) of the mode at 400 lines and of the 350-line graphics mode
+    (10h, or 0Fh for 07h): the horizontal timing of the first, the vertical timing of the second."""
+    cr = list(text[7:7 + 0x19])
+    for i in (0x06, 0x07, 0x10, 0x11, 0x12, 0x15, 0x16):
+        cr[i] = gfx[7 + i]
+    cr[0x09], cr[0x0A], cr[0x0B] = 0x4D, 0x0B, 0x0C                     # the 14-line cell, B00-27
+    cr[0x0C:0x10] = [0, 0, 0, 0]
+    cr[0x14] = 0x0D if mode == 7 else 0x1F                              # MODE-31
+    return [0xA6 if mode == 7 else 0xA3] + cr
+
+
+def t_text350(c: Ctx) -> str:
+    """00h-03h and 07h at 350 lines (AH=12h BL=30h AL=01h, then AH=00h): MISC and CR00-18h as read
+    back, and in the mode's parameter table entry (13h-16h, 07h) with its bytes 00h-04h, against
+    TAB-34, B00-27 and MODE-31 (tab34)."""
+    rows = {mode: regs for mode, _, regs, _ in read_vgaref()[0]}
+    m = c.machine()
+    off, seg = struct.unpack('<HH', m.mem(0x4A8, 4))
+    off, seg = struct.unpack('<HH', m.mem(seg * 16 + off, 4))
+    names = ['MISC'] + ['CR%02X' % i for i in range(0x19)]
+    for mode, entry in ((0, 0x13), (1, 0x14), (2, 0x15), (3, 0x16), (7, 0x07)):
+        want = tab34(rows[mode], rows[0x0F if mode == 7 else 0x10], mode)
+        m.int10(0x1201, bx=0x30)
+        m.int10(mode)
+        snap = m.snapshot()
+        e = m.mem(seg * 16 + off + 64 * entry, 64)
+        for what, got in (('set', [snap[0]] + snap[7:7 + 0x19]), ('entry %02Xh' % entry, list(e[0x09:0x23]))):
+            bad = ['%s=%02X(%02X)' % (n, a, b) for n, a, b in zip(names, got, want) if a != b]
+            check(not bad, 'mode %02Xh at 350 lines, %s: %s' % (mode, what, ' '.join(bad)))
+        head = bytes([40, 24, 14, 0x00, 0x08] if mode < 2 else [80, 24, 14, 0x00, 0x10])
+        check(e[:5] == head, 'entry %02Xh bytes 00h-04h %s, expected %s' % (entry, e[:5].hex(), head.hex()))
+    m.int10(0x1202, bx=0x30)
+    m.int10(0x03)
+    return '5 modes, their registers and table entries'
+
+
 TABLE_9_6 = os.path.join(REPO, 'fact-base/common/cleanroom/primary-extracts/'
                          'ferraro-table-9-6-control-register-initial-values.md')
 
@@ -428,7 +470,7 @@ def t_lines200(c: Ctx) -> str:
     (bios.mode.200_lines.<mode>h): the registers of Ferraro Table 9.6's 200-line columns (MISC, SR01-04,
     CR00-18 but CR0C-0F, which the mode set's page and cursor set, AR00-13, GR00-08); the BIOS data
     (columns, rows 25, character height 8 (MODE-3), page length as at 400 lines); the CGA palette in
-    DAC entries 00h-3Fh (B00-11; the project's choice for 200 lines, modeset.inc load_palette); the
+    DAC entries 00h-3Fh (B00-24; modepal.inc load_palette); the
     8x8 font in plane 2 (B00-14), against Gil's VGA-ROM.F08 in build/fonts when it is there.
     lines200.font_recalc: AX=1112h and 1111h in mode 03h at 200 lines give 25 and 14 rows and the
     vertical display end rows x H x 2 - 1 (B1110-6, double scan). Then
@@ -743,7 +785,7 @@ def t_int10_sra(c: RomCtx) -> None:
     """POST sets SRA bit 7 (2-MCLK CPU writes to video memory, T32/64 SRA; post_sr) at every MCLK,
     as at 50.11, 54.89 and 59.96 MHz (the _m50, _m55 and _m60 images), which made 16- and 32-bit writes
     31-45 % faster in every mode on the VI-940 (VIDSPEED, issue #186; decision SRA7-ALL, issue #467:
-    from 57 MHz too; build.py SRA7_DEFAULT); no mode set writes SRA (MODE-150, issue #365): the bit stays
+    from 57 MHz too; build.py SRA7_DEFAULT); no mode set writes SRA (MODE-177, issue #365): the bit stays
     as POST left it through every standard mode and twelve VESA modes, and after a driver's SRA = 00h
     (written through the ports) each of them leaves SRA = 00h."""
     m, _ = c.hooked()
@@ -765,19 +807,20 @@ def t_int10_sra(c: RomCtx) -> None:
         m.far_call(sra_code(0x00))
         m.far_call(code)
         sra = m.r['seq'].get(0x0A, 0)
-        check(sra == 0, "%s after a driver's SRA = 00h: SRA = %02Xh, expected 00h (MODE-150)" % (name, sra))
+        check(sra == 0, "%s after a driver's SRA = 00h: SRA = %02Xh, expected 00h (MODE-177)" % (name, sra))
     m.far_call(sra_code(0x80))
     m.far_call(b'\xB8\x03\x00\xCD\x10\xF4')
 
 
-# The registers no mode set writes (spec B MODE-150): SR10/SR11 (MCLK), CR36, CR37, CR68 (strapping),
-# CR59/CR5A (the linear base, the PCI BAR), CR41, CR52, CR6B, CR6C (BIOS flag registers), CR66, SRA, SRD
-MODE150 = {('SR', i) for i in (0x0A, 0x0D, 0x10, 0x11)} | {
+# The registers no mode set writes (spec B MODE-177): SR10/SR11 (MCLK), CR36, CR37, CR68 (strapping),
+# CR59/CR5A (the linear base, the PCI BAR), CR41, CR52, CR6B, CR6C (BIOS flag registers), SRA, SRD, and
+# CR66 except its bit 0 in a VGA mode set on a Trio64V+ (MODE-163)
+MODE177 = {('SR', i) for i in (0x0A, 0x0D, 0x10, 0x11)} | {
     ('CR', i) for i in (0x36, 0x37, 0x68, 0x59, 0x5A, 0x41, 0x52, 0x6B, 0x6C, 0x66)}
 
 
 def t_int10_never_written(c: RomCtx) -> str:
-    """No mode set writes a register of MODE-150 (issue #365: SRA and SRD were written): AH=00h with
+    """No mode set writes a register of MODE-177 (issue #365: SRA and SRD were written): AH=00h with
     every standard mode, with and without AL bit 7, and 4F02h with every VESA mode, with and without
     bit 15, through the model's port write log."""
     m, _ = c.hooked()
@@ -785,7 +828,7 @@ def t_int10_never_written(c: RomCtx) -> str:
     vesa = sorted(set(FIFO_M) | {0x109, 0x10A, 0x10B, 0x10C})
     calls = [('AH=00h %02Xh' % (n | b), n | b, 0) for n in std for b in (0, 0x80)]
     calls += [('4F02h %04Xh' % (n | b), 0x4F02, n | b) for n in vesa for b in (0, 0x8000)]
-    cr66_enh = rom_has('HAS_CR66_ENH')              # MODE-163 takes CR66 bit 0 out of MODE-150 (VGA modes)
+    cr66_enh = rom_has('HAS_CR66_ENH')              # MODE-177 leaves CR66 bit 0 to MODE-163 (VGA modes)
     bad: dict[str, set[str]] = {}
     for name, ax, bx in calls:
         m.wlog = []
@@ -794,13 +837,13 @@ def t_int10_never_written(c: RomCtx) -> str:
         for w in m.wlog:
             if cr66_enh and vga and (w[0], w[1]) == ('CR', 0x66) and w[2] == w[3] & 0xFE:
                 continue
-            if (w[0], w[1]) in MODE150:
+            if (w[0], w[1]) in MODE177:
                 bad.setdefault('%s%02X' % (w[0], w[1]), set()).add(name)
         m.wlog = None
     m.int10(0x0003)
-    check(not bad, 'MODE-150 registers written: %s' % '; '.join(
+    check(not bad, 'MODE-177 registers written: %s' % '; '.join(
         '%s by %s' % (r, ', '.join(sorted(n)[:3])) for r, n in sorted(bad.items())))
-    return '%d mode sets, none of the %d registers written' % (len(calls), len(MODE150))
+    return '%d mode sets, none of the %d registers written' % (len(calls), len(MODE177))
 
 
 def t_int10_cr66(c: RomCtx) -> str:
@@ -940,6 +983,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.mode.keep_memory', RomTest(t_int10_modeset), 'rom emu cleanroom clean'),
     ('bios.mode.ibm_registers', t_vga_registers, 'mda cga ega vga emu cleanroom clean'),
     ('bios.mode.register_rules', t_mode_rules, 'vga emu cleanroom clean'),
+    ('bios.mode.text_350_registers', t_text350, 'mda cga vga emu cleanroom clean'),
     ('bios.mode.200_lines', t_lines200, 'cga vga emu cleanroom clean'),
     ('bios.mode.mono', t_mono, 'mda emu cleanroom clean'),
     ('bios.mode.font_load', RomTest(t_int10_font), 'rom emu cleanroom clean'),

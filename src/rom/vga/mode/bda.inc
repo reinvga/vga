@@ -1,12 +1,12 @@
 ; vga/mode/bda.inc - the BIOS data area fields a mode set fills, and INT 43h in a graphics mode
-; (B00-16 to B00-19, BDA-1 to BDA-14; IBM section 3 "Data Areas and ROM Tables", "BIOS Data
+; (B00-16, B00-17, B00-19, B00-27, BDA-1 to BDA-14; IBM section 3 "Data Areas and ROM Tables", "BIOS Data
 ; Area" page 3-3; RBIL MEMORY.LST
 ; 0040:0049h-0089h; Ferraro 9.3.2). The order of the mode set is in vga/mode/modeset.inc.
 ; Layer: generic
 ;
 ; Routines: mode_bda.
 
-; mode_bda: the BIOS data of the mode (B00-17 to B00-19, BDA-1 to BDA-13, 0040:0087h bit 1 of BDA-14).
+; mode_bda: the BIOS data of the mode (B00-17, B00-19, B00-27, BDA-1 to BDA-13, 0040:0087h bit 1 of BDA-14).
 ; 0040:0065h and 0040:0066h only in 00h-07h and the VESA text modes (B0B-8).
 ; In: ES:SI = the entry, DS = 0040h. Clobbers: EAX, BH, DX, DI.
 ; The entry's bytes 00h-04h go to 004Ah, 0084h, 0085h and 004Ch (TAB-13).
@@ -21,7 +21,7 @@ mode_bda:
         mov [BDA_CURSOR_POS+4], eax
         mov [BDA_CURSOR_POS+8], eax
         mov [BDA_CURSOR_POS+12], eax
-        mov al, [es:si+PT_CRTC+0x0B]    ; cursor end (0060h) = CR0B (B00-18)
+        mov al, [es:si+PT_CRTC+0x0B]    ; cursor end (0060h) = CR0B (B00-27)
         mov ah, [es:si+PT_CRTC+0x0A]    ; cursor start (0061h) = CR0A
         mov [BDA_CURSOR_SHAPE], ax
         mov byte [BDA_ACTIVE_PAGE], 0

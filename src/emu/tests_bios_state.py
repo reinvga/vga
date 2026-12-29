@@ -9,7 +9,8 @@ Tests
   bios.state.ah1b
       AH=1Bh: the static functionality table, the alternate DCC in mode 03h (26h = 00h; the
       rest of the state block is bios.mode.ibm_registers), BX other than 0, exactly 64 bytes, a buffer
-      that wraps at FFFFh, the scan line code at 200/350/400 lines, the character blocks
+      that wraps at FFFFh, the scan line code of 00h-03h at 200/350/400
+      lines, the character blocks
       and the save pointer state, the sequencer and CRTC indexes as found
   bios.state.blink
       After AX=1003h toggles blink in modes 03h and 07h, AH=1Bh reports
@@ -57,8 +58,8 @@ def t_int10_state_cases(c: Ctx) -> str:
     """AH=1Bh beyond mode 03h (bios-rules B1B-1 to B1B-14, TAB-1 to TAB-7, CONV-9): the static
     functionality table; the alternate DCC of mode 03h (26h = 00h, no second display; the rest of the
     block is bios.mode.ibm_registers' <mode>.state); BX other than 0000h returns as it came; exactly 64 bytes are written; a buffer
-    at offset FFF0h wraps in its segment; the scan line code of mode 03h at 200, 350 and 400 lines
-    (2Ah); the character blocks after AX=1103h (2Bh, 2Ch, 32h bit 0); the save pointer state with a
+    at offset FFF0h wraps in its segment; the scan line code of modes 00h-03h at 200, 350 and 400
+    lines (2Ah; B1B-9, B1B-16); the character blocks after AX=1103h (2Bh, 2Ch, 32h bit 0); the save pointer state with a
     RAM save pointer table (32h); the sequencer and CRTC indexes as found."""
     m = c.machine()
 
@@ -90,10 +91,11 @@ def t_int10_state_cases(c: Ctx) -> str:
     chk('wrap', bw[:64] == b[:64], 'at FFF0h: %s' % bw[:64].hex(' '))
     codes = {}
     for al_lines, name in ((0x00, 200), (0x01, 350), (0x02, 400)):
-        m.int10(0x1200 | al_lines, bx=0x30)
-        m.int10(0x0003)
-        codes[name] = state()[1][0x2A]
-    chk('scan_lines', codes == {200: 0, 350: 1, 400: 2}, 'mode 03h lines: code %s' % codes)
+        for mode in range(4):
+            m.int10(0x1200 | al_lines, bx=0x30)
+            m.int10(mode)
+            codes[mode, name] = state()[1][0x2A]
+    chk('scan_lines', all(v == {200: 0, 350: 1, 400: 2}[k[1]] for k, v in codes.items()), '(mode, lines): code %s' % codes)
     m.int10(0x1103, bx=0x0004)
     _, bb = state()
     chk('blocks', m.r['seq'].get(3) != 0x04 or (bb[0x2B], bb[0x2C], bb[0x32]) == (0, 1, 1),

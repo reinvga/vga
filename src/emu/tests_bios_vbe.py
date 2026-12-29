@@ -64,7 +64,7 @@ Tests
       program wrote to SR0D; BH 03h, 08h (reduced on), 10h, FFh and BL 03h, 80h, FFh refused (AX
       014Fh) with SR0D unchanged; the other registers, the S3 keys and the indexes as found; each
       state lasts through AH=00h, 4F02h (every VESA mode with Off, a refused one too), AH=12h
-      BL=36h, AX=1114h and AX=1C02h: SR0D as before and BL=02h the state (VBE-135, MODE-150,
+      BL=36h, AX=1114h and AX=1C02h: SR0D as before and BL=02h the state (VBE-135, MODE-177,
       issue #365)
   bios.vbe.ddc
       (emulator only, Trio64V+/V2/UV+ models) 4F15h with the same model: with a monitor BL=00h
@@ -1879,7 +1879,7 @@ def t_engine_clear(c: Ctx) -> str:
 def t_vbe_pm(c: Ctx) -> str:
     """4F10h, VBE/PM 1.0 (VBE-92, VBE-133 to VBE-136; VBEPM 3.2; vga/vbe/pm.inc): the capabilities, set and get
     of each state through SR0D bits 7-4 (T32/64 SR0D: bits 5-4 HSYNC, 7-6 VSYNC, 01b held at 0), the
-    refusals, the keys and indexes as found. The state lasts (VBE-135, MODE-150; issue #365): after
+    refusals, the keys and indexes as found. The state lasts (VBE-135, MODE-177; issue #365): after
     Standby, Suspend and Off, AH=00h 03h, 83h, 12h, 13h, 4F02h 0101h and 8103h (with Off every VESA mode
     too), AH=12h BL=36h AL=01h and 00h, AX=1114h and AX=1C02h leave SR0D as it was, all eight bits, and
     BL=02h returns the state; a refused 4F02h 017Fh too."""
@@ -1934,7 +1934,7 @@ def t_vbe_pm(c: Ctx) -> str:
             r = m.int10(ax, bx=bx, cx=cx, es=0x3000 if ax == 0x1C02 else 0)
             check(bx != 0x017F or r['ax'] & 0xFFFF != 0x004F, '4F02h 017Fh accepted')
             check(seq.get(0x0D, 0) == sync | 0x03, '%s after state %02Xh: SR0D %02X, expected %02X as before'
-                  ' (MODE-150, VBE-135)' % (name, bh, seq.get(0x0D, 0), sync | 0x03))
+                  ' (MODE-177, VBE-135)' % (name, bh, seq.get(0x0D, 0), sync | 0x03))
             r = call(0xFF02)
             check(r['bx'] >> 8 == bh, '%s: BL=02h returns BH %02X, expected %02X (VBE-135)' % (name, r['bx'] >> 8, bh))
             n += 1

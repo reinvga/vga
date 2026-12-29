@@ -37,8 +37,8 @@ i10_cursor_shape:
 ;   e = H - 1 with H = 8 or 16, a shape already made for this cell: unchanged (B01-9, CUR-0F);
 ;   an overbar (e <= 3): unchanged (B01-5);
 ;   an underline (s + 2 >= e): the same thickness, ending on line H - 2 (0607h -> 0D0Eh at 16
-;     lines, VGATEST's IBM default, B00-18; 0B0Ch at 14, the project's 350-line default,
-;     B00-18), on H - 1 in an 8-line cell (B01-5, CUR-8);
+;     lines and 0B0Ch at 14, the shapes a mode set gives there, B00-27), on H - 1 in an 8-line
+;     cell (B01-5, CUR-8);
 ;   a full block (s <= 2): from the start to the last line;
 ;   otherwise a half block: from line H / 2 to the last line.
 ; The 8-line cell of the 200-line modes is adjusted too (B01-5, decision CUR-8).

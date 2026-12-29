@@ -28,11 +28,10 @@ The entries (TAB-14, TAB-15) and the rule each follows:
 - 19h, mode 07h at 400 lines: MISC and CRTC from VGATEST's mono record, SR, GR and AR from Table
   9.6's column 07h, with AR13 = 08h (mono400).
 - 13h-16h, modes 00h-03h at 350 lines: the same mode's 400-line CRTC from VGATEST with the
-  vertical timing and MISC of mode 10h (VGATEST's 350-line mode; project choice: no public source
-  prints these registers; MODE-11: 350-line text has 350 lines at 70 Hz, as 10h), the 14-line
-  cell in CR09-0B and the cursor 0Bh/0Ch (B00-18, project choice); SR, AR10-13 and GR from Table
-  9.6's 200-line column of the mode (8 dots, MODE-12), AR00-0Fh the EGA palette (text350).
-- 07h, mode 07h at 350 lines: from entries 19h and 16h (mono07_350).
+  vertical timing and MISC of mode 10h, VGATEST's 350-line mode, the 14-line cell in CR09 (TAB-34)
+  and the cursor 0Bh/0Ch (B00-27); SR, AR10-13 and GR from Table 9.6's 200-line column of the
+  mode (8 dots, MODE-12), AR00-0Fh the EGA palette (text350).
+- 07h, mode 07h at 350 lines: from entries 19h and 16h (TAB-34; mono07_350).
 - 08h-0Ch (no VGA modes, MODE-1) and 0Fh, 10h (modes 0Fh, 10h with 64 KB; a VGA has 256 KB,
   TAB-15): 64 zero bytes (project choice: TAB-15, a VGA uses 11h and 12h).
 
@@ -252,11 +251,10 @@ def text350(s: Sources, mode: int) -> list[int]:
     400-line CRTC of the mode from VGATEST (the horizontal timing of the 640-dot line is the same,
     Table 9.6's 200-line column agrees in CR00-05), with the vertical timing (VERTICAL) and MISC
     (A3h: the 25 MHz clock, 350-line sync polarities) of mode 10h, VGATEST's 350-line mode
-    (project choice: no public source prints these registers; MODE-11: 350-line text has 350
-    lines at 70 Hz, as 10h). CR09 keeps the 400-line bits 7-5 with a 14-line cell; the cursor
-    (CR0A/0B) sits on the same lines from the bottom of the cell as VGATEST's 400-line cursor does
-    (0Dh/0Eh in 16 lines, so 0Bh/0Ch in 14; B00-18, project choice). SR, AR10-13 and GR from Table 9.6's 200-line column of the mode (8 dots), AR00-0Fh the
-    EGA palette (B00-11)."""
+    (TAB-34). CR09 keeps the 400-line bits 7-5 with a 14-line cell (4Dh, TAB-34); the cursor
+    (CR0A/0B) is 0Bh/0Ch (B00-27), on the same lines from the bottom of the cell as VGATEST's
+    400-line 0Dh/0Eh. CR14 stays 1Fh (MODE-31). SR, AR10-13 and GR from Table 9.6's 200-line
+    column of the mode (8 dots), AR00-0Fh the EGA palette (B00-11)."""
     cr = s.crtc(mode)
     cr10 = s.crtc(0x10)
     for i in VERTICAL:
@@ -276,11 +274,12 @@ def mono07_350(m07: list[int], m03: list[int]) -> list[int]:
     """Entry 07h, mode 07h at 350 lines, from entry 19h (07h at 400 lines) and entry 16h (03h at 350
     lines). Both are 80 columns of 720 dots at the 28 MHz clock with the same horizontal timing
     (CR00-05), and a 350-line mode differs from the 400-line one in its vertical timing and cell
-    height only (MODE-3: 9x14 cells, 720x350; MODE-12: 07h stays 9 dots wide at 350 lines). So
-    entry 19h is taken with, from entry 16h: the character height (02h), the sync polarities of
-    MISC (bits 7-6: 350 lines), and CR06, CR07, CR09-0B, CR10-12, CR15 and CR16; and CR14, the
-    underline line, on the last line of the 14-line cell (0Dh), as entry 19h has it on the last
-    line of its 16-line cell (0Fh). SR01 (9 dots), the attribute and graphics registers and the
+    height only (TAB-34; MODE-3: 9x14 cells, 720x350; MODE-12: 07h stays 9 dots wide at 350
+    lines). TAB-34 takes the vertical timing of 0Fh, VGATEST's mono 350-line mode, which has the
+    same values as 10h's, entry 16h's. So entry 19h is taken with, from entry 16h: the character
+    height (02h), the sync polarities of MISC (bits 7-6: 350 lines), and CR06, CR07, CR09-0B, CR10-12, CR15 and CR16; and CR14, the
+    underline line, on the last line of the 14-line cell (0Dh, MODE-31), as entry 19h has it on
+    the last line of its 16-line cell (0Fh). SR01 (9 dots), the attribute and graphics registers and the
     page length stay those of entry 19h."""
     e = list(m07)
     e[0x02] = m03[0x02]                                  # character height 14

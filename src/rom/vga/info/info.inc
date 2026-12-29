@@ -89,9 +89,9 @@ dcc_get:
 ;        positions, cursor type, active page, CRTC port, CGA mode and colour copies (B1B-3)
 ;   22h  rows (0040:0084h + 1); 23h character height, word (B1B-4, B1B-5)
 ;   25h  active and 26h alternate display code, as AX=1A00h (B1B-6)
-;   27h  colours, word; 29h pages; 2Ah scan line code (B1B-7 to B1B-9)
+;   27h  colours, word; 29h pages; 2Ah scan line code (B1B-7 to B1B-9, B1B-16)
 ;   2Bh, 2Ch  the character blocks SR03 selects (B1B-10)
-;   2Dh  flags; 31h memory code; 32h save pointer state (B1B-11, B1B-13, B1B-14)
+;   2Dh  flags; 31h memory code; 32h save pointer state (B1B-15, B1B-13, B1B-14)
 ;   2Eh-30h, 33h-3Fh  00h (B1B-13)
 ; The block is written a byte at a time from ES:DI up, so a buffer that runs past offset FFFFh
 ; wraps in its segment as byte stores do, with no word access across the end (assembly.md). The
@@ -153,7 +153,7 @@ i10_state:
         and al, 0x08
         shl al, 2
         mov ah, [BDA_VGA_FLAGS] ;   bits 3-0 = 0040:0089h bits 3-0: all modes on all displays,
-        and ah, 0x0F            ;   grey summing, mono display, no default palette (B1B-11)
+        and ah, 0x0F            ;   grey summing, mono display, no default palette (B1B-15)
         or al, ah
         test byte [BDA_VIDEO_CTL], VIDEO_CTL_NO_EMUL
         jnz .flags              ;   bit 4 = cursor emulation on (B1B-12: RBIL's and VGADOC's
@@ -193,7 +193,7 @@ state_word:
 ; line code (00h 200, 01h 350, 02h 400, 03h 480 lines). A text mode has three line counts, so its
 ; code comes from the CRTC: 350 displayed lines (CR12 with CR07 bits 1, 6; Ferraro 10.4.21, 10.4.8)
 ; are 01h, 480 (VESA 108h, 10Ch) 03h; 400 lines with double scanning (CR09 bit 7; Ferraro 10.4.10)
-; show 200 lines, 00h; others 02h. All 0 in a mode this ROM does not set. In: DS = 0040h. Clobbers:
+; show 200 lines, 00h (B1B-16); others 02h. All 0 in a mode this ROM does not set. In: DS = 0040h. Clobbers:
 ; AX, BX.
 mode_state:
         push di

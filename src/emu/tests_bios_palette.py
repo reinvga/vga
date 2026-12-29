@@ -8,6 +8,9 @@ Tests
   bios.palette.mode_defaults
       default DAC after each mode set: 256-colour table (13h), CGA (04h-06h, 0Dh, 0Eh),
       mono (07h, 0Fh: grey 2Ah for bit 3, 15h for bit 4), EGA (all others)
+  bios.palette.upper_kept
+      DAC entries 40h-FFh after every standard mode set but 13h, the text modes at 200, 350 and
+      400 lines: as a program left them (B00-26); 13h writes them
   bios.palette.ah10
       in mode 03h, AH=10h: AL=00h/07h one palette register (also with the attribute
       flip-flop at data), 01h/08h the overscan, 02h/09h all 16 and the overscan (the buffer
@@ -85,6 +88,27 @@ def t_vga_palettes(c: Ctx) -> str:
         if memtype & 0x80:
             m.int10(0x1202, bx=0x30)
     return '%d modes' % len(ents)
+
+
+def t_dac_upper_kept(c: Ctx) -> str:
+    """DAC entries 40h-FFh are as before the call after a set of any standard mode but 13h, the text
+    modes at 200, 350 and 400 lines (B00-26); 13h loads all but the last eight from its table
+    (B00-10), so the pattern put in here is one a mode set can be seen to change."""
+    m = c.machine()
+    mark = [[i & 0x3F, (i >> 2) & 0x3F, 0x3F - (i & 0x3F)] for i in range(0x40, 0x100)]
+    sets = [(mode, al) for mode in (0, 1, 2, 3, 7) for al in (0, 1, 2)]
+    sets += [(mode, 2) for mode in (4, 5, 6, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12)]
+    for mode, al in sets:
+        m.int10(0x1200 | al, bx=0x30)
+        m.dac[0x40:] = [list(e) for e in mark]
+        m.int10(mode)
+        bad = [0x40 + i for i, e in enumerate(m.dac[0x40:]) if list(e) != mark[i]]
+        check(not bad, 'mode %02Xh (AH=12h BL=30h AL=%02Xh before): %d of DAC 40h-FFh changed, first %02Xh'
+              % (mode, al, len(bad), bad[0] if bad else 0))
+    m.int10(0x13)
+    check([list(e) for e in m.dac[0x40:0xF8]] != mark[:0xB8], 'mode 13h left DAC 40h-F7h as they were')
+    m.int10(0x03)
+    return '%d mode sets' % len(sets)
 
 
 PAL_BUF = 0x0600                                 # 0000:0600h, the buffer for ES:DX of palette()
@@ -499,6 +523,7 @@ def t_dac_high_byte(c: Ctx) -> str:
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.palette.mode_defaults', t_vga_palettes, 'cga ega vga emu cleanroom clean'),
+    ('bios.palette.upper_kept', t_dac_upper_kept, 'cga ega vga emu cleanroom clean'),
     ('bios.palette.ah10', RomTest(t_int10_palette), 'rom emu cleanroom clean'),
     ('bios.palette.page_from_registers', t_palette_page_from_registers, 'vga emu cleanroom clean'),
     ('bios.palette.dac_high_byte', t_dac_high_byte, 'vga emu cleanroom clean'),

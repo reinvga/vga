@@ -110,7 +110,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.14"
+VERSION = "1.0.15"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -147,7 +147,7 @@ MCLK_SKIP = (55.0, 57.0)
 # 60 MHz (MEM-1) (owner, 15 December 2026). make check and CI test the m55 images
 MCLK_SPEEDS = {"m50": 50.0, "m55": 54.9, "m60": 59.96}
 SRA7_CHOICES = ("auto", "on", "off")                # build.py --sra7, a profile's build.s3.trio64.sra7
-# SRA bit 7 POST writes (post_sr; no mode set writes SRA, MODE-150): 2-MCLK CPU writes at every MCLK.
+# SRA bit 7 POST writes (post_sr; no mode set writes SRA, MODE-177): 2-MCLK CPU writes at every MCLK.
 # The data book says the bit "improves performance" below 57 MHz (T32/64 SRA; V+ SRA, T64-MEM-4); at
 # 57 MHz and above spec A POST-20 and POST-36c ask for it as well (bit 7 = 1 at every MCLK).
 # Project decision SRA7-ALL (owner, 18 December 2026, issue #467): on at every MCLK. Up to then the
@@ -157,7 +157,7 @@ SRA7_CHOICES = ("auto", "on", "off")                # build.py --sra7, a profile
 # brings 13h and Mode X writes back above its own BIOS (performance.md); s3-trio64/mode/s3regs.inc has
 # the measurements below 57 MHz (issue #186)
 SRA7_DEFAULT = 0x80
-FREF = 14.31818                                 # MHz, the PLL reference (PLL-1)
+FREF = 14.31818                                 # MHz, the PLL reference (PLL-3)
 
 
 def die(msg: str) -> NoReturn:
@@ -202,7 +202,7 @@ def abc_field(text: str) -> str:
 
 
 def pll_mhz(m: int, n: int, r: int) -> float:
-    """The PLL output, 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-1)."""
+    """The PLL output, 14.31818 MHz x (M + 2) / ((N + 2) x 2^R) (PLL-3)."""
     return FREF * (m + 2) / ((n + 2) << r)
 
 
@@ -212,8 +212,8 @@ def sra_value(sra7: str | None) -> int:
 
 
 def mclk_pll(mhz: float, top: float = MCLK_MAX, skip_ok: bool = False) -> tuple[int, int]:
-    """(SR10, SR11) for the MCLK nearest to mhz (POST-23): M 1-127, N 1-31, R 0-3 (PLL-2), the
-    VCO 14.31818 x (M + 2) / (N + 2) in 135-270 MHz (PLL-1, POST-21), the output not above top,
+    """(SR10, SR11) for the MCLK nearest to mhz (POST-23): M 1-127, N 1-31, R 0-3 (PLL-4), the
+    VCO 14.31818 x (M + 2) / (N + 2) in 135-270 MHz (vesaparm.VCO_MIN; PLL-3, POST-21), the output not above top,
     MCLK_MAX or with --overclock MCLK_OVERCLOCK (POST-22), and not from 55 to 57 MHz (MCLK_SKIP, POST-23)
     unless skip_ok (a bench profile's build.s3.trio64.mclk_skip=allow); on equal frequencies the smallest N,
     then the smallest R. SR10 = R x 20h
@@ -224,7 +224,7 @@ def mclk_pll(mhz: float, top: float = MCLK_MAX, skip_ok: bool = False) -> tuple[
             for m in range(1, 128):
                 vco = FREF * (m + 2) / (n + 2)
                 f = pll_mhz(m, n, r)
-                if not 135.0 <= vco <= 270.0 or f > top or (not skip_ok and MCLK_SKIP[0] <= f <= MCLK_SKIP[1]):
+                if not vesaparm.VCO_MIN <= vco <= 270.0 or f > top or (not skip_ok and MCLK_SKIP[0] <= f <= MCLK_SKIP[1]):
                     continue
                 key = (round(abs(f - mhz), 9), n, r)
                 if best is None or key < best[0]:

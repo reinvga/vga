@@ -170,7 +170,7 @@ mode_row:
 ; S3-2XX), give the rows of 0101h and 0103h, so 4F01h and 4F02h take them as those; 4F03h then
 ; returns 0101h or 0103h (owner decision S3-2XX-2, Q-2026-12-05-1, spec C open question 17;
 ; issue #280: no BIOS data or register
-; may tell the two sets apart, S3M-7, and MODE-150 keeps the BIOS flag registers out of a mode set).
+; may tell the two sets apart, S3M-7, and MODE-177 keeps the BIOS flag registers out of a mode set).
 ; Kept: everything but DI.
 vesa_row:
         push bx
