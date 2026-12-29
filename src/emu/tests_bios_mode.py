@@ -35,13 +35,14 @@ Tests
   bios.mode.text_350_registers
       MISC and CR00-18h after a set of 00h-03h and 07h at 350 lines, and in their parameter
       table entries 13h-16h and 07h, against TAB-34: VGATEST's 400-line text mode with the
-      vertical timing of its 350-line mode; the cursor by B00-27, CR14 by MODE-31
+      vertical timing of its 350-line mode; the cursor by B00-27, CR14 by MODE-31; 07h also with
+      200 lines selected, which gives the same (B12.30-5)
   bios.mode.200_lines
       (emulator only) modes 00h-03h at 200 lines (AH=12h BL=30h AL=00h): the registers of
       Ferraro Table 9.6's 200-line columns, the BIOS data (8-line characters), the CGA
       palette and the 8x8 font in plane 2, one check per mode; AX=1112h/1111h there
-      (display end rows x H x 2 - 1); AL=02h gives 400 lines again, and 07h has no
-      200-line form
+      (display end rows x H x 2 - 1); AL=02h gives 400 lines again; 07h, which has no
+      200-line form, is set at 350 lines and the choice stays (B12.30-5)
   bios.mode.mono
       (emulator only) monochrome addressing: mode 07h from colour and back (CRTC port, MISC,
       equipment word bits 4-5, BDA), the grey of attributes 00h/07h/0Fh in 07h (00/2A/3F),
@@ -418,26 +419,26 @@ def tab34(text: list[int], gfx: list[int], mode: int) -> list[int]:
 def t_text350(c: Ctx) -> str:
     """00h-03h and 07h at 350 lines (AH=12h BL=30h AL=01h, then AH=00h): MISC and CR00-18h as read
     back, and in the mode's parameter table entry (13h-16h, 07h) with its bytes 00h-04h, against
-    TAB-34, B00-27 and MODE-31 (tab34)."""
+    TAB-34, B00-27 and MODE-31 (tab34); 07h also after AL=00h, 200 lines (B12.30-5)."""
     rows = {mode: regs for mode, _, regs, _ in read_vgaref()[0]}
     m = c.machine()
     off, seg = struct.unpack('<HH', m.mem(0x4A8, 4))
     off, seg = struct.unpack('<HH', m.mem(seg * 16 + off, 4))
     names = ['MISC'] + ['CR%02X' % i for i in range(0x19)]
-    for mode, entry in ((0, 0x13), (1, 0x14), (2, 0x15), (3, 0x16), (7, 0x07)):
+    for mode, entry, al in ((0, 0x13, 1), (1, 0x14, 1), (2, 0x15, 1), (3, 0x16, 1), (7, 0x07, 1), (7, 0x07, 0)):
         want = tab34(rows[mode], rows[0x0F if mode == 7 else 0x10], mode)
-        m.int10(0x1201, bx=0x30)
+        m.int10(0x1200 | al, bx=0x30)
         m.int10(mode)
         snap = m.snapshot()
         e = m.mem(seg * 16 + off + 64 * entry, 64)
         for what, got in (('set', [snap[0]] + snap[7:7 + 0x19]), ('entry %02Xh' % entry, list(e[0x09:0x23]))):
             bad = ['%s=%02X(%02X)' % (n, a, b) for n, a, b in zip(names, got, want) if a != b]
-            check(not bad, 'mode %02Xh at 350 lines, %s: %s' % (mode, what, ' '.join(bad)))
+            check(not bad, 'mode %02Xh after BL=30h AL=%02Xh, %s: %s' % (mode, al, what, ' '.join(bad)))
         head = bytes([40, 24, 14, 0x00, 0x08] if mode < 2 else [80, 24, 14, 0x00, 0x10])
         check(e[:5] == head, 'entry %02Xh bytes 00h-04h %s, expected %s' % (entry, e[:5].hex(), head.hex()))
     m.int10(0x1202, bx=0x30)
     m.int10(0x03)
-    return '5 modes, their registers and table entries'
+    return '6 mode sets, their registers and table entries'
 
 
 TABLE_9_6 = os.path.join(REPO, 'fact-base/common/cleanroom/primary-extracts/'
@@ -474,8 +475,9 @@ def t_lines200(c: Ctx) -> str:
     8x8 font in plane 2 (B00-14), against Gil's VGA-ROM.F08 in build/fonts when it is there.
     lines200.font_recalc: AX=1112h and 1111h in mode 03h at 200 lines give 25 and 14 rows and the
     vertical display end rows x H x 2 - 1 (B1110-6, double scan). Then
-    AL=02h (400 lines) gives mode 03h at 16 lines a character again, and 07h has no 200-line form
-    (B12.30-4): it is set at 400 lines."""
+    AL=02h (400 lines) gives mode 03h at 16 lines a character again. 07h has no 200-line form
+    (B12.30-4): it is set at 350 lines (B12.30-5; its registers: bios.mode.text_350_registers), and the
+    next 03h has 200 lines."""
     t96 = table_9_6()
     m = c.machine()
     f08 = os.path.join(REPO, 'build', 'fonts', 'VGA-ROM.F08')
@@ -522,7 +524,10 @@ def t_lines200(c: Ctx) -> str:
     c.sub('bios.mode.200_lines.font_recalc', 'FAIL' if err else 'PASS', '; '.join(err))
     m.int10(0x1200, bx=0x30)
     m.int10(0x07)
-    back = '' if m.mem(0x485, 1)[0] == 16 else '07h after AL=00h: height %d, expected 16 (400 lines)' % m.mem(0x485, 1)[0]
+    back = '' if m.mem(0x485, 1)[0] == 14 else '07h after AL=00h: height %d, expected 14 (350 lines)' % m.mem(0x485, 1)[0]
+    m.int10(0x03)
+    if (m.mem(0x485, 1)[0], m.r['crtc'].get(9, 0)) != (8, 0xC7):
+        back += ' 03h after that 07h: height %d CR09 %02X, expected 8 C7' % (m.mem(0x485, 1)[0], m.r['crtc'].get(9, 0))
     m.int10(0x1202, bx=0x30)
     m.int10(0x03)
     if m.mem(0x485, 1)[0] != 16 or m.r['crtc'].get(9, 0) & 0x1F != 0x0F:
