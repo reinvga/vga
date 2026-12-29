@@ -112,7 +112,9 @@ font_text:
 ;   0040:004Ch = rows x columns x 2 (B1110-8); CR09 bits 4-0 = H - 1 (B1110-5);
 ;   vertical display end = rows x H - 1, or rows x H x 2 - 1 in a double-scanned 200-line mode
 ;   (the entry's CR09 bit 7), in CR12 and CR07 bits 1 (bit 8) and 6 (bit 9) (B1110-6);
-;   the cursor at the bottom of the cell, CR0A bits 4-0 = H - 2, CR0B bits 4-0 = H - 1 (B1110-7).
+;   the cursor at the bottom of the cell, CR0A bits 4-0 = H - 2, CR0B bits 4-0 = H - 1 (B1110-7);
+;   in 07h the underline on the cell's last line, CR14 bits 4-0 = H - 1; the colour text modes keep
+;   their 1Fh, no underline (B1110-10, MODE-31; issue #554).
 ; CR07 is write-protected while CR11 bit 7 = 1 (Ferraro 10.4.18); CR11 comes back as found.
 ; In: BH = H, ES:SI = the entry, DS = 0040h. Clobbers: AX, BX, CX, DX, DI.
 font_recalc:
@@ -160,6 +162,10 @@ font_recalc:
         dec bl                  ; BL = H - 1
         MOD_CR 0x09, 0x1F, bl
         MOD_CR 0x0B, 0x1F, bl
+        cmp byte [BDA_MODE], 0x07
+        jne .cursor
+        MOD_CR 0x14, 0x1F, bl
+.cursor:
         dec bl
         and bl, 0x1F            ; BL = H - 2
         MOD_CR 0x0A, 0x1F, bl
