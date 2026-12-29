@@ -181,6 +181,11 @@ code of each image it tests, `86c764_m55_64kb.vbi` and `86c765_m55_64kb.vbi`.
 
 ## Running it locally
 
+- All of CI: [run-local-ci.sh](run-local-ci.sh)` [REF]` runs every job of both workflows on a commit (by
+  default HEAD) in a fresh clone in a temporary folder, with the package versions CI has, the suite jobs
+  and coverage side by side. `--no-coverage` leaves out coverage, which a pull request does not run
+  either. Changes not committed are not tested. It prints one line for each step, then the failures and
+  the folder of the logs; the exit code is 1 when a step failed.
 - `make check` builds the tools and the ROM and runs the tests tagged `clean` on it through
   suite.py, as CI does (the 765 group on the Trio64V+ model with `86c765_m55_64kb.vbi` included), with the
   bundled NASM 3.02 (`ROM=<image>` and `ROM765=<image>` for other images); tests.py refuses another
