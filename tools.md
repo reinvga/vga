@@ -42,7 +42,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
 
 The .COM programs are 16-bit DOS programs for a 386 or later. `make tools` builds the DOS programs
-without `TOOLS.ZIP` and WRENCH; `make wrench` builds WRENCH alone; `make clean` removes `build/`.
+and WRENCH without `TOOLS.ZIP`; `make wrench` builds WRENCH alone; `make clean` removes `build/`.
 The first WRENCH build installs its cross toolchain into `cache/` (103 MB, see
 [src/tools/wrench/README.md](src/tools/wrench/README.md)). `cache/` is the download cache, ignored
 by git and left alone by `make clean`: a download there with its pinned SHA-256 (the toolchain, Gil's

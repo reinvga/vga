@@ -24,10 +24,12 @@ the dirty side (the WR-2 summaries, `fact-base/s3/results/490-WRENCH/765-HERC-ST
 
 ## Building
 
-    make                    # builds WRENCH.EXE into build/bench/wrench/, the other tools into build/, all in TOOLS.ZIP
-    make wrench             # build/bench/wrench/WRENCH.EXE alone
+    make                    # builds WRENCH.EXE and the other tools into build/, all in TOOLS.ZIP
+    make tools              # the same without TOOLS.ZIP and the ROM
+    make wrench             # build/WRENCH.EXE alone
     make wrench-toolchain   # the toolchain alone
 
+The EXE is built in `build/bench/wrench/` and copied to `build/` once it has passed the gates below.
 The first build installs the toolchain into `cache/mingw-lite-16.2.0-r1` from the download cache:
 toolchain.sh uses `cache/x-mingw32_486-msvcrt_win98-16.2.0-r1.tar.zst` when its SHA-256 is the
 pinned one, and otherwise downloads it (103 MB) into `cache/`, checks it and keeps it there (needs
