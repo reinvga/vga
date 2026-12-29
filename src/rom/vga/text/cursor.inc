@@ -38,7 +38,7 @@ i10_cursor_shape:
 ;   an overbar (e <= 3): unchanged (B01-5);
 ;   an underline (s + 2 >= e): the same thickness, ending on line H - 2 (0607h -> 0D0Eh at 16
 ;     lines and 0B0Ch at 14, the shapes a mode set gives there, B00-27), on H - 1 in an 8-line
-;     cell (B01-5, CUR-8);
+;     cell (B01-5, CUR-8), where 0606h alone stays as given (B01-11; issue #555);
 ;   a full block (s <= 2): from the start to the last line;
 ;   otherwise a half block: from line H / 2 to the last line.
 ; The 8-line cell of the 200-line modes is adjusted too (B01-5, decision CUR-8).
@@ -76,8 +76,11 @@ cursor_emulate:
         cmp ah, 2
         ja .block               ; start + 2 below end: a block
         cmp bl, 8
-        je .under               ; an 8-line cell: the underline ends on its last line
-        dec dl                  ; others on the line above it
+        jne .above              ; an 8-line cell: the underline ends on its last line, but for
+        cmp cx, 0x0606          ;   0606h (B01-11)
+        jne .under
+        ret
+.above: dec dl                  ; others on the line above it
 .under: mov cl, dl
         mov ch, dl
         sub ch, ah              ; the same thickness as given

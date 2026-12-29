@@ -518,11 +518,13 @@ def t_int10_cursor_emulate(c: Ctx) -> None:
     80x50 (AX=1112h, 8 lines) and in mode 07h at 400 lines: CR0Ah/CR0Bh get the adjustments of B01-5 in
     an 8-line cell too, a shape ending on the last line of an 8- or 16-line cell is kept (B01-9), a
     start above a non-zero end becomes CL / the last line (B01-10), and 0607h stays 0D0Eh at 16 lines
-    and 0B0Ch at 14 (B00-27). 0040:0060h keeps CX as given (B01-2). Issue #189 group B."""
+    and 0B0Ch at 14 (B00-27); 0606h in an 8-line cell stays as given (B01-11, issue #555). 0040:0060h
+    keeps CX as given (B01-2). Issue #189 group B."""
     m = c.machine()
     keep = [0x0E0F, 0x0F0F] + [ch << 8 | 0x0F for ch in (*range(0x03, 0x08), *range(0x09, 0x0D))]
     eight = [(0x0104, 0x0107), (0x0005, 0x0007), (0x0306, 0x0407), (0x0D0E, 0x0607), (0x0E0F, 0x0607),
-             (0x0004, 0x0007), (0x0506, 0x0607), (0x0607, 0x0607), (0x0307, 0x0307), (0x0201, 0x0107)]
+             (0x0004, 0x0007), (0x0506, 0x0607), (0x0607, 0x0607), (0x0307, 0x0307), (0x0201, 0x0107),
+             (0x0606, 0x0606), (0x0505, 0x0707), (0x0707, 0x0707), (0x0406, 0x0507)]
     sixteen = [(cx, cx) for cx in keep] + [(0x0201, 0x010F), (0x0706, 0x060F), (0x0F08, 0x080F),
                                             (0x1F10, 0x100F), (0x0607, 0x0D0E), (0x0500, 0x0500)]
     setups = [('mode 03h, 200 lines', 0x00, 0x03, False, eight),
