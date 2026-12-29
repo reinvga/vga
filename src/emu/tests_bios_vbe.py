@@ -1195,26 +1195,28 @@ def t_vbe_text_modes(c: Ctx) -> str:
     AH=02h, 03h, 06h-0Ah, 0Eh and 13h work to the last row and column and touch no other cell of the 32 KB
     (VBE-155, B0E-10, B0E-15). 4F06h and 4F07h refuse and change nothing (VBE-162). 03h, 07h and
     101h set after it have the registers and BIOS data they have after 03h (MODE-176). 10Ah has the
-    vertical frame and the sync polarities of 03h with 43 rows, so a monitor fills its screen."""
+    signal of 109h, so one setting of a monitor suits both, and its lines in the middle of 109h's."""
     ref = c.machine()
     after = {}
     for ax, bx in ((0x0003, 0), (0x0007, 0), (0x4F02, 0x101)):
         ref.int10(0x0003)
         ref.int10(ax, bx=bx)
         after[ax, bx] = text_left(ref)
-    # 10Ah has the frame of the standard 43-row screen, 03h at 350 lines with the 8x8 font: the lines shown,
-    # VSYNC and, by which a monitor knows a 350-line picture, the polarities
-    frames = []
-    for calls in (((0x1201, 0x30), (0x0003, 0), (0x1112, 0)), ((0x1202, 0x30), (0x4F02, 0x10A))):
-        for ax, bx in calls:
-            ref.int10(ax, bx=bx)
+    frames = []                         # the polarities, the lines shown, above, in VSYNC and in all
+    for mode in (0x109, 0x10A):
+        ref.int10(0x4F02, bx=mode)
         cr = ref.r['crtc']
-        frames.append((ref.r['misc'] >> 6, cr[6], cr[7] & 0xE7, cr[0x10], cr[0x11] & 0x0F, cr[0x12]))
+        total = (cr[6] | (cr[7] & 1) << 8 | (cr[7] >> 5 & 1) << 9) + 2
+        shown = (cr[0x12] | (cr[7] >> 1 & 1) << 8 | (cr[7] >> 6 & 1) << 9) + 1
+        sync = cr[0x10] | (cr[7] >> 2 & 1) << 8 | (cr[7] >> 7 & 1) << 9
+        width = (cr[0x11] - sync) & 0x0F
+        frames.append((ref.r['misc'] >> 6, shown, total - sync - width, width, total))
+    want = (frames[0][0], 344, frames[0][2] + (400 - 344) // 2) + frames[0][3:]
     modes = [v for v in VBE12_LISTED if VBE12_MODES[v][2] == 0]
     for mode in modes:
         err: list[str] = []
-        if mode == 0x10A and frames[0] != frames[1]:
-            err.append('MISC bits 7-6, CR06, 07, 10, 11, 12 %s, expected those of 03h with 43 rows %s' % (frames[1], frames[0]))
+        if mode == 0x10A and frames[1] != want:
+            err.append('MISC bits 7-6, lines shown, above, in VSYNC, in all %s, expected %s' % (frames[1], want))
         text_mode_check(c, mode, after, lambda cond, msg: None if cond else err.append(msg))
         c.sub('bios.vbe.text_modes.%03Xh' % mode, 'FAIL' if err else 'PASS', '; '.join(err[:4]))
     return '%d modes' % len(modes)

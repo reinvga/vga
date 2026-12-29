@@ -764,14 +764,13 @@ the question asks whether they were withdrawn. VBE-132 and part A question 11 di
 as written) and ends the mode list with two FFFFh words (VBE-132). If the answer to Q-2026-12-19-3
 is 014Fh for BH = 0 to 5, an issue changes vbe_dac. Close #475 when the answers are imported.
 
-### Q-2026-12-29-1: the frame of VESA mode 10Ah (open, 29 December 2026)
+### Q-2026-12-29-1: the frame of the VESA modes 109h-10Bh (open, 29 December 2026)
 
-**Background:** issue #556 moved 10Ah to the 400-line frame of MODE-172 (ROM 1.0.16), and the owner saw
-a black band below row 42 on the Hercules Terminator 64. A timing test on the card showed the band with
-the 400-line frame and none with the 350-line frame: a monitor tells the two 449-line frames apart by
-the sync polarities, and stretches 350 lines over the screen. ROM 1.0.19 (#573) has the 350-line frame,
-a project choice against a should ([bios.md](../bios.md), src/rom/vesaparm.py). MODE-172 calls the
-total and the rate observed; its polarity is taken from MODE-106.
+**Background:** issue #560. ROM 1.0.16 moved 10Ah to the 400-line frame of MODE-172, which left a black
+band below row 42; ROM 1.0.19 (#573) gave it the 350-line frame. On a Dell 2001FP every frame of 449 lines
+lost 8 of the 132 columns, and now all three modes have 432 lines (109h and 10Bh in ROM 1.0.21, #576; 10Ah in 1.0.22), a project choice against
+a should ([bios.md](../bios.md), src/rom/vesaparm.py). The observed 31.67 kHz and 70.53 Hz are those of 157
+characters a line at 39.773 MHz; that line would lose 6 columns on the Dell.
 
-**Plan while open:** no ROM change. If the answer keeps the 400-line frame, 10Ah stays as it is, a
-project choice, unless the owner decides otherwise.
+**Plan while open:** no ROM change. If the answer keeps 449 lines without a reason a program can see, the
+three modes stay as they are, a project choice, unless the owner decides otherwise.
