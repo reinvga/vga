@@ -1,4 +1,4 @@
-; pll.inc - legal MCLK PLL pairs from the floor pair upward (src/tools/common/, shared by the tools
+; pll.inc - legal MCLK PLL pairs from 40 MHz upward (src/tools/common/, shared by the tools
 ; and the emulator tests). S3MCLK.COM's clock pairs (src/tools/s3mclk/s3mclk.asm, issue #413;
 ; removed with nothing including it in dc7dd4a, back with the MCLK tool of the cleanroom export
 ; 89e28ec).
@@ -6,10 +6,197 @@
 ;   f_kHz = (14318 * (M+2) / (N+2)) >> R
 ; VCO in 135000..270000 kHz, M 1-127, N 1-31, R 0-3, SR10 bit 7 clear.
 ; One entry per kHz. Ties: smaller N, then smaller R, then smaller M.
-; The floor pair SR10=41h SR11=28h is 50113 kHz here (50.114 MHz with
-; the 14.31818 MHz reference). The highest entry covers a 66.67 MHz
-; datasheet maximum plus 25 percent (83333 kHz).
+; The lowest pair is 40025 kHz (S3MCLK's FLOOR_KHZ, the tool's choice: a little under the chips' 45 MHz
+; power-on clock, T64-CLK-1). S3MCLK /T starts at SR10=41h SR11=28h, 50113 kHz here (50.114 MHz with
+; the 14.31818 MHz reference; TEST_KHZ). The highest entry covers a 66.67 MHz datasheet maximum plus
+; 25 percent (83333 kHz).
 pll_tab:
+        dd 40025
+        db 0x49, 0x79
+        dd 40090
+        db 0x43, 0x36
+        dd 40169
+        db 0x47, 0x63
+        dd 40269
+        db 0x42, 0x2B
+        dd 40350
+        db 0x49, 0x7A
+        dd 40397
+        db 0x45, 0x4D
+        dd 40448
+        db 0x48, 0x6F
+        dd 40567
+        db 0x41, 0x20
+        dd 40676
+        db 0x49, 0x7B
+        dd 40716
+        db 0x46, 0x59
+        dd 40806
+        db 0x43, 0x37
+        dd 40908
+        db 0x45, 0x4E
+        dd 40965
+        db 0x47, 0x65
+        dd 41001
+        db 0x49, 0x7C
+        dd 41164
+        db 0x42, 0x2C
+        dd 41326
+        db 0x49, 0x7D
+        dd 41363
+        db 0x47, 0x66
+        dd 41419
+        db 0x45, 0x4F
+        dd 41522
+        db 0x43, 0x38
+        dd 41611
+        db 0x46, 0x5B
+        dd 41652
+        db 0x49, 0x7E
+        dd 41760
+        db 0x41, 0x21
+        dd 41880
+        db 0x48, 0x73
+        dd 41931
+        db 0x45, 0x50
+        dd 41977
+        db 0x49, 0x7F
+        dd 42059
+        db 0x42, 0x2D
+        dd 42158
+        db 0x47, 0x68
+        dd 42238
+        db 0x43, 0x39
+        dd 42357
+        db 0x44, 0x45
+        dd 42442
+        db 0x45, 0x51
+        dd 42506
+        db 0x46, 0x5D
+        dd 42556
+        db 0x47, 0x69
+        dd 42596
+        db 0x48, 0x75
+        dd 42954
+        db 0x41, 0x22
+        dd 43311
+        db 0x48, 0x77
+        dd 43351
+        db 0x47, 0x6B
+        dd 43401
+        db 0x46, 0x5F
+        dd 43465
+        db 0x45, 0x53
+        dd 43550
+        db 0x44, 0x47
+        dd 43669
+        db 0x43, 0x3B
+        dd 43749
+        db 0x47, 0x6C
+        dd 43848
+        db 0x42, 0x2F
+        dd 43976
+        db 0x45, 0x54
+        dd 44027
+        db 0x48, 0x79
+        dd 44147
+        db 0x41, 0x23
+        dd 44296
+        db 0x46, 0x61
+        dd 44385
+        db 0x43, 0x3C
+        dd 44488
+        db 0x45, 0x55
+        dd 44544
+        db 0x47, 0x6E
+        dd 44743
+        db 0x42, 0x30
+        dd 44942
+        db 0x47, 0x6F
+        dd 44999
+        db 0x45, 0x56
+        dd 45101
+        db 0x43, 0x3D
+        dd 45191
+        db 0x46, 0x63
+        dd 45340
+        db 0x41, 0x24
+        dd 45459
+        db 0x48, 0x7D
+        dd 45510
+        db 0x45, 0x57
+        dd 45638
+        db 0x42, 0x31
+        dd 45738
+        db 0x47, 0x71
+        dd 45817
+        db 0x43, 0x3E
+        dd 45936
+        db 0x44, 0x4B
+        dd 46022
+        db 0x45, 0x58
+        dd 46086
+        db 0x46, 0x65
+        dd 46135
+        db 0x47, 0x72
+        dd 46175
+        db 0x48, 0x7F
+        dd 46533
+        db 0x41, 0x25
+        dd 46931
+        db 0x47, 0x74
+        dd 46980
+        db 0x46, 0x67
+        dd 47044
+        db 0x45, 0x5A
+        dd 47130
+        db 0x44, 0x4D
+        dd 47249
+        db 0x43, 0x40
+        dd 47328
+        db 0x47, 0x75
+        dd 47428
+        db 0x42, 0x33
+        dd 47556
+        db 0x45, 0x5B
+        dd 47726
+        db 0x41, 0x26
+        dd 47875
+        db 0x46, 0x69
+        dd 47965
+        db 0x43, 0x41
+        dd 48067
+        db 0x45, 0x5C
+        dd 48124
+        db 0x47, 0x77
+        dd 48323
+        db 0x42, 0x34
+        dd 48522
+        db 0x47, 0x78
+        dd 48578
+        db 0x45, 0x5D
+        dd 48681
+        db 0x43, 0x42
+        dd 48770
+        db 0x46, 0x6B
+        dd 48919
+        db 0x41, 0x27
+        dd 49090
+        db 0x45, 0x5E
+        dd 49218
+        db 0x42, 0x35
+        dd 49317
+        db 0x47, 0x7A
+        dd 49397
+        db 0x43, 0x43
+        dd 49516
+        db 0x44, 0x51
+        dd 49601
+        db 0x45, 0x5F
+        dd 49665
+        db 0x46, 0x6D
+        dd 49715
+        db 0x47, 0x7B
         dd 50113
         db 0x41, 0x28
         dd 50510

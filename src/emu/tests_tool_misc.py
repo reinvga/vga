@@ -30,7 +30,8 @@ Tests
   tool.s3mclk.run
       S3MCLK.COM (issue #413, from the cleanroom export 89e28ec, where it is MCLK.COM): /H; the
       report gives the clock POST loaded (SR10/SR11 by the PLL formula) and writes nothing; /S 52 loads the highest pair at or
-      below 52 MHz and reads it back (OK, exit 0); /S 70 /Y above the data book maximum, confirmed
+      below 52 MHz and reads it back (OK, exit 0); /S 49.72 and 50.12 load 47h/7Bh and 41h/28h, /S 30
+      the lowest pair (40.025 MHz) with a note; /S 70 /Y above the data book maximum, confirmed
       by /Y; /T /I 71 /Y steps up to the cap with every step PASS on the model, across pll.inc's
       gaps over 0.5 MHz (71039 to 71590 to 72186 kHz, #437) to the highest pair at or below the
       cap as its last step, names a recommended maximum and puts the clock found at the start back. SR08, CR38 and CR39 as found after each
@@ -350,6 +351,11 @@ def t_mclk(c: Ctx) -> str:
     got = int(mm.group(1)) * 1000 + int(mm.group(2))
     check(after == (int(mm.group(3), 16), int(mm.group(4), 16)) and mclk_khz(*after) == got and 51000 < got <= 52000,
           '/S 52: %d kHz, SR10/SR11 %s' % (got, after))
+    for ask, want in (('49.72', (0x47, 0x7B)), ('50.12', (0x41, 0x28)), ('30', (0x49, 0x79))):
+        out, _, after = mclk_run(c, com, '/S ' + ask)   # below 50 MHz, the pair at 50.11, the floor
+        check(': OK' in out and after == want and mclk_khz(*after) in pll_khz(),
+              '/S %s: %r, SR10/SR11 %s, expected %s' % (ask, out[-300:], after, want))
+    check('setting the lowest 40.025 MHz' in out and pll_khz()[0] == 40025, '/S 30: %r' % out[-300:])
     out, _, after = mclk_run(c, com, '/S 70 /Y')
     check('Confirmed: /Y given' in out and ': OK' in out and 69000 < mclk_khz(*after) <= 70000,
           '/S 70 /Y: %r, SR10/SR11 %s' % (out[-300:], after))
