@@ -47,7 +47,7 @@ def write_planar(vm: bytearray, latch: Sequence[int], cfg: PlanarConfig, base: i
         if 4 * off >= lim:
             continue
         cpu = (val >> (8 * k)) & 0xFF
-        if rot:
+        if rot and mode != 2:                       # write mode 2 ignores the rotate count (T32/64 14.4 GR5)
             cpu = ((cpu >> rot) | (cpu << (8 - rot))) & 0xFF
         for p in range(4):
             if not mapmask & (1 << p):
