@@ -29,6 +29,15 @@ Tests
       is INFO with 'board max 70000' (T64-MEM-7, the owner's decision of 25 November
       2026), 72.4 MHz and 70 MHz with CR2F 02h (86C764-P) WARN 02, 50 MHz PASS. SKIP on
       the other chip models
+  tool.s3tests.vco_limit
+      S3TESTS takes a PLL whose VCO is exactly 135 MHz (M = 64, N = 5; PLL-3): the two MCLK lines and a
+      VESA mode line do not fail; with M = 63 (133 MHz) all three do
+  tool.s3tests.new_chips
+      S3TESTS, S3MCLK and VGAREGS on the Trio64UV+, Aurora64V+ and ViRGE models, their registers held at
+      given values after a POST of the ROM's own chip: the POST lines of CR81-CR86 (UV-REG-3, UV-MEM-2),
+      of SR26, SR31 and CR58 (AV-REG-1, AV-MEM-2) and of CR36, SRA and CR65 (VG-MEM-2, VG-MEM-3,
+      VG-REG-5) pass or give their FAIL and WARN bits; on the Aurora64V+ also the SR27 and SR28 clock
+      dividers (AV-CLK-1, AV-CLK-2) and the SR20-SR6F rows without SR49
   tool.s3tests.cr54_reserved
       S3TESTS group 764 when the reserved CR54 bits 2-0 read set (issue #311): a model
       that shows bit 0 in 107h gives that line INFO with 'chip sets bits 2-0', /O CR54+01
@@ -308,6 +317,150 @@ def t_s3tests_mclk_board(c: Ctx) -> str:
     finally:
         chip['dev'], chip['ids'], Machine.cr2f = 0x8811, ids, old_cr2f
     return '%d cases' % len(cases)
+
+
+class Held(dict[int, int]):
+    """A register file with some registers held at a value, whatever is written to them."""
+
+    def __init__(self, src: dict[int, int], held: dict[int, int]) -> None:
+        super().__init__(src)
+        self.held = held
+
+    def get(self, k: int, d: Any = None) -> Any:
+        return self.held.get(k, super().get(k, d))
+
+    def __getitem__(self, k: int) -> int:
+        return self.held[k] if k in self.held else super().__getitem__(k)
+
+
+def t_s3tests_vco_limit(c: Ctx) -> str:
+    """The lower VCO limit belongs to the range (PLL-3: 135 to 270 MHz). M = 64 with N = 5 gives exactly
+    135 MHz, 134998 kHz with the tools' 14318 kHz reference; M = 63 gives 133 MHz. SR10/SR11 and SR12/SR13
+    are held at each in turn: the POST MCLK line, the phase-2 MCLK line and the line of VESA mode 101h (fail
+    200h and the VCO printed) judge them."""
+    com = c.tool('S3TESTS.COM')
+    for m_field, vco, bad in ((64, '134.99', False), (63, '132.95', True)):
+        m = c.machine()
+        m.r['seq'] = Held(m.r['seq'], {0x10: 0x45, 0x11: m_field, 0x12: 0x05, 0x13: m_field})
+        out = ''
+
+        def seen(m: Machine = m) -> bool:           # VESA 101h judged: the rest is not run
+            return bool(re.search(rb' VESA 0101 .*\r\n', bytes(m.com.stdout)))
+        vbe_fixture(m, lambda mm, regs: mm.mu.emu_stop() if seen(mm) else None)
+        r = m.run_com(com, '/S /Q /G post,vesamodes', max_insn=3_000_000_000)
+        out = r.stdout.decode('latin1')
+        c.save('S3VCO%d' % m_field, r)
+        lines = [l.rstrip() for l in out.split('\r\n')]
+        for what in ('MCLK SR10 SR11', 'MCLK PLL (SR10/SR11)', 'VESA 0101 '):
+            got = [l for l in lines if what in l]
+            check(got, 'M = %d: no line %r (the run ended with %s)' % (m_field, what, r.exit))
+            f = re.search(r' FAIL ?([0-9A-F]*)$', got[0])
+            failed = f is not None and (not what.startswith('VESA') or bool(int(f.group(1) or '0', 16) & 0x200))
+            check(failed == bad, 'M = %d, VCO %s MHz: %r' % (m_field, vco, got[0]))
+            check(what != 'MCLK PLL (SR10/SR11)' or 'VCO %sMHz' % vco in got[0], 'VCO not %s: %r' % (vco, got[0]))
+        check(bool(Machine.pll_bad) == bad, 'M = %d: the model has the DCLK PLL loads %s' % (m_field, Machine.pll_bad[:2]))
+    Machine.pll_bad = []                            # the loads of M = 63, meant to be out of range
+    return '135 MHz taken, 133 MHz failed'
+
+
+# tool.s3tests.new_chips: chip model, video memory (MB), CRTC and sequencer registers held, the title of the
+# line judged, how it ends, and a text in it.
+UVR, AVR, VGR = ('Unified memory registers CR81-CR86', 'Controller and CRT path (SR26, SR31)',
+                 'ViRGE memory and mode registers')
+NEW_CHIP_RUNS: tuple[tuple[str, dict[int, int], dict[int, int], str, str, str], ...] = (
+    ('uvplus', {0x36: 0x9E, 0x81: 0x22, 0x82: 0x00, 0x83: 0x00, 0x84: 0x02}, {}, UVR, 'PASS', ' UMA'),
+    ('uvplus', {0x36: 0x9E, 0x81: 0x53, 0x82: 0x11, 0x83: 0x10, 0x84: 0x05}, {}, UVR, 'FAIL 0007', ''),
+    ('uvplus', {0x36: 0x92, 0x81: 0x22, 0x82: 0x03, 0x83: 0x00, 0x84: 0x02}, {}, UVR, 'FAIL 0008', 'private memory'),
+    ('aurora', {0x58: 0x02}, {0x18: 0, 0x26: 0, 0x28: 0x04, 0x31: 0}, AVR, 'PASS', 'SR28=04'),
+    ('aurora', {0x58: 0x03}, {0x18: 0, 0x26: 0x01, 0x31: 0x04}, AVR, 'WARN 0B', ''),
+    ('aurora', {}, {0x10: 0x41, 0x11: 0x28, 0x27: 0x04}, 'MCLK PLL (SR10/SR11)', 'PASS', 'MCLK 25.05MHz'),
+    ('aurora', {}, {0x10: 0x41, 0x11: 0x28, 0x27: 0x01}, 'MCLK PLL (SR10/SR11)', 'WARN 04', 'SR27=01'),
+    ('virge', {0x36: 0x92, 0x65: 0x00}, {0x0A: 0xC0}, VGR, 'PASS', ''),
+    ('virge', {0x36: 0xDE, 0x65: 0x04}, {0x0A: 0x80}, VGR, 'FAIL 0003', ''),
+    ('virge', {0x36: 0x12, 0x65: 0x00}, {0x0A: 0x80}, VGR, 'FAIL 0004', ''),
+    ('virge', {0x36: 0x92, 0x65: 0x04}, {0x0A: 0xC0}, VGR, 'WARN 08', ''))
+
+
+def new_chip_machine(c: Ctx, crtc: dict[int, int], seq: dict[int, int]) -> Machine:
+    """A machine after the POST of the ROM's own chip, for Machine.chip = another model from here on, with
+    the CRTC and sequencer registers given held."""
+    m = c.machine()
+    m.cr36 = crtc.get(0x36)
+    m.r['crtc'], m.r['seq'] = Held(m.r['crtc'], crtc), Held(m.r['seq'], seq)
+    return m
+
+
+def new_chip_tools(c: Ctx) -> None:
+    """The other tools and lines on the new models: S3MCLK's memory size and type of the ViRGE (VG-MEM-2,
+    VG-MEM-3) and its clock on the Aurora64V+ after the SR27 divider (AV-CLK-1; /S refused with DCLK as the
+    source), VGAREGS's SR20-SR6F rows on the Aurora64V+ with SR49, the icon colour stack, not read, and
+    VESA 101h there with the pixel clock halved by SR28 = 04h (AV-CLK-2): measured and predicted agree."""
+    own = Machine.chip
+    try:
+        for cr36, text in ((0x92, '2 MB'), (0x12, '4 MB'), (0x9A, 'EDO'), (0xDE, 'reserved')):
+            Machine.chip = own
+            m = new_chip_machine(c, {0x36: cr36}, {})
+            Machine.chip = 'virge'
+            r = m.run_com(c.tool('S3MCLK.COM'), '', name='S3MCLK.COM', max_insn=20_000_000)
+            mem = [l for l in r.stdout.decode('latin1').split('\r\n') if l.startswith('Memory: ')]
+            check(len(mem) == 1 and text in mem[0], 'S3MCLK with CR36 = %02Xh: %s, expected %r' % (cr36, mem, text))
+        for sr27, exit_s in ((0x00, 0), (0x04, 0), (0x01, 1)):      # the divider 1 and 2, DCLK as the source
+            Machine.chip = own
+            m = new_chip_machine(c, {}, {0x27: sr27})
+            m.r['seq'][0x10], m.r['seq'][0x11] = 0x41, 0x28         # 50.113 MHz at the PLL
+            Machine.chip = 'aurora'
+            r = m.run_com(c.tool('S3MCLK.COM'), '', name='S3MCLK.COM', max_insn=20_000_000)
+            want = {0x00: '50.113', 0x04: '25.056', 0x01: 'not from the MCLK PLL (SR27=01)'}[sr27]
+            check(want in r.stdout.decode('latin1'), 'S3MCLK with SR27 = %02Xh: no %r: %r' % (sr27, want, bytes(r.stdout)))
+            r = m.run_com(c.tool('S3MCLK.COM'), '/S 50.2 /Y', name='S3MCLK.COM', max_insn=400_000_000)
+            check(r.exit == ('exit', exit_s), 'S3MCLK /S with SR27 = %02Xh: exit %s, expected %d: %r'
+                  % (sr27, r.exit, exit_s, bytes(r.stdout[-200:])))
+        Machine.chip = own
+        sr = {i: i ^ 0xA5 for i in range(0x20, 0x70)}
+        m = new_chip_machine(c, {}, {k: v for k, v in sr.items() if k not in (0x26, 0x27, 0x28)})
+        Machine.chip = 'aurora'
+        r = m.run_com(c.tool('VGAREGS.COM'), 'aurora')
+        rows = {l[:4]: l.split()[1:] for l in r.files['VGAREGS.TXT'].decode('latin1').split('\r\n') if l[:2] == 'SR'}
+        check(rows['SR30'] == ['%02X' % sr[i] for i in range(0x30, 0x40)] and len(rows) == 7, 'VGAREGS SR rows: %s' % rows)
+        check(rows['SR40'][9] == '--' and '--' not in rows['SR40'][:9] + rows['SR40'][10:], 'SR49 read: %s' % rows['SR40'])
+        Machine.chip = own
+        m = new_chip_machine(c, {}, {0x26: 0, 0x27: 0, 0x28: 0x04, 0x31: 0})
+        Machine.chip = 'aurora'
+        vbe_fixture(m, lambda mm, regs: mm.mu.emu_stop() if b' VESA 0101 ' in b''.join(
+            bytes(mm.com.stdout).rpartition(b'\r\n')[:1]) else None)
+        r = m.run_com(c.tool('S3TESTS.COM'), '/S /Q /G vesamodes', max_insn=3_000_000_000)
+        hz = re.search(r' VESA 0101 .*Hz ([0-9.]+)/([0-9.]+) DCLK', r.stdout.decode('latin1'))
+        check(hz is not None, 'no VESA 0101 line with SR28 = 04h: %r' % bytes(r.stdout[-200:]))
+        assert hz is not None
+        check(abs(float(hz.group(1)) - float(hz.group(2))) < 1 and float(hz.group(2)) < 45,
+              'SR28 = 04h: VESA 101h measured and predicted %s Hz' % (hz.groups(),))
+    finally:
+        Machine.chip = own
+
+
+def t_s3tests_new_chips(c: Ctx) -> str:
+    """The POST lines of NEW_CHIP_RUNS on the Trio64UV+, Aurora64V+ and ViRGE models, then new_chip_tools.
+    The expectations are the data books' register descriptions, not what a BIOS sets: no ROM of ours is for
+    these chips, so POST runs on the model of the ROM's own chip and the model changes for the tool."""
+    with tempfile.TemporaryDirectory() as tmp:
+        com = build_s3tests_post(tmp)
+    own, old_cr2f = Machine.chip, Machine.cr2f
+    try:
+        for n, (chip, crtc, seq, title, end, text) in enumerate(NEW_CHIP_RUNS):
+            Machine.chip, Machine.cr2f = own, old_cr2f
+            m = new_chip_machine(c, crtc, seq)
+            Machine.chip, Machine.cr2f = chip, None
+            r = m.run_com(com, '/S')
+            c.save('S3NEW%d' % n, r)
+            got = [l.rstrip() for _, l in tagged(r.stdout.decode('latin1'), 'S3TESTS') if l.startswith(title)]
+            check(len(got) == 1 and got[0].endswith('  ' + end) and text in got[0],
+                  '%s CRTC %s SEQ %s: expected %s %r: %s (%s)' % (chip, crtc, seq, end, text, got, r.exit))
+        Machine.chip, Machine.cr2f = own, None
+        new_chip_tools(c)
+    finally:
+        Machine.chip, Machine.cr2f = own, old_cr2f
+        Machine.pll_bad = []        # our ROM's SR12/SR13 in the layout of the Aurora64V+ (AV-PLL-1)
+    return '%d lines, S3MCLK, VGAREGS, SR28' % len(NEW_CHIP_RUNS)
 
 
 def t_s3tests_cr54_reserved(c: Ctx) -> str:
@@ -755,6 +908,8 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.s3tests.chip_id', t_s3tests_nochip, 's3 card cleanroom clean'),
     ('tool.s3tests.engine_fill', t_s3tests_engine_fill, 's3 card cleanroom clean'),
     ('tool.s3tests.mclk_board', t_s3tests_mclk_board, 's3 card cleanroom clean'),
+    ('tool.s3tests.vco_limit', t_s3tests_vco_limit, 's3 card cleanroom clean'),
+    ('tool.s3tests.new_chips', t_s3tests_new_chips, 's3 cleanroom clean'),
     ('tool.s3tests.cr54_reserved', t_s3tests_cr54_reserved, 's3 card cleanroom clean'),
     ('tool.s3tests.debug_log', t_s3tests_vlog, 'vbe s3 tools card vram cleanroom clean'),
     ('tool.s3tests.window_b_faults', t_s3tests_winb, 's3 vbe card cleanroom clean'),

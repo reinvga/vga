@@ -19,9 +19,9 @@
 ;   Exit code 0 = written, 1 = error.
 ;
 ; What is read and what is left alone
-;   MISC, FEAT, PEL mask; SR00-SR1F (SR08 = 06h while reading, restored); CR00-CRFF (CR38 = 48h and
+;   MISC, FEAT, PEL mask; SR00-SR1F, on the Aurora64V+ up to SR6F without SR49 (SR08 = 06h while reading, restored); CR00-CRFF (CR38 = 48h and
 ;   CR39 = A5h while reading, restored); GR00-GR08; PCI configuration 00h-3Fh of 5333:8901, 8900, 8811, 8813,
-;   8814 or 8905-890F (8900, 8813 and 8905-890F from The PCI ID Repository, pci-ids.ucw.cz) through
+;   8814, 8812, 5631 or 8905-890F (8900, 8813 and 8905-890F from The PCI ID Repository, pci-ids.ucw.cz) through
 ;   ports CF8h/CFCh (CF8h restored). CR45, CR4A and CR4B are not read (a read moves the hardware cursor
 ;   colour stack), nor CRC5, CRCA and CRCB (the same registers on the Trio32/Trio64, which decode CRTC
 ;   index bits 6-0 only, #74), nor, on a Trio64V+, CR6F and CREF (on the STB Powergraph 64 a CR6F read sets
@@ -59,7 +59,7 @@ bits 32
 BASE    equ 0x400000
 TEXTVA  equ 0x401000
 BUFSZ   equ 0x10000                     ; output buffer
-STATESZ equ 0x200                       ; one register state: 32 SR + 256 CR + 9 GR + MISC
+STATESZ equ 0x200                       ; one register state: 32 SR + 256 CR + 9 GR + MISC + SR20-6F (Aurora64V+)
 
 ; ---------------------------------------------------------------- headers
         section hdr start=0 vstart=BASE
@@ -310,7 +310,8 @@ conout: mov eax,edi
         ret
 
 ; ---------------- register access (keeps the indexes and locks as found) ----------------
-; Read all registers into the state at EDI: SR00-1F, CR00-FF, GR00-08, MISC. Keeps ESI.
+; Read all registers into the state at EDI: SR00-1F, CR00-FF, GR00-08, MISC, and on the Aurora64V+
+; (CR2D/CR2E = 88h 12h, [isav] = 1) SR20-6F -> +298, SR49 as 0. Keeps ESI.
 readstate:
         push esi
         push edi
@@ -367,6 +368,28 @@ readstate:
         je .cr0
         mov al,[sr08]
         mov [edi+8],al
+        mov al,0x2D
+        call rdcr
+        cmp ah,0x88
+        jne .cr0
+        mov al,0x2E
+        call rdcr
+        cmp ah,0x12
+        jne .cr0
+        mov byte [isav],1
+        mov ebx,0x20                    ; SR20-6F -> +298
+.sa:    xor al,al
+        cmp bl,0x49                     ; the icon colour stack: a read moves it
+        je .sb
+        mov dx,0x3C4
+        mov al,bl
+        out dx,al
+        inc dx
+        in al,dx
+.sb:    mov [edi+298-0x20+ebx],al
+        inc ebx
+        cmp ebx,0x70
+        jb .sa
 .cr0:   xor ebx,ebx                     ; CR00-FF (ESI of them) -> +32
 .cr:    xor ah,ah
         mov al,bl                       ; CR80-CRFF are CR00-CR7F on the Trio32/Trio64 (#74)
@@ -520,7 +543,32 @@ snapshot:
         call crlf
 .s2:    cmp ebx,32
         jb .sr
-        xor ebx,ebx                     ; CR rows
+        cmp byte [isav],1               ; SR20-6F of the Aurora64V+
+        jne .s6
+.s3:    test bl,15
+        jnz .s4
+        mov esi,s_sr
+        call str
+        mov al,bl
+        call hex2
+        mov al,':'
+        stosb
+.s4:    mov al,' '
+        stosb
+        mov ax,'--'
+        cmp bl,0x49
+        je .s5
+        mov al,[stateA+298-0x20+ebx]
+        call hex2
+        jmp .s7
+.s5:    stosw
+.s7:    inc ebx
+        test bl,15
+        jnz .s3
+        call crlf
+        cmp ebx,0x70
+        jb .s3
+.s6:    xor ebx,ebx                     ; CR rows
 .cr:    test bl,15
         jnz .c1
         mov esi,s_cr
@@ -769,6 +817,10 @@ pcifind:
         je .fo
         cmp eax,0x8A135333              ; Trio3D/2X (PCI ID, as chipfind)
         je .fo
+        cmp eax,0x88125333              ; Aurora64V+
+        je .fo
+        cmp eax,0x56315333              ; ViRGE
+        je .fo
         mov edx,eax                     ; 8905h-890Fh: Trio64V+ family (The PCI ID Repository)
         sub edx,0x89055333
         test dx,dx                      ; vendor 5333h
@@ -812,10 +864,16 @@ diff:   xor ebx,ebx
         jb .cr
         cmp ebx,297
         je .mi
+        ja .sx
         mov ax,'GR'
         stosw
         mov eax,ebx
         sub eax,288
+        jmp .nm
+.sx:    mov ax,'SR'                     ; SR20-6F of the Aurora64V+
+        stosw
+        mov eax,ebx
+        sub eax,298-0x20
         jmp .nm
 .mi:    mov esi,s_misc0
         call str
@@ -839,7 +897,7 @@ diff:   xor ebx,ebx
         call hex2
         call crlf
 .n:     inc ebx
-        cmp ebx,298
+        cmp ebx,298+0x50
         jb .l
         ret
 
@@ -946,6 +1004,7 @@ gri     db 0
 cri     db 0
 cr38    db 0
 cr39    db 0
+isav    db 0                            ; 1 = Aurora64V+
 sr08    db 0
 eng     db 0                            ; 1 = /E
 engst   db 0                            ; /E: 0 = engine closed, 1 = busy, 2 = read

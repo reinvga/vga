@@ -30,7 +30,8 @@
 ; be taken from a reference or patched ROM - a mode list, a register value, a timing or a tolerance.
 ; Such a change needs an owner decision first and drops the `cleanroom` tag of their emulator tests.
 
-; Command line parser: a hex mode number and the switches /A, /R, /I, /V, /S, /H, /?, /HELP.
+; Command line parser: a hex mode number and the switches /A, /R, /I, /V, /S, /H, /?, /HELP
+; (VGASHOW also /B).
 ; Anything else prints "bad argument" and the usage text.
 start:  cld
         push ds
@@ -116,9 +117,16 @@ start:  cld
         mov byte [vreq],1
         jmp .p
 .sw4s:  cmp al,'s'
-        jne .sw5
+        jne .sw4b
         mov byte [silent],1
         jmp .p
+.sw4b:
+%if SCANSEL = 2
+        cmp al,'b'                      ; /B: the charts with blinking off
+        jne .sw5
+        mov byte [noblink],1
+        jmp .p
+%endif
 .sw5:   cmp al,'?'
         je .help
         cmp al,'h'
@@ -267,9 +275,21 @@ showone: mov si,mtab
         mov [statusp],cx
         cmp byte [kind],0
         jne .g
+%if SCANSEL = 2
+        cmp byte [mode],2               ; 00h, 01h: 40 columns, no room for a chart
+        jb .chk
+        call chart
+        jmp .m
+.chk:
+%endif
         call textfill
         jmp .m
 .g:     call gfxfill
+%if SCANSEL = 1
+        cmp byte [mode],0x0F
+        jne .m
+        call monlabel
+%endif
 .m:     call measure
         call infobox                    ; the mode info on the screen (needs [hz],[khz],[vtot])
         call vframes                    ; /V: raw timing, registers of the mode as shown
@@ -317,6 +337,170 @@ textfill: push ds
         pop es
         ret
 
+%if SCANSEL = 2
+; chart: modes 02h, 03h (colour) and 07h (monochrome), the attribute chart on the text segment (the header).
+; Rows 11-13 stay free for the info box. The cursor stays on, in the shape the mode set gave it.
+; Clobbers AX, BX, CX, DX, SI, DI; keeps ES.
+MRUN    equ 20                          ; characters in each run of the ninth dot rows
+chart:  push es
+        cld
+        cmp byte [noblink],1            ; /B: attribute bit 7 = background intensity
+        jne .bl
+        mov ax,0x1003
+        xor bx,bx
+        int 0x10
+.bl:    mov es,[tseg]
+        xor di,di
+        mov ax,0x0720
+        mov cx,80*25
+        rep stosw
+        mov si,btexts                   ; the fixed texts of both charts
+        call .txts
+        mov si,s_bon                    ; what bit 7 does now
+        cmp byte [noblink],1
+        jne .h
+        mov si,s_boff
+.h:     mov dx,0x012A
+        mov bl,0x07
+        call wtextm
+        cmp byte [mode],0x07
+        je .mono
+        mov si,ctexts
+        call .txts
+        mov byte [mattr],0              ; 00h-7Fh, then 80h-FFh
+        mov dx,0x0205
+        call .grid
+        mov dx,0x022A
+        call .grid
+        jmp .ad
+.mono:  mov si,mtexts
+        call .txts
+        mov si,mattrs                   ; the attributes: value, name
+        mov dh,2                        ; the row
+.a:     lodsb
+        cmp al,0xFF
+        je .ad
+        mov [mattr],al
+        mov dl,2
+        call .num                       ; "07h"
+        mov dl,6
+        mov bl,0x07
+        call wtextm                     ; the name; SI = the next entry
+        push si
+        mov dl,26
+        call .smp
+        or byte [mattr],0x80
+        mov dl,42
+        mov al,[mattr]
+        call .num
+        mov dl,47
+        call .smp
+        pop si
+        inc dh
+        jmp .a
+.ad:    mov si,mruns                    ; the ninth dot: runs of one character
+.r:     lodsw                           ; the character, 0 at the end
+        or al,al
+        jz .rd
+        mov ah,0x07
+        mov bx,ax
+        lodsw                           ; its offset in the text segment
+        mov di,ax
+        mov ax,bx
+        mov cx,MRUN
+        rep stosw
+        jmp .r
+.rd:    mov ah,2                        ; the cursor between its brackets
+        xor bx,bx
+        mov dx,MCUR
+        int 0x10
+        pop es
+        ret
+; The fixed texts at SI: column, row, text, 0; FFh ends the list.
+.txts:  lodsw
+        cmp al,0xFF
+        je .tr
+        mov dx,ax
+        mov bl,0x07
+        call wtextm
+        jmp .txts
+.tr:    ret
+; 8 rows of 16 attributes from [mattr] on, at row DH, column DL; ES = the text segment. Each cell is
+; the attribute's two hex digits in that attribute. [mattr] ends 128 higher.
+.grid:  mov cx,8
+.gr:    push cx
+        movzx ax,dh
+        imul ax,ax,80
+        movzx cx,dl
+        add ax,cx
+        shl ax,1
+        mov di,ax
+        mov cx,16
+.gc:    mov ah,[mattr]
+        mov al,ah
+        shr al,4
+        call .dig
+        mov al,ah
+        and al,15
+        call .dig
+        inc byte [mattr]
+        loop .gc
+        inc dh
+        pop cx
+        loop .gr
+        ret
+.dig:   add al,'0'
+        cmp al,'9'
+        jbe .dg
+        add al,7
+.dg:    stosw
+        ret
+; AL as "xxh" at row DH, column DL, normal video. Keeps DX, SI.
+.num:   push si
+        push es
+        push ds
+        pop es
+        mov di,tbuf
+        call bhex2
+        mov al,'h'
+        stosb
+        xor al,al
+        stosb
+        pop es
+        mov si,tbuf
+        mov bl,0x07
+        call wtextm
+        pop si
+        ret
+; "[" sample "]" at row DH, column DL: the brackets normal, the sample in [mattr]. Keeps DH.
+.smp:   mov si,s_br1
+        mov bl,0x07
+        call wtextm
+        inc dl
+        mov si,s_smp
+        mov bl,[mattr]
+        call wtextm
+        add dl,SMPLEN
+        mov si,s_br2
+        mov bl,0x07
+        jmp wtextm
+%endif
+
+%if SCANSEL = 1
+; monlabel: mode 0Fh, the labels of its four bars (gfxfill): one line of 80 cells near the top.
+monlabel: push es
+        push ds
+        pop es
+        mov di,tbuf
+        mov si,s_mbar
+        call cpy
+        xor al,al
+        stosb
+        pop es
+        mov word [ty],8
+        jmp drawline
+%endif
+
 ; gseg: AX = the segment of a graphics mode's frame: B800h in the CGA modes 04h-06h (GR06 maps
 ; B8000h-BFFFFh there), A000h otherwise. Up to tools 1.0.2 every mode was drawn at A000h, so the
 ; CGA modes stayed black (issue #167).
@@ -326,7 +510,7 @@ gseg:   mov ax,0xA000
         mov ax,0xB800
 .r:     ret
 
-; gfxfill: 16 vertical bars in the frame (gseg). Planar modes: one plane at a time through the map mask
+; gfxfill: 16 vertical bars in the frame (gseg), four in mode 0Fh (its pixel values 0, 1, 4 and 5). Planar modes: one plane at a time through the map mask
 ; (SR02), each byte FFh where the bar colour has that plane's bit, so one byte = 8 pixels of the bar
 ; colour; the map mask is 0Fh again afterwards, as the mode set left it. Up to tools 1.0.2 the bar
 ; number went to all four planes at once (8 pixels showing its bits in colours 0 and 15), and the
@@ -345,6 +529,12 @@ gfxfill: push ds
 .pl:    mov ax,bx
         movzx eax,ax
         movzx ecx,byte [ncol]
+%if SCANSEL = 1
+        cmp byte [mode],0x0F            ; 0Fh: two planes, four pixel values
+        jne .nc
+        mov cl,4
+.nc:
+%endif
         mul ecx                         ; col * colours
         mov cx,[bpline]
         div cx                          ; AX = bar 0..ncol-1
@@ -362,6 +552,14 @@ gfxfill: push ds
         mul ah
         jmp .st
 .np:    ; packed or planar: the byte is the colour index
+%if SCANSEL = 1
+        cmp byte [mode],0x0F            ; 0Fh: the pixel values of planes 0 and 2
+        jne .st
+        push bx
+        mov bx,mvals
+        xlatb
+        pop bx
+%endif
 .st:    stosb
         inc bx
         cmp bx,[bpline]
@@ -1055,10 +1253,18 @@ mdraw:  ; whole menu screen
         pop es
         ret
 
-wtext:  ; SI zero-terminated text, DH row, DL column, BL attribute
-        push es
+; wtext, wtextm: SI zero-terminated text, DH row, DL column, BL attribute, into an 80-column text
+; screen: at B800h, or (wtextm) in the text segment of the mode shown. SI ends after the zero.
+; Clobbers AX, CX, DI.
+%if SCANSEL = 2
+wtextm: push es
+        mov es,[tseg]
+        jmp wtext.go
+%endif
+wtext:  push es
         mov ax,0xB800
         mov es,ax
+.go:
         movzx ax,dh
         imul ax,ax,80
         movzx cx,dl
@@ -1502,8 +1708,17 @@ s_use   db TOOL,' ',VERSION,' - standard video mode viewer: ',TITLE,13,10
         db '                        any key returns to the list, Esc quits',13,10
         db '  /V                    debug log: ROM version, BIOS calls, registers and timing in ',TOOL,'.DBG',13,10
         db '  /S                    silent: no key waits',13,10
+%if SCANSEL = 2
+        db '  /B                    02h, 03h, 07h with blinking off (bright backgrounds)',13,10
+%endif
         db '  /H, /?, /HELP         this help',13,10
         db 'Each mode shows a test pattern (checker in text modes, 16 bars in graphics modes)',13,10
+%if SCANSEL = 2
+        db '(02h, 03h, 07h: attribute, ninth dot and cursor chart)',13,10
+%endif
+%if SCANSEL = 1
+        db '(0Fh: its four pixel values as bars)',13,10
+%endif
         db 'with an info box centred on the screen (mode, resolution, measured refresh, line',13,10
         db 'frequency, total lines, and the key that follows), then the result line on return:',13,10
         db 'mode, resolution, measured refresh, line frequency and total lines; any key returns.',13,10
@@ -1542,6 +1757,48 @@ s_last  db 'Last: ',0
 s_ent   db ' (',0
 s_of    db ' of ',0
 s_close db ')',0
+
+%if SCANSEL = 2
+; the charts: column, row, text, 0; FFh ends the list
+mtexts  db 2,0,'Monochrome attributes, mode 07h',0
+        db 2,1,'Attribute',0
+        db 26,1,'Bit 7 = 0',0
+        db 0xFF,0xFF
+ctexts  db 2,0,'Colour attributes, each as its hex value',0
+        db 5,1,'Bit 7 = 0',0
+        db 0xFF,0xFF
+btexts  db 2,15,'C4h, CDh and DBh join (C0h-DFh: the ninth dot repeats the eighth):',0
+        db 2,18,'5Fh does not (the ninth dot is background):',0
+        db 2,21,'The cursor, in the shape the BIOS set, blinks here: [ ]',0
+        db 0xFF,0xFF
+MCUR    equ 21*256+55                   ; row and column of the cell between the last two brackets
+s_bon   db 'Bit 7 = 1: blinking',0
+s_boff  db 'Bit 7 = 1: bright background (/B)',0
+; the attributes, bit 7 = 0: value, name; FFh ends the list
+mattrs  db 0x07,'normal',0
+        db 0x0F,'bright',0
+        db 0x01,'underlined',0
+        db 0x09,'bright, underlined',0
+        db 0x70,'reverse',0
+        db 0x00,'invisible',0
+        db 0x08,'DAC entry 10h',0
+        db 0xFF
+s_br1   db '[',0
+s_smp   db 'Sample gjpqy'
+SMPLEN  equ $-s_smp
+        db 0
+s_br2   db ']',0
+; the ninth dot rows: character, offset in the text segment; 0 ends the list
+mruns   dw 0xC4,(16*80+2)*2, 0xCD,(16*80+26)*2, 0xDB,(16*80+50)*2, 0x5F,(19*80+2)*2, 0
+noblink db 0
+mattr   db 0                            ; chart: the attribute of the row or cell
+%endif
+%if SCANSEL = 1
+; mode 0Fh: the pixel values of the bars, and their labels, each centred in 20 cells (drawline starts
+; at cell 1)
+mvals   db 0,1,4,5
+s_mbar  db '     0 black             1 normal           4 blinking           5 bright     ',0
+%endif
 
 silent  db 0
 allm    db 0

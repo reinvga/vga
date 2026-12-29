@@ -22,7 +22,12 @@ Tests
       VBESHOW in each VESA text mode 108h-10Ch, one check each (tool.vbeshow.text_modes.<mode>h): exit
       code 0, the result line (columns x rows x 4 text, the rate within 0.5 % of VBE12_MODES,
       the total lines), three D:INF lines and, while VBESHOW waits for its key, the white
-      frame, the 16 bars and the info box in the text buffer
+      frame, every attribute byte as its hex digits, the column ruler, the cursor in its brackets
+      in the mode set's shape, blinking on and the info box in the text buffer
+  tool.vbeshow.text_refused
+      VBESHOW 109 with a changed 4F01h block: under 80x25, another memory model and a window that
+      is not writable are refused with the reason (exit code 1); with no window at all the
+      picture is at B800h (VBE 1.2 6.3); /L draws the line pattern with the cursor hidden
   tool.vbeshow.tty_line
       VBESHOW's AH=0Eh line (issues #74, #77): in direct colour mode 111h and packed mode 101h it prints
       'INT 10h AH=0Eh text' through INT 10h AH=0Eh with BX=000Fh, from the row (YRes / 2 + 32) / cell
@@ -40,6 +45,10 @@ Tests
       text screen, graphics modes as a black box with white 8x16 text); /V log
       VGASHOW.DBG with D:TEST mode, D:INF info-box lines, D:REG and D:FRM records; all
       PASS on the current ROMs (mono modes 07h/0Fh measured at 3B4h/3BAh)
+  tool.vgashow.charts
+      VGASHOW 02, 03 and 07, with and without /B, read while shown: every attribute (02h, 03h) or
+      the seven samples with bit 7 clear and set (07h), the ninth dot runs, the cursor in its brackets
+      in the mode set's shape, AR10 bit 3 (0 with /B) and the info box
   tool.egashow.run
       EGASHOW /R /S /V: 00h-03h and 07h at 350 lines (AL=01h, 8x14 and 9x14 cells) and
       0Dh-10h, each at 70 Hz and 449 lines, as tool.cgashow.run
@@ -53,7 +62,7 @@ Tests
       from BA000h, all four planes at A0000h in 0Dh-12h, one byte = the bar's colour for each of its
       pixels), the CGA info box is centred in black and white, and the tool leaves SR02, GR05, GR06
       and GR08 as the mode set did, after drawing the info box pixel by pixel (stdshow_gfx_errors);
-      one sub-check per mode.
+      one sub-check per mode. Mode 0Fh has four bars, its pixel values 0, 1, 4 and 5 (MODE-4).
 """
 from __future__ import annotations
 import re, struct
@@ -181,6 +190,43 @@ def t_vbeshow(c: Ctx) -> None:
         check(any(l.startswith('D:FRM n=31') for l in lines), 'no frame timing')
 
 
+ATTR_SAMPLES = (0x07, 0x0F, 0x01, 0x09, 0x70, 0x00, 0x08)     # VGASHOW 07: the attributes of its chart
+
+
+def cursor_shape(c: Ctx, ax: int, bx: int = 0) -> tuple[int, int]:
+    """CR0A and CR0B as the mode set INT 10h AX, BX leaves them, without a tool."""
+    m = c.machine()
+    m.int10(ax, bx=bx)
+    return m.r['crtc'].get(0x0A, 0), m.r['crtc'].get(0x0B, 0)
+
+
+def attribute_errors(text: bytes, cols: int, row: int) -> list[str]:
+    """The attribute blocks of VBESHOW and VGASHOW: every value 00h-FFh as its two hex digits in that
+    attribute, 8 rows of 16 from row on, at column 5 (bit 7 = 0) and at column 42 (bit 7 = 1)."""
+    bad = []
+    for a in range(256):
+        o = ((row + (a >> 4 & 7)) * cols + (42 if a & 0x80 else 5) + 2 * (a & 15)) * 2
+        if text[o:o + 4] != bytes((ord('%X' % (a >> 4)), a, ord('%X' % (a & 15)), a)):
+            bad.append('%02Xh is %s' % (a, text[o:o + 4].hex()))
+    return ['%d attribute cells: %s' % (len(bad), bad[:4])] if bad else []
+
+
+def cursor_errors(m: Machine, text: bytes, cols: int, blink: bool, shape: tuple[int, int]) -> list[str]:
+    """The cursor of a text picture on m, as it waits for a key: at the BIOS's position (0040:0050h) and in
+    CR0E/CR0F, between two brackets, in the shape (CR0A, CR0B) of the mode set; AR10 bit 3 (blinking)."""
+    crtc = m.r['crtc']
+    pos = struct.unpack('<H', m.mem(0x450, 2))[0]
+    at = (pos >> 8) * cols + (pos & 0xFF)
+    err = []
+    if crtc.get(0x0E, 0) << 8 | crtc.get(0x0F, 0) != at or text[at * 2 - 2:at * 2 - 1] + text[at * 2 + 2:at * 2 + 3] != b'[]':
+        err.append('the cursor (%04Xh) is not between its brackets' % pos)
+    if (crtc.get(0x0A, 0), crtc.get(0x0B, 0)) != shape:
+        err.append('cursor shape %02X %02X, the mode set gives %02X %02X' % (crtc.get(0x0A, 0), crtc.get(0x0B, 0), *shape))
+    if bool(m.r['atc'].get(0x10, 0) & 8) != blink:
+        err.append('AR10 = %02Xh' % m.r['atc'].get(0x10, 0))
+    return err
+
+
 VBESHOW_TEXT = (0x108, 0x109, 0x10A, 0x10B, 0x10C)
 
 
@@ -188,12 +234,18 @@ def vbeshow_text_errors(c: Ctx, com: bytes, mode: int) -> list[str]:
     """What is wrong with "VBESHOW <mode> /S /V" in a VESA text mode: the run (exit code 0), the result
     line (the mode, columns x rows x 4 text, the rate within 0.5 % of the VBE12_MODES timing, its
     total lines), the three D:INF lines and the picture in the text buffer while VBESHOW waits for its
-    key: the white frame (DBh, 0Fh) on every edge cell, the 16 bars (DBh in the top half, B1h in the
-    bottom half, foreground colour = column x 16 / columns) and the info lines centred in it."""
+    key: the white frame (DBh, 0Fh) on every edge cell, the attribute blocks from row 3, the ruler on
+    row 15 (the tens digit at every tenth column), the cursor (cursor_errors) and the info lines."""
     cols, rows, _, _, tim, _ = VBE12_MODES[mode]
     m = c.machine()
+    shape = cursor_shape(c, 0x4F02, mode)
     snap: list[bytes] = []
-    m.on_key = lambda: snap.append(m.mem(0xB8000, cols * rows * 2))
+    cur: list[str] = []
+
+    def look() -> None:
+        snap.append(m.mem(0xB8000, cols * rows * 2))
+        cur.extend(cursor_errors(m, snap[-1], cols, True, shape))
+    m.on_key = look
     r = m.run_com(com, '%X /S /V' % mode)
     c.save('VBESHOW-%X' % mode, r)
     out = bytes(r.stdout).decode('latin1')
@@ -218,9 +270,10 @@ def vbeshow_text_errors(c: Ctx, com: bytes, mode: int) -> list[str]:
     edge = [(y, x) for y in range(rows) for x in range(cols) if y in (0, rows - 1) or x in (0, cols - 1)]
     bad = ['%d,%d=%04X' % (y, x, cell(y, x)) for y, x in edge if cell(y, x) != 0x0FDB]
     err += ['frame cells %s' % bad[:4]] if bad else []
-    for y, ch in ((1, 0xDB), (rows - 2, 0xB1)):
-        bad = ['%d,%d=%04X' % (y, x, cell(y, x)) for x in range(1, cols - 1) if cell(y, x) != (x * 16 // cols) << 8 | ch]
-        err += ['bar cells %s' % bad[:4]] if bad else []
+    err += attribute_errors(s, cols, 3) + cur
+    ruler = bytes(cell(15, x) & 0xFF for x in range(1, cols - 1)).decode('latin1')
+    if ruler != ''.join('.' if x % 10 else str(x // 10 % 10) for x in range(1, cols - 1)):
+        err.append('ruler %r' % ruler)
     for n, text in enumerate(inf):
         row = bytes(s[2 * ((rows - 3) // 2 + n) * cols::2][:cols]).decode('latin1')
         if ' %s ' % text not in row:
@@ -236,6 +289,61 @@ def t_vbeshow_text(c: Ctx) -> str:
         err = vbeshow_text_errors(c, com, mode)
         c.sub('tool.vbeshow.text_modes.%xh' % mode, 'FAIL' if err else 'PASS', '; '.join(err))
     return '%d text modes' % len(VBESHOW_TEXT)
+
+
+# VBESHOW 109 with a changed 4F01h block (tool.vbeshow.text_refused): the bytes to change, by offset,
+# and the reason VBESHOW gives ('' = it shows the mode). Offsets: 02h WinAAttributes, 08h WinASegment,
+# 12h/14h columns and rows, 1Bh the memory model (VBE 1.2 6.3).
+VBESHOW_ACCEPT: tuple[tuple[dict[int, bytes], str], ...] = (
+    ({0x02: b'\x03'}, 'no writable window'), ({0x12: b'\x28\x00'}, 'text mode smaller than 80x25'),
+    ({0x14: b'\x18\x00'}, 'text mode smaller than 80x25'), ({0x1B: b'\x01'}, 'memory model'),
+    ({0x02: b'\x00\x00', 0x08: bytes(4)}, ''))
+
+
+def t_vbeshow_refused(c: Ctx) -> str:
+    """VBESHOW 109 /S with each 4F01h block of VBESHOW_ACCEPT: refused with its reason and exit code 1
+    before any mode set, or shown (no window: the buffer is at its standard address B800h). Then /L: the
+    line pattern inside the frame, the cursor hidden (CR0A bit 5, or its start past its end)."""
+    com = c.tool('VBESHOW.COM')
+    cols = VBE12_MODES[0x109][0]
+    for change, why in VBESHOW_ACCEPT:
+        m = c.machine()
+        m.int10(0x4F01, cx=0x109, es=0x3000, di=0)
+        block = bytearray(m.mem(0x30000, 256))
+        for o, b in change.items():
+            block[o:o + len(b)] = b
+        sets: list[int] = []
+
+        def hook(mm: Machine, regs: dict[str, int], block: bytes = bytes(block),
+                 sets: list[int] = sets) -> dict[str, int] | None:
+            if regs['ax'] == 0x4F01:
+                mm.mu.mem_write(regs['es'] * 16 + regs['di'], block)
+                return {'ax': 0x004F}
+            if regs['ax'] == 0x4F02:
+                sets.append(regs['bx'])
+            return None
+        vbe_fixture(m, hook)
+        snap: list[bytes] = []
+        m.on_key = lambda m=m, snap=snap: snap.append(m.mem(0xB8000, cols * 25 * 2))
+        r = m.run_com(com, '109 /S')
+        out = bytes(r.stdout).decode('latin1')
+        if why:
+            check(r.exit == ('exit', 1) and why in out and not sets,
+                  '4F01h with %s: exit %s, %d mode sets, %r' % (change, r.exit, len(sets), out[-120:]))
+        else:
+            check(r.exit == ('exit', 0) and snap and not attribute_errors(snap[0], cols, 3),
+                  '4F01h with %s: exit %s, no picture at B800h: %r' % (change, r.exit, out[-120:]))
+    m = c.machine()
+    seen: list[tuple[bytes, int, int]] = []
+    m.on_key = lambda: seen.append((m.mem(0xB8000 + cols * 2 * 3, cols * 2), m.r['crtc'].get(0x0A, 0),
+                                    m.r['crtc'].get(0x0B, 0)))
+    r = m.run_com(com, '109 /L /S')
+    want = b'\xDB\x0F' + b'\x20\x07\xDB\x0F' * ((cols - 2) // 2) + b'\xDB\x0F'
+    check(r.exit == ('exit', 0) and seen and seen[0][0] == want
+          and (seen[0][1] & 0x20 or seen[0][1] & 0x1F > seen[0][2] & 0x1F),
+          'VBESHOW 109 /L: exit %s, row 3 not the line pattern or the cursor on: %s'
+          % (r.exit, [(s.hex()[:40], '%02X %02X' % (a, b)) for s, a, b in seen]))
+    return '%d blocks, /L' % len(VBESHOW_ACCEPT)
 
 
 def t_vbeshow_tty(c: Ctx) -> str:
@@ -483,6 +591,52 @@ def t_vgashow(c: Ctx) -> None:
     stdshow_check(c, 'VGASHOW')
 
 
+def vgashow_chart_errors(c: Ctx, com: bytes, tail: str) -> list[str]:
+    """What is wrong with VGASHOW's chart of mode 02h, 03h or 07h (tail: the mode, then /B or nothing), read
+    while VGASHOW waits for its key (vgashow.asm's header). Blinking, the underline and the ninth dot
+    themselves are for the eye on a card."""
+    mode, blink = int(tail[:2], 16), '/B' not in tail
+    shape = cursor_shape(c, mode)
+    m = c.machine()
+    snap: list[bytes] = []
+    err: list[str] = []
+
+    def look() -> None:
+        snap.append(m.mem(0xB0000 if mode == 7 else 0xB8000, 4000))
+        err.extend(cursor_errors(m, snap[-1], 80, blink, shape))
+    m.on_key = look
+    r = m.run_com(com, tail)
+    if r.exit != ('exit', 0) or not snap:
+        return ['ended with %s, %d key waits' % (r.exit, len(snap))]
+    s = snap[0]
+
+    def cells(row: int, col: int, n: int) -> bytes:
+        return s[(row * 80 + col) * 2:(row * 80 + col + n) * 2]
+    if mode != 7:
+        err += attribute_errors(s, 80, 2)
+    for k, at in enumerate(ATTR_SAMPLES if mode == 7 else ()):
+        for col, a in ((26, at), (47, at | 0x80)):
+            want = b'[\x07' + b''.join(bytes((ch, a)) for ch in b'Sample gjpqy') + b']\x07'
+            if cells(2 + k, col, 14) != want:
+                err.append('the sample of attribute %02Xh is %s' % (a, cells(2 + k, col, 14).hex()))
+    for ch, row, col in ((0xC4, 16, 2), (0xCD, 16, 26), (0xDB, 16, 50), (0x5F, 19, 2)):
+        if cells(row, col - 1, 22) != b' \x07' + bytes((ch, 7)) * 20 + b' \x07':
+            err.append('no run of 20 characters %02Xh on row %d' % (ch, row))
+    if b'Mode %02Xh  720x400x' % mode not in cells(11, 0, 80)[::2]:
+        err.append('no info box: %r' % cells(11, 0, 80)[::2])
+    return err
+
+
+def t_vgashow_charts(c: Ctx) -> str:
+    """VGASHOW's attribute charts, one check each run (vgashow_chart_errors)."""
+    com = c.tool('VGASHOW.COM')
+    runs = ('02', '03', '03 /B', '07', '07 /B')
+    for tail in runs:
+        err = vgashow_chart_errors(c, com, tail)
+        check(not err, 'VGASHOW %s: %s' % (tail, '; '.join(err)))
+    return '%d charts' % len(runs)
+
+
 def t_egashow(c: Ctx) -> None:
     """EGASHOW /R /S /V: modes 00h-03h and 07h at 350 lines and 0Dh-10h, each at 70 Hz and 449 lines,
     checked as CGASHOW (stdshow_check)."""
@@ -498,10 +652,12 @@ def t_cgashow(c: Ctx) -> None:
 
 # The graphics modes of the standard mode viewers drawn through stdshow.inc's gfxfill: tool, mode,
 # bar count (ncol), bytes a line, lines. 04h-06h: the CGA frame at B8000h, 80 bytes a line, the odd
-# lines from BA000h (stdshow_offset; issue #246); the others: planar at A0000h.
+# lines from BA000h (stdshow_offset; issue #246); the others: planar at A0000h. 0Fh: one bar for each of
+# its pixel values (MODE_0F_VALUES, planes 0 and 2, MODE-4).
+MODE_0F_VALUES = (0, 1, 4, 5)
 STDSHOW_GFX: tuple[tuple[str, int, int, int, int], ...] = (
     ('CGASHOW', 0x04, 4, 80, 200), ('CGASHOW', 0x05, 4, 80, 200), ('CGASHOW', 0x06, 2, 80, 200),
-    ('EGASHOW', 0x0D, 16, 40, 200), ('EGASHOW', 0x0E, 16, 80, 200), ('EGASHOW', 0x0F, 2, 80, 350),
+    ('EGASHOW', 0x0D, 16, 40, 200), ('EGASHOW', 0x0E, 16, 80, 200), ('EGASHOW', 0x0F, 4, 80, 350),
     ('EGASHOW', 0x10, 16, 80, 350), ('VGASHOW', 0x11, 2, 80, 480), ('VGASHOW', 0x12, 16, 80, 480))
 
 
@@ -512,7 +668,7 @@ def stdshow_bar_byte(mode: int, bar: int, plane: int) -> int:
         return bar * 0x55
     if mode == 0x06:
         return 0xFF if bar & 1 else 0
-    return 0xFF if bar >> plane & 1 else 0
+    return 0xFF if (MODE_0F_VALUES[bar] if mode == 0x0F else bar) >> plane & 1 else 0
 
 
 def stdshow_offset(cga: bool, bpl: int, y: int) -> int:
@@ -628,10 +784,12 @@ def t_stdshow_gfx(c: Ctx) -> str:
 TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.vbeshow.run', t_vbeshow, 'vbe tools card vram cleanroom clean'),
     ('tool.vbeshow.text_modes', t_vbeshow_text, 'vbe tools card cleanroom clean'),
+    ('tool.vbeshow.text_refused', t_vbeshow_refused, 'vbe tools card cleanroom clean'),
     ('tool.vbeshow.tty_line', t_vbeshow_tty, 'vbe tools card vram cleanroom clean'),
     ('tool.vbeshow.picture', t_vbeshow_picture, 'vbe tools card cleanroom clean'),
     ('tool.vbeshow.list', t_vbeshow_list, 'vbe tools card vram cleanroom clean'),
     ('tool.vgashow.run', t_vgashow, 'mda vga tools card cleanroom clean'),
+    ('tool.vgashow.charts', t_vgashow_charts, 'mda vga tools card cleanroom clean'),
     ('tool.egashow.run', t_egashow, 'mda ega tools card cleanroom clean'),
     ('tool.cgashow.run', t_cgashow, 'cga tools card cleanroom clean'),
     ('tool.stdshow.picture', t_stdshow_gfx, 'cga ega vga tools card cleanroom clean'),

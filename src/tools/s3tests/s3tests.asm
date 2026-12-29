@@ -50,7 +50,8 @@
 ; What runs (one run, two phases; groups as VALIDATE's):
 ;     post       chip ID (INFO), POST MCLK and memory type (phase 1), the memory above TotalMemory
 ;                (memabove, issue #331: PASS on our ROM; a SKIP line where no larger size exists),
-;                MCLK PLL, SR1A, PCI subsystem ID
+;                MCLK PLL, SR1A, PCI subsystem ID; the registers of the Trio64UV+ (uvregs), the
+;                Aurora64V+ (avregs) and the ViRGE (vgregs), a SKIP line each on the other chips
 ;     core       engine fill speed (INFO), planar scroll in S3 mode 6Ah
 ;     vgamodes   every VGA mode (vgaref.inc), the Mode X family and 80x50 text: S3 extensions off
 ;     vesamodes  the Trio64V2 mode list rule, every listed VESA mode banked and linear against the
@@ -195,7 +196,7 @@ mset_hook:
 ;                       times are counts of port 61h reads (20, 1000, 10000; about 1 us each on the
 ;                       ISA side), not measured
 ;   D:DDC end cr55=xx cr5c=xx idx=xx     read back after the restore (must equal the values found)
-;   D:DDC skip chip=n   not a Trio32, Trio64 or Trio64V+ (the Trio64V2 and UV+ have the serial port)
+;   D:DDC skip chip=n   not a Trio32, Trio64 or Trio64V+ (the Trio64V2, UV+ and Aurora have the serial port)
 ; Left as found: CR55, CR5C, the DAC write index, CR38, CR39 and the 3D4h index. Interrupts are off
 ; while a bit is probed (about 11 ms each); between the bits CR55 is back at the value found and the
 ; interrupt flag as found, so the timer tick is not held off for the whole probe (about 90 ms). In:
@@ -877,6 +878,9 @@ t_chip: mov dx,s_chip
 ; WARN 02 for MCLK above [mclkmax] for the chip and strapped memory type (MEM-1, V2-MEM-1).
 ; INFO instead of WARN 02 for an MCLK above it inside a board policy (mclkbrd: the 86C764X up to
 ; 70 MHz); the line shows ' board max 70000'.
+; WARN 04 (Aurora64V+) when SR27 bits 1-0 take the memory clock from DCLK or SCLK, not from the MCLK
+; PLL: the clock is then not what SR10/SR11 give, and its limit is not judged. The kHz figure is the
+; clock after the SR27 divider (AV-CLK-1), the VCO rule holds for the PLL before it.
 ; No chip classified (CHIP_NONE): the values are printed, the limit as n/a, and the line is INFO;
 ; no chip limit is judged (chip.inc). Report the memory type as INFO.
 
@@ -912,6 +916,7 @@ t_post: call unlock
         shr cl,5
         and cl,3
         shr eax,cl                      ; f = VCO / 2^R
+        call mclkdiv                    ; and the SR27 divider of the Aurora64V+ (AV-CLK-1)
         mov [mkhz],eax
         call pdec
         mov al,'/'
@@ -947,12 +952,16 @@ t_post: call unlock
 .c2:    test bh,0x7F                    ; M in the data book range 1-127: WARN when 0
         jnz .c3
         or dh,1
-.c3:    cmp dword [mvco],135000         ; VCO hard range 135 MHz to [mvcomax] (PLL-1, PLL-2):
+.c3:    cmp dword [mvco],VCO135         ; VCO hard range 135 MHz to [mvcomax] (PLL-3, PLL-4):
         jb .mf                          ; outside it the PLL cannot lock: FAIL
         mov eax,[mvcomax]
         cmp [mvco],eax
         ja .mf
-        mov eax,[mkhz]
+        cmp byte [msrc],0               ; SR27: another source than the MCLK PLL (AV-CLK-1)
+        je .c4
+        or dh,4
+        jmp .mr
+.c4:    mov eax,[mkhz]
         cmp eax,[mlim]
         jbe .mr
         call mclkbrd                    ; inside a board policy (86C764X up to 70 MHz): INFO
@@ -993,7 +1002,11 @@ t_post: call unlock
         mov dx,[memnames+bx]
         cmp byte [chip],CHIP_T64        ; Trio32/64: 10b is EDO (one EDO mode), 00b/01b reserved
         je .t64
-        cmp byte [chip],CHIP_T32
+        cmp byte [chip],CHIP_VIRGE      ; ViRGE: EDO only, 01b and 11b reserved (VG-MEM-2)
+        jne .m32
+        mov dx,[memnvg+bx]
+        jmp .mn
+.m32:   cmp byte [chip],CHIP_T32
         jne .mn
 .t64:   mov dx,[memn64+bx]
 .mn:    call puts
@@ -1023,6 +1036,59 @@ mclkbrd:
         ret
 .no:    clc
         ret
+
+; mclkdiv: EAX = the MCLK PLL output (kHz) -> EAX = the memory clock: on the Aurora64V+ divided by SR27
+; bits 3-2 plus 1 (AV-CLK-1). [sr27] = SR27 (0 on the other chips, which have no such register),
+; [msrc] = 1 when SR27 bit 0 selects DCLK (01b) or SCLK (11b) in place of the PLL. Needs SR08
+; unlocked. Keeps every register except EAX and flags.
+mclkdiv:
+        mov word [sr27],0               ; and [msrc]
+        cmp byte [chip],CHIP_AV
+        jne .r
+        push ecx
+        push edx
+        push eax
+        mov al,0x27
+        call rdsr
+        mov [sr27],ah
+        movzx ecx,ah
+        and ah,1
+        mov [msrc],ah
+        shr cl,2
+        and cl,3
+        inc cx
+        pop eax
+        xor edx,edx
+        div ecx
+        pop edx
+        pop ecx
+.r:     ret
+
+; dclkdiv: EAX = DCLK (kHz) -> EAX = the pixel clock of controller 1: on the Aurora64V+ divided by SR28
+; bits 3-2 plus 1 (AV-CLK-2); CF=1 when SR28 bit 1 selects MCLK (10b) or SCLK (11b) in its place. The
+; other chips have no such register: EAX as given, CF=0. Needs SR08 unlocked. Keeps every register
+; except EAX and flags.
+dclkdiv:
+        cmp byte [chip],CHIP_AV
+        clc
+        jne .r
+        push ecx
+        push edx
+        push eax
+        mov al,0x28
+        call rdsr
+        movzx ecx,ah
+        pop eax
+        shr cl,2                        ; CF = bit 1
+        jc .x
+        and cl,3
+        inc cx
+        xor edx,edx
+        div ecx
+        clc
+.x:     pop edx
+        pop ecx
+.r:     ret
 
 ; mclklim: EAX = the MCLK limit (kHz) for [chip] and the strapped memory type: [mclkmax], on the
 ; Trio64V2 60 MHz for 1-cycle EDO (CR36 bits 3-2 = 00b) and 66.67 MHz otherwise (MEM-1, V2-MEM-1).
@@ -1447,6 +1513,8 @@ post_tests:
 ; WARN 01 for SR10 bit 7 set or N/M below the specified field ranges.
 ; WARN 02 for MCLK above the chip and memory rating (MEM-1, V2-MEM-1); INFO instead, with
 ; ' board max 70000', for an MCLK inside a board policy (mclkbrd) when nothing else warns or fails.
+; WARN 04 (Aurora64V+) for a memory clock not from the MCLK PLL (SR27 bits 1-0, AV-CLK-1), limit not judged.
+; On the Aurora64V+ the clock is the one after the SR27 divider, and SR27 is printed.
 ; No chip classified (CHIP_NONE): a SKIP line, no chip limit is judged (chip.inc).
         cmp byte [chip],CHIP_NONE       ; no chip classified: no chip limit is judged (chip.inc)
         jne .mck
@@ -1462,6 +1530,9 @@ post_tests:
         and al,0x7F                     ; SR10 bit 7 is reserved, not an R bit (V2-PLL-3)
         mov ah,[pm]
         call pllcalc                    ; -> [vco],[fout] kHz
+        mov eax,[fout]
+        call mclkdiv                    ; the SR27 divider of the Aurora64V+ (AV-CLK-1)
+        mov [fout],eax
         PS 'MCLK '
         mov eax,[fout]
         call pkhz
@@ -1490,7 +1561,16 @@ post_tests:
         PS ' CR36='
         mov al,[tmpb]
         call phex2
-        call mclklim                    ; the chip's and memory type's maximum (MEM-1, V2-MEM-1)
+        cmp byte [chip],CHIP_AV
+        jne .nd
+        PS ' SR27='
+        mov al,[sr27]
+        call phex2
+        cmp byte [msrc],0
+        je .nd
+        WARNB 4                         ; not the PLL's clock: no limit judged
+        jmp .ok
+.nd:    call mclklim                    ; the chip's and memory type's maximum (MEM-1, V2-MEM-1)
         cmp [fout],eax
         jbe .ok
         mov eax,[fout]
@@ -1509,6 +1589,9 @@ post_tests:
         je .s1a
         SKIPL C_S3,'SR1A bit 4 (FCTD) set at POST','SR1A is a Trio64V2 register'
         SKIPL C_S3,'PCI subsystem ID: ROM 40h, CR81-84','CR81-CR84 are Trio64V2 registers'
+        call uvregs
+        call avregs
+        call vgregs
         jmp .x
 .s1a:   call unlock
         TB C_S3,'SR1A bit 4 (FCTD) set at POST'
@@ -1572,6 +1655,9 @@ post_tests:
         je .p3
         FAILB 4
 .p3:    call tend
+        call uvregs
+        call avregs
+        call vgregs
 .x:     ret
 
 ; ---------------- memory above TotalMemory (the POST sizing) ----------------
@@ -4456,11 +4542,13 @@ dschk:  call rdall
         jnc .rc
         FAILB 0x200
         PS 'PLL R code '
-.rc:    test byte [q_rs12],0x1F         ; datasheet: N at least 1 (PLL-2)
+.rc:    call dmasks
+        test [q_rs12],bl                ; datasheet: N at least 1 (PLL-2)
         jnz .n0
         FAILB 0x200
         PS 'PLL N=0 '
-.n0:    test byte [q_rs13],0x7F         ; and M at least 1 (PLL-2)
+.n0:    call dmasks
+        test [q_rs13],bh                ; and M at least 1 (PLL-2)
         jnz .n1
         FAILB 0x200
         PS 'PLL M=0 '
@@ -4499,8 +4587,17 @@ dschk:  call rdall
         mov eax,[dstream]
 .l4:    cmp [dclk],eax
         jbe .mm
-        WARNB 2
+        cmp byte [chip],CHIP_VIRGE      ; ViRGE, 8/15/16 bpp: its book gives 80 and 94.5 MHz (VG-CLK-2):
+        jne .w2                         ; WARN above the first, FAIL above the second
+        cmp eax,80000
+        jne .w2
+        cmp dword [dclk],94500
+        jbe .w2
+        FAILB 0x200
+.w2:    WARNB 2
 .mm:    call mapchk
+        cmp byte [chip],CHIP_VIRGE      ; the ViRGE has no CR50 (VG-REG-2)
+        je .g3
         ; CR50 GE pixel length and width (warn only)
         mov al,[q_r50]
         shr al,4
@@ -4530,7 +4627,7 @@ dschk:  call rdall
 
 ; Register rules after a VESA mode set (fact-base/s3/chip-rules.md), on [q_*] from rdall. Every chip:
 ;   FAIL 1000 SR15 bit 5 set ("This register must never be left set to 1", REG-1)
-; Trio64V+, Trio64V2, Trio64UV+ (the chips with a Streams Processor):
+; Trio64V+, Trio64V2, Trio64UV+, Aurora64V+ (the chips with a Streams Processor):
 ;   FAIL 1000 CR66 bit 3 = 1 with bit 7 = 0: "illegal and causes a system hang" (Trio64UV+ update
 ;             ER010-B item 1, about the Trio64V+ data book, REG-2)
 ; Trio64UV+:
@@ -4551,13 +4648,19 @@ dschk:  call rdall
 
 rskips: cmp byte [chip],CHIP_NONE       ; no chip of the family: nothing is judged by chip anyway
         je .n
-        cmp byte [chip],CHIP_T64VP
+        cmp byte [chip],CHIP_VIRGE
+        jne .fam
+        SKIPL C_S3,'VESA lines: rules of other chips','CR32/CR50/CR66/CR83/CR86/CR90 (Trio64 family)'
+        ret
+.fam:   cmp byte [chip],CHIP_T64VP
         jae .vp
         SKIPL C_S3,'VESA lines: rules of other chips','CR66 (V+ and later), CR83/CR86 (UV+), CR32/CR86/CR90 (V2)'
         ret
-.vp:    cmp byte [chip],CHIP_T64VP
+.vp:    cmp byte [chip],CHIP_AV         ; Aurora64V+: the Trio64V+ rules
+        je .vq
+        cmp byte [chip],CHIP_T64VP
         jne .v2
-        SKIPL C_S3,'VESA lines: rules of other chips','CR83/CR86 (Trio64UV+), CR32/CR86/CR90 (Trio64V2)'
+.vq:    SKIPL C_S3,'VESA lines: rules of other chips','CR83/CR86 (Trio64UV+), CR32/CR86/CR90 (Trio64V2)'
         ret
 .v2:    cmp byte [chip],CHIP_T64V2
         jne .uv
@@ -4574,8 +4677,10 @@ regchk: test byte [q_rs15],0x20          ; SR15 bit 5 left set (REG-1)
         and bl,0x20
         mov bh,0
         call mm_add
-.f1:    cmp byte [chip],CHIP_T64VP      ; Trio64V+ and later (chip IDs 3-5)
+.f1:    cmp byte [chip],CHIP_T64VP      ; Trio64V+ and later (chip IDs 3 and up)
         jb .x
+        cmp byte [chip],CHIP_VIRGE      ; ViRGE: CR66 bit 3 only has no effect with bit 7 = 0 (VG-REG-4)
+        je .x
         mov al,[q_r66]                  ; CR66 bit 3 = 1 with bit 7 = 0 (REG-2)
         and al,0x88
         cmp al,0x08
@@ -4842,9 +4947,13 @@ predict:                                ; -> AX = Hz*10 (0 = unknown), [csel], [
         RS 0x13
         mov ah,al
         mov al,bl
-        call pllcalc
+        call dpllcalc
         mov eax,[fout]
-.c:     mov [dclk],eax
+.c:     call dclkdiv                    ; the SR28 divider of the Aurora64V+ (AV-CLK-2)
+        jnc .cd
+        xor ax,ax                       ; SR28 takes the pixel clock from MCLK or SCLK: unknown
+        ret
+.cd:    mov [dclk],eax
         mov [tmpd],eax
         RS 1
         mov [tmpb],al
@@ -5013,15 +5122,16 @@ tvco:   TB C_S3,'DCLK VCO at every refresh rate'
         call rdsrx
         pop bx
         mov al,bh                       ; AL = SR12 (N, R), AH = SR13 (M)
-        test al,0x1F                    ; N = 0 or M = 0 (PLL-2)
+        call dmasks
+        test al,bl                      ; N = 0 or M = 0 (PLL-2)
         jz .pc
-        test ah,0x7F
+        test ah,bh
         jz .pc
         call rcheck                     ; reserved R code (V2-PLL-3)
         jnc .r0
 .pc:    FAILB 4
         jmp .lst
-.r0:    call pllcalc
+.r0:    call dpllcalc
         mov eax,[vco]
         cmp eax,[vcodsmin]              ; outside the datasheet range: FAIL
         jb .bad
@@ -5321,6 +5431,213 @@ oemres: push cx
 .t:     xor ax,ax
 .x:     ret
 
+; Unified memory registers of the Trio64UV+ after POST: CR36 and CR81-CR86 as found, then the operating
+; mode (CR82 bits 1-0, UV-SYS-4) in words. FAIL bits, all codes the data book reserves:
+;   1  CR81 bits 1-0 = 11b or bits 6-4 = 101b to 111b (UV-REG-3)
+;   2  CR82 bits 1-0 = 01b or 10b (UV-REG-3)
+;   4  a bit given as "= 0" is set: CR82 bits 5-4, CR83 bit 4, CR84 bits 0 and 2 (UV-REG-3)
+;   8  CR36 bits 3-2 = 00b, 1-cycle EDO, or 01b (UV-MEM-2), or bits 7-5 a reserved size (UV-MEM-1)
+; CR83 bits 1-0 = 11b (UV-REG-1) and CR86 (UV-REG-2) are judged on the VESA lines.
+uvregs: cmp byte [chip],CHIP_T64UVP
+        je .go
+        SKIPL C_S3,'Unified memory registers CR81-CR86','Trio64UV+ registers'
+        ret
+.go:    call unlock
+        TB C_S3,'Unified memory registers CR81-CR86'
+        call tdots
+        RC 0x36
+        mov [uvr],al
+        mov si,uvr+1                    ; CR81-CR86
+        mov ah,0x81
+.rd:    mov al,3
+        push ax
+        push si
+        call readreg
+        pop si
+        mov [si],al
+        pop ax
+        inc si
+        inc ah
+        cmp ah,0x87
+        jb .rd
+        PS 'CR36='
+        mov al,[uvr]
+        call phex2
+        PS ' CR81-86='
+        mov si,uvr+1
+        mov cx,6
+.pr:    mov al,[si]
+        push cx
+        push si
+        call phex2
+        call sp1
+        pop si
+        pop cx
+        inc si
+        loop .pr
+        mov al,[uvr+1]
+        mov ah,al
+        and al,3
+        cmp al,3
+        je .f1
+        shr ah,4
+        and ah,7
+        cmp ah,5
+        jb .c2
+.f1:    FAILB 1
+.c2:    mov al,[uvr+2]
+        and al,3
+        jz .uma
+        cmp al,3
+        je .tst
+        FAILB 2
+        jmp .c4
+.uma:   PS 'UMA'
+        jmp .c4
+.tst:   PS 'private memory'
+.c4:    test byte [uvr+2],0x30
+        jnz .f4
+        test byte [uvr+3],0x10
+        jnz .f4
+        test byte [uvr+4],0x05
+        jz .c8
+.f4:    FAILB 4
+.c8:    mov al,[uvr]
+        test al,0x08                    ; bits 3-2: 10b EDO, 11b fast page
+        jz .f8
+        cmp al,0x80                     ; bits 7-5: 100b to 111b
+        jae .e
+.f8:    FAILB 8
+.e:     call tend
+        ret
+
+; Display selection of the Aurora64V+ after POST: SR1B, SR26, SR28, SR31, CR3D, CR58 as found and the
+; RAMDAC supply (SR1B bit 0, AV-CLK-3).
+;   WARN 1  SR26 not 00h: CRTC accesses are not all to controller 1 (AV-REG-1)
+;   WARN 2  the CRT is not driven by controller 1 (SR31 bit 2 = 1) or the TV encoder is on (CR3D bit 0)
+;   WARN 4  the RAMDAC is powered down (SR18 bit 5 = 1, AV-REG-2)
+;   WARN 8  CR58 bits 1-0 = 11b, a window size the book reserves (AV-MEM-2)
+; Warnings, not failures: a BIOS may choose another display than the CRT, and the reserved window size is
+; judged so until a card shows what it does.
+avregs: cmp byte [chip],CHIP_AV
+        je .go
+        SKIPL C_S3,'Controller and CRT path (SR26, SR31)','Aurora64V+ registers'
+        ret
+.go:    call unlock
+        TB C_S3,'Controller and CRT path (SR26, SR31)'
+        call tdots
+        RS 0x18
+        mov [uvr+6],al
+        RS 0x1B
+        mov [uvr],al
+        RS 0x26
+        mov [uvr+1],al
+        RS 0x28
+        mov [uvr+2],al
+        RS 0x31
+        mov [uvr+3],al
+        RC 0x3D
+        mov [uvr+4],al
+        RC 0x58
+        mov [uvr+5],al
+        PS 'SR1B='
+        mov al,[uvr]
+        call phex2
+        PS ' SR26='
+        mov al,[uvr+1]
+        call phex2
+        PS ' SR28='
+        mov al,[uvr+2]
+        call phex2
+        PS ' SR31='
+        mov al,[uvr+3]
+        call phex2
+        PS ' CR3D='
+        mov al,[uvr+4]
+        call phex2
+        PS ' CR58='
+        mov al,[uvr+5]
+        call phex2
+        test byte [uvr],1
+        jnz .v3
+        PS ' DAC 5V'
+        jmp .j1
+.v3:    PS ' DAC 3.3V'
+.j1:    mov al,[uvr+5]
+        and al,3
+        cmp al,3
+        jne .j2
+        WARNB 8
+.j2:    cmp byte [uvr+1],0
+        je .j3
+        WARNB 1
+.j3:    test byte [uvr+3],4
+        jnz .w2
+        test byte [uvr+4],1
+        jz .j4
+.w2:    WARNB 2
+.j4:    test byte [uvr+6],0x20
+        jz .j5
+        WARNB 4
+.j5:    call tend
+        ret
+
+; Memory and register state of the ViRGE after POST: CR36, SRA, CR65, CR66, CR67 as found.
+;   FAIL 1  CR36 bits 3-2 = 01b or 11b, a reserved memory type (VG-MEM-2)
+;   FAIL 2  CR36 bits 7-5 not 100b (2 MB) or 000b (4 MB) (VG-MEM-3)
+;   FAIL 4  4 MB with SRA bit 6 = 0: pin 50 is then not RAS1 (VG-MEM-3)
+;   WARN 8  CR65 bit 2 = 1: the book asks the BIOS to clear it after each reset (VG-REG-5)
+vgregs: cmp byte [chip],CHIP_VIRGE
+        je .go
+        SKIPL C_S3,'ViRGE memory and mode registers','ViRGE registers'
+        ret
+.go:    call unlock
+        TB C_S3,'ViRGE memory and mode registers'
+        call tdots
+        RC 0x36
+        mov [uvr],al
+        RS 0x0A
+        mov [uvr+1],al
+        RC 0x65
+        mov [uvr+2],al
+        RC 0x66
+        mov [uvr+3],al
+        RC 0x67
+        mov [uvr+4],al
+        PS 'CR36='
+        mov al,[uvr]
+        call phex2
+        PS ' SRA='
+        mov al,[uvr+1]
+        call phex2
+        PS ' CR65='
+        mov al,[uvr+2]
+        call phex2
+        PS ' CR66='
+        mov al,[uvr+3]
+        call phex2
+        PS ' CR67='
+        mov al,[uvr+4]
+        call phex2
+        test byte [uvr],0x04
+        jz .v1
+        FAILB 1
+.v1:    mov al,[uvr]
+        and al,0xE0
+        jz .v4
+        cmp al,0x80
+        je .v2
+        FAILB 2
+        jmp .v2
+.v4:    test byte [uvr+1],0x40
+        jnz .v2
+        FAILB 4
+.v2:    test byte [uvr+2],0x04
+        jz .v3
+        WARNB 8
+.v3:    call tend
+        ret
+
 oemmodes dw 0x101, 0x103, 0x105, 0x107, 0
 oemorig  dw 0, 0, 0, 0
 r41     db 0
@@ -5381,6 +5698,43 @@ pitchreg:                               ; from rdall values -> AX bytes per line
 ; All VRAM through the banks with two patterns (address XOR 5AA5C33Ch, then inverted), written fully
 ; before reading: catches MCLK too fast for the RAM and bank aliasing. Fail bit 1, the error count and
 ; the first bad address are printed. Expect 0 errors at the MCLK POST set (within the datasheet range
+; dpllcalc: AL = SR12, AH = SR13 -> [vco], [fout] in kHz for the DCLK PLL. On the Aurora64V+ the DCLK
+; registers have another layout than SR10/SR11: N in SR12 bits 5-0, R in bits 7-6, M in SR13 bits 7-0
+; (AV-PLL-1); on the other chips it is pllcalc's.
+dpllcalc:
+        cmp byte [chip],CHIP_AV
+        jne pllcalc
+        push ebx
+        push ecx
+        push edx
+        movzx ecx,al
+        and cl,0x3F
+        add ecx,2
+        movzx ebx,ah
+        add ebx,2
+        shr al,6
+        mov [prr],al
+        mov eax,14318
+        imul eax,ebx
+        xor edx,edx
+        div ecx
+        mov [vco],eax
+        mov cl,[prr]
+        shr eax,cl
+        mov [fout],eax
+        pop edx
+        pop ecx
+        pop ebx
+        ret
+
+; dmasks: BL, BH = the bits of N in SR12 and of M in SR13 on [chip] (PLL-2, AV-PLL-1). Keeps the rest
+; except flags.
+dmasks: mov bx,0x7F1F
+        cmp byte [chip],CHIP_AV
+        jne .r
+        mov bx,0xFF3F
+.r:     ret
+
 ; for the memory type). /V: the first 16 mismatches (D:MEM) and per pattern a D:VRS summary (vrsum),
 ; which shows a bad data line as one bit in one byte lane.
 
@@ -5561,6 +5915,7 @@ s_mbrd  db ' board max 70000$'
 s_edo   db 'S3   CR36 memory type (strapping) ........ $'
 memnames dw s_m00,s_m01,s_m10,s_m11      ; CR36 bits 3-2: Trio64V+ and Trio64V2 (01b SGRAM on the V2/GX)
 memn64  dw s_mrs,s_mrs,s_medo,s_m11      ; Trio32/Trio64
+memnvg  dw s_m00,s_mrs,s_m10,s_mrs       ; ViRGE
 s_m00   db '1-cycle EDO$'
 s_m01   db 'SGRAM$'
 s_m10   db '2-cycle EDO$'
@@ -5673,6 +6028,9 @@ dacbh   db 0,5,7,0,0,0                  ; s3_vesa_func: BH asked, then BH answer
 istext  db 0
 lfbav   db 0
 lfbmode db 0
+uvr     times 7 db 0                    ; uvregs: CR36, CR81-CR86; avregs: SR1B, SR26, SR28, SR31, CR3D, CR58, SR18
+sr27    db 0                            ; mclkdiv: SR27 (Aurora64V+), then [msrc]
+msrc    db 0
 cmode   db 0
 csel    db 0
 pn      db 0

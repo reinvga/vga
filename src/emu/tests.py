@@ -183,6 +183,9 @@ EXPECTED_SKIP = {
         'S3TESTS group 765 on another chip',
     's3tests.post.s3.pci_subsystem_id_rom_40h_cr81_84: CR81-CR84 are Trio64V2 registers': 'a Trio64V2 rule',
     's3tests.post.s3.sr1a_bit_4_fctd_set_at_post: SR1A is a Trio64V2 register': 'a Trio64V2 rule',
+    's3tests.post.s3.unified_memory_registers_cr81_cr86: Trio64UV+ registers': 'a rule of the Trio64UV+',
+    's3tests.post.s3.controller_and_crt_path_sr26_sr31: Aurora64V+ registers': 'a rule of the Aurora64V+',
+    's3tests.post.s3.virge_memory_and_mode_registers: ViRGE registers': 'a rule of the ViRGE',
     's3tests.vesamodes*.standard_modes_listed_trio64v2_rule: a Trio64V2 rule': 'a Trio64V2 rule',
     's3tests.vesamodes*.vesa_lines_rules_of_other_chips: *': 'the VESA mode registers of the chips this is not',
     # the negative controls of the chip groups (NEG_CONTROLS) run on their chip alone
@@ -207,6 +210,7 @@ DURATION = {'validate.vgamodes': 50, 'validate.biosfn': 40, 'validate.vesamodes'
             'tool.validate.environment_check': 40, 'tool.validate.window_b_faults': 10,
             'tool.s3tests.debug_log': 30, 'tool.s3tests.chip_id': 30,
             'tool.s3tests.engine_fill': 10, 'tool.s3tests.mclk_board': 30, 'tool.s3tests.cr54_reserved': 10,
+            'tool.s3tests.vco_limit': 20, 'tool.s3tests.new_chips': 20,
             'tool.vbeshow.run': 60, 'tool.vgashow.run': 60, 'tool.egashow.run': 60, 'tool.cgashow.run': 60,
             'tool.stdshow.picture': 60, 'ref.vgatest': 40}
 
@@ -440,14 +444,14 @@ def make_parser() -> argparse.ArgumentParser:
                          '--profile or --calls). Each test prints a line when it starts and its result when done')
     ap.add_argument('--chip', choices=sorted(CHIP_CODES), default='764p',
                     help='the chip the model is, by its S3 part number (vgaemu.CHIP_CODES): 775 = Trio64V2/DX, '
-                         '765 = Trio64V+, 767 = Trio64UV+, 764 (764x, 764p) = Trio64 (764p the default), 732 = Trio32; ID registers, '
+                         '765 = Trio64V+, 767 = Trio64UV+, m65 = Aurora64V+, 325 = ViRGE, 764 (764x, 764p) = Trio64 (764p the default), 732 = Trio32; ID registers, '
                          'PCI device and the PLL post divider follow it')
     ap.add_argument('--rom-chip', choices=testkit.chips.codes(),
                     help='the profile the image was built with (src/rom/s3-trio64/<code>.inc), what the image '
                          'does; default: from its name, 86c<code>.vbi, else --chip when it has a profile, else 764')
     ap.add_argument('--vram', type=int, choices=(1, 2, 4), default=2,
                     help='video memory size in MB (CR36 bits 7-5 after POST, and the size of Machine.vram): '
-                         '2 (the card, default), 4 (the maximum of every Trio64-family chip but the Trio32; on '
+                         '2 (the card, default), 4 (the maximum of every Trio64-family chip but the Trio32 and Trio64UV+; on '
                          'the Trio64 a run by hand only, as no 4 MB Trio64 card was built and make check and '
                          'CI stop at 2 MB there) '
                          'or 1 (the smallest configuration of every chip); seen through the banked A0000 '
@@ -540,6 +544,10 @@ def main() -> None:
     a = ap.parse_args()
     if CHIP_CODES[a.chip] == 'trio32' and a.vram == 4:
         ap.error('--vram 4: the Trio32 takes at most 2 MB (CR36 bits 7-5 = 000b is reserved on it)')
+    if CHIP_CODES[a.chip] == 'uvplus' and a.vram == 4:
+        ap.error('--vram 4: the Trio64UV+ takes at most 2 MB (CR36 bits 7-5 = 000b is reserved on it, UV-MEM-1)')
+    if CHIP_CODES[a.chip] == 'virge' and a.vram == 1:
+        ap.error('--vram 1: the ViRGE has 2 or 4 MB (CR36 bits 7-5 = 110b is reserved on it, VG-MEM-3)')
     Machine.vram = a.vram
     Machine.chip = CHIP_CODES[a.chip]
     Machine.cr2f = CHIP_CR2F.get(a.chip) if a.cr2f is None else a.cr2f

@@ -13,7 +13,8 @@
 ;   our sign-on, "Build reinVGA-<version>-<sha>", in the image (romidtx, romid.inc, as PROFILER's
 ;   rom.ours). Nothing of any other ROM is printed. Without /R the ROM is not looked at.
 ;
-; Chip codes: chipcode in chip.inc (764X, 764P, 764, 765, 775, 785, 755, 732, 767, 3D, 3D2X, NONE).
+; Chip codes: chipcode in chip.inc (764X, 764P, 764, 765, 775, 785, 755, 732, 767, 3D, 3D2X, M65, 325,
+; NONE).
 ;
 ; Usage
 ;   NEXTNAME          the tool version, the chip, then the name; writes ZIPNAME.BAT
@@ -326,7 +327,7 @@ s_use   db 'NEXTNAME ',VERSION,' - the name of the next results archive, RESULTS
         db '  NEXTNAME /R   the same, only when the video ROM at C000h is ours (RUNTESTS)',13,10
         db '  NEXTNAME /H   this help',13,10
         db 'Codes: 764X (Trio64, CR2F 20h), 764P (CR2F 02h), 764, 765, 775, 785 (V2/GX),',13,10
-        db '       755 (PCI 8900h), 732, 767, 3D, 3D2X, NONE (no chip found).',13,10
+        db '       755 (PCI 8900h), 732, 767, 3D, 3D2X, M65, 325, NONE (no chip).',13,10
         db 'Exit 0 when ZIPNAME.BAT was written, 1 otherwise (999 reached, a write error),',13,10
         db '2 with /R when the ROM is not ours.',13,10,0
 

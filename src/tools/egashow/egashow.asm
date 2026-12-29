@@ -30,7 +30,9 @@
 ;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
 ;   GR06 and GR08 left as the mode set made them. On top of the pattern, centred, an info box with three lines: the mode with resolution and colour
 ;   depth, the measured refresh in Hz, line frequency in kHz and the CRTC total lines, and the key
-;   that follows. Text modes: the lines are written into the text screen; graphics modes: a black
+;   that follows. Mode 0Fh has four bars, the pixel values of planes 0 and 2 (fact-base/common/bios-rules.md
+;   MODE-4): 0 black, 1 normal, 4 blinking, 5 bright, each with its label near the top. Text modes: the
+;   lines are written into the text screen; graphics modes: a black
 ;   box with the ROM 8x16 font in white, drawn pixel by pixel. After each mode the result line
 ;   prints the mode, resolution, colour depth, measured refresh, line frequency and total lines.
 ;   Compare with the monitor's OSD. All standard modes are at most 31.5 kHz line frequency and

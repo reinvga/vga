@@ -367,7 +367,8 @@ def t_mclk(c: Ctx) -> str:
 
 def chip_code() -> str:
     """The chip code chipcode (chip.inc) gives the model's chip: NEXTNAME's archive code, PROFILER's chip=."""
-    return {'v2': '775', 'vplus': '765', 'trio32': '732', 'uvplus': '767'}.get(
+    return {'v2': '775', 'vplus': '765', 'trio32': '732', 'uvplus': '767',
+            'aurora': 'M65', 'virge': '325'}.get(
         Machine.chip, {0x20: '764X', 0x02: '764P'}.get(chip_ids()[2], '764'))
 
 

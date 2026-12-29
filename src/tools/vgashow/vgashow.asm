@@ -23,11 +23,14 @@
 ;                          version, the ROM version, every INT 10h call (AH=12h BL=30h and
 ;                          AH=00h for each mode), registers and per-frame timer counts
 ;   /S                     silent: no key waits (batch runs, the emulator)
+;   /B                     modes 02h, 03h and 07h with blinking off (AX=1003h BL=00h): attribute bit 7
+;                          then selects the bright backgrounds instead of blinking
 ;   /H, /?, /HELP          parameter list
 ;   A mode the tool does not show ends with exit 1 and "not one of the modes VGASHOW shows".
 ;
 ; The test pattern and what to expect
-;   Text modes: a large checker of 0xDB and space on the text segment, cursor hidden. Graphics
+;   Text modes 00h and 01h: a large checker of 0xDB and space on the text segment, cursor hidden.
+;   Modes 02h, 03h (colour) and 07h (monochrome): the attribute chart, below. Graphics
 ;   modes: 16 vertical bars (or as many as the colours), written directly to video memory:
 ;   A0000h, the planar modes one plane at a time so each bar shows its colour, with SR02, GR05,
 ;   GR06 and GR08 left as the mode set made them. On top of the pattern, centred, an info box with three lines: the mode with resolution and colour
@@ -40,6 +43,29 @@
 ;   Expected on the current ROM (IBM VGA timings): 00h/01h 360x400x16 text, 02h/03h 720x400x16
 ;   text, 07h 720x400x2 text (measured at 3B4h/3BAh), 13h 320x200x8: 70.1 Hz 31.5 kHz 449 lines
 ;   total; 11h 640x480x2, 12h 640x480x16: 60.0 Hz 31.5 kHz 525 lines total.
+;   Modes 02h and 03h, the colour chart: every attribute byte as its two hex digits, in that attribute.
+;   Sources: VGADOC VGABIOS.TXT (AH=08h, the attribute bits), fact-base/common/bios-rules.md MODE-12, MODE-25 and
+;   B1003-1. Expected:
+;   - rows: backgrounds black, blue, green, cyan, red, magenta, brown, light grey; columns: the
+;     foregrounds in the same order, then dark grey and the seven bright colours. Digits in the
+;     colour of their background cannot be read (00, 11, ... 77);
+;   - the right half has bit 7 set: the digits blink, the backgrounds do not. With /B nothing blinks and
+;     the right half has the eight bright backgrounds;
+;   - the ninth dot runs and the cursor as in mode 07h.
+;   Mode 07h, the monochrome chart (look at it with "VGASHOW 07" or /A: /R is too short to see the
+;   blinking). Sources: fact-base/common/bios-rules.md MODE-24 (AR00-0F of 07h: attribute 08h takes AR08 = 10h), MODE-25
+;   (AR10), MODE-12 (the ninth dot), B1003-1 (AX=1003h); the underline attribute from VGADOC
+;   VGABIOS.TXT (AH=08h note). Expected:
+;   - 07h normal, 0Fh bright, 01h underlined, 09h bright and underlined, 70h reverse; 00h shows nothing
+;     between the brackets. 08h is drawn with DAC entry 10h (AR08), whose value no rule gives: normal
+;     video or nothing, both are accepted. The underline is one line across the whole sample;
+;   - the same attributes with bit 7 set, in the right column: the sample blinks, its background does
+;     not (for 70h, F0h: the background stays lit). With /B nothing blinks: F0h is black on a bright
+;     background, brighter than 70h, and the other samples of the right column stand on DAC entry 10h.
+;     Where that entry is not black, their field is lit and 87h, 81h and 88h can vanish in it;
+;   - the runs of C4h, CDh and DBh are unbroken: the ninth dot repeats the eighth for C0h-DFh. The run
+;     of 5Fh (outside that range) has a gap of one dot between the characters;
+;   - the cursor blinks between the last two brackets, in the shape the BIOS set for the mode.
 ;
 ; Emulator test (src/emu/tests.py t_vgashow): the list prints the 8 modes; "VGASHOW 13" exits 0 and
 ; prints the result line with Hz and kHz; /R /S runs through the 8 modes without keys and prints
@@ -49,7 +75,10 @@
 ; (as in CGASHOW) checks each mode's resolution and timing, AL=02h, the character height 16 and
 ; that "VGASHOW 0D" is refused with exit 1. t_stdshow_gfx (issue #164): in 11h and 12h every
 ; byte of the frame holds its bar's colour in all four planes before the info box, and SR02, GR05,
-; GR06 and GR08 in the /V dump are as the mode set left them. All PASS on the current ROMs.
+; GR06 and GR08 in the /V dump are as the mode set left them. tool.vgashow.charts reads 02h, 03h
+; and 07h, with and without /B, while they are shown: the chart's cells, the blink bit and the cursor.
+; What the emulator cannot judge: blinking, the underline and the ninth dot, which need a look at a
+; card. All PASS on the current ROMs.
 ;
 ; Cleanroom rule (AGENTS.md): VGASHOW stays cleanroom permissible, as stdshow.inc says.
 bits 16
