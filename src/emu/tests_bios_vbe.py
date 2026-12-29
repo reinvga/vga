@@ -606,7 +606,7 @@ def vbe12_info(mode: int, mb: int) -> tuple[int | None, ...]:
         pages = min(255, (mb << 20) // need - 1) if fits else 0
     # D2 (BIOS output, VBE-31): every mode but 104h (vga/gfx/vesa.inc, issue #74; 104h is issue #75)
     attr = 0x02 | 0x08 | (0x01 if fits else 0) | (0x04 if mode != 0x104 else 0) | (0 if text else 0x10)
-    win = (0x06, 0, 32, 32, 0xB800, 0, 0, 0) if text else (0x07, 0, 64, 64, 0xA000, 0, None, None)
+    win = (0x07, 0, 32, 32, 0xB800, 0, 0, 0) if text else (0x07, 0, 64, 64, 0xA000, 0, None, None)
     masks = VBE12_MASKS[bpp] if model == 6 else (0,) * 8
     return (attr,) + win + (pitch, x, y, 8, cell, 4 if planar else 1, bpp, 1, model, 0, pages, 1) + masks + (0,)
 

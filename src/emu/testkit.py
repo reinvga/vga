@@ -772,7 +772,7 @@ def ega64(i: int) -> list[int]:
 # model, BitsPerPixel, the timing (pixel clock in MHz, pixels and lines a frame, the polarities of
 # HSYNC and VSYNC) and the cell height. Timings: DMT 1.0 rev. 13 at 60 Hz (checked against dmt113.py by
 # rom.image.dmt_timings), the
-# IBM 400- and 350-line timings (VGATEST, bios-rules MODE-11), the 320x200 modes as the 400-line
+# IBM 400-line timing (VGATEST, bios-rules MODE-11; 10Ah too, MODE-172), the 320x200 modes as the 400-line
 # timing at half the pixel clock, double-scanned, and the 132-column text modes on a line of 1240
 # pixels at the pixel clock for spec C's measured 70.53 Hz at 449 lines (open question 1; 132
 # character clocks, front porch 3, sync 12, back porch 8, project choice), at most 40 MHz (open
@@ -807,7 +807,7 @@ VBE12_MODES = {
     0x104: (1024, 768, 3, 4, _T768, 16), 0x105: (1024, 768, 4, 8, _T768, 16),
     0x107: (1280, 1024, 4, 8, _T1024, 16),
     0x108: (80, 60, 0, 4, _T480, 8), 0x109: (132, 25, 0, 4, (_T132, 1240, 449, '-', '+'), 16),
-    0x10A: (132, 43, 0, 4, (_T132, 1240, 449, '+', '-'), 8), 0x10B: (132, 50, 0, 4, (_T132, 1240, 449, '-', '+'), 8),
+    0x10A: (132, 43, 0, 4, (_T132, 1240, 449, '-', '+'), 8), 0x10B: (132, 50, 0, 4, (_T132, 1240, 449, '-', '+'), 8),
     0x10C: (132, 60, 0, 4, (_T132, 1240, 525, '-', '-'), 8),
     0x10D: (320, 200, 6, 15, _T320, 8), 0x10E: (320, 200, 6, 16, _T320, 8), 0x10F: (320, 200, 6, 32, _T320, 8),
     0x110: (640, 480, 6, 15, _T480, 16), 0x111: (640, 480, 6, 16, _T480, 16), 0x112: (640, 480, 6, 32, _T480, 16),
