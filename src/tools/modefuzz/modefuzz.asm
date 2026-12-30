@@ -19,8 +19,11 @@
 ;      the same mode in this run, whatever came before it
 ;   4  checks that video memory is clear (32 KB at B800h or B000h, or the 64 KB window at A000h;
 ;      in a planar mode plane 0), unless the set kept it
-;   5  fills that memory with a random pattern (text: characters and attributes), then waits 0 to
-;      /D ms
+;   5  fills that memory with a random pattern (text: characters and attributes)
+;   6  one step in two, unless /W: saves the video state, sets another mode, waits 0 to /D ms, restores the
+;      state (AH=1Ch with CX=7, or 4F04h with CX=15) and at once fills the first mode's memory again; its
+;      registers must then be what they were (staterst, issue #590)
+;   7  waits 0 to /D ms
 ;   With /A, one to three actions of a program come between 1 and 2 (actions.inc), and the mode is set at once
 ;   after them. /G runs the chain again with the next seeds.
 ;   Everything a step does follows from the seed (/S) and the step number, so a chain that failed can
@@ -29,7 +32,8 @@
 ; After a freeze
 ;   The step number survives a reset in the PC's clock chip, in the minutes and hours alarm bytes
 ;   (CMOS 03h low, 05h high), and what the step was doing in the seconds alarm (01h): 81h the mode
-;   set, 82h the checks, 83h the fill, 84h the wait, 91h-99h an action of /A. The alarm bytes are outside the CMOS checksum and
+;   set, 82h the checks, 83h the fill, 84h the wait, 85h the save and the other mode of 6, 86h its restore and
+;   the fill after it, 91h-99h an action of /A. The alarm bytes are outside the CMOS checksum and
 ;   unused while the alarm is off (register B bit 5 = 0; the tool writes nothing when it is on, or when
 ;   there is no such clock). Reset the PC, then MODEFUZZ /R prints them. A normal end puts back the
 ;   values found at the start. The debug ROM of issue #585 writes its own step numbers, 01h-3Fh, to
@@ -49,13 +53,14 @@
 ;   MODEFUZZ /C       only modes 00h-06h
 ;   MODEFUZZ /P       only the pair of issue #585: 03h at 200 lines, then 04h, again and again
 ;   MODEFUZZ /X       no VESA modes
+;   MODEFUZZ /W       without the state restores
 ;   MODEFUZZ /R       print the step a freeze left in the clock chip
 ;   MODEFUZZ /H, /?   this help
 ;   Esc stops after the step in progress. Output on stdout: "> MODEFUZZ.LOG" keeps it, with a line
 ;   every 500 steps, committed. On the console the lines come after the screen is back in mode 03h.
 ;
 ; Output: the ROM, the seed and the options; a line for each of the first 40 differences; the count of
-;   steps and errors. A register that is right when read again counts as a read error (WARN), as in
+;   state restores, steps and errors. A register that is right when read again counts as a read error (WARN), as in
 ;   DACSOAK. Exit code 0 when nothing failed, 1 otherwise, 2 when the ROM in the card is not ours.
 ;
 ; Not compared: CR45-CR4F (hardware cursor; no mode set writes CR46-CR4F, and a read of CR45, CR4A or CR4B
@@ -70,7 +75,7 @@ cpu 386
 
 MAXENT  equ 64                          ; modes in the list
 MAXDIFF equ 40                          ; difference lines printed
-LINEMAX equ 110
+LINEMAX equ 130
 E_MODE  equ 0                           ; word: the mode, bit 8 = a VESA mode
 E_LINES equ 2                           ; byte: AH=12h BL=30h AL, FFh = none
 E_SEEN  equ 3                           ; byte: 1 = the reference snapshot is there
@@ -109,7 +114,11 @@ start:  cld
         jne .n3
         mov byte [novesa],1
         jmp .op
-.n3:    mov di,seed
+.n3:    cmp al,'W'
+        jne .n4
+        mov byte [norest],1
+        jmp .op
+.n4:    mov di,seed
         cmp al,'S'
         je .num
         mov di,last
@@ -223,7 +232,13 @@ start:  cld
         jne .sum
         mov si,s_esc
         call putz
-.sum:   mov eax,[ran]
+.sum:   cmp byte [norest],1
+        je .sr
+        mov eax,[nrest]
+        call pdec
+        mov si,s_nrest
+        call putz
+.sr:    mov eax,[ran]
         call pdec
         mov si,s_sum1
         call putz
@@ -298,6 +313,12 @@ report: mov word [bp_],obuf
         je .p
         mov si,s_p84
         cmp bl,0x84
+        je .p
+        mov si,s_p85
+        cmp bl,0x85
+        je .p
+        mov si,s_p86
+        cmp bl,0x86
         je .p
         mov si,s_pact
         cmp bl,0x91
@@ -388,7 +409,7 @@ romflag:
         pop es
 .x:     ret
 
-; phase: what the step is doing, AL = 81h-84h, to CMOS 01h. Keeps every register.
+; phase: what the step is doing, AL = 81h-86h or 91h-99h, to CMOS 01h. Keeps every register.
 phase:  cmp byte [cmos],1
         jne .x
         push ax
@@ -533,7 +554,7 @@ pick:   call rnd
         mov [wait_],dx
         ret
 
-; onestep: the step's mode set, checks, fill and wait.
+; onestep: the step's mode set, checks, fill, state restore and wait.
 onestep:
         cmp byte [cmos],1
         jne .set
@@ -556,6 +577,7 @@ onestep:
 .fill:  mov al,0x83
         call phase
         call memfill
+        call staterst
         mov al,0x84
         call phase
         mov cx,[wait_]
@@ -574,7 +596,7 @@ setmode:
         mov ah,0x12
         mov bl,0x30
         int 0x10
-.m:     mov al,0x81
+.m:     mov al,[setst]
         call phase
         mov bx,[ent]
         mov ax,[bx+E_MODE]
@@ -600,6 +622,143 @@ setmode:
         jc .x
         call crlf
 .x:     ret
+
+; staterst: one step in two, the state of the step's mode saved, another mode set, and the state restored:
+; the restore changes the clock and the timing as a mode set does (issue #590). AH=1Ch keeps the VGA's
+; registers only, so it is used between two standard modes, 4F04h with all its classes between any two. The
+; memory is filled at once after the restore, the first access of the CPU after the clock change, which is
+; where the mode set of issue #585 froze. With the action E on, one restore in two from a 256-colour VESA mode
+; comes while the graphics engine still draws. Its numbers come from the step's pattern, as the actions' do, so
+; the chain of modes and actions is the same with and without /W.
+staterst:
+        cmp byte [norest],1
+        je .x
+        mov eax,[fillv]
+        xor eax,0x3C96E1B7              ; not the actions' numbers
+        jnz .sd
+        inc eax
+.sd:    mov [astate],eax
+        mov ax,2
+        call actnum
+        test ax,ax
+        jnz .x
+        mov cx,[nents]                  ; [over] = the other mode's entry, never the step's own
+        mov ax,cx
+        call actnum
+        shl ax,2                        ; E_SIZE
+        add ax,ents
+        cmp ax,[ent]
+        jne .o
+        add ax,E_SIZE                   ; the next one, after the last the first
+        shl cx,2
+        add cx,ents
+        cmp ax,cx
+        jb .o
+        mov ax,ents
+.o:     mov [over],ax
+        mov byte [how],2
+        mov bx,ax
+        mov al,[bx+E_MODE+1]
+        mov bx,[ent]
+        or al,[bx+E_MODE+1]
+        test al,1                       ; a VESA mode among the two: 4F04h
+        jnz .save
+        mov ax,2
+        call actnum
+        inc ax
+        mov [how],al
+.save:  mov al,0x85
+        call phase
+        mov byte [rst],1                ; the lines of differences name the restore
+        mov byte [eng],0
+        mov dl,0
+        call stcall
+        jc .bad
+        mov dl,1
+        call stcall
+        jc .bad
+        push word [ent]
+        mov al,[keep]
+        push ax
+        mov ax,[over]
+        mov [ent],ax
+        mov byte [keep],0
+        mov byte [setst],0x85
+        call setmode
+        mov byte [setst],0x81
+        mov bx,[ent]
+        pop ax
+        mov [keep],al
+        pop word [ent]
+        test byte [bx+E_MODE+1],0x40
+        jz .wait
+        bt word [amask],6               ; E
+        jnc .wait
+        mov ax,2
+        call actnum
+        test ax,ax
+        jz .wait
+        mov byte [eng],1
+        call actE
+        jmp .back
+.wait:  mov ax,[maxms]
+        inc ax
+        call actnum
+        mov cx,ax
+        test cx,cx
+        jz .back
+        call waitms
+.back:  mov bx,[ent]
+        mov [cur],bx
+        call window
+        mov al,0x86
+        call phase
+        mov dl,2
+        call stcall
+        jc .bad
+        call memfill                    ; at once, with no write to the clock chip before it
+        mov al,0x82
+        call phase
+        inc dword [nrest]
+        call regchk
+.end:   mov byte [rst],0
+.x:     ret
+.bad:   mov si,s_stbad
+        call diffstart
+        jc .end
+        call crlf
+        jmp .end
+
+; stcall: the state call [how], 1 AH=1Ch with CX = 7, 2 4F04h with CX = 15, function DL: 0 the size, 1 save
+; to abuf, 2 restore from it. CF = 1 when the BIOS refuses or abuf is too small.
+stcall: push es
+        push ds
+        pop es
+        mov bx,abuf
+        push dx
+        cmp byte [how],1
+        jne .vbe
+        mov cx,7
+        mov ah,0x1C
+        mov al,dl
+        int 0x10
+        cmp al,0x1C
+        jmp .r
+.vbe:   mov cx,15
+        mov ax,0x4F04
+        int 0x10
+        cmp ax,0x004F
+.r:     pop dx
+        pop es
+        jne .no
+        test dl,dl
+        jnz .ok
+        cmp bx,ABUF / 64
+        ja .no
+.ok:    clc
+        ret
+.no:    stc
+        ret
 
 ; window: the buffer of the mode whose entry is BX: [wseg], [wdw] dwords, [wclr] its clear value.
 window:
@@ -951,7 +1110,21 @@ diffhead:
         call putz
         mov bx,[ent]
         call modename
-        mov si,s_after
+        cmp byte [rst],0
+        je .aft
+        mov si,s_by1c
+        cmp byte [how],1
+        je .by
+        mov si,s_by4f
+.by:    call putz
+        mov bx,[over]
+        call modename
+        cmp byte [eng],0
+        je .na
+        mov si,s_eng
+        call putz
+        jmp .na
+.aft:   mov si,s_after
         call putz
         mov bx,[prev]
         call modename
@@ -1048,7 +1221,11 @@ optline:
         cmp byte [novesa],1
         jne .e
 .o:     call putz
-.e:     cmp word [amask],0
+.e:     cmp byte [norest],1
+        je .nr
+        mov si,s_rests
+        call putz
+.nr:    cmp word [amask],0
         je .g
         mov si,s_acts
         call putz
@@ -1335,6 +1512,12 @@ s_is    db ' is ',0
 s_exp   db ', expected ',0
 s_with  db ' and ',0
 s_acts  db ', actions ',0
+s_rests db ', state restores',0
+s_nrest db ' state restores',13,10,0
+s_by1c  db ' restored by AH=1Ch over ',0
+s_by4f  db ' restored by 4F04h over ',0
+s_eng   db ' with the engine drawing',0
+s_stbad db 'the state call failed',0
 s_rounds db ', rounds ',0
 s_round db 'next round, seed ',0
 s_ref   db '4F02h refused the mode',0
@@ -1362,6 +1545,8 @@ s_p81   db 'h, in the mode set',0
 s_p82   db 'h, in the checks after the mode set',0
 s_p83   db 'h, filling video memory',0
 s_p84   db 'h, in the wait after the step',0
+s_p85   db 'h, saving the state and setting another mode',0
+s_p86   db 'h, restoring the state, or the fill right after it',0
 s_pact  db 'h, in action ',0
 s_prom  db 'h, a step number of the debug ROM, in the mode set',0
 s_pnone db 'h, not from MODEFUZZ',0
@@ -1379,6 +1564,7 @@ s_help  db 'MODEFUZZ ',VERSION,' - random chains of BIOS mode sets',13,10
         db '  MODEFUZZ /C     only modes 00h-06h',13,10
         db '  MODEFUZZ /P     only 03h at 200 lines, then 04h, again and again',13,10
         db '  MODEFUZZ /X     no VESA modes',13,10
+        db '  MODEFUZZ /W     without the state restores (AH=1Ch, 4F04h over another mode)',13,10
         db '  MODEFUZZ /R     after a freeze and a reset: the step it was in',13,10
         db '  MODEFUZZ /H     this help',13,10
         db 'Checks registers, BIOS data and cleared memory after each mode set. The same',13,10
@@ -1399,6 +1585,10 @@ ndiff   dw 0
 bp_     dw 0
 only    db 0                            ; 1 = /C, 2 = /P
 novesa  db 0
+norest  db 0                            ; 1 = /W
+rst     db 0                            ; 1 = in staterst, for the lines of differences
+setst   db 0x81                         ; the stage setmode writes
+nrest   dd 0
 cmos    db 0
 tofile  db 0
 stopped db 0
@@ -1413,12 +1603,15 @@ step    resw 1
 ent     resw 1
 cur     resw 1
 prev    resw 1
+over    resw 1                          ; staterst's other mode, as [ent]
 wait_   resw 1
 wseg    resw 1
 wdw     resw 1
 ref     resw 1
 crt     resw 1
 keep    resb 1
+how     resb 1                          ; the state call: 1 AH=1Ch, 2 4F04h (stcall)
+eng     resb 1                          ; 1 = the engine drew at the restore
 cold    resb 3
 ix_cr   resb 1
 ix_sr   resb 1

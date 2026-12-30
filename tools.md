@@ -589,6 +589,14 @@ A step picks one of the standard modes (00h-03h at 200, 350 and 400 lines, 07h a
 
 Then it fills that memory with a random pattern and waits a random time.
 
+One step in two also restores a video state over another mode (issue #590; off with `/W`): it saves the state,
+sets another random mode, waits a random time, restores the state and at once fills the first mode's memory
+again. The registers and the BIOS data must then be as after that mode's own set. A restore changes the clock
+and the timing as a mode set does, and the fill is the first access to video memory after it, the place where the
+mode set of issue #585 froze. Between two standard modes the restore is AH=1Ch (CX = 7) or 4F04h (CX = 0Fh);
+with a VESA mode among them it is 4F04h, as AH=1Ch does not keep the chip's own registers. The modes and
+actions of a seed are the same with and without the restores.
+
 | Option | Meaning |
 | --- | --- |
 | (none) | 1000 steps with seed 1 |
@@ -602,6 +610,7 @@ Then it fills that memory with a random pattern and waits a random time.
 | `/C` | only modes 00h-06h |
 | `/P` | only 03h at 200 lines, then 04h, again and again |
 | `/X` | no VESA modes |
+| `/W` | without the state restores: a shorter run that tests mode sets only |
 | `/R` | after a freeze and a reset: the step it was in |
 | `/H`, `/?` | the help |
 
@@ -615,15 +624,16 @@ after nothing: every mode is set once before step 1, with no actions, and compar
 | `P` | the palette written, read or made grey by AH=10h |
 | `F` | fonts loaded by AH=11h (standard text modes) |
 | `V` | the bank, line length and display start by 4F05h-4F07h (VESA graphics modes) |
-| `S` | the video state saved and restored by AH=1Ch or 4F04h |
+| `S` | the video state saved and restored by AH=1Ch or 4F04h in the same mode |
 | `M` | the mode's memory read and written at full speed up to the mode set |
-| `E` | the graphics engine left drawing when the mode is set (256-colour VESA modes) |
+| `E` | the graphics engine left drawing when the mode is set, and at one state restore in two (256-colour VESA modes) |
 | `D` | registers as a display driver leaves them: a hardware cursor, new MMIO, linear addressing, and CR66 bit 0 on a Trio64V+ |
 | `L` | 512 bytes written to `MODEFUZZ.TMP` in the current directory and committed, as CGASHOW /V writes its log |
 
 A line of a difference names the step's actions by these letters. If one shows up, `/A` with fewer letters and
 the same seed tells which it needs. `E` is harsher than a careful program, which waits for the engine first.
-The overlay (Streams Processor) is not among the actions.
+The overlay (Streams Processor) is not among the actions. The line of a difference after a state restore names
+both modes and the call instead: `step 8: 04h restored by AH=1Ch over 03h/200: CR09 is C0, expected C1`.
 
 After a freeze, reset the PC and run `MODEFUZZ /R`. The step number and what the step was doing are kept in the
 alarm bytes of the PC's clock chip (CMOS 01h, 03h, 05h), which a reset does not clear. The tool writes them only

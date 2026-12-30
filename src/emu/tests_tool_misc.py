@@ -24,6 +24,11 @@ Tests
       in a mode set is a FAIL with its step, a wrong read a WARN, memory not cleared a FAIL; the step
       and stage in the clock chip's alarm bytes, put back at the end, not written with the alarm on;
       /R; a ROM not ours refused, exit 2; bad options
+  tool.modefuzz.restore
+      MODEFUZZ.COM's state restores (issue #590), on unless /W: a mode's state restored over another mode by
+      AH=1Ch and 4F04h PASSes in every mode, also with the engine drawing (/A:E); the mode the restore gives
+      back is the step's; a register a restore leaves wrong is a FAIL whose line names both modes and the
+      call; /W runs the same modes and actions with no restore; /R names both stages
   tool.modefuzz.actions
       MODEFUZZ.COM /A (issue #585): each action alone and all together PASS, and each runs (its stage in
       the clock chip); the same seed runs the same actions; a register an action leaves wrong for the
@@ -263,6 +268,8 @@ class FuzzPorts:
         self.writes: list[tuple[int, int]] = []
         self.index = 0
         self.bad_write = self.bad_read = 0      # the step whose CR09 is written, or read once, wrong
+        self.bad_restore = False                # CR09 is written wrong in every state restore (stage 86h)
+        self.marks: list[tuple[int, int, int]] = []     # (step, stage, 0040:0049h) at each write of the stage
         out, inp = Machine._out, Machine._in
 
         def step() -> int:
@@ -274,8 +281,11 @@ class FuzzPorts:
             elif port == 0x71:
                 self.cmos[self.index] = val & 0xFF
                 self.writes.append((self.index, val & 0xFF))
+                if self.index == 0x01:
+                    self.marks.append((step(), val & 0xFF, m.mem(0x449, 1)[0]))
             else:
-                if port == 0x3D4 and size == 2 and val & 0xFF == 0x09 and self.bad_write and step() == self.bad_write:
+                if port == 0x3D4 and size == 2 and val & 0xFF == 0x09 and (
+                        self.bad_write and step() == self.bad_write or self.bad_restore and self.cmos[0x01] == 0x86):
                     val ^= 0x0100
                 out(m, uc, port, size, val, ud)
 
@@ -329,12 +339,12 @@ def t_modefuzz(c: Ctx) -> str:
     # a wrong write in step 8, a wrong read in step 8 (04h, the pair's second mode, not its first set)
     p = FuzzPorts(c)
     p.bad_write = 8
-    lines = modefuzz_run(c, '/P /N 12 /D 1', 1, p.m)
+    lines = modefuzz_run(c, '/P /W /N 12 /D 1', 1, p.m)
     check('step 8: 04h after 03h/200: CR09 is C0, expected C1' in lines, 'wrong write: %r' % lines)
     check('12 steps run, the last 12, errors 1, read errors 0: FAIL' in lines, 'wrong write: %r' % lines)
     p = FuzzPorts(c)
     p.bad_read = 8
-    lines = modefuzz_run(c, '/P /N 12 /D 1', 0, p.m)
+    lines = modefuzz_run(c, '/P /W /N 12 /D 1', 0, p.m)
     check('step 8: 04h after 03h/200: read error (right when read again) CR09 is C0, expected C1' in lines
           and '12 steps run, the last 12, errors 0, read errors 1: WARN' in lines, 'wrong read: %r' % lines)
     # /R after a freeze in step 300: in the mode set, and with a step number of the debug ROM
@@ -351,6 +361,50 @@ def t_modefuzz(c: Ctx) -> str:
     for opt in ('/N 0', '/S 0', '/F 5 /N 4', '/D 5001', '/Q'):
         modefuzz_run(c, opt, 1)
     return 'four chains, the clock chip, a wrong write, a wrong read, /R, not our ROM, options'
+
+
+def t_modefuzz_restore(c: Ctx) -> str:
+    """MODEFUZZ.COM's state restores: see the header."""
+    # every mode, and with the engine left drawing: PASS, and the restore gives the step's own mode back
+    count = 0
+    for tail in ('/N 100 /D 1 /S 3', '/A:E /N 60 /D 1 /S 5'):
+        p = FuzzPorts(c)
+        lines = modefuzz_run(c, tail, 0, p.m)
+        check(', state restores' in lines[2] and lines[-2].endswith('errors 0, read errors 0: PASS'), '%s: %r' % (tail, lines))
+        restores = [(p.marks[i - 1], p.marks[i], p.marks[i + 1]) for i, m in enumerate(p.marks) if m[1] == 0x86]
+        check('%d state restores' % len(restores) in lines and len(restores) >= 20, '%s: %d restores, %r' % (tail, len(restores), lines))
+        own = {s: mode for s, stage, mode in p.marks if stage == 0x83}
+        for before, restore, after in restores:
+            check(before[1] in (0x85, 0x81) and after[1] == 0x82 and after[2] == own[after[0]],
+                  '%s: the stages around a restore, mode %02Xh expected: %r' % (tail, own[after[0]], (before, restore, after)))
+        check(any(r[1][2] != own[r[1][0]] for r in restores), '%s: no restore over another mode' % tail)
+        count += len(restores)
+    # a register the restore leaves wrong: a line with both modes and the call; AH=1Ch only between standard modes
+    p = FuzzPorts(c)
+    p.bad_restore = True
+    lines = modefuzz_run(c, '/A:E /N 100 /D 1 /S 5', 1, p.m)
+    bad = [m.groups() for m in (re.fullmatch(r'step \d+: (\w+)h(?:/\d+)? restored by (AH=1Ch|4F04h) over (\w+)h(?:/\d+)?'
+                                             r'( with the engine drawing)?: CR09 is \w\w, expected \w\w', l) for l in lines) if m]
+    check({b[1] for b in bad} == {'AH=1Ch', '4F04h'}, 'a wrong register after a restore: %r' % lines)
+    check(all(len(b[0]) == len(b[2]) == 2 for b in bad if b[1] == 'AH=1Ch'), 'AH=1Ch with a VESA mode: %r' % bad)
+    check(any(b[3] for b in bad), 'no restore with the engine drawing: %r' % bad)
+    check(all(' restored by ' in l for l in lines if l.startswith('step ')), 'an error outside the restores: %r' % lines)
+    # /W: the same modes and actions, no restore
+    chains = []
+    for tail in ('', ' /W'):
+        p = FuzzPorts(c)
+        lines = modefuzz_run(c, '/A /N 40 /D 1 /S 9' + tail, 0, p.m)
+        chains.append([(s, stage, 0 if stage == 0x81 else mode) for s, stage, mode in p.marks if stage in (0x81, 0x83) or stage > 0x90])
+        check(any(m[1] in (0x85, 0x86) for m in p.marks) == (not tail) and any('state restores' in l for l in lines) == (not tail),
+              '/W wrong with%s: %r' % (tail or ' no option', lines))
+    check(chains[0] == chains[1], 'the chain is another one with /W')
+    for stage, text in ((0x85, '85h, saving the state and setting another mode'),
+                        (0x86, '86h, restoring the state, or the fill right after it')):
+        p = FuzzPorts(c)
+        p.cmos.update({0x01: stage, 0x03: 0x2C, 0x05: 0x01})
+        lines = modefuzz_run(c, '/R', 0, p.m)
+        check(lines[0].endswith('the clock chip holds step 300, stage ' + text), '/R: %r' % lines)
+    return '%d restores, a wrong register by both calls, /W, /R' % count
 
 
 def t_modefuzz_actions(c: Ctx) -> str:
@@ -370,7 +424,7 @@ def t_modefuzz_actions(c: Ctx) -> str:
     check(runs[0] == runs[1] and len(set(runs[0]) - {0x81, 0x82, 0x83, 0x84}) >= 7, 'the actions of seed 9: %r' % runs)
     p = FuzzPorts(c)
     p.bad_write = 8
-    lines = modefuzz_run(c, '/A:M /P /N 12 /D 1 /G 2', 1, p.m)
+    lines = modefuzz_run(c, '/A:M /P /W /N 12 /D 1 /G 2', 1, p.m)
     check(any(re.fullmatch('step 8: 04h after 03h/200 and M{1,3}: CR09 is C0, expected C1', l) for l in lines), 'wrong write: %r' % lines)
     check('next round, seed 2' in lines and '24 steps run, the last 12, errors 2, read errors 0: FAIL' in lines, '/G 2: %r' % lines)
     p = FuzzPorts(c)
@@ -978,6 +1032,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.wrsoak.run', t_wrsoak, 'tools card cleanroom clean'),
     ('tool.dacsoak.run', t_dacsoak, 'tools card cleanroom clean'),
     ('tool.modefuzz.run', t_modefuzz, 'tools card cleanroom clean'),
+    ('tool.modefuzz.restore', t_modefuzz_restore, 'tools card cleanroom clean'),
     ('tool.modefuzz.actions', t_modefuzz_actions, 'tools card cleanroom clean'),
     ('tool.nextname.run', t_nextname, 'tools s3 card cleanroom clean'),
     ('tool.ddcread.run', t_ddcread, 'vbe s3 tools card cleanroom clean'),
