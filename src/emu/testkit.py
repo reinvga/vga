@@ -900,6 +900,9 @@ IMAGE = 32 * 1024
 CALL = 0x7D00                                    # where the extra far calls are placed
 
 
+SCREEN_OFF_US = 3 * 800 / 25.0568       # 3 lines of the slowest mode, 800 dots at 25.057 MHz (issue #585)
+
+
 class Recorder(Machine):
     """Machine that records port 42h/43h/61h writes and INT 10h calls. The
     unicorn hooks hold the bound methods from __init__, so recording has to

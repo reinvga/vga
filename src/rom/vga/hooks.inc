@@ -42,13 +42,17 @@
 ;                    issue #585; its engine's mode 4AE8h, MODE-132, first by issue #220; a VESA
 ;                    mode's pixel clock, MODE-121). In: DS = 0040h, inside chip_open_call.
 ;                    Clobbers: AX, BX, CX, DX, DI.
+;   chip_screen_wait the wait until a screen off (SR01 bit 5 = 1) is in effect, before a state restore
+;                    changes the clock and the chip's registers (state_restore; the S3 family: 3
+;                    lines, issues #585, #590). Clobbers: AX, BX, CX, DX, DI.
 ;   chip_mode_ext    the chip's registers of the mode, after CR00-CR18 (spec B). In: DS = 0040h,
 ;                    inside chip_open_call. Kept: ES, SI. Clobbers: AX, BX, CX, DX, DI.
 ;   chip_clear_vram  all of video memory to 00h in a VESA graphics mode (B00-5, VBE-43). In: DI =
 ;                    the mode's row, DS = 0040h, the mode's registers loaded. Clobbers: EAX, ECX, DI.
 ;   chip_state_save, chip_state_restore   4F04h's Super VGA class (VBE12 6.6): the chip's
-;                    registers into or from the SVGA_STATE_BYTES at ES:DI. In: DS = 0040h.
-;                    Kept: DI. Clobbers: AX, BX, DX, SI.
+;                    registers into or from the SVGA_STATE_BYTES at ES:DI. In: DS = 0040h; a
+;                    restore with the screen off (state_restore). Kept: DI. Clobbers: AX, BX, ECX,
+;                    DX, SI.
 ;   chip_video_on, chip_video_off   the chip's address decoders on, off (AH=12h BL=32h, 35h;
 ;                    B12.32-1): on, as at POST, whatever port the board's chip decodes. Keep the
 ;                    sequencer index. Clobbers: AL, DX.

@@ -98,7 +98,7 @@ from typing import Any, Callable
 from unicorn.x86_const import UC_X86_REG_AX
 from vgaemu import Machine, REGNAMES
 import testkit  # IMAGE_MCLK, set when the image is loaded
-from testkit import (Ctx, FIFO_M, MODES, REPO, Recorder, RomCtx, RomTest, Skip, TOOLS, TTY_MODES, TestFn, bda,
+from testkit import (Ctx, FIFO_M, MODES, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TOOLS, TTY_MODES, TestFn, bda,
                      cga, check, read_vgaref, rom_has, word)
 
 
@@ -934,9 +934,6 @@ def t_driver_putback(c: Ctx) -> str:
           % m.r['crtc'].get(0x58, 0))
     check(hz is not None and abs(hz - 70.1) < 0.5, 'mode 03h at %s Hz, expected 70.1' % hz)
     return 'MISC 67h, CR58 %02Xh, %.1f Hz' % (m.r['crtc'].get(0x58, 0), hz)
-
-
-SCREEN_OFF_US = 3 * 800 / 25.0568               # 3 lines of the slowest mode: 800 dots at 25.057 MHz
 
 
 def screen_off_gap(m: Recorder, mode: int) -> tuple[float, str]:

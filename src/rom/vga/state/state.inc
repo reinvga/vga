@@ -77,7 +77,7 @@ i10_video_state:
 
 ; state_call: what AH=1Ch and 4F04h share. In: AL = 00h size (B1C00-1: the caller's BX = the
 ; blocks of 64 bytes), 01h save (B1C01-1), 02h restore (B1C02-1); CL = the classes; the caller's
-; ES:BX = the buffer; DS = 0040h. Clobbers: EAX, BX, CX, DX, SI, DI, ES, FS.
+; ES:BX = the buffer; DS = 0040h. Clobbers: EAX, BX, ECX, DX, SI, DI, ES, FS.
 state_call:
         mov es, [bp+CALLER_ES]
         mov di, [bp+CALLER_BX]
@@ -85,8 +85,7 @@ state_call:
         jb .size
         mov bx, STATE_SAVE
         je state_walk
-        mov bx, STATE_RESTORE
-        jmp state_walk
+        jmp state_restore
 .size:  call state_size
         add ax, 63
         shr ax, 6
@@ -131,8 +130,8 @@ state_size:
         ret
 
 ; state_walk: the classes CL into the buffer at ES:DI (BX = STATE_SAVE) or from it (BX =
-; STATE_RESTORE), each block after the one before. In: DS = 0040h. Clobbers: EAX, BX, CX, DX, SI,
-; DI, FS.
+; STATE_RESTORE), each block after the one before; a restore goes through state_restore. In: DS =
+; 0040h. Clobbers: EAX, BX, ECX, DX, SI, DI, FS.
 state_walk:
         xor si, si              ; SI = the row
 .next:  test cl, [cs:si+state_classes]
@@ -145,6 +144,33 @@ state_walk:
         cmp si, STATE_ROWS
         jb .next
         ret
+
+; state_restore: the classes CL back from the buffer at ES:DI (AH=1Ch, 4F04h, AH=12h BL=35h). The
+; hardware and the Super VGA class change the pixel clock, the timing and the chip's display FIFO, so
+; they are written in the mode set's way (program_mode, vga/mode/modeset.inc; issue #590): the screen
+; off first, the chip's wait until it is off (chip_screen_wait), and the screen on again only after
+; the last class. The S3 data books want the FIFO registers CR54 and CR60 changed with the screen off
+; (MODE-138; T32/64 7.4), and MODE-140 has it off around every timing and clock write of a mode set;
+; that a restore does the same, with the same wait, is a project choice (no freeze was seen in a
+; restore). SR01 bit 5 ends as the hardware block has it, or as found when CL has no hardware class.
+; The BIOS data and the DAC alone touch neither: no screen off, no wait.
+; In: DS = 0040h. Clobbers: EAX, BX, ECX, DX, SI, DI, FS.
+state_restore:
+        mov bx, STATE_RESTORE
+        test cl, STATE_HW | STATE_SVGA
+        jz state_walk
+        call screen_off         ; AL = SR01 bit 5 as found (vga/hw/regs.inc)
+        test cl, STATE_HW
+        jz .wait
+        mov al, [es:di+HS_SEQ]  ; as saved: the hardware block is the buffer's first
+        and al, 0x20
+.wait:  push ax
+        pusha
+        call chip_screen_wait
+        popa
+        call state_walk
+        pop ax
+        jmp screen_set          ; the sequencer index stays as the classes left it
 
 ; The hardware class (B1C-2, B1C-3; RBIL #00049): vga/state/hwstate.inc. The Super VGA class
 ; (4F04h): the family's, s3-trio64/state/svga.inc.

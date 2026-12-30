@@ -158,8 +158,7 @@ alt_display_switch:
         call chip_video_off
         jmp alt_done
 .on:    call chip_video_on
-        mov bx, STATE_RESTORE
-        call state_walk
+        call state_restore
         jmp alt_done
 %if HS_BYTES + BS_BYTES > 128
 %error "the display switch state is larger than its 128-byte buffer (B12.35-2)"
