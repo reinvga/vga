@@ -529,7 +529,10 @@ ovprint:
 ; write clears CR11 bit 7 (protect CR0-CR7, set by every mode) around it and puts CR11 back as found,
 ; so an override of CR11 itself stays as given (issue #52). ARxx is
 ; written through the 3C0h flip-flop (reset by a 3DAh read, index bit 5 set so the screen stays on).
-; '+' and '-' read the register and set or clear the value's bits (ovval). Keeps AX, BX, CX and DX.
+; '+' and '-' read the register and set or clear the value's bits (ovval). The writes are made with the
+; screen off, 3 lines after SR01 bit 5 = 1 (scr_off), as CR54 and CR60 need (MODE-138) and a mode set's
+; clock writes have it; bit 5 ends as the mode set left it, or as an override of SR01 gives it (issue
+; #590). Keeps AX, BX, CX and DX.
 ovapply:
         cmp byte [ocnt],0
         je .x
@@ -565,6 +568,8 @@ ovapply:
         mov [ov_cr39],al
         mov al,0xA5
         out dx,al                      ; unlock the extended CRs
+        call scr_off                    ; an override may be a clock, CR54 or CR60 (scroff.inc, issue #590)
+        mov [ov_scr],ah
         xor bx,bx
         xor cx,cx
         mov cl,[ocnt]
@@ -615,10 +620,24 @@ ovapply:
 .w:     mov al,[otab+bx+1]
         out dx,al
         inc dx
-        call ovval
-        out dx,al
+        in al,dx
+        cmp word [otab+bx],'S'|0x0100   ; SR01: bit 5 as the mode or an override left it, not ours
+        jne .v
+        and al,0xDF
+        or al,[ov_scr]
+        call ovnew
+        mov ah,al
+        and ah,0x20
+        mov [ov_scr],ah                 ; the override's bit 5: from the last write on
+        or al,0x20
+        jmp .o
+.v:     call ovnew
+.o:     out dx,al
 .n:     add bx,4
-        loop .l
+        dec cx
+        jnz .l
+        mov ah,[ov_scr]                 ; the screen on again, or as an SR01 override has it
+        call scr_on
         mov dx,0x3D4                    ; the locks and the indexes back
         mov al,0x39
         mov ah,[ov_cr39]
@@ -643,18 +662,19 @@ ovapply:
 ; ovval - the value to write for the [otab] entry at BX, with its index out and DX on the data
 ; port: '=' the value, '+' the register as read with the value's bits set, '-' with them cleared.
 ; Out: AL. Uses AH; keeps the other registers.
-ovval:  mov ah,[otab+bx+3]
-        mov al,ah
+ovval:  in al,dx
+ovnew:  mov ah,[otab+bx+3]              ; the same, AL = the register as it is
         cmp byte [otab+bx+2],'='
-        je .x
-        in al,dx
+        je .e
         cmp byte [otab+bx+2],'+'
         jne .c
         or al,ah
         ret
 .c:     not ah
         and al,ah
-.x:     ret
+        ret
+.e:     mov al,ah
+        ret
 
 ; set [mode], draw the test picture and the info box; CF + [emsg] on error (no mode change done then,
 ; except when the mode set itself failed)
@@ -2291,6 +2311,7 @@ vexit:  push ax                         ; AX = exit code
 
 ; /V debug log (shared with VALIDATE and the other show tools)
 %include "vdebug.inc"
+%include "scroff.inc"
 
 ; ---------------------------------------------------------------- DOS output
 dputs:  mov ah,9
@@ -2440,6 +2461,7 @@ ln      db 0                            ; oline: the info box line, 0-2
 ocnt    db 0                            ; /O: the override count (entries in otab)
 otab    times 32 db 0                   ; /O: kind, index, op ('=', '+', '-'), value per entry
 ov_sri  db 0
+ov_scr  db 0                            ; SR01 bit 5 as the mode set or an override left it
 ov_sr08 db 0
 ov_cri  db 0
 ov_cr38 db 0
