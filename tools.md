@@ -194,7 +194,7 @@ S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
 | `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, the memory above TotalMemory, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; in `765` also the Streams Processor registers after POST and after the mode sets and the LPB (MMFF00), below; one SKIP line on another chip) |
-| `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
+| `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The screen is off while they are written, from at least 3 lines before the first write (about 0.1 to 0.2 ms, issue #590). The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
 | `/H`, `/?` | the help |
 
 Example, the run RUNTESTS.BAT makes: `S3TESTS /V /S > S3TESTS.LOG`
@@ -261,7 +261,7 @@ Graphics engine fill speed (issue #157): two INFO lines in the `core` group, `En
 of three runs and the MCLK. In mode 101h with the screen off, the engine fills 8192 pixels of 2 bytes
 as 32 one-pixel columns of 256 lines 4 KB apart, so every pixel opens a new DRAM page (an entry
 cycle, 6 to 9 MCLKs, T32/64 7.4), and 65536 pixels (128 KB in a row) as one fill of 2048 by 32
-(page mode cycles). The row is one command, timed from that command, so the CPU is not in its time.
+(page mode cycles). The engine is turned on 3 lines after the screen off (V2-REG-6, issue #590). The row is one command, timed from that command, so the CPU is not in its time.
 A run ends when GP_STAT (9AE8h) reads bits 10-9 = 10b: bit 9 (busy) 0 and bit 10 1 (every FIFO slot
 empty). A command written but not yet started reads 00b, so before issue #530 a wait on bit 9 alone
 could end a run before its fill had run (ENG-5).
@@ -297,7 +297,8 @@ draws (the 764 cards streaked under Windows 98, #156); a WARN, as the bound take
 cycle. WARN 02 (Trio64): the reserved bits 2-0 set and written by the mode set. WARN 04 (Trio64V+):
 CR54 bits 7-2 not 30h (MODE-153 is a should rule; both V+ boards read 30h with their own BIOSes).
 FAIL 02 (Trio64V+): bits 1-0 swap the bytes of CPU accesses. When bits 2-0 read set on the Trio64, S3TESTS writes CR54 again
-with them 0, reads it, and puts the value found back: bits that read 0 then were stored, so the mode
+with them 0, reads it, and puts the value found back (both writes with the screen off, MODE-138, the read
+with it on; issue #590): bits that read 0 then were stored, so the mode
 set wrote them (WARN 02); bits still set are shown by the chip whatever is written, and the line is
 INFO with `chip sets bits 2-0` (WARN 01 still comes first). INFO also for a mode the BIOS does not
 offer or set. Issue #311: on the 2 MB Trio64 cards (VI-941B, DSP-3364P) 107h reads CR54 = 31h. The
@@ -387,7 +388,7 @@ VBESHOW /R [/L]         robot: as /A, each mode about 0.5 s, no keys (Esc stops)
 | `/A` | every mode in turn (text modes too), waiting for a key after each |
 | `/R` | robot: every mode for about 0.5 s, for logs of every mode switch |
 | `/L` | a 1-pixel vertical line pattern instead of the colour bars (LCD clock and phase adjustment) |
-| `/O reg=val` | override a register after each mode set, before the picture and the measurement: `SRxx`, `CRxx`, `GRxx` or `ARxx`, index and value in hex with 1-2 digits, up to 8 (repeat `/O`). The S3 extended registers are unlocked for the write and the locks put back. CR00-CR07 are locked by CR11 bit 7, which every mode sets: VBESHOW clears that bit for the write and puts CR11 back as found, so an `/O CR11` given before stays as given (the overrides are applied in order; issue #52) |
+| `/O reg=val` | override a register after each mode set, before the picture and the measurement: `SRxx`, `CRxx`, `GRxx` or `ARxx`, index and value in hex with 1-2 digits, up to 8 (repeat `/O`). The S3 extended registers are unlocked for the write and the locks put back. CR00-CR07 are locked by CR11 bit 7, which every mode sets: VBESHOW clears that bit for the write and puts CR11 back as found, so an `/O CR11` given before stays as given (the overrides are applied in order; issue #52). The screen is off while they are written, from at least 3 lines before the first write (about 0.1 to 0.2 ms, issue #590); an `/O SR01` gets its bit 5 at the end |
 | `/O reg+val`, `/O reg-val` | the same, but read, modify, write: `+` sets the value's bits and keeps the others, `-` clears them (`/O CR31+04`, `/O SR15-80`), for a bit whose register differs by ROM (issue #282). SR, CR and GR only: reading AR needs the palette address source bit cleared, which blanks the screen |
 | `/V` | debug log in `VBESHOW.DBG`: the ROM version, the BIOS calls, registers and timing |
 | `/S` | silent: no monitor warning, no key press before the modes |
@@ -694,7 +695,7 @@ far its memory goes.
 | Option | Meaning |
 | --- | --- |
 | (none) | report only: the chip (by PCI ID), the memory size (VBE 4F00h, else CR36) and type (CR36 bits 3-2), the clock as found and the data book range of the chip and memory type; writes nothing |
-| `/S MHz` | load the highest PLL pair at or below MHz (from [src/tools/common/pll.inc](src/tools/common/pll.inc), 40.03 MHz up to the data book maximum + 25 %), read SR10/SR11 back; above the maximum only after a Y on the question |
+| `/S MHz` | load the highest PLL pair at or below MHz (from [src/tools/common/pll.inc](src/tools/common/pll.inc), 40.03 MHz up to the data book maximum + 25 %), with the screen off for the load and the wait after it (issue #590), read SR10/SR11 back; above the maximum only after a Y on the question |
 | `/T` | step from 50.11 MHz up to the cap in 0.5 MHz steps (the next pair up where the table has none within 0.5 MHz, up to 651 kHz above 60 MHz; the last step the highest pair at or below the cap), test the whole video memory at each (patterns, inverse, alternating bits, a row ping-pong, and the reads and writes across the step), report the highest clean step and a recommended maximum at least 1 % below it, then put the clock found back; the screen is blank while it runs, Esc stops it |
 | `/P` | with `/T`: steps of about 0.1 MHz |
 | `/I MHz` | with `/T`: start at MHz instead of 50.11, down to 40.03 MHz |

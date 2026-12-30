@@ -30,3 +30,7 @@ Project-wide rules are in [../../AGENTS.md](../../AGENTS.md). The assembly and s
 - All tools share one version number, `VERSION` in `src/tools/common/version.inc`; never write the
   number into a tool's strings, use `VERSION`. Each tool prints its version on its first line of
   output and in its error messages. Bump them all together, and only when asked.
+- A tool that itself writes a clock (MISC, SR10-SR15), the display FIFO (CR54, CR60) or the engine's
+  mode (CR40 bit 0, 4AE8h) calls `scr_off` ([common/scroff.inc](common/scroff.inc)) first: the screen
+  off and 3 lines (MODE-138, V2-REG-6; for a clock a project choice, issue #585), then `scr_on`.
+  Issue #590.

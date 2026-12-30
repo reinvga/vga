@@ -90,6 +90,11 @@ Tests
       caller's interrupt flag in the flags on the stack, and give the caller the BIOS's flags with its own
       IF (issue #595); T= of /V is right for calls longer than a timer tick on a machine that loses
       ticks while interrupts are off, short by a whole tick only where the log cannot tell
+  tool.common.screen_off
+      S3TESTS (/O, the engine fill, the FIFO M lines), VBESHOW /O and S3MCLK /S and /T write a clock, CR54,
+      CR60, CR40 or 4AE8h themselves only with the screen off, at least 3 lines after SR01 bit 5 = 1
+      (issue #590), with PIT channel 0 in mode 3 and 2 and at other divisors; the screen is on again at
+      the end, or off where /O SR01+20 asks for it
   tool.common.no_cr6f_read
       no tool reads CR6F on the Trio64V+ (VGAREGS and /V dumps show "--"; issue #267: on the STB
       Powergraph 64 a CR6F read leaves CR38 = CR39 = 10h until POST); on other models the dumps
@@ -100,9 +105,9 @@ import os, re, struct, subprocess, tempfile, zlib
 from typing import Any
 
 from unicorn import UC_HOOK_BLOCK
-from unicorn.x86_const import UC_X86_REG_EFLAGS
+from unicorn.x86_const import UC_X86_REG_CS, UC_X86_REG_EFLAGS
 from vgaemu import CHIPS, DOS_DATE, ComResult, DdcMonitor, Machine, chip_ids
-from testkit import Ctx, TOOLS, TOOL_SUMMARY, TestFn, check, check_dbg, ddc_edid, need_nasm, tool_summary
+from testkit import Ctx, PIT_DIVISORS, SCREEN_OFF_US, TOOLS, TOOL_SUMMARY, TestFn, check, check_dbg, ddc_edid, need_nasm, tool_summary
 
 
 def t_dacdump(c: Ctx) -> str:
@@ -1213,6 +1218,77 @@ def t_tool_if(c: Ctx) -> str:
     return '/V: %d calls, T= %s; VGALOG in 3 modes' % (len(times), ' '.join(map(str, times)))
 
 
+class ScreenLog(Machine):
+    """Machine that lists the writes a program makes itself (not the BIOS, by CS) to the clocks, the display
+    FIFO and the engine's mode as (register, value, us since the screen went off; None: it is on)."""
+
+    INDEXED = {0x3C4: 'SR', 0x3D4: 'CR', 0x3B4: 'CR'}
+    WATCHED = frozenset(['MISC', '4AE8h', 'SR10', 'SR11', 'SR12', 'SR13', 'SR15', 'CR40', 'CR54', 'CR60'])
+
+    def __init__(self, rom: bytes) -> None:
+        self.writes: list[tuple[str, int, float | None]] = []
+        self.off_at: int | None = None
+        self.last: int | None = None
+        self.index = dict.fromkeys(self.INDEXED, 0)
+        super().__init__(rom)
+
+    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+        reg = ''
+        if port in self.INDEXED:
+            self.index[port] = val & 0xFF
+            if size == 2:
+                reg, val8 = '%s%02X' % (self.INDEXED[port], val & 0xFF), val >> 8
+        elif port - 1 in self.INDEXED:
+            reg, val8 = '%s%02X' % (self.INDEXED[port - 1], self.index[port - 1]), val
+        elif port in (0x3C2, 0x4AE8):
+            reg, val8 = 'MISC' if port == 0x3C2 else '4AE8h', val
+        if reg == 'SR01':
+            if uc.reg_read(UC_X86_REG_CS) < 0xA000:
+                self.last = val8 & 0x20                     # the tool's own last write
+            if not val8 & 0x20:
+                self.off_at = None
+            elif self.off_at is None:
+                self.off_at = self.t
+        elif reg in self.WATCHED and uc.reg_read(UC_X86_REG_CS) < 0xA000:
+            self.writes.append((reg, val8, None if self.off_at is None else (self.t - self.off_at) / 1.193182))
+        return Machine._out(self, uc, port, size, val, ud)
+
+
+def t_tool_screen_off(c: Ctx) -> str:
+    """A tool's own writes to the clocks, CR54, CR60, CR40 and 4AE8h come with the screen off, at least 3
+    lines after SR01 bit 5 = 1 (scroff.inc; MODE-138, V2-REG-6; for the clocks a project choice, issues #585
+    and #590). SCREEN_OFF_RUNS: the tool, its arguments, the registers that must be among the writes, SR01
+    bit 5 as the tool itself last wrote it (after /T the mode set turns the screen on). The freeze this guards against needs the card: the model has no bus that stops."""
+    group = '764' if Machine.chip == 'trio64' else '765'
+    runs = [('S3TESTS', '/S /G core', {'CR40', '4AE8h'}, 0),
+            ('S3TESTS', '/S /G %s /O CR54+01 /O SR15-80' % group, {'CR54', 'SR15'}, 0),
+            ('S3MCLK', '/S 52', {'SR10', 'SR11', 'SR15'}, 0),
+            ('S3MCLK', '/T /I 74 /Y', {'SR10', 'SR11', 'SR15'}, 0x20)]
+    pits = [(mode, div) for mode in (3, 2) for div in PIT_DIVISORS]
+    cases = [(*run, 3, 0) for run in runs] + [
+        ('VBESHOW', '101 /S ' + tail, {'CR54', 'SR15'}, end, mode, div) for mode, div in pits for tail, end in (
+            ('/O CR54=1F /O SR15-80', 0), ('/O SR01+20 /O CR54=1F /O SR01+01 /O SR15-80', 0x20))]
+    first = c.machine()
+    snap = first.post_snapshot()
+    low = 1e9
+    for tool, args, regs, end, mode, div in cases:
+        what = '%s %s, PIT mode %d, divisor %d' % (tool, args, mode, div)
+        m = ScreenLog(c.rom)
+        m.load_post_snapshot(snap)
+        m.pit[0x40]['mode'], m.pit[0x40]['reload'] = mode, div
+        r = m.run_com(c.tool(tool + '.COM'), args, name=tool + '.COM', max_insn=6_000_000_000)
+        check(r.exit is not None and r.exit[0] == 'exit', '%s did not end: %s' % (what, r.exit))
+        check(regs <= {reg for reg, _, _ in m.writes}, '%s: wrote only %s' % (what, sorted({w[0] for w in m.writes})))
+        check(end is None or m.last == end, '%s: the tool leaves SR01 bit 5 = %s' % (what, m.last))
+        for reg, val, us in m.writes:
+            check(us is not None, '%s: %s = %02Xh with the screen on' % (what, reg, val))
+            assert us is not None
+            check(us >= SCREEN_OFF_US, '%s: %s = %02Xh %.1f us after the screen off, expected at least %.1f'
+                  % (what, reg, val, us, SCREEN_OFF_US))
+            low = min(low, us)
+    return '%d runs, at least %.0f us' % (len(cases), low)
+
+
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.dacdump.run', t_dacdump, 'tools card cleanroom clean'),
@@ -1230,5 +1306,6 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.common.summary', t_tool_summary, 'tools cleanroom clean'),
     ('tool.common.locks_kept', t_tool_locks, 'tools s3 emu cleanroom clean'),
     ('tool.common.caller_if', t_tool_if, 'tools emu cleanroom clean'),
+    ('tool.common.screen_off', t_tool_screen_off, 'tools s3 emu cleanroom clean'),
     ('tool.common.no_cr6f_read', t_tool_cr6f, 'tools s3 emu cleanroom clean'),
 ]
