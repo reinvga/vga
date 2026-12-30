@@ -12,8 +12,9 @@
 ; registers no mode set writes, except that bit in a VGA mode set there.
 
 ; chip_screen_wait: wait until a screen off is in effect, right after SR01 bit 5 = 1 and before the
-; engine, the clocks and the display FIFO change: a mode set (chip_mode_prepare) and a state restore
-; (state_restore, vga/state/state.inc; issue #590). Clobbers: AX, BX, CX, DX, DI.
+; engine, the clocks and the display FIFO change: a mode set (chip_mode_prepare), a state restore
+; (state_restore, vga/state/state.inc) and POST (chip_post, s3-trio64/post/chip.inc; both issue #590).
+; Clobbers: AX, BX, CX, DX, DI.
 ;
 ; Why: SR01 bit 5 "may take up to 3 HSYNCs to take effect" (V2 4.1; V2-REG-6), so MODE-161 asks
 ; for at least 3 lines between it and the change of CR40 bit 0 and 4AE8h bit 0 on the Trio64V2. No

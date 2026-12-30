@@ -287,8 +287,10 @@ What the cards showed that the data book and the emulators do not; each comes wi
   bus that stops, so only a card shows it; rom_test `screen_off_wait` checks the wait. Issue #585.
   A state restore (AH=1Ch, 4F04h, AH=12h BL=35h) changes the same registers, so it goes the same way:
   `state_restore` in [vga/state/state.inc](vga/state/state.inc), the wait through the hook
-  `chip_screen_wait`. Any new path that changes the clock, CR54, CR60 or the engine's mode does so too.
-  Issue #590.
+  `chip_screen_wait`. So does POST (`chip_post` in [s3-trio64/post/chip.inc](s3-trio64/post/chip.inc)), which up
+  to ROM 1.0.28 changed the clocks with the screen on, at power-on and over a warm boot's mode; rom_test
+  `screen_off` checks it. A delay after the clock change does not replace the wait before it (#585). Any
+  new path that changes the clock, CR54, CR60 or the engine's mode does so too. Issue #590.
 - The divisor of PIT channel 0 is the running program's, not always 65536, so the difference of two reads is wrong
   when the counter reloaded in between. Up to ROM 1.0.27 the wait above and the engine's time limit took such
   a reload for a long time and ended early. Every wait counts with `pit_since`

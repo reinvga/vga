@@ -142,6 +142,11 @@ Tests
       and up again, at least 10 ms before its next access, before the MCLK load, and leaves
       mode 03h with its attribute palette and DAC loaded and a running display
       (post_dclk_pll, project choice)
+  rom.post.screen_off
+      POST changes the clocks (MISC, SR10-SR15), the engine's mode (CR40, 4AE8h) and the display
+      FIFO (CR54, CR60) only with the screen off, at least 3 lines after SR01 bit 5 = 1, and leaves
+      the screen on: from the power-on values and as a warm boot over standard and VESA modes, with
+      PIT channel 0 in mode 3 and in mode 2 (project choice, issue #590)
   rom.post.dclk_load
       The pixel clock PLL gets no setting but a valid one or the mode's own from SR12/SR13 (issue
       #320). With SR15 bit 1 = 1 a MISC write with clock select 11b loads SR12/SR13 into the PLL
@@ -177,7 +182,7 @@ from dmt113 import DMT
 from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.x86_const import UC_X86_REG_AX
 from vgaemu import CHIPS, Machine, chip_ids
-from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, Skip, TestFn, VBE12_MODES, check, rom_has,
+from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TestFn, VBE12_MODES, check, rom_has,
                      fifo_cr54, need_nasm)
 
 
@@ -1180,6 +1185,60 @@ def seq_writes(tlog: list[tuple[int, int, int, int]]) -> list[tuple[int, int, in
     return out
 
 
+# what POST may write only with the screen off: the clocks, the engine's mode and the display FIFO
+POST_SCREEN_OFF = {'SR10', 'SR11', 'SR12', 'SR13', 'SR14', 'SR15', 'CR40', 'CR54', 'CR60'}
+# a warm boot's mode: 25 and 28 MHz, halved character clock, DCLK PLL, the same halved (10Dh)
+WARM_MODES = (0x03, 0x04, 0x0D, 0x12, 0x101, 0x103, 0x10D)
+
+
+def post_screen_off(m: Recorder, what: str) -> float:
+    """POST on m: every write of POST_SCREEN_OFF, MISC and 4AE8h at least 3 lines after the screen off
+    (SR01 bit 5 = 1), which lasts until the last of them. Returns the shortest such time in us."""
+    m.tlog = []
+    m.post()
+    log, m.tlog = m.tlog, None
+    index = {0x3C4: 0, 0x3D4: 0, 0x3B4: 0}
+    off: int | None = None
+    gaps: list[float] = []
+    for t, port, size, val in log:
+        reg, data = {0x3C2: 'MISC', 0x4AE8: '4AE8h'}.get(port, ''), val
+        if port in index:
+            index[port] = val & 0xFF
+            if size == 2:
+                reg, data = '%s%02X' % ('SR' if port == 0x3C4 else 'CR', val & 0xFF), val >> 8
+        elif port - 1 in index:
+            reg = '%s%02X' % ('SR' if port == 0x3C5 else 'CR', index[port - 1])
+        if reg == 'SR01':
+            off = (t if off is None else off) if data & 0x20 else None
+        elif reg in POST_SCREEN_OFF or reg in ('MISC', '4AE8h'):
+            check(off is not None, '%s: %s = %02Xh with the screen on' % (what, reg, data))
+            gaps.append((t - (off or 0)) / 1.193182)
+            check(gaps[-1] >= SCREEN_OFF_US, '%s: %s %.1f us after the screen off, expected at least %.1f'
+                  % (what, reg, gaps[-1], SCREEN_OFF_US))
+    check(bool(gaps) and not m.r['seq'][1] & 0x20, '%s: %d writes, SR01 %02Xh at the end'
+          % (what, len(gaps), m.r['seq'][1]))
+    return min(gaps)
+
+
+def t_post_screen_off(c: RomCtx) -> None:
+    """POST changes the clocks, the engine's mode and the display FIFO the way a mode set does: SR01 bit 5
+    = 1, at least 3 lines, then the registers, and the screen on again last (project choice, issue #590;
+    the wait of issue #585). From the power-on values (SR01 and MISC 00h: the screen on, T32/64 SR1 and
+    MISC) and as a warm boot over WARM_MODES, with PIT channel 0 in mode 3 and in mode 2. The freeze this
+    guards against needs the card: the model has no bus that stops."""
+    gaps: list[float] = []
+    for pit_mode in (3, 2):
+        m = Recorder(c.rom)
+        m.pit[0x40]['mode'] = pit_mode
+        m.r['misc'] = 0
+        gaps.append(post_screen_off(m, 'PIT mode %d, power-on' % pit_mode))
+        for mode in WARM_MODES:
+            m.int10(*((0x4F02, mode) if mode >= 0x100 else (mode, 0)))
+            check(not m.r['seq'][1] & 0x20, 'mode %02Xh: the screen off before the warm boot' % mode)
+            gaps.append(post_screen_off(m, 'PIT mode %d, warm boot over %02Xh' % (pit_mode, mode)))
+    c.note('%d POSTs, %.0f to %.0f us' % (len(gaps), min(gaps), max(gaps)))
+
+
 def t_mclk_pause(c: RomCtx) -> None:
     """After the MCLK load (SR15 bit 0 written 1, then 0) POST waits at least 250 us of machine time
     before its next OUT that is not to the PIT (POST-29; MCLK_PAUSE, 600 counts of channel 0: 300 PIT
@@ -1533,6 +1592,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.post.power_up_delay', RomTest(t_power_up), 'rom emu cleanroom clean'),
     ('rom.post.mclk_pause', RomTest(t_mclk_pause), 'rom emu cleanroom clean'),
     ('rom.post.dclk_pll_dead', RomTest(t_dclk_pll), 'rom emu cleanroom clean'),
+    ('rom.post.screen_off', RomTest(t_post_screen_off), 'rom emu cleanroom clean'),
     ('rom.post.dclk_load', RomTest(t_dclk_load), 'rom emu cleanroom clean'),
     ('rom.post.engine_busy', RomTest(t_engine_warm), 'rom emu cleanroom clean'),
     ('rom.post.trio64vplus', RomTest(t_vplus), 'rom emu cleanroom clean'),
