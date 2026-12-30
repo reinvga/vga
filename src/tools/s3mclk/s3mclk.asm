@@ -17,7 +17,8 @@
 ;   which the video memory still works.
 ;
 ;   The clocks are pairs of the MCLK PLL (SR10, SR11) from src/tools/common/pll.inc, in rising order. A clock is
-;   loaded by writing SR11, SR10, then setting and clearing SR15 bit 0. The lowest pair is
+;   loaded by writing SR11, SR10, then setting and clearing SR15 bit 0, with the screen off (scroff.inc):
+;   /S blanks it for the load and the settling time, /T for the whole sweep. The lowest pair is
 ;   SR10=49h SR11=79h (40025 kHz by the same integer formula as VALIDATE): the tool's choice, a
 ;   little under the chips' 45 MHz power-on clock (T64-CLK-1); the data books' timing tables give
 ;   only a 100 ns maximum cycle, a 10 MHz minimum. /S and /I go down to it. /T without /I starts at
@@ -176,7 +177,7 @@ start:  cld
         jc declined
         call video_on
         jc nomode
-        call blank
+        call scr_off                    ; for the sweep; the mode set of finish turns it on (scroff.inc)
         call sra_set                    ; /A: SRA bit 7 for the sweep, restored by finish
         call sweep
         jmp finish
@@ -988,8 +989,7 @@ setclk: cmp byte [nobook],1
 .go:    call sra_set                    ; /A: SRA bit 7 before the PLL load, left set
         mov bl,[cur10]
         mov bh,[cur11]
-        call loadp
-        call settle
+        call loads
         mov al,0x10
         call rdsr
         mov [prv10],al                  ; what the registers hold now
@@ -1030,8 +1030,7 @@ setclk: cmp byte [nobook],1
         int 0x21
 .bad:   mov bl,[post10]                 ; the pair did not take: back to the clock found
         mov bh,[post11]
-        call loadp
-        call settle
+        call loads
         call lbegin                     ; "ERROR: memory clock not set to 57.272 MHz: SR10/SR11
         mov si,s_setbad                 ;  read back as SR10=.. SR11=..; the clock found ..."
         call lstr
@@ -1053,6 +1052,16 @@ setclk: cmp byte [nobook],1
         mov ax,0x4C01
         int 0x21
 
+; /S: the PLL load (loadp) and its settling time (settle) with the screen off, 3 lines after SR01 bit 5
+; = 1 (scr_off), and the screen as found after them. No book asks for it before an MCLK load: a
+; precaution (project choice, issue #590). In: BL = SR10, BH = SR11.
+loads:  call scr_off
+        push ax                         ; AH = SR01 bit 5 as found
+        call loadp
+        call settle
+        pop ax
+        jmp scr_on
+
 video_on:
         mov ax,0x4F02
         mov bx,0x0101
@@ -1067,15 +1076,6 @@ video_on:
         ret
 .ok:    mov byte [vid],1
         clc
-        ret
-
-blank:  mov dx,0x3C4
-        mov al,0x01
-        out dx,al
-        inc dx
-        in al,dx
-        or al,0x20
-        out dx,al
         ret
 
 sweep:  cmp word [banks],0
@@ -2340,6 +2340,7 @@ s_use   db 'S3MCLK ',VERSION,' - show, set or test the memory clock (MCLK)',13,1
         db 'clock again at the next boot. Esc stops a test; the old clock is put back.',13,10,'$'
 
 %include "chip.inc"
+%include "scroff.inc"
 %include "pll.inc"
 
 vbebuf  times 256 db 0
