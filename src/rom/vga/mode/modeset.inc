@@ -101,8 +101,9 @@ set_mode:
 program_mode:
         call chip_std_unlock    ; POST-35
         MOD_SR 0x01, 0x00, 0x20 ; screen off (SR01 bit 5) until the end (MODE-140)
-        call chip_mode_prepare  ; the chip's steps before MISC: its engine (issue #220), a VESA
-                                ;   mode's pixel clock (MODE-121)
+        call chip_mode_prepare  ; the chip's steps before MISC: the wait until the screen is off
+                                ;   (issue #585), its engine (issue #220), a VESA mode's pixel
+                                ;   clock (MODE-121)
         call mode_entry         ; ES:SI = the parameter table entry
         call load_seq_misc      ; MISC and the sequencer (MODE-141, B00-8)
         call load_crtc          ; CR00-CR18
