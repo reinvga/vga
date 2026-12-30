@@ -67,10 +67,7 @@ engine_idle:
         and ah, 0x06
         cmp ah, 0x04            ; bits 10-9 = 10b: idle, nothing queued (CMP equal clears CF)
         je .done
-        call pit_read
-        mov dx, bx
-        sub dx, ax              ; DX = the units since the last read
-        mov bx, ax
+        call pit_since          ; DX = the units since the last read
         movzx edx, dx
         sub ecx, edx
         jbe .late

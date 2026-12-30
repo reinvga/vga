@@ -1496,14 +1496,14 @@ def vbe_ddc_call(m: Machine, d: Any, name: str, found: dict[str, int], bl: int, 
     """One 4F15h call of t_vbe_ddc with a buffer of 55h around the 128 bytes at ES:DI, IF set (or clear
     with cli) by the caller. Checked: the registers that are not outputs, MMFF20's lines and the
     registers of ddc_found as found (VBE-113), the bytes around the buffer; every access to MMFF20 with
-    interrupts off; every port access made with interrupts on with CR39 and CR53 as found (the MMIO
-    window closed, VBE-105, VBE-112), and some such accesses when the caller had IF set, none when not;
+    interrupts off; CR39 and CR53 as found whenever interrupts are on (the MMIO window closed, VBE-105,
+    VBE-112), and more blocks of code with them on than writes to MMFF20 when the caller had IF set, none when not;
     SR0D bits 1-0 = 0 at every write to MMFF20 (VBE-131). Not the bus times of VBE-104: in the model one
     access to MMFF20 with its CR39 and CR53 writes already takes longer than a Standard-mode clock phase,
     so no check of them could fail here. Returns the registers and the 128 bytes."""
     buf, pad = 0x30000, 0x10
     m.mu.mem_write(buf, b'\x55' * (128 + 2 * pad))
-    d.writes, d.sr0d, d.access_if, d.if_ports, d.if_regs = [], [], [], 0, set()
+    d.writes, d.sr0d, d.access_if, d.if_blocks, d.if_regs = [], [], [], 0, set()
     regs = int10x(m, 0x4F15, bx=bl, cx=cx, dx=dx, si=0x2222, di=pad, bp=0x3333, es=buf >> 4, cli=cli)
     call = '%s, BL=%02Xh%s' % (name, bl, ', IF = 0' if cli else '')
     want = dict(cx=cx, dx=dx, si=0x2222, di=pad, bp=0x3333, es=buf >> 4)
@@ -1516,10 +1516,10 @@ def vbe_ddc_call(m: Machine, d: Any, name: str, found: dict[str, int], bl: int, 
     check(now == found, '%s: %s, found %s' % (call, ' '.join('%s %02X' % kv for kv in now.items() if found[kv[0]] != kv[1]),
                                               ' '.join('%s %02X' % kv for kv in found.items() if now[kv[0]] != kv[1])))
     check(not any(d.access_if), '%s: %d of %d MMFF20 accesses with interrupts on' % (call, sum(d.access_if), len(d.access_if)))
-    check(d.if_regs <= {(found['CR39'], found['CR53'])}, '%s: port accesses with interrupts on saw (CR39, CR53) %s, '
+    check(d.if_regs <= {(found['CR39'], found['CR53'])}, '%s: with interrupts on (CR39, CR53) were %s, '
           'found %02X %02X' % (call, sorted(d.if_regs), found['CR39'], found['CR53']))
-    check((d.if_ports > 0) == (not cli and bool(d.writes)), '%s: %d port accesses with interrupts on, %d MMFF20 writes'
-          % (call, d.if_ports, len(d.writes)))
+    check(d.if_blocks == 0 if cli else d.if_blocks >= len(d.writes),
+          '%s: %d blocks of code with interrupts on, %d MMFF20 writes' % (call, d.if_blocks, len(d.writes)))
     check(not any(v & 3 for v in d.sr0d), '%s: SR0D %s at the MMFF20 writes, bits 1-0 not 0'
           % (call, ' '.join(sorted({'%02X' % v for v in d.sr0d}))))
     mem = bytes(m.mu.mem_read(buf, 128 + 2 * pad))

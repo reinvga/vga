@@ -38,8 +38,8 @@ Tests
       of them (MODE-138, issue #590); the BIOS data and the DAC alone leave SR01 alone
   bios.state.restore_engine
       A 4F04h restore while the graphics engine draws writes 4AE8h, CR40 bit 0 = 0 and the memory
-      mapping only once it is idle (T32/64 11.2.2); a stuck engine is reset (42E8h) and the restore
-      ends within 300 ms with the saved registers (issue #590)
+      mapping only once it is idle (T32/64 11.2.2), also when PIT channel 0 runs at 1000 Hz; a stuck
+      engine is reset (42E8h) and the restore ends within 300 ms with the saved registers (issue #590)
   bios.state.ident
       AH=04h returns AH = 00h (no light pen, the rest as given);
       AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
@@ -552,12 +552,14 @@ def t_restore_engine(c: Ctx) -> str:
     is not busy (T32/64 11.2.2, V+ 13.2.2; MODE-149), and the memory mapping does not change under a command.
     The class alone (CX=08h: the DAC of a full restore takes longer than the command) of 03h over 101h, with
     the engine busy for 5 ms, then with one that never goes idle: that one is reset (POST-30) and the restore
-    still ends, with the saved registers (POST-33)."""
+    still ends, with the saved registers (POST-33). Each at the BIOS's timer rate and at 1000 Hz: a reload with
+    the small divisor made the busy one time out after 2 to 4 ms up to ROM 1.0.27 (issue #585)."""
     ms = 1193182 / 1000
-    for stuck in (False, True):
-        what = 'a stuck engine' if stuck else 'a busy engine'
+    for stuck, divisor in ((False, 0), (False, 1193), (True, 0), (True, 1193)):
+        what = '%s engine, PIT divisor %d' % ('a stuck' if stuck else 'a busy', divisor)
         m = Recorder(c.rom)
         m.post()
+        m.pit[0x40]['reload'] = divisor
         m.int10(0x03)
         saved = {i: v for i, v in m.r['crtc'].items() if i >= 0x30}
         m.int10(0x4F04, cx=0x08, dx=1, es=0x3000, bx=0)

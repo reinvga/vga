@@ -85,7 +85,8 @@ Tests
   bios.mode.screen_off_wait
       a mode set waits at least 3 lines of our slowest mode (95.8 us) after SR01 bit 5 = 1
       before it writes CR40, 4AE8h, CR66, MISC or SR01 again (MODE-161, issue #585), with PIT
-      channel 0 in mode 3 and in mode 2, and no longer than 0.5 ms
+      channel 0 in mode 3 and in mode 2, at the BIOS's divisor and at those of a program with
+      a fast tick (1000 and 5000 Hz), and no longer than 0.5 ms
   bios.mode.driver_putback
       (emulator only) a display driver that puts its own MISC (2Fh) and CR58 (12h) back
       at the mode set's first 4AE8h/9AE8h access (Windows 98 on the Trio64V+, issue #220):
@@ -98,8 +99,8 @@ from typing import Any, Callable
 from unicorn.x86_const import UC_X86_REG_AX
 from vgaemu import Machine, REGNAMES
 import testkit  # IMAGE_MCLK, set when the image is loaded
-from testkit import (Ctx, FIFO_M, MODES, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TOOLS, TTY_MODES, TestFn, bda,
-                     cga, check, read_vgaref, rom_has, word)
+from testkit import (Ctx, FIFO_M, MODES, PIT_DIVISORS, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TOOLS, TTY_MODES,
+                     TestFn, bda, cga, check, read_vgaref, rom_has, word)
 
 
 # mode: columns, buffer, CRTC port, 0040:0065h, equipment bits 5-4, MISC at 400 and 350 lines
@@ -964,7 +965,9 @@ def t_screen_off_wait(c: Ctx) -> str:
     bit 5 = 1 before it changes CR40 bit 0, 4AE8h or the clock (MODE-161, asked of the Trio64V2 only;
     on every chip here: without the wait two Trio64V+ boards froze now and then, issue #585). Checked from text and
     graphics modes, standard and VESA, with PIT channel 0 in mode 3 (2 counts a tick) and mode 2, and not
-    longer than 0.5 ms. The real freeze needs the card: the model has no bus that stops."""
+    longer than 0.5 ms. The same with the smaller divisors of a fast tick, whose reload during the wait ended it
+    up to ROM 1.0.27: 03h and 04h, the reload at 24 places. The real freeze needs the card: the model has no
+    bus that stops."""
     m = Recorder(c.rom)
     m.post()
     seen: list[float] = []
@@ -975,6 +978,15 @@ def t_screen_off_wait(c: Ctx) -> str:
             check(SCREEN_OFF_US <= us < 500, 'mode %02Xh, PIT mode %d: %s %.1f us after the screen off, expected '
                   '%.1f to 500' % (mode, pit_mode, write, us, SCREEN_OFF_US))
             seen.append(us)
+        for divisor in PIT_DIVISORS[1:]:
+            m.pit[0x40]['reload'] = divisor
+            for i in range(24):
+                m.pit[0x40]['t0'] = m.t - i * divisor // 24
+                us, write = screen_off_gap(m, (0x03, 0x04)[i & 1])
+                check(SCREEN_OFF_US <= us < 500, 'PIT mode %d, divisor %d, place %d: %s %.1f us after the screen off, '
+                      'expected %.1f to 500' % (pit_mode, divisor, i, write, us, SCREEN_OFF_US))
+                seen.append(us)
+        m.pit[0x40]['reload'] = 0
     return '%d mode sets, %.0f to %.0f us' % (len(seen), min(seen), max(seen))
 
 

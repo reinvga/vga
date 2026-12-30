@@ -32,8 +32,8 @@
 ; A chip whose lines the family cannot reach (chip_ddc_open, ZF = 0) keeps VBE-84's answers above,
 ; with no register touched.
 ;
-; Interrupts (VBE-105, VBE-106, owner decision M7-DDC): the one place in the ROM that enables them
-; (otherwise VBE-4). With the caller's IF = 1 they are on between the accesses to the lines, so
+; Interrupts (VBE-105, VBE-106, owner decision M7-DDC): the one VBE function that enables them
+; (otherwise VBE-4; the BEL of the teletype does too, vga/hw/timer.inc). With the caller's IF = 1 they are on between the accesses to the lines, so
 ; the BIOS clock and serial input keep running during the call; the chip turns them off around
 ; each access of its own (chip_ddc_set, chip_ddc_get) and finds every register a program reads as
 ; the caller left it (VBE-106, VBE-112). With the caller's IF = 0 they stay off. The IRET gives the
@@ -333,9 +333,8 @@ ddc_lines:
         mov [bp+DDC_LINES], al
         jmp chip_ddc_set
 
-; ddc_wait: at least DDC_UNITS units of PIT channel 0 (header). The count goes down; one that went
-; up was reloaded, and only the units down to that reload are counted, so a wait is never short
-; whatever count the system BIOS chose. Kept: everything but the flags.
+; ddc_wait: at least DDC_UNITS units of PIT channel 0 (header), whatever divisor it has (pit_since).
+; Kept: everything but the flags.
 ddc_wait:
         push ax
         push bx
@@ -346,12 +345,7 @@ ddc_wait:
         call pit_read
         mov bx, ax                      ; BX = the last count
         mov si, DDC_WAIT_READS
-.next:  call pit_read
-        mov dx, bx
-        sub dx, ax                      ; DX = the units since the last read
-        jae .count
-        mov dx, bx                      ; reloaded: at least the units down to 0
-.count: mov bx, ax
+.next:  call pit_since                  ; DX = the units since the last read
         sub cx, dx
         jbe .x
         dec si
