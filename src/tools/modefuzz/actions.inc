@@ -9,7 +9,8 @@
 ;      register (1000h)
 ;   F  fonts, in the standard text modes: AH=11h AL=01h, 02h, 03h, 04h, 11h, 12h, 14h
 ;   V  VESA, in the VESA graphics modes: the bank (4F05h), the line length (4F06h), the start (4F07h)
-;   S  save and restore of the video state: AH=1Ch, 4F04h
+;   S  save and restore of the video state in the same mode: AH=1Ch, 4F04h (over another mode: staterst in
+;      modefuzz.asm, without /A as well)
 ;   M  memory: the mode's buffer written and read as fast as the CPU can, up to the mode set
 ;   E  the graphics engine, in the 256-colour VESA modes: a fill of 640 x 400 bytes still running
 ;      when the next mode is set
@@ -308,51 +309,19 @@ actV:   mov ax,3
         int 0x10
         ret
 
-actS:   push ds
-        pop es
-        mov ax,2
+actS:   mov ax,2
         call actnum
-        dec ax
-        jz .svga
-        mov ax,0x1C00
-        mov cx,7
-        int 0x10
-        cmp al,0x1C
-        jne .x
-        cmp bx,ABUF / 64
-        ja .x
-        mov ax,0x1C01
-        mov cx,7
-        mov bx,abuf
-        int 0x10
-        push ds
-        pop es
-        mov ax,0x1C02
-        mov cx,7
-        mov bx,abuf
-        int 0x10
-.x:     ret
-.svga:  mov ax,0x4F04
+        inc ax
+        mov [how],al                    ; 1 AH=1Ch, 2 4F04h (stcall, modefuzz.asm)
         mov dl,0
-        mov cx,15
-        int 0x10
-        cmp ax,0x004F
-        jne .x
-        cmp bx,ABUF / 64
-        ja .x
-        mov ax,0x4F04
+        call stcall
+        jc .x
         mov dl,1
-        mov cx,15
-        mov bx,abuf
-        int 0x10
-        push ds
-        pop es
-        mov ax,0x4F04
+        call stcall
+        jc .x
         mov dl,2
-        mov cx,15
-        mov bx,abuf
-        int 0x10
-        ret
+        call stcall
+.x:     ret
 
 actM:   mov bx,[cur]
         cmp bx,0xFFFF
