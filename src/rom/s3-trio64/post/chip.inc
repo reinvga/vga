@@ -9,6 +9,8 @@
 ;   (first the power-up pause, at least 2 ms, below; POST-41)
 ;   post_wake      wake the chip up and open its registers         (POST-2, POST-3, POST-35,
 ;                  POST-46)
+;   screen_off, chip_screen_wait  the screen off, and the wait until it is, before (project choice,
+;                  the first clock and engine change                 issue #590)
 ;   post_dclk_pll  restart the pixel clock PLL                      (project choice, issue #182;
 ;                  departs from POST-28)
 ;   post_pci       turn on the card's PCI I/O and memory decoding  (POST-1, POST-9)
@@ -56,6 +58,16 @@
 ; waits: it costs 2 to 4 ms and no flag is needed to skip it. So a warm start, after which the DRAM
 ; may have gone more than 8 ms without a refresh, gets the pause of at least 200 us before the
 ; eight refresh cycles too, which POST-65 asks for then (dram_init, s3-trio64/post/memsize.inc).
+;
+; The screen off: POST changes the pixel clock (SR14, MISC), the memory clock and the engine's mode
+; (CR40, 4AE8h). At power-on SR01 = 00h, the screen on (T32/64 SR1), and a warm boot finds the last
+; program's mode still shown. So POST goes the mode set's way: the screen off, then the wait until it
+; is (chip_screen_wait, s3-trio64/mode/s3regs.inc), before the first of these changes. MODE-140 asks for
+; it in a mode set only and no rule does for POST: project choice (issue #590), as a mode set without
+; the wait froze two Trio64V+ boards now and then, and delays after the clock change did not help (issue
+; #585). No freeze was seen in POST. The screen stays off until the end of init's mode 03h set: dram_init
+; loads SR01 with bit 5 = 1 (load_seq_misc). Where the pixel clock PLL does not run (post_dclk_pll) there
+; are no lines to wait for, and post_dclk_pll's own pause after it starts the PLL is longer than three.
 ; ---------------------------------------------------------------------------
 POWER_UP_PAUSE equ 4800         ; PIT counts: at least 2 ms in mode 2 or 3 (2386 PIT clocks)
 
@@ -64,6 +76,8 @@ chip_post:
         mov cx, POWER_UP_PAUSE
         call pit_delay          ; POST-41: the power-up pause
         call post_wake          ; POST-2, POST-3, POST-35
+        call screen_off         ; project choice: no clock or engine change with the screen on (#590)
+        call chip_screen_wait
         call post_dclk_pll      ; project choice: restart the pixel clock PLL (#182)
         pop bx
         call post_pci           ; POST-1, POST-9; CF = 1: not our device

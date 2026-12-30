@@ -322,6 +322,12 @@ an engine still busy after 110 to 220 ms is reset, as in POST. A restore of the 
 does none of this. No failure was seen on a card; the two rules were found broken by reading the source
 (issue #590). Checked by the emulator tests `bios.state.restore_screen_off` and `bios.state.restore_engine`.
 
+POST goes the same way (`chip_post` in [src/rom/s3-trio64/post/chip.inc](src/rom/s3-trio64/post/chip.inc)): once
+the chip is awake it turns the screen off and waits the same 3 lines before it changes a clock or the graphics
+engine's mode, and the screen comes on at the end of the mode 03h set. Up to ROM 1.0.28 it changed them with the
+screen on, at power-on and over the mode a warm boot finds. No rule asks for it in POST and no failure was seen on
+a card (project choice, issue #590). Checked by the emulator test `rom.post.screen_off`.
+
 The first chip register a mode set writes is the graphics engine's mode register 4AE8h: 0001h in the packed and
 direct colour modes, 0000h in the others (MODE-132, MODE-146). On the Trio64V+ (the 86c765 images,
 `HAS_CR66_ENH`) a VGA mode set clears CR66 bit 0 (EN ENH) right after it, by read-modify-write, the
@@ -493,6 +499,7 @@ AX = 004Fh.
 | --- | --- |
 | Power-up pause | Waits at least 2 ms before the first access to the chip |
 | Wake, unlock, identify | Wakes the chip through 3C3h, unlocks the S3 registers and identifies the chip by CR2D-CR2F |
+| Screen off | Turns the screen off (SR01 bit 5) and waits 3 lines before the first clock or engine change; it comes on with mode 03h (#590) |
 | Pixel clock PLL | Restarts the PLL: off for at least 10 ms, on, then 10 ms to settle (#182). Puts a valid pixel clock in SR12/SR13 (61h/28h, 25.057 MHz), not loaded: the chip leaves 00h/00h there, and a MISC write with clock select 11b loads them (#320) |
 | Memory clock | Loads the build's `MCLK`, after any running graphics engine command has finished |
 | DRAM initialisation | Before the memory test the DRAM gets eight CAS-before-RAS refresh cycles, the cycle every DRAM sheet of the test cards accepts (POST-41, decision A-1). The pause before them comes on every start, warm ones too (POST-65). The chip makes them during horizontal blanking, so POST loads mode 03h's timing (three refresh cycles a line, CR3A bit 2 = 0) and waits for three complete blanking periods on 3DAh bit 0, at most 65536 reads a phase. Up to 0.9.24 POST did eight reads 8 KB apart instead, which only the Vitelic sheets accept (#388). Checked by `rom.post.dram_init` |
