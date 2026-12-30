@@ -289,7 +289,15 @@ Hercules Terminator 64 that stopped the PLL (no sync until the next POST) whenev
 ran slowly, single-stepped by `VGALOG /T` in DOS or under Windows 98 (issue #320). POST also puts
 a valid clock there (the POST table below). Checked by the emulator test `dclk_load`.
 
-Every mode set starts with the graphics engine's mode register 4AE8h: 0001h in the packed and
+Every mode set turns the screen off (SR01 bit 5) and then waits about 97 us on the PIT, the time of 3
+lines of our slowest mode and a little more, before it touches the chip (`chip_mode_prepare`). The
+Trio64V2 book says the screen off may take up to 3 HSYNCs to take effect, and MODE-161 asks for the
+wait on that chip; we do it on every chip (project choice). Without it the STB Powergraph 64 and the
+Hercules Terminator 64 (Trio64V+) froze now and then in a mode set, at the first CPU access to video
+memory (issue #585). In PIT mode 2 the same count lasts twice as long. Checked by the emulator test
+`bios.mode.screen_off_wait`; the freeze itself shows only on a card (`MODEFUZZ`).
+
+The first chip register a mode set writes is the graphics engine's mode register 4AE8h: 0001h in the packed and
 direct colour modes, 0000h in the others (MODE-132, MODE-146). On the Trio64V+ (the 86c765 images,
 `HAS_CR66_ENH`) a VGA mode set clears CR66 bit 0 (EN ENH) right after it, by read-modify-write, the
 other CR66 bits kept (MODE-163, VP-REG-1). The V+ data book calls that bit a duplicate of 4AE8h

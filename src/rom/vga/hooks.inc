@@ -37,9 +37,10 @@
 ;   chip_signon      the sign-on's line 2 (POST-39). In: DI from chip_signon_name, DS = CS.
 ;                    Clobbers: EAX, EBX, ECX, EDX, SI.
 ;   chip_lock        the chip's registers locked again at the end of POST (POST-8). Clobbers: AX.
-;   chip_mode_prepare  a mode set's first chip steps, before MISC and the standard registers
-;                    (the S3 family: its engine's mode 4AE8h, MODE-132, first by issue #220; a
-;                    VESA mode's pixel clock, MODE-121). In: DS = 0040h, inside chip_open_call.
+;   chip_mode_prepare  a mode set's first chip steps, right after SR01 bit 5 = 1 and before MISC
+;                    and the standard registers (the S3 family: a wait until the screen is off,
+;                    issue #585; its engine's mode 4AE8h, MODE-132, first by issue #220; a VESA
+;                    mode's pixel clock, MODE-121). In: DS = 0040h, inside chip_open_call.
 ;                    Clobbers: AX, BX, CX, DX, DI.
 ;   chip_mode_ext    the chip's registers of the mode, after CR00-CR18 (spec B). In: DS = 0040h,
 ;                    inside chip_open_call. Kept: ES, SI. Clobbers: AX, BX, CX, DX, DI.

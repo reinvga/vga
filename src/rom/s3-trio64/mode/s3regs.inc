@@ -4,16 +4,29 @@
 ; registers). The order of the mode set is in vga/mode/modeset.inc.
 ; Layer: S3 Trio64 family
 ;
-; Routines: chip_mode_prepare (load_engine, load_dclk), chip_mode_ext (hooks of vga/hooks.inc);
+; Routines: chip_mode_prepare (the wait after the screen off, load_engine, load_dclk), chip_mode_ext (hooks of vga/hooks.inc);
 ; the tables mode_vga_cr, mode_vga_sr, mode_enh_cr, mode_enh_sr. No mode set writes the Trio64V+ streams FIFO register MM81EC: POST does
 ; (post_streams in s3-trio64/post/s3state.inc; issue #372). CR66 is written by a VGA mode set on the
 ; Trio64V+ alone, bit 0 (load_engine; MODE-163, VP-REG-1, issue #500): MODE-177 lists CR66 among the
 ; registers no mode set writes, except that bit in a VGA mode set there.
 
-; chip_mode_prepare: the mode set's first chip steps, before MISC and the standard registers:
-; the engine's mode (load_engine) and a VESA mode's pixel clock (load_dclk). In: DS = 0040h, the
-; S3 registers unlocked. Clobbers: AX, BX, CX, DX, DI.
+; chip_mode_prepare: the mode set's first chip steps, right after its screen off and before MISC and
+; the standard registers: the wait until the screen is off, the engine's mode (load_engine) and a
+; VESA mode's pixel clock (load_dclk). In: DS = 0040h, the S3 registers unlocked. Clobbers: AX, BX,
+; CX, DX, DI.
+;
+; The wait: SR01 bit 5 "may take up to 3 HSYNCs to take effect" (V2 4.1; V2-REG-6), so MODE-161 asks
+; for at least 3 lines between it and the change of CR40 bit 0 and 4AE8h bit 0 on the Trio64V2. No
+; rule asks for it on the Trio64 or the Trio64V+: project choice, on every chip of the family. On the STB
+; Powergraph 64 and the Hercules Terminator 64 (Trio64V+) a mode set without it froze the PC now and then,
+; at its first CPU access to video memory; on the STB a wait here stopped it (issue #585).
+; SCREEN_OFF_WAIT is in PIT counts (pit_delay, vga/hw/timer.inc), so it is the same on every CPU:
+; 3 of the slowest lines of our modes (31.93 us, 800 dots at 25.057 MHz) are 95.8 us; 232 counts are at
+; least 96.4 us in PIT mode 3 (2 counts a tick, one tick lost at the start), twice that in mode 2.
+SCREEN_OFF_WAIT equ 232
 chip_mode_prepare:
+        mov cx, SCREEN_OFF_WAIT
+        call pit_delay
         call load_engine        ; 4AE8h first, before MISC (issue #220)
         jmp load_dclk           ; a VESA mode's SR12/SR13 before MISC (MODE-121)
 

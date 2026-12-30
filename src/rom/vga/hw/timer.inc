@@ -3,7 +3,8 @@
 ;
 ; Routines:
 ;   pit_read     AX = the PIT channel 0 count (latched read)
-;   pit_delay    wait at least CX counts of channel 0 (the DRAM power-up pause, POST-41)
+;   pit_delay    wait at least CX counts of channel 0 (the DRAM power-up pause, POST-41; the screen
+;                off of a mode set, issue #585)
 ;   wait_pit     wait CX wraps of channel 0 (a short, rough wait: the teletype's BEL)
 ;   hold         wait CX periods of 54.9 ms, timed on channel 2 (the sign-on hold)
 ;   beep         the BEL tone (B0E-9)

@@ -82,6 +82,10 @@ Tests
       every standard mode set leaves CR31 bit 2 = 1 (the 16-bit VGA memory path) and bit 3
       = 0, also right after 101h; 102h and 104h CR31 = 05h; the packed and direct colour
       VESA modes CR31 = 0Dh, bit 2 with the enhanced mapping, after mode 03h (issue #186)
+  bios.mode.screen_off_wait
+      a mode set waits at least 3 lines of our slowest mode (95.8 us) after SR01 bit 5 = 1
+      before it writes CR40, 4AE8h, CR66, MISC or SR01 again (MODE-161, issue #585), with PIT
+      channel 0 in mode 3 and in mode 2, and no longer than 0.5 ms
   bios.mode.driver_putback
       (emulator only) a display driver that puts its own MISC (2Fh) and CR58 (12h) back
       at the mode set's first 4AE8h/9AE8h access (Windows 98 on the Trio64V+, issue #220):
@@ -932,6 +936,51 @@ def t_driver_putback(c: Ctx) -> str:
     return 'MISC 67h, CR58 %02Xh, %.1f Hz' % (m.r['crtc'].get(0x58, 0), hz)
 
 
+SCREEN_OFF_US = 3 * 800 / 25.0568               # 3 lines of the slowest mode: 800 dots at 25.057 MHz
+
+
+def screen_off_gap(m: Recorder, mode: int) -> tuple[float, str]:
+    """The time in us from SR01 bit 5 = 1 to the next write that needs the screen off, in the set of
+    [mode] (AH=00h), and that write: CR40, CR66, 4AE8h, MISC or SR01."""
+    m.tlog = []
+    m.int10(mode)
+    log, m.tlog = m.tlog, None
+    off, index = None, {0x3C4: 0, 0x3D4: 0, 0x3B4: 0}
+    for t, port, size, val in log:
+        reg = data = None
+        if port in index:
+            index[port] = val & 0xFF
+            if size == 2:
+                reg, data = (port, val & 0xFF), val >> 8
+        elif port - 1 in index:
+            reg, data = (port - 1, index[port - 1]), val
+        if off is None:
+            if reg == (0x3C4, 0x01) and data is not None and data & 0x20:
+                off = t
+        elif port in (0x4AE8, 0x3C2) or reg in ((0x3C4, 0x01), (0x3D4, 0x40), (0x3B4, 0x40), (0x3D4, 0x66)):
+            return (t - off) / 1.193182, 'port %03Xh %04Xh' % (port, val)
+    raise AssertionError('mode %02Xh: no screen off (SR01 bit 5) before the chip registers' % mode)
+
+
+def t_screen_off_wait(c: Ctx) -> str:
+    """The screen off takes up to 3 HSYNCs (V2-REG-6), so a mode set waits at least 3 lines after SR01
+    bit 5 = 1 before it changes CR40 bit 0, 4AE8h or the clock (MODE-161, asked of the Trio64V2 only;
+    on every chip here: without the wait two Trio64V+ boards froze now and then, issue #585). Checked from text and
+    graphics modes, standard and VESA, with PIT channel 0 in mode 3 (2 counts a tick) and mode 2, and not
+    longer than 0.5 ms. The real freeze needs the card: the model has no bus that stops."""
+    m = Recorder(c.rom)
+    m.post()
+    seen: list[float] = []
+    for pit_mode in (3, 2):
+        m.pit[0x40]['mode'] = pit_mode
+        for mode in (0x03, 0x04, 0x0D, 0x12, 0x07, 0x4D, 0x41, 0x04):
+            us, write = screen_off_gap(m, mode)
+            check(SCREEN_OFF_US <= us < 500, 'mode %02Xh, PIT mode %d: %s %.1f us after the screen off, expected '
+                  '%.1f to 500' % (mode, pit_mode, write, us, SCREEN_OFF_US))
+            seen.append(us)
+    return '%d mode sets, %.0f to %.0f us' % (len(seen), min(seen), max(seen))
+
+
 GR06_BUF = {0: 0xA0000, 1: 0xA0000, 2: 0xB0000, 3: 0xB8000}   # GR06 bits 3-2, the memory map
 
 
@@ -999,5 +1048,6 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.mode.never_written', RomTest(t_int10_never_written), 'rom s3 emu cleanroom clean'),
     ('bios.mode.cr66_enh_off', RomTest(t_int10_cr66), 'rom s3 emu cleanroom clean'),
     ('bios.mode.cr31_memory_path', RomTest(t_int10_cr31), 'rom emu cleanroom clean'),
+    ('bios.mode.screen_off_wait', t_screen_off_wait, 's3 emu cleanroom clean'),
     ('bios.mode.driver_putback', t_driver_putback, 's3 emu cleanroom clean'),
 ]
