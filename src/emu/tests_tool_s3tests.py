@@ -91,7 +91,8 @@ import os, re, struct, tempfile
 from typing import Any, Callable
 
 from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_AX, UC_X86_REG_BP, UC_X86_REG_BX, UC_X86_REG_SS
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BP, UC_X86_REG_BX, UC_X86_REG_EFLAGS, UC_X86_REG_SP,
+                               UC_X86_REG_SS)
 from vgaemu import CHIPS, Machine
 from testkit import (FIFO_M, Ctx, STREAMS_STB_POWER_ON, STREAMS_UNDEF_RE, Skip, TestFn, VLOG_GROUPS, bda,
                      build_validate_cut, check, check_dbg, fifo_cr54, no_time, skips_counted, tagged, tool_lines,
@@ -709,7 +710,8 @@ def t_s3tests_override(c: Ctx) -> str:
     inside another one. Code hooks on the hook's own labels (from a NASM map): at ovi10.go the call
     must be one of those mode sets; at ovi10.na ovapply must have run exactly when the depth is 0 and
     the call succeeded, and then CR54 = A7h (=), CR31 bit 2 = 1 (+) and SR15 bit 7 = 0 (-). The run
-    ends cleanly with the INT 10h vector the BIOS had, the log names the overrides once, and at least
+    ends cleanly with the INT 10h vector the BIOS had, every call reaches the BIOS with interrupts off and
+    the caller's IF in the flags on the stack (issue #595), the log names the overrides once, and at least
     one S3 mode set went through AH=00h (6Ah on the Trio64V2, 49h and 4Bh on the others, #280)."""
     with tempfile.TemporaryDirectory() as tmp:
         com, syms = build_s3tests_map(tmp)
@@ -717,7 +719,7 @@ def t_s3tests_override(c: Ctx) -> str:
     seg = 0x2000
     ivt10 = bytes(m.mem(0x40, 4))
     go, na, ap, dep = (seg * 16 + syms[k] for k in ('ovi10.go', 'ovi10.na', 'ovapply', 'ovdepth'))
-    ev: dict[str, Any] = {'go': [], 'na': [], 'applied': 0}
+    ev: dict[str, Any] = {'go': [], 'na': [], 'applied': 0, 'if': set()}
 
     def at_go(uc: Any, addr: int, size: int, ud: Any) -> None:
         ev['go'].append((uc.reg_read(UC_X86_REG_AX), uc.reg_read(UC_X86_REG_BX)))
@@ -732,8 +734,17 @@ def t_s3tests_override(c: Ctx) -> str:
         ev['na'].append((fn, uc.reg_read(UC_X86_REG_AX), uc.mem_read(dep, 1)[0], ev['applied'],
                          cr.get(0x54, 0), cr.get(0x31, 0), sr.get(0x15, 0)))
         ev['applied'] = 0
-    for a, f in ((go, at_go), (na, at_na), (ap, at_ap)):
+
+    def at_bios(uc: Any, addr: int, size: int, ud: Any) -> None:
+        ss, sp = uc.reg_read(UC_X86_REG_SS), uc.reg_read(UC_X86_REG_SP)
+        cs, fl = struct.unpack('<HH', uc.mem_read(ss * 16 + sp + 2, 4))
+        if cs == seg:                                   # from the tool or its hooks, not the BIOS's own calls
+            ev['if'].add((uc.reg_read(UC_X86_REG_EFLAGS) >> 9 & 1, fl >> 9 & 1))
+    off, bseg = struct.unpack('<HH', ivt10)
+    bios = bseg * 16 + off
+    for a, f in ((go, at_go), (na, at_na), (ap, at_ap), (bios, at_bios)):
         m.mu.hook_add(UC_HOOK_CODE, f, None, a, a)
+    m.mu.ctl_remove_cache(bios, bios + 1)               # POST has run it: translated without the hook
     r = m.run_com(com, '/O CR54=A7 /O CR31+04 /O SR15-80 /V /S /G vesamodes', seg=seg)
     c.save('S3OVER', r)
     check(r.exit is not None and r.exit[0] == 'exit', 'S3TESTS /O did not end: %s' % (r.exit,))
@@ -745,6 +756,8 @@ def t_s3tests_override(c: Ctx) -> str:
     for ax, bx in ev['go']:
         ok = (ax == 0x4F02 and (bx & 0x1FF) >= 0x100) or (ax >> 8 == 0 and (ax & 0x7F) > 0x13)
         check(ok, 'ovi10 took AX=%04X BX=%04X as a mode set to override' % (ax, bx))
+    check(ev['if'] == {(0, 1)}, 'IF at the BIOS entry and in its flags on the stack: %s, expected 0 and 1 (issue #595)'
+          % sorted(ev['if']))
     check(len(ev['na']) == len(ev['go']), '%d mode sets entered, %d left' % (len(ev['go']), len(ev['na'])))
     done = 0
     for fn, ax, depth, applied, cr54, cr31, sr15 in ev['na']:

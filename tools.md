@@ -877,6 +877,14 @@ VGALOG /D
 VGALOG /U
 ```
 
+VGALOG, the `/V` debug log and S3TESTS `/O` call the BIOS from their own INT 10h hook. They enter it as
+INT 10h does: interrupts off, and the caller's flags on the stack, where our ROM reads whether it may turn
+interrupts on (the EDID read, BEL). Before issue #595 the hooks' own flags were there, with interrupts off, so
+runs under them never tested those paths, and `T=` in the `/V` logs, the duration of a call, lost whole timer
+ticks (65536 counts) in long calls. `T=` can still be short by whole ticks in a call that keeps interrupts off
+([src/tools/common/vdebug.inc](src/tools/common/vdebug.inc), "Line format"). The emulator checks the hooks with
+`tool.common.caller_if` and `tool.s3tests.override`.
+
 ### VGAREGS
 
 Appends one snapshot of the registers (sequencer, CRTC, graphics controller, PCI) to `VGAREGS.TXT`.

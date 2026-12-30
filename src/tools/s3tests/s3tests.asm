@@ -596,8 +596,17 @@ ovi10:  cmp ax,0x4F02
         jb .ch
 .go:    push ax                         ; the function, to judge the result
         inc byte [cs:ovdepth]
-        pushf
-        call far [cs:ovold10]
+        pushf                           ; the BIOS's IRET frame, with the caller's IF as a real INT leaves
+        push bp                         ; it (issue #595): [bp+2] its flags, +4 function, +6 IP, +8 CS,
+        mov bp,sp                       ; +10 caller's flags
+        push ax
+        mov ax,[bp+10]
+        and ax,0x0200
+        or [bp+2],ax
+        pop ax
+        pop bp
+        call far [cs:ovold10]           ; entered with interrupts off
+        cli                             ; and off again for ovapply
         push bp
         mov bp,sp                       ; [bp+2] function, [bp+4] IP, [bp+6] CS, [bp+8] caller's flags
         pushf                           ; [bp-2]: the BIOS's flags

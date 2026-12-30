@@ -236,8 +236,17 @@ isr:    cmp byte [cs:mmode],0
         mov dword [rec+12],0
         call flush
         pop ds
-        pushf
-        call far [cs:old10]
+        pushf                           ; the BIOS's IRET frame, with the caller's interrupt flag as a real
+        push bp                         ; INT leaves it: the BIOS reads there whether it may turn interrupts
+        mov bp,sp                       ; on (issue #595). [bp+2] the frame's flags, +4 IP, +6 CS, +8 the
+        push ax                         ; caller's flags
+        mov ax,[bp+8]
+        and ax,0x0200
+        or [bp+2],ax
+        pop ax
+        pop bp
+        call far [cs:old10]             ; entered with interrupts off
+        cli                             ; and off again before rec is used
         pushf                           ; result flags
         push ds
         push cs
@@ -354,11 +363,16 @@ misr:   cmp ah,0x02
         pop ax
         call tstart                     ; /T: a mode set, or a call inside one: trace it
         inc byte [cs:depth]
-        mov bp,sp                       ; [bp] ring seg, [bp+2] caller SI, [bp+4] caller DS, [bp+6] caller BP
+        mov bp,sp                       ; [bp] ring seg, [bp+2] caller SI, [bp+4] caller DS, [bp+6] caller BP,
+        pushf                           ; [bp+8] IP, [bp+10] CS, [bp+12] caller flags
+        push ax                         ; [bp-2] the BIOS's IRET frame: no trap flag, so the trace ends
+        mov ax,[bp+12]                  ; there, and the caller's interrupt flag, as a real INT leaves it
+        and ax,0x0200                   ; (issue #595; see isr)
+        or [bp-2],ax
+        pop ax
         xchg si,[bp+2]                  ; keep the slot there, SI = caller's SI
         mov ds,[bp+4]
         mov bp,[bp+6]
-        pushf                           ; the BIOS's IRET frame: no trap flag, so the trace ends there
         cmp byte [cs:tron],0
         je .call
         push bp                         ; traced: set the trap flag; the first trap comes after the call
@@ -367,7 +381,8 @@ misr:   cmp ah,0x02
         or byte [bp-1],1
         popf
         pop bp
-.call:  call far [cs:old10]
+.call:  call far [cs:old10]             ; entered with interrupts off
+        cli                             ; and off again before the variables and the slot
         ; stack: ring seg, slot, DS, BP (caller's), IP, CS, caller flags
         pushf                           ; result flags
         push bp
@@ -670,6 +685,7 @@ tstart: cmp byte [cs:tflag],0
         push ax
         xor ax,ax
         mov es,ax
+        pushf                           ; the interrupt flag as found: off, the BIOS is entered so
         cli
         mov ax,[es:4]
         mov [cs:oldi1],ax
@@ -677,7 +693,7 @@ tstart: cmp byte [cs:tflag],0
         mov [cs:oldi1+2],ax
         mov word [es:4],i1
         mov [es:6],cs
-        sti
+        popf
         pop ax
         pop es
         mov byte [cs:tron],1
