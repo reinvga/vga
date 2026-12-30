@@ -69,8 +69,9 @@ hw_save:
 ; hw_restore: the hardware block at ES:DI into the registers. The latches first: loading them
 ; needs a memory read with registers of our own, which the block then overwrites. Then the
 ; registers in the mode set's order (vga/mode/modeset.inc): the sequencer and MISC, the CRTC, the
-; attribute and graphics controllers; SR01 last, as the mode set's loader leaves the screen off
-; (load_seq_misc). Kept: DI. Clobbers: EAX, BX, CX, DX, SI, FS.
+; attribute and graphics controllers. SR01 as saved but for bit 5: the screen is off already and
+; stays off (load_seq_misc), and state_restore (vga/state/state.inc) puts bit 5 back after the last
+; class (issue #590). Kept: DI. Clobbers: EAX, BX, CX, DX, SI, FS.
 hw_restore:
         call latch_restore
         push di
@@ -89,9 +90,6 @@ hw_restore:
         push di
         call load_gc            ; GR00-GR08
         pop di
-        mov al, 0x01
-        mov ah, [es:di+HS_SEQ]  ; SR01: the screen on or off as saved
-        call sr_set
         ; fall through: the index registers
 
 ; hw_indexes: the sequencer, CRTC, graphics and attribute indexes from the block at ES:DI, and

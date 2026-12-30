@@ -285,6 +285,10 @@ What the cards showed that the data book and the emulators do not; each comes wi
   stop it (a freeze within 561 steps), marks before it did (50000 steps), and so did a wait right after the
   screen off alone (50000 steps). Time such a wait on the PIT, never by counting instructions. The emulators have no
   bus that stops, so only a card shows it; rom_test `screen_off_wait` checks the wait. Issue #585.
+  A state restore (AH=1Ch, 4F04h, AH=12h BL=35h) changes the same registers, so it goes the same way:
+  `state_restore` in [vga/state/state.inc](vga/state/state.inc), the wait through the hook
+  `chip_screen_wait`. Any new path that changes the clock, CR54, CR60 or the engine's mode does so too.
+  Issue #590.
 - The mode set touches the graphics engine first (4AE8h, the 9AE8h idle wait, CR40), before MISC
   and the other registers. Under Windows 98 the full-screen DOS box switch calls AX=0083h, and on
   the Trio64V+ (the STB and the Hercules) MISC read Windows' 2Fh (its 40 MHz clock in SR12/SR13)

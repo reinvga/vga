@@ -297,6 +297,17 @@ Hercules Terminator 64 (Trio64V+) froze now and then in a mode set, at the first
 memory (issue #585). In PIT mode 2 the same count lasts twice as long. Checked by the emulator test
 `bios.mode.screen_off_wait`; the freeze itself shows only on a card (`MODEFUZZ`).
 
+A state restore goes the same way (`state_restore` in
+[src/rom/vga/state/state.inc](src/rom/vga/state/state.inc)): AH=1Ch, 4F04h and AH=12h BL=35h with the
+hardware or the Super VGA class turn the screen off, wait the same 3 lines, write every class, and only then
+turn the screen on again, or leave it off when it was saved so. The data books want CR54 and CR60 changed only
+with the screen off (MODE-138); up to ROM 1.0.26 a 4F04h restore wrote them with the screen on, and the clock
+as well. The wait is a project choice, as in the mode set. The Super VGA class also waits for an idle graphics
+engine before it writes 4AE8h, the memory mapping and CR40, whose bit 0 may go to 0 only then (T32/64 11.2.2);
+an engine still busy after 110 to 220 ms is reset, as in POST. A restore of the BIOS data or the DAC alone
+does none of this. No failure was seen on a card; the two rules were found broken by reading the source
+(issue #590). Checked by the emulator tests `bios.state.restore_screen_off` and `bios.state.restore_engine`.
+
 The first chip register a mode set writes is the graphics engine's mode register 4AE8h: 0001h in the packed and
 direct colour modes, 0000h in the others (MODE-132, MODE-146). On the Trio64V+ (the 86c765 images,
 `HAS_CR66_ENH`) a VGA mode set clears CR66 bit 0 (EN ENH) right after it, by read-modify-write, the

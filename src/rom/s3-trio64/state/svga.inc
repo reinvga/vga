@@ -23,15 +23,16 @@
 ; drawing registers.
 ;
 ; Saving changes nothing: the registers are only read, and the indexes and keys go back as
-; found (chip_open_call). The restore writes the list, loads the pixel clock of SR12 and SR13 with
-; a pulse of SR15 bit 5 (MODE-121, REG-1: the bit never stays 1), and writes 4AE8h with CR40 bit
-; 0 open for the write (MODE-132), then CR40 as saved.
+; found (chip_open_call). The restore runs with the screen off (state_restore, vga/state/state.inc),
+; as CR54 and CR60 need (MODE-138; T32/64 7.4). It waits for an idle graphics engine, writes 4AE8h
+; while CR40 bit 0 is open (MODE-132), then the list, CR40 as saved among it, and loads the pixel
+; clock of SR12 and SR13 with a pulse of SR15 bit 5 (MODE-121, REG-1: the bit never stays 1).
 ;
 ; Routines: chip_state_save, chip_state_restore (hooks of vga/hooks.inc), s3_regs_save,
 ; s3_regs_restore, s3_list_save, s3_list_load.
 
 ; chip_state_save / chip_state_restore: the S3 block at ES:DI to / from the registers.
-; In: DS = 0040h. Kept: DI. Clobbers: AX, BX, DX, SI.
+; In: DS = 0040h. Kept: DI. Clobbers: AX, BX, ECX, DX, SI.
 chip_state_save:
         mov bx, s3_regs_save
         jmp chip_open_call      ; s3-trio64/hw/ext.inc
@@ -52,25 +53,28 @@ s3_regs_save:
         pop di
         ret
 
+; s3_regs_restore: the idle wait first, as a program may restore while a command still draws: CR40
+; bit 0 may go to 0 only when the engine is not busy (T32/64 11.2.2, V+ 13.2.2; MODE-149), and the
+; list changes the memory mapping under it. The wait is bounded, and an engine still busy after it is
+; reset, as in POST (post_engine_wait; POST-33, POST-30). 4AE8h comes before the other registers, as
+; in a mode set (load_engine). In: the screen off, the S3 registers open. Kept: DI. Clobbers: AX, BX,
+; ECX, DX, SI.
 s3_regs_restore:
         push di
-        call s3_list_load
+        call engine_open
+        call engine_idle        ; s3-trio64/hw/engine.inc
+        jnc .idle
+        call engine_abort
+.idle:  mov dx, S3_ADV_FUNC
+        movzx ax, byte [es:di+S3_STATE_REGS]    ; 4AE8h follows the list in the block
+        out dx, ax
+        call s3_list_load       ; CR40 as saved among them
         mov al, 0x15            ; the clock of SR12, SR13 in (MODE-121, REG-1)
         call sr_get
         or ah, 0x20
         call sr_set
         and ah, ~0x20 & 0xFF
         call sr_set
-        mov al, 0x40            ; 4AE8h, written while CR40 bit 0 opens it (MODE-132)
-        call cr_get
-        push ax
-        or ah, 0x01
-        call cr_set
-        mov dx, S3_ADV_FUNC
-        movzx ax, byte [es:di]
-        out dx, ax
-        pop ax
-        call cr_set             ; CR40 as saved
         pop di
         ret
 

@@ -31,6 +31,15 @@ Tests
       AH=12h BL=35h: AL=02h saves at most 128 bytes at ES:DX and AL=03h restores mode 03h
       after a mode 13h set; AL=12h; AL=01h, 04h and 80h change nothing (VALIDATE checks
       the same on the card; the 3C3h board case is in rom_test wake3c3, issue #143)
+  bios.state.restore_screen_off
+      A restore of the hardware or the Super VGA class (AH=1Ch, 4F04h, AH=12h BL=35h) turns the
+      screen off, waits at least 3 lines (95.8 us) before it writes MISC, the CRTC, SR12-SR15, CR40,
+      CR54, CR60 or 4AE8h, and turns the screen on again, or leaves it off as saved, after the last
+      of them (MODE-138, issue #590); the BIOS data and the DAC alone leave SR01 alone
+  bios.state.restore_engine
+      A 4F04h restore while the graphics engine draws writes 4AE8h, CR40 bit 0 = 0 and the memory
+      mapping only once it is idle (T32/64 11.2.2); a stuck engine is reset (42E8h) and the restore
+      ends within 300 ms with the saved registers (issue #590)
   bios.state.ident
       AH=04h returns AH = 00h (no light pen, the rest as given);
       AH=12h BL=10h returns BX = 0003h and CX from 0040:0088h (0009h),
@@ -47,11 +56,11 @@ Tests
 """
 from __future__ import annotations
 import struct
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from unicorn.x86_const import UC_X86_REG_AX, UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX
 from vgaemu import Machine
-from testkit import Ctx, RomCtx, RomTest, TestFn, bda, check, ega64
+from testkit import Ctx, Recorder, RomCtx, RomTest, SCREEN_OFF_US, TestFn, bda, check, ega64
 
 
 def t_int10_state_cases(c: Ctx) -> str:
@@ -459,6 +468,126 @@ def t_state_blink(c: Ctx) -> str:
     return 'AH=1Bh reports blink and intensity in 03h and 07h'
 
 
+def reg_writes(log: list[tuple[int, int, int, int]]) -> Iterator[tuple[int, str, int]]:
+    """(time, register, value) for each write of a Recorder log to the sequencer (SR01), the CRTC (CR40),
+    MISC, 4AE8h and 42E8h, whether as one word or as an index and a data byte."""
+    index = {0x3C4: 0, 0x3D4: 0, 0x3B4: 0}
+    for t, port, size, val in log:
+        if port in index:
+            index[port] = val & 0xFF
+            if size == 2:
+                yield t, '%s%02X' % ('SR' if port == 0x3C4 else 'CR', val & 0xFF), val >> 8
+        elif port - 1 in index:
+            yield t, '%s%02X' % ('SR' if port == 0x3C5 else 'CR', index[port - 1]), val
+        elif port in (0x3C2, 0x4AE8, 0x42E8):
+            yield t, 'MISC' if port == 0x3C2 else '%04Xh' % port, val
+
+
+# what a restore may write only with the screen off: the clocks, the timing, the display FIFO, the engine
+SCREEN_OFF_REGS = frozenset(['MISC', '4AE8h', 'SR12', 'SR13', 'SR15', 'CR40', 'CR54', 'CR60'] +
+                            ['CR%02X' % i for i in range(0x19)])
+# the restores: name, the call that saves, the call that restores (AX, BX or DX = 0: the buffer at 3000:0000h)
+RESTORES: list[tuple[str, tuple[int, dict[str, int]], tuple[int, dict[str, int]]]] = [
+    ('AH=1Ch CX=%d' % cx, (0x1C01, {'cx': cx, 'bx': 0}), (0x1C02, {'cx': cx, 'bx': 0})) for cx in (1, 7)] + [
+    ('4F04h CX=%02Xh' % cx, (0x4F04, {'cx': cx, 'dx': 1, 'bx': 0}), (0x4F04, {'cx': cx, 'dx': 2, 'bx': 0}))
+    for cx in (0x01, 0x08, 0x0F)] + [
+    ('AH=12h BL=35h', (0x1202, {'bx': 0x35, 'dx': 0}), (0x1203, {'bx': 0x35, 'dx': 0}))]
+
+
+def t_restore_screen_off(c: Ctx) -> str:
+    """A restore of the hardware or the Super VGA class changes the clock, the timing and the display FIFO,
+    so it goes the mode set's way (state_restore, vga/state/state.inc; issue #590): SR01 bit 5 = 1, at least 3
+    lines, the registers, and bit 5 back last. CR54 and CR60 with the screen off is MODE-138; the wait is a
+    project choice, as the mode set's (issue #585). Between modes with different clocks, with PIT channel 0
+    in mode 3 and 2, saved with the screen on and off. The BIOS data and the DAC alone (AH=1Ch CX=6) do not
+    write SR01. The freeze this guards against needs the card: the model has no bus that stops."""
+    m = Recorder(c.rom)
+    m.post()
+    gaps: list[float] = []
+    for pit_mode in (3, 2):
+        m.pit[0x40]['mode'] = pit_mode
+        for name, (save, sregs), (restore, rregs) in RESTORES:
+            for mode, other in ((0x04, 0x12), (0x0D, 0x03), (0x4D, 0x41), (0x41, 0x04)):
+                for blank in (0, 1):                        # the screen as saved: on, off
+                    what = '%s, %02Xh over %02Xh, saved with the screen %s' % (name, mode, other, 'off' if blank else 'on')
+                    m.int10(mode)
+                    m.int10(0x1200 | blank, bx=0x36)
+                    m.int10(save, es=0x3000, **sregs)
+                    m.int10(0x1200, bx=0x32)                # BL=35h switched the card off: on for the next mode set
+                    m.int10(other)
+                    m.tlog = []
+                    m.int10(restore, es=0x3000, **rregs)
+                    log, m.tlog = m.tlog, None
+                    # the Super VGA class holds no SR01: the screen stays on, as the other mode set left it
+                    want_off = bool(blank) and rregs.get('cx') != 0x08
+                    off: int | None = None
+                    changed = False
+                    for t, reg, val in reg_writes(log):
+                        if reg == 'SR01':
+                            off = (t if off is None else off) if val & 0x20 else None
+                        elif reg in SCREEN_OFF_REGS:
+                            check(off is not None, '%s: %s = %02Xh with the screen on' % (what, reg, val))
+                            us = (t - (off or 0)) / 1.193182
+                            check(us >= SCREEN_OFF_US, '%s: %s %.1f us after the screen off, expected at least %.1f'
+                                  % (what, reg, us, SCREEN_OFF_US))
+                            changed = True
+                    check(changed, '%s: no clock or chip register written' % what)
+                    # the wait ends at the first write but the PIT's latch command and the index put back
+                    t_off = next(t for t, reg, val in reg_writes(log) if reg == 'SR01' and val & 0x20)
+                    gaps.append(next(t - t_off for t, port, size, _ in log
+                                     if t > t_off and port != 0x43 and size == 2) / 1.193182)
+                    check(bool(m.r['seq'][1] & 0x20) == want_off, '%s: SR01 %02Xh at the end' % (what, m.r['seq'][1]))
+    check(max(gaps) < 500, 'a restore waited %.0f us after the screen off, expected less than 500' % max(gaps))
+    m.int10(0x03)
+    m.int10(0x1C01, cx=6, es=0x3000, bx=0)
+    m.tlog = []
+    m.int10(0x1C02, cx=6, es=0x3000, bx=0)
+    log, m.tlog = m.tlog, None
+    check(all(reg != 'SR01' for _, reg, _ in reg_writes(log)), 'AH=1Ch CX=6: SR01 written')
+    return '%d restores, %.0f to %.0f us' % (len(gaps), min(gaps), max(gaps))
+
+
+def t_restore_engine(c: Ctx) -> str:
+    """4F04h's Super VGA class and the graphics engine: CR40 bit 0 goes to 0 only after 9AE8h says the engine
+    is not busy (T32/64 11.2.2, V+ 13.2.2; MODE-149), and the memory mapping does not change under a command.
+    The class alone (CX=08h: the DAC of a full restore takes longer than the command) of 03h over 101h, with
+    the engine busy for 5 ms, then with one that never goes idle: that one is reset (POST-30) and the restore
+    still ends, with the saved registers (POST-33)."""
+    ms = 1193182 / 1000
+    for stuck in (False, True):
+        what = 'a stuck engine' if stuck else 'a busy engine'
+        m = Recorder(c.rom)
+        m.post()
+        m.int10(0x03)
+        saved = {i: v for i, v in m.r['crtc'].items() if i >= 0x30}
+        m.int10(0x4F04, cx=0x08, dx=1, es=0x3000, bx=0)
+        m.int10(0x4F02, bx=0x101)
+        m.tlog = []
+        t0 = m.t
+        idle = t0 + int(5 * ms)
+        m.engine.busy_until = idle
+        m.engine.stuck = stuck
+        r = m.int10(0x4F04, cx=0x08, dx=2, es=0x3000, bx=0)
+        took = (m.t - t0) / ms
+        log, m.tlog = m.tlog, None
+        check(r['ax'] == 0x004F, '%s: AX %04Xh' % (what, r['ax']))
+        writes = list(reg_writes(log))
+        if stuck:
+            resets = [t for t, reg, v in writes if reg == '42E8h' and v & 0xC000 == 0x8000]
+            check(bool(resets), '%s: not reset (42E8h bits 15-14 = 10b)' % what)
+            idle = resets[0]
+        early = [reg for t, reg, v in writes if t < idle and (
+            reg in ('4AE8h', 'CR31', 'CR50', 'CR54', 'CR58', 'CR60', 'CR6A') or reg == 'CR40' and not v & 1)]
+        check(not early, '%s: %s written before it was idle' % (what, ', '.join(early)))
+        check(any(reg == 'CR40' and not v & 1 for _, reg, v in writes), '%s: CR40 bit 0 not back to 0' % what)
+        check(took <= 300, '%s: the restore took %.0f ms, expected at most 300' % (what, took))
+        got = {i: v for i, v in m.r['crtc'].items() if i >= 0x30}
+        diff = {'CR%02X' % i: (got.get(i, 0), saved.get(i, 0)) for i in set(got) | set(saved)
+                if got.get(i, 0) != saved.get(i, 0)}        # no value: not written since power-on
+        check(not diff and m.advfunc == 0, '%s: (got, saved) %s, 4AE8h %04Xh' % (what, diff, m.advfunc))
+    return 'busy for 5 ms, and stuck: reset after %.0f ms' % took
+
+
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.state.ah1b', t_int10_state_cases, 'vga emu cleanroom clean'),
@@ -466,6 +595,8 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.state.ah1c', t_video_state, 'vga emu cleanroom clean'),
     ('bios.state.save_pointer_table', t_int10_save_tables, 'vga emu cleanroom clean'),
     ('bios.state.display_switch', t_display_switch, 'vga emu cleanroom clean'),
+    ('bios.state.restore_screen_off', t_restore_screen_off, 's3 emu cleanroom clean'),
+    ('bios.state.restore_engine', t_restore_engine, 's3 emu cleanroom clean'),
     ('bios.state.ident', RomTest(t_int10_ident), 'rom emu cleanroom clean'),
     ('bios.state.ah12_select', RomTest(t_int10_alt), 'rom emu cleanroom clean'),
 ]
