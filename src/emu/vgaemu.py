@@ -367,15 +367,16 @@ class DdcLines:
     """The state of Machine.attach_ddc: mmff20 (the bits written, 13h mask), writes (each value
     written), the monitor (or None) and gate (the board connects the lines only while CR5C bits 1-0
     = 11b). For the tests of VBE-105, VBE-112 and VBE-131 (t_vbe_ddc): sr0d (SR0D at each write),
-    access_if (the interrupt flag at each access, read or write), and at every port access made with
-    the interrupt flag set: if_ports (their number) and if_regs (the (CR39, CR53) pairs they saw)."""
+    access_if (the interrupt flag at each access, read or write), if_blocks (how many blocks of ROM code
+    began with the interrupt flag set) and if_regs (the (CR39, CR53) pairs at those blocks and at every port
+    access made with it set)."""
 
     def __init__(self, monitor: DdcMonitor | None, gate: bool) -> None:
         self.mmff20 = 0
         self.writes: list[int] = []
         self.sr0d: list[int] = []
         self.access_if: list[bool] = []
-        self.if_ports = 0
+        self.if_blocks = 0
         self.if_regs: set[tuple[int, int]] = set()
         self.monitor = monitor
         self.gate = gate
@@ -515,6 +516,12 @@ class Machine:
             raise ValueError('%s has no MMFF20' % CHIPS[Machine.chip]['name'])
         d = self.ddc = DdcLines(monitor, gate)
 
+        def block(uc: Any, addr: int, size: int, ud: Any) -> None:
+            d.if_blocks += self._ddc_if()
+            self._ddc_note_if()
+        self.mu.hook_add(UC_HOOK_BLOCK, block, None, 0xC0000, 0xCFFFF)
+        self.mu.ctl_remove_cache(0xC0000, 0xD0000)      # the code translated without the hook
+
         def rd(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
             if self._ddc_mmio() == addr & ~0xFFFF | 0xFF20:
                 v = self._ddc_read()
@@ -616,12 +623,12 @@ class Machine:
         """The interrupt flag now (EFLAGS bit 9)."""
         return bool(self._reg(UC_X86_REG_EFLAGS) & 0x200)
 
-    def _ddc_port_if(self) -> None:
-        """A port access with attach_ddc: with the interrupt flag set, count it and note CR39 and CR53."""
+    def _ddc_note_if(self) -> None:
+        """A port access or a block of ROM code with attach_ddc: with the interrupt flag set, note CR39 and
+        CR53."""
         d = self.ddc
         assert d is not None
         if self._ddc_if():
-            d.if_ports += 1
             cr = self.r['crtc']
             d.if_regs.add((cr.get(0x39, 0), cr.get(0x53, 0)))
 
@@ -765,7 +772,7 @@ class Machine:
         r = self.r
         self.t += 3                                     # about one ISA I/O cycle
         if self.ddc is not None:
-            self._ddc_port_if()
+            self._ddc_note_if()
         if self.ddc is not None and port == self._ddc_port():
             v = self._ddc_read()
             return v | (v & 0x1F) << 8 if size > 1 else v
@@ -926,7 +933,7 @@ class Machine:
         (3C3h or 46E8h), and the VGA ports while the card sleeps. True when the write ends there."""
         r = self.r
         if self.ddc is not None:
-            self._ddc_port_if()
+            self._ddc_note_if()
         if self.ddc is not None and port == self._ddc_port():
             self.t += 2
             self._ddc_write(val & 0xFF)

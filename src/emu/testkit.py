@@ -900,6 +900,8 @@ IMAGE = 32 * 1024
 CALL = 0x7D00                                    # where the extra far calls are placed
 
 
+# divisors a program gives PIT channel 0: the BIOS's 65536 (written as 0; 18.2 Hz), 1000 Hz and 5000 Hz
+PIT_DIVISORS = (0, 1193, 239)
 SCREEN_OFF_US = 3 * 800 / 25.0568       # 3 lines of the slowest mode, 800 dots at 25.057 MHz (issue #585)
 
 

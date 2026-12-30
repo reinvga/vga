@@ -48,6 +48,11 @@ Tests
       cursor unchanged) and with attribute bytes (AL=3, the cursor
       left after it); CR and LF act and are not written, a wrap on
       the last row scrolls, page 1 is written while page 0 shows
+  bios.text.bel
+      BEL by AH=0Eh in 03h, 13h and 101h and by AH=13h in 03h: the speaker sounds for 50 to 130 ms whatever
+      mode and divisor PIT channel 0 has, and is left as found; interrupts are never off for as long as 0.5 ms
+      when the caller had them on, so the BIOS clock loses no tick, and stay off when they were off; no
+      read of channel 0 can be split by a handler's. AH=13h in 13h and 101h keeps them off
   bios.text.cursor_off
       AH=01h: CH bits 6-5 = 01b gives CR0Ah/CR0Bh = 1Eh/00h, 10b/11b as given (B01-7)
   bios.text.cursor_emulation
@@ -64,11 +69,13 @@ Tests
 """
 from __future__ import annotations
 import struct
+from typing import Any
 
+from unicorn import UC_HOOK_BLOCK
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX,
                                UC_X86_REG_EFLAGS, UC_X86_REG_ES, UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
 from vgaemu import Machine
-from testkit import Ctx, Recorder, RomCtx, RomTest, Skip, TestFn, bda, check, i10x, word
+from testkit import PIT_DIVISORS, Ctx, Recorder, RomCtx, RomTest, Skip, TestFn, bda, check, i10x, word
 
 
 def i10(ah: int, al: int = 0, bh: int = 0, dx: int | None = None) -> bytes:
@@ -530,6 +537,79 @@ def t_int10_string(c: RomCtx) -> None:
           'page 1: cursor %r, active page %d' % (m.mem(0x452, 2), m.mem(0x462, 1)[0]))
 
 
+class IfProbe(Recorder):
+    """A Recorder that watches the interrupt flag while the ROM runs: off_max, the longest time in PIT
+    clocks with interrupts off, on, the blocks of code run with them on, and split, the accesses to PIT
+    channel 0 with them on, where an interrupt handler could read the counter in between. A read of the
+    counter takes SLOW clocks (50 us), as on a slow bus: a tone is then some 1000 reads, not 20000."""
+
+    SLOW = 60
+
+    def __init__(self, rom: bytes) -> None:
+        self.off_max, self.on, self.split, self.last_on = 0, 0, 0, 0
+        super().__init__(rom)
+
+    def watch(self) -> None:
+        """Start: from now on, over the ROM's code. unicorn keeps the code it translated earlier, without the
+        hook in it: drop it."""
+        self.mu.hook_add(UC_HOOK_BLOCK, self._block, None, 0xC0000, 0xCFFFF)
+        self.mu.ctl_remove_cache(0xC0000, 0xD0000)
+
+    def _if(self) -> bool:
+        return bool(self.mu.reg_read(UC_X86_REG_EFLAGS) & 0x200)
+
+    def _block(self, uc: Any, addr: int, size: int, ud: Any) -> None:
+        self.off_max = max(self.off_max, self.t - self.last_on)
+        if self._if():
+            self.on, self.last_on = self.on + 1, self.t
+
+    def _in(self, uc: Any, port: int, size: int, ud: Any) -> int:
+        self.split += port == 0x40 and self._if()
+        return super()._in(uc, port, size, ud)
+
+    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+        self.split += port in (0x40, 0x43) and self._if()
+        self.t += self.SLOW * (port == 0x43)
+        super()._out(uc, port, size, val, ud)
+
+
+def t_bel(c: RomCtx) -> None:
+    """BEL (B0E-9) and the BIOS clock. A tone of one or two timer ticks with interrupts off loses the ticks
+    after the first, so they are on while it sounds when the caller had them on (project choice), except in
+    AH=13h in a graphics mode, whose registers are the ROM's until it ends. The length does not follow the
+    divisor of PIT channel 0, and the caller's IF comes back. Every timer setting in the first case, one in the
+    others: the tone is the same code."""
+    ms = 1193182 / 1000
+    lengths: list[float] = []
+    string = b'\xB8\x00\x07\x8E\xC0\xBD\x00\x00' + bytes([0xB3, 7]) + i10x(0x13, al=1, cx=3, dx=0x0500)
+    for mode, name, code, on in ((0x03, 'AH=0Eh', i10x(0x0E, al=7), True), (0x03, 'AH=13h', string, True),
+                                 (0x13, 'AH=0Eh', i10x(0x0E, al=7), True), (0x13, 'AH=13h', string, False),
+                                 (0x101, 'AH=0Eh', i10x(0x0E, al=7), True), (0x101, 'AH=13h', string, False)):
+        m = IfProbe(c.rom)
+        m.post()
+        m.int10(0x4F02 if mode > 0xFF else mode, bx=mode)
+        m.mu.mem_write(0x7000, b'a\x07b')                # AH=13h: the string at 0700:0000
+        m.watch()
+        timers = [(p, d) for p in (3, 2) for d in PIT_DIVISORS[:2]] if len(lengths) == 0 else [(2, PIT_DIVISORS[1])]
+        for pit_mode, divisor in timers:
+            for caller in (True, False):
+                what = '%s in %02Xh, IF = %d, PIT mode %d, divisor %d' % (name, mode, caller, pit_mode, divisor)
+                m.pit[0x40]['mode'], m.pit[0x40]['reload'] = pit_mode, divisor
+                m.off_max, m.on, m.split, m.last_on = 0, 0, 0, m.t
+                m.tlog = []
+                m.far_call((b'\xFB' if caller else b'\xFA') + code + b'\xF4')
+                log, m.tlog = [(t, v) for t, port, _, v in m.tlog if port == 0x61], None
+                check(len(log) == 2 and log[0][1] & 3 == 3 and log[1][1] & 3 == 0,
+                      '%s: port 61h writes %s, expected the speaker on, then off' % (what, ['%02X' % v for _, v in log]))
+                lengths.append((log[1][0] - log[0][0]) / ms)
+                check(50 <= lengths[-1] <= 130, '%s: a tone of %.1f ms, expected 50 to 130' % (what, lengths[-1]))
+                check((m.on > 0) == (caller and on), '%s: interrupts %s during the call' % (what, 'on' if m.on else 'off'))
+                check(not m.on or m.off_max < 0.5 * ms, '%s: interrupts off for %.2f ms' % (what, m.off_max / ms))
+                check(m.split == 0, '%s: %d accesses to channel 0 with interrupts on' % (what, m.split))
+                check(m._if() == caller, '%s: the caller\'s IF not back' % what)
+    c.note('%d tones, %.0f to %.0f ms' % (len(lengths), min(lengths), max(lengths)))
+
+
 def t_int10_cursor_off(c: Ctx) -> None:
     """AH=01h with CH bits 6-5 = 01b hides the cursor with CR0Ah/CR0Bh = 1Eh/00h whatever the rest of CX,
     with cursor emulation on and off, in modes 03h and 07h; 10b and 11b go to CR0Ah/CR0Bh as given, not
@@ -666,6 +746,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('bios.text.sizes', RomTest(t_int10_sizes), 'rom emu cleanroom clean'),
     ('bios.text.chars', RomTest(t_int10_chars), 'rom emu cleanroom clean'),
     ('bios.text.string', RomTest(t_int10_string), 'rom emu cleanroom clean'),
+    ('bios.text.bel', RomTest(t_bel), 'rom emu cleanroom clean'),
     ('bios.text.cursor_off', t_int10_cursor_off, 'vga emu cleanroom clean'),
     ('bios.text.cursor_emulation', t_int10_cursor_emulate, 'vga emu cleanroom clean'),
     ('bios.text.print_screen', t_int10_prtsc, 'vga emu cleanroom clean'),

@@ -289,6 +289,11 @@ What the cards showed that the data book and the emulators do not; each comes wi
   `state_restore` in [vga/state/state.inc](vga/state/state.inc), the wait through the hook
   `chip_screen_wait`. Any new path that changes the clock, CR54, CR60 or the engine's mode does so too.
   Issue #590.
+- The divisor of PIT channel 0 is the running program's, not always 65536, so the difference of two reads is wrong
+  when the counter reloaded in between. Up to ROM 1.0.27 the wait above and the engine's time limit took such
+  a reload for a long time and ended early. Every wait counts with `pit_since`
+  ([vga/hw/timer.inc](vga/hw/timer.inc)), and a test of a wait runs at `PIT_DIVISORS` (testkit.py) too. No wait of
+  a tick or more with interrupts off, or the BIOS clock loses ticks: `beep` turns them on. Issue #585.
 - The mode set touches the graphics engine first (4AE8h, the 9AE8h idle wait, CR40), before MISC
   and the other registers. Under Windows 98 the full-screen DOS box switch calls AX=0083h, and on
   the Trio64V+ (the STB and the Hercules) MISC read Windows' 2Fh (its 40 MHz clock in SR12/SR13)

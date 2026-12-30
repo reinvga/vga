@@ -297,6 +297,20 @@ Hercules Terminator 64 (Trio64V+) froze now and then in a mode set, at the first
 memory (issue #585). In PIT mode 2 the same count lasts twice as long. Checked by the emulator test
 `bios.mode.screen_off_wait`; the freeze itself shows only on a card (`MODEFUZZ`).
 
+The ROM reads PIT channel 0 and never programs it, so the BIOS and DOS clock is not disturbed. A program may
+have given the channel a smaller divisor for a faster tick, so the count can reload at any value during a wait.
+The waits then count only the units down to the reload (`pit_since` in
+[src/rom/vga/hw/timer.inc](src/rom/vga/hw/timer.inc)): a wait may last a little longer, never shorter. Up to
+ROM 1.0.27 such a reload ended the wait after the screen off at once: at 1000 Hz 10 to 14 % of the mode sets
+waited less than 3 lines, 22 us at the least. A graphics engine that was only busy was reset after 2 to 6 ms
+there, instead of 110 to 220 ms. Found by reading the source and measured in the emulator (issue #585).
+
+BEL (AH=0Eh and AH=13h) sounds the speaker for 55 ms, or 110 ms with PIT channel 0 in mode 2, whatever its
+divisor. Interrupts are on meanwhile when the caller had them on, so the BIOS clock loses no tick. Up to ROM
+1.0.27 they were off, which cost one tick a BEL in PIT mode 2, and the tone got shorter with the divisor. Only
+a BEL inside an AH=13h string in a graphics mode keeps them off, because the ROM has changed the drawing
+registers by then (project choice). Checked by the emulator test `bios.text.bel`.
+
 A state restore goes the same way (`state_restore` in
 [src/rom/vga/state/state.inc](src/rom/vga/state/state.inc)): AH=1Ch, 4F04h and AH=12h BL=35h with the
 hardware or the Super VGA class turn the screen off, wait the same 3 lines, write every class, and only then

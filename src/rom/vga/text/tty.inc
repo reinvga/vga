@@ -96,7 +96,9 @@ tty_cursor:
 ; DI = the start of its page, ES = the text buffer, DS = 0040h.
 ; tty_control:   AL = CR column 0 (B0E-6), LF one row down (B0E-7), BS one column left but not
 ;                past column 0 (B0E-8), BEL the speaker (B0E-9). CF = 1 if AL is none of them
-;                (then nothing is done). Kept: everything but DX.
+;                (then nothing is done). The caller's interrupts are on during the BEL in a text mode;
+;                in a graphics mode only AH=13h beeps here, with the registers changed for drawing, so
+;                they stay off (AH=0Eh: gfx_teletype). Kept: everything but DX.
 ; tty_advance:   one column on; after the last column, column 0 of the next row (B0E-5). The column
 ;                goes to 0 after the line feed, so a scroll sees the cell just written (B0E-15).
 ; tty_line_feed: one row down; below the last row the cursor stays on it and the page scrolls
@@ -127,7 +129,11 @@ tty_control:
         dec dl
         jmp .done
 .bel:   pusha
-        call beep
+        xor bx, bx
+        call text_seg           ; CF = 1: a graphics mode
+        jc .beep
+        mov bx, [bp+CALLER_FLAGS]
+.beep:  call beep
         popa
 .done:  clc
         ret

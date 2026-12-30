@@ -253,10 +253,14 @@ gfx_write_char:
 ; active page, drawn in colour BL as AH=09h with CX = 1 draws it; CR, LF, BS, BEL and the cursor
 ; as in a text mode (tty_control, tty_advance; below the last row the active page scrolls up,
 ; scroll_page_up). The VESA packed and direct colour modes: vesa_teletype (vga/gfx/vesa.inc).
+; BEL comes first: it draws nothing and keeps the cursor, and with no register changed yet the
+; caller's interrupts may be on while it sounds (beep, vga/hw/timer.inc).
 ; ---------------------------------------------------------------------------
 gfx_teletype:
         call gfx_mode
         jc int10_return
+        cmp byte [bp+CALLER_AL], 0x07
+        je gfx_bel
         test byte [cs:di+TM_FLAGS], TM_BANKED
         jnz vesa_teletype          ; a VESA packed or direct colour mode: vga/gfx/vesa.inc
         sub sp, GFX_SAVED
@@ -278,6 +282,11 @@ gfx_teletype:
 .cursor:
         call set_cursor         ; the BIOS data only: no hardware cursor in graphics
         jmp gfx_return
+
+gfx_bel:
+        mov bx, [bp+CALLER_FLAGS]
+        call beep
+        jmp int10_return
 
 ; ---------------------------------------------------------------------------
 ; AH=13h in the graphics modes (B13-1 to B13-7, B13-9): as in a text mode (i10_write_string), on
