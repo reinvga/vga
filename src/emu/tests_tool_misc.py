@@ -85,17 +85,24 @@ Tests
       VBESHOW, VGASHOW, EGASHOW and CGASHOW with /V, and VALIDATE and S3TESTS /V /G post,
       each on a locked card and with the S3 keys open: SR08 bits 3-0, CR38 and CR39 after
       the run as before it (issue #225: the /V register dump left them unlocked)
+  tool.common.caller_if
+      The /V hook (vdebug.inc) and VGALOG (file mode, /M, /T) enter the BIOS with interrupts off and the
+      caller's interrupt flag in the flags on the stack, and give the caller the BIOS's flags with its own
+      IF (issue #595); T= of /V is right for calls longer than a timer tick on a machine that loses
+      ticks while interrupts are off, short by a whole tick only where the log cannot tell
   tool.common.no_cr6f_read
       no tool reads CR6F on the Trio64V+ (VGAREGS and /V dumps show "--"; issue #267: on the STB
       Powergraph 64 a CR6F read leaves CR38 = CR39 = 10h until POST); on other models the dumps
       read it, and chipfind (NEXTNAME) on the Trio64V2 only
 """
 from __future__ import annotations
-import os, re, zlib
+import os, re, struct, subprocess, tempfile, zlib
 from typing import Any
 
+from unicorn import UC_HOOK_BLOCK
+from unicorn.x86_const import UC_X86_REG_EFLAGS
 from vgaemu import CHIPS, DOS_DATE, ComResult, DdcMonitor, Machine, chip_ids
-from testkit import Ctx, TOOL_SUMMARY, TestFn, check, ddc_edid, tool_summary
+from testkit import Ctx, TOOLS, TOOL_SUMMARY, TestFn, check, check_dbg, ddc_edid, need_nasm, tool_summary
 
 
 def t_dacdump(c: Ctx) -> str:
@@ -1026,6 +1033,186 @@ def t_tool_cr6f(c: Ctx) -> str:
                                   + (' and chipfind' if v2 else ''))
 
 
+# a BIOS for t_tool_if, at IF_SEG:0000: it tells the model its IF at entry and the flags in its IRET frame,
+# turns interrupts on when CL = 1 and the frame has IF set, as our ROM does, waits CH * IF_STEP timer
+# counts and returns with CF set
+IF_SEG, IF_STEP = 0x0800, 0x1000
+IF_BIOS = """
+bits 16
+        push bp
+        mov bp,sp
+        push ax
+        push cx
+        pushf
+        pop ax
+        out 0xE6,ax
+        mov ax,[bp+6]
+        out 0xE6,ax
+        test ah,2
+        jz .w
+        cmp cl,1
+        jne .w
+        sti
+.w:     out 0xE0,al
+        dec ch
+        jnz .w
+        cli
+        or byte [bp+6],1
+        pop cx
+        pop ax
+        pop bp
+        iret
+"""
+# a program with the /V log: the calls of IF_CALLS, each at its place in the timer tick
+IF_PROG = """
+bits 16
+cpu 486
+org 0x100
+%include "vdebug.mac"
+        mov ax,cs
+        add ax,0x1000
+        mov dx,name
+        call vinit
+        mov si,calls
+.l:     mov ax,[si+2]
+        out 0xE2,ax
+        mov cx,[si]
+        mov ax,0xF000
+        sti
+        cmp byte [si+4],0
+        jne .c
+        cli
+.c:     int 0x10
+        pushf
+        pop ax
+        out 0xE4,ax
+        sti
+        add si,5
+        cmp si,calls_end
+        jb .l
+        call vdone
+        mov ax,0x4C00
+        int 0x21
+name    db 'PROG.DBG',0
+calls:
+%include "calls.inc"
+calls_end:
+%include "vdebug.inc"
+"""
+# caller's IF, the BIOS turns interrupts on, IF_STEPs waited, place in the tick at the call, ticks T= misses
+IF_CALLS = ((1, 0, 10, 60000, 0),       # AH=06h of issue #595, below zero before
+            (1, 1, 17, 1000, 0),        # its EDID read
+            (1, 1, 33, 1000, 0),        # its BEL, two ticks
+            (0, 1, 10, 60000, 0),       # interrupts off: below zero, the tick added
+            (0, 1, 17, 1000, 0),        # the waiting tick seen early in its period
+            (0, 1, 24, 1000, 1))        # and not late in it: cannot be told from a short call
+
+
+class LostTicks(Machine):
+    """A Machine whose BIOS clock counts as on a PC: a timer tick waits (PIC IRR bit 0) while interrupts
+    are off, one at most, the others are lost. The model alone counts every tick at once. seen: the
+    flags t_tool_if's BIOS and callers report, (port, flags)."""
+
+    def __init__(self, rom: bytes) -> None:
+        self.last, self.counted, self.waiting = 0, 0, False
+        self.seen: list[tuple[int, int]] = []
+        super().__init__(rom)
+
+    def irq0(self, *_: Any) -> None:
+        """The timer interrupt: a new tick waits, and is counted when interrupts are on."""
+        now = self._ticks()
+        if now != self.last:
+            self.last, self.waiting = now, True
+        if self.waiting and self._reg(UC_X86_REG_EFLAGS) & 0x200:
+            self.counted, self.waiting = self.counted + 1, False
+
+    def _tread(self, uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+        self.irq0()
+        self.t += 40
+        self.irq0()
+        uc.mem_write(0x46C, struct.pack('<H', self.counted & 0xFFFF))
+
+    def _in(self, uc: Any, port: int, size: int, ud: Any) -> int:
+        self.irq0()
+        v = super()._in(uc, port, size, ud)
+        self.irq0()
+        return int(self.waiting) if port == 0x20 else v
+
+    def _out(self, uc: Any, port: int, size: int, val: int, ud: Any) -> None:
+        self.irq0()
+        if port == 0xE0:
+            self.t += IF_STEP
+        elif port == 0xE2:                              # on to this place in the tick
+            self.t += (val - (self.t - self.pit[0x40]['t0'])) % 0x10000
+        elif port in (0xE4, 0xE6):
+            self.seen.append((port, val))
+        else:
+            super()._out(uc, port, size, val, ud)
+        self.irq0()
+
+
+def if_flags(m: LostTicks, what: str, caller: int, traced: bool = False) -> None:
+    """The flags one call of t_tool_if reported: the BIOS's at entry and in its frame, the caller's after.
+    traced: VGALOG /T enters the BIOS with the trap flag set."""
+    check([p for p, _ in m.seen] == [0xE6, 0xE6, 0xE4], '%s: ports %s' % (what, ['%02X' % p for p, _ in m.seen]))
+    entry, frame, back = (f for _, f in m.seen)
+    check(entry & 0x300 == traced << 8, '%s: the BIOS entered with flags %04X, expected IF = 0, TF = %d' % (what, entry, traced))
+    check(frame & 0x300 == caller << 9, '%s: flags on the stack %04X, expected IF = %d, TF = 0' % (what, frame, caller))
+    check(back & 0x301 == caller << 9 | 1, '%s: returned flags %04X, expected CF = 1, IF = %d, TF = 0' % (what, back, caller))
+
+
+def t_tool_if(c: Ctx) -> str:
+    """The hooks that call the BIOS themselves enter it as INT 10h does: interrupts off, the caller's flags on
+    the stack, from which our ROM takes whether it may turn interrupts on (VBE-105, BEL). With the hooks' own
+    IF = 0 there, no run on a card tested those paths, and T= lost the timer ticks of a long call (issue
+    #595). A small BIOS (IF_BIOS) takes the ROM's place, so the check does not depend on what the ROM does."""
+    nasm = need_nasm()
+    with tempfile.TemporaryDirectory() as tmp:
+        def build(name: str, text: str) -> bytes:
+            src, out = os.path.join(tmp, name + '.asm'), os.path.join(tmp, name + '.bin')
+            open(src, 'w').write(text)
+            subprocess.run([nasm, '-f', 'bin', '-i' + tmp + os.sep, '-i' + os.path.join(TOOLS, 'common') + os.sep,
+                            '-o', out, src], check=True)
+            return open(out, 'rb').read()
+        open(os.path.join(tmp, 'calls.inc'), 'w').write(''.join(
+            ' db %d,%d\n dw %d\n db %d\n' % (on, steps, place, caller) for caller, on, steps, place, _ in IF_CALLS))
+        bios, prog = build('bios', IF_BIOS), build('prog', IF_PROG)
+
+    def machine() -> LostTicks:
+        m = LostTicks(c.rom)
+        m.post()
+        m.mu.mem_write(IF_SEG * 16, bios)
+        m.mu.mem_write(0x40, struct.pack('<HH', 0, IF_SEG))
+        m.last, m.waiting = m._ticks(), False
+        m.mu.hook_add(UC_HOOK_BLOCK, m.irq0)            # interrupts back on: a waiting tick is counted
+        return m
+
+    m = machine()
+    r = m.run_com(prog, name='PROG.COM')
+    check(r.exit == ('exit', 0), 'the /V program ended with %s' % (r.exit,))
+    times = [int(l.split('T=')[1]) for l in check_dbg(r.files.get('PROG.DBG'), 'PROG.DBG') if l.startswith('D:I10<')]
+    seen = m.seen
+    check(len(times) == len(IF_CALLS) and len(seen) == 3 * len(IF_CALLS), '/V: %d calls logged, %d flags' % (len(times), len(seen)))
+    for i, (caller, on, steps, place, lost) in enumerate(IF_CALLS):
+        what = '/V, call %d (IF = %d, %d counts)' % (i, caller, steps * IF_STEP)
+        m.seen = seen[3 * i:3 * i + 3]
+        if_flags(m, what, caller)
+        over = times[i] - (steps * IF_STEP - lost * 0x10000)
+        check(0 <= over < 500, '%s: T=%d, %d ticks lost expected' % (what, times[i], lost))
+    for mode in ('', '/M', '/T'):
+        m = machine()
+        r = m.run_com(c.tool('VGALOG.COM'), mode)
+        check(r.exit is not None and r.exit[0] == 'tsr', 'VGALOG %s did not stay resident: %s' % (mode, r.exit))
+        for caller in (1, 0):
+            m.seen = []
+            # STI or CLI; MOV AX,0003h; MOV CX,0101h; INT 10h; PUSHF; POP AX; OUT E4h,AX
+            m.mu.mem_write(0x7D00, (b'\xFB' if caller else b'\xFA') + bytes.fromhex('b80300b90101cd109c58e7e4f4'))
+            m.mu.ctl_remove_cache(0x7D00, 0x7D10)
+            m._start(0, 0x7D00, 0x7D0D, Machine.call_limit)
+            if_flags(m, 'VGALOG %s, IF = %d' % (mode, caller), caller, mode == '/T')
+    return '/V: %d calls, T= %s; VGALOG in 3 modes' % (len(times), ' '.join(map(str, times)))
+
+
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.dacdump.run', t_dacdump, 'tools card cleanroom clean'),
@@ -1042,5 +1229,6 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.runtests_bat', t_runtests_bat, 'tools card cleanroom clean'),
     ('tool.common.summary', t_tool_summary, 'tools cleanroom clean'),
     ('tool.common.locks_kept', t_tool_locks, 'tools s3 emu cleanroom clean'),
+    ('tool.common.caller_if', t_tool_if, 'tools emu cleanroom clean'),
     ('tool.common.no_cr6f_read', t_tool_cr6f, 'tools s3 emu cleanroom clean'),
 ]

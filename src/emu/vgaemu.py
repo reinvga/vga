@@ -1328,6 +1328,9 @@ class Machine:
         if n == 0xF1:                                   # the DOS stub behind the INT 21h vector
             if self.com is not None:
                 self._dos(uc, ah)
+            # the stub returns with RETF 2 (the result flags): the caller's interrupt flag, as DOS gives it back
+            fl = struct.unpack('<H', uc.mem_read(self._reg(UC_X86_REG_SS) * 16 + (self._reg(UC_X86_REG_SP) + 4 & 0xFFFF), 2))[0]
+            uc.reg_write(UC_X86_REG_EFLAGS, self._reg(UC_X86_REG_EFLAGS) & ~0x200 | fl & 0x200)
             return
         if self.com is not None:
             if n == 0x20:

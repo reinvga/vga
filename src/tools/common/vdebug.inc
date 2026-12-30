@@ -25,7 +25,12 @@
 ;                                     part written before a flush was missing)
 ;   D:I10> AX= BX= CX= DX= SI= DI= BP= DS= ES= FL=    INT 10h call, before (I10>2 = nested call)
 ;   D:I10< AX= BX= CX= DX= SI= DI= BP= DS= ES= FL= T= after; T = duration in PIT counts (decimal,
-;                                     1 count = 0.838 us)
+;                                     1 count = 0.838 us). It can be short by whole ticks (65536):
+;                                     the timer keeps one tick waiting while interrupts are off, so
+;                                     a call that keeps them off over two ticks or more loses the
+;                                     others, and with the caller's interrupts off too the waiting
+;                                     one is missed late in its period, unless T would be below zero
+;                                     (issue #595; before that also with the caller's interrupts on)
 ;   D:REG MISC= FEAT=, SR00:, SR20: to SR60: (Aurora64V+), GR00:, CRxx:,
 ;         AR00:, DAC:, BDA49:, BDA84:   register dump
 ;   D:FRM n=  c c c ...               PIT counts per frame of a refresh measurement (decimal)
@@ -1082,8 +1087,11 @@ vi10:   cmp byte [cs:vquiet],0
         mov [cs:vt0],eax
         push dword [cs:vt0]             ; nested INT 10h calls (the BIOS calls itself) overwrite
         push word [cs:vi_f]             ; the globals: keep start time and caller flags on the stack
+        push word [cs:vi_f]             ; the BIOS's IRET frame, as a real INT makes it: the caller's
+        push cs                         ; flags, whose IF tells the BIOS whether it may turn interrupts
+        push word .ret                  ; on (issue #595), and the BIOS entered with IF=0
         mov ax,[cs:vi_f]
-        and ax,0xFDFF                   ; enter the BIOS with IF=0, like a real INT
+        and ax,0xFDFF
         push ax
         mov eax,[cs:vi_eax]
         mov ebx,[cs:vi_eax+4]
@@ -1095,9 +1103,9 @@ vi10:   cmp byte [cs:vquiet],0
         mov es,[cs:vi_es]
         mov ds,[cs:vi_ds]
         popf
-        pushf
-        call far [cs:vold10]
-        pushf
+        jmp far [cs:vold10]
+.ret:   cli                             ; back with the caller's IF: a waiting tick is counted by now; off
+        pushf                           ; again before the globals and vtnow
         pop word [cs:vo_f]
         mov [cs:vo_eax],eax
         mov [cs:vo_eax+4],ebx
@@ -1118,7 +1126,9 @@ vi10:   cmp byte [cs:vquiet],0
         pop dword [cs:vt0]
         call vtnow
         sub eax,[cs:vt0]
-        mov [cs:vt0],eax
+        jns .tp
+        add eax,0x10000                 ; below zero: a tick the BIOS clock has not counted (T=, header)
+.tp:    mov [cs:vt0],eax
         VS 'D:I10<'
         cmp byte [cs:vdepth],1
         je .d2
