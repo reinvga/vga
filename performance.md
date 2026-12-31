@@ -495,6 +495,18 @@ in the four score modes (640x480x8, 800x600x8, 800x600x16, 1024x768x8), raw fram
 baseline; higher is faster. The logs, with the rate of every step, are in
 [bench/results/wrench](bench/results/wrench/), each with its board, ROM and run.
 
+The desktop the runs were started from was not the same for all. WRENCH sets its own modes for the timed steps, so
+it should matter little: the DSP-3364P from 1024x768x8 and the VI-941B from 800x600x16 were equally fast at the same
+memory clock (median ratio 1.00, below). Our logs give the mode, and for the refresh rate only "the driver's default":
+
+| Runs | Desktop at the start |
+| --- | --- |
+| The boards' own BIOSes (dirty side) | 800x600x16 at 60 Hz (owner, 31 December 2026); for the Hercules, STOCK.txt says 800x600x8 |
+| Ours, 21 December 2026: `765_1` to `765_3` | 800x600x16 |
+| Ours, 21 December 2026: `765_4` to `765_13`, `764_1`, `764_2` | 640x480x16 |
+| Ours, 31 December 2026: STB, Hercules, VI-941B | 800x600x16 |
+| Ours, 31 December 2026: VI-940, DSP-3364P | 1024x768x8 |
+
 Runs of 21 December 2026, WRENCH 1.3.0 with no switches (GDI and DirectDraw, 3 passes), on the test
 machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
 
