@@ -477,7 +477,7 @@ def t_nextname(c: Ctx) -> str:
     A PCI subsystem ID (register 2Ch) whose vendor is not 0, FFFFh or 5333h adds the folder <vendor><ID> and
     starts the name with <ID>_, with its own numbers; the other runs here read it as 0.
     On the Trio64V2 model with PCI device 8900h (the 86C755) chipfind names the Trio64V2/DX and the code
-    is 755. /R, RUNTESTS' gate (#502), names the same with our ROM; with our build line gone or no AA55
+    is 755. With no chip found the folder is RESULTS\\UNKNOWN. /R, RUNTESTS' gate (#502), names the same with our ROM; with our build line gone or no AA55
     at C000:0000 it ends with exit 2, no ZIPNAME.BAT and no folder, where NEXTNAME without /R names the archive."""
     com = c.tool('NEXTNAME.COM')
     code, ids = chip_code(), '%02X_%02X_%02X' % chip_ids()[:3]
@@ -543,6 +543,15 @@ def t_nextname(c: Ctx) -> str:
               '/R, %s: exit %s, ZIPNAME.BAT %r, stdout %r; expected exit 2 and none' % (what, r.exit, bat, out))
         r, bat = run([], patch=patch)
         check(r.exit == ('exit', 0) and bat is not None, 'no /R, %s: exit %s, ZIPNAME.BAT %r' % (what, r.exit, bat))
+    dev = CHIPS[Machine.chip]['dev']
+    CHIPS[Machine.chip]['dev'] = 0x1234     # a PCI device ID chipfind does not search: no chip
+    try:
+        r, bat = run(['RESULTS\\NONE\\005.ZIP'])
+    finally:
+        CHIPS[Machine.chip]['dev'] = dev
+    out = bytes(r.stdout).decode('latin1')
+    check(r.exit == ('exit', 0) and bat == 'set ZIPNAME=RESULTS\\UNKNOWN\\001.ZIP\r\n' and ', code UNKNOWN\r\n' in out,
+          'no chip: exit %s, ZIPNAME.BAT %r, stdout %r' % (r.exit, bat, out))
     h = c.machine().run_com(com, '/H', name='NEXTNAME.COM')
     check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'NEXTNAME '), '/H ended with %s' % (h.exit,))
     if Machine.chip == 'v2':

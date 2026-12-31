@@ -84,7 +84,7 @@ gates; WRENCH.EXE is in the tools artifact.
 The results go to `wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log` next to the EXE, for example
 `wresults\765_54\88_11_54\001.log`: the folders and the numbering of RUNTESTS' archives in `RESULTS`
 ([tools.md](../../../tools.md), "NEXTNAME"), with the extra folder and prefix for a card whose PCI subsystem ID
-names its maker (`wresults\775_06\89_01_06\10B41234\1234_001.log`) and `wresults\NONE` when no chip is found.
+names its maker (`wresults\775_06\89_01_06\10B41234\1234_001.log`) and `wresults\UNKNOWN` when no chip is found.
 The folders are created when missing, and the number is one plus the highest in the folder; at 999 WRENCH stops
 with a message before any test. Until 31 December 2026 the logs were `wroutput\<chip>_<counter>.log`; those do
 not count. The PCI revision and subsystem ID come from Windows, CR2D-CR2F (and CR6F bit 0 on the Trio64V2, for

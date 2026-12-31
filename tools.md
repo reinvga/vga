@@ -1024,7 +1024,7 @@ the card, found as S3TESTS finds it ([src/tools/common/chip.inc](src/tools/commo
 | `732`, `767` | Trio32, Trio64UV+ |
 | `3D`, `3D2X` | Trio3D, Trio3D/2X |
 | `M65`, `325` | Aurora64V+, ViRGE |
-| `NONE` | no chip found |
+| `UNKNOWN` | no chip found (PROFILER writes `chip=NONE`) |
 
 CR2F 20h and 02h are what our cards read (card runs of 25 November 2026), as in S3TESTS's MCLK
 board policy; the codes have at most four characters.
@@ -1058,7 +1058,7 @@ Our cards, none with a maker's subsystem ID:
 The VI-940 and the VI-941B read the same in all of these registers, so they share a folder; the memory size
 tells their runs apart (`mem.kb` in `PROFILE.TXT`). On the Trio64 the PCI revision is always 00h, so there only
 CR2F tells one kind of chip from another. When no chip is found there is nothing to read and the folder is
-`RESULTS\NONE`.
+`RESULTS\UNKNOWN`.
 
 Only names of exactly three digits and `.ZIP` count. The older forms do not: `RESULTS\764P_004.ZIP` and
 `RESULTS\764P\02\004.ZIP`, both until 31 December 2026, are `RESULTS\764P_00\88_11_02\004.ZIP` in the form of
