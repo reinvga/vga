@@ -7,9 +7,10 @@
 ; Routines: chip_screen_wait (the wait after a screen off), chip_mode_prepare (that wait, load_engine,
 ; load_dclk), chip_mode_ext (hooks of vga/hooks.inc);
 ; the tables mode_vga_cr, mode_vga_sr, mode_enh_cr, mode_enh_sr. No mode set writes the Trio64V+ streams FIFO register MM81EC: POST does
-; (post_streams in s3-trio64/post/s3state.inc; issue #372). CR66 is written by a VGA mode set on the
-; Trio64V+ alone, bit 0 (load_engine; MODE-163, VP-REG-1, issue #500): MODE-177 lists CR66 among the
-; registers no mode set writes, except that bit in a VGA mode set there.
+; (post_streams in s3-trio64/post/s3state.inc; issue #372). A mode set writes CR66 on the Trio64V+ image
+; alone, all in load_engine: bit 0 off in a VGA mode (MODE-163, VP-REG-1, issue #500), and bits 7 and 3,
+; the PCI disconnects, on in the packed and direct colour modes and off in the others (owner decision on
+; MQ-20, issue #501; it departs from MODE-177, which lists CR66 among the registers no mode set writes).
 
 ; chip_screen_wait: wait until a screen off is in effect, right after SR01 bit 5 = 1 and before the
 ; engine, the clocks and the display FIFO change: a mode set (chip_mode_prepare), a state restore
@@ -56,8 +57,9 @@ chip_mode_prepare:
 ;              but on the Hercules Terminator 64 a CR66 bit 0 = 1 that a display driver left
 ;              kept acting after a 4AE8h = 0000h, and the VGA mode had wrong colours (MODE-163,
 ;              VP-REG-1; issue #500). Here, in the engine step before MISC, so a driver's
-;              put-back at this step (issue #220) comes before the mode's registers. The packed
-;              modes leave CR66 as found (MODE-132 asks nothing of it there; MQ-20, issue #501)
+;              put-back at this step (issue #220) comes before the mode's registers
+; Both: on the Trio64V+ (HAS_PCI_DISC) the PCI disconnects follow the mode, CR66 bits 7 and 3 = 1 in
+; the packed and direct colour modes, 0 in the others (pci_disconnects, s3-trio64/765/pcidisc.inc)
 ; In: DS = 0040h, the S3 registers unlocked. Clobbers: AX, BL, CX, DX, DI.
 load_engine:
         call current_mode_row
@@ -70,10 +72,18 @@ load_engine:
         jne .vga
         inc ax                  ; 0001h: enhanced mode (MODE-132)
         out dx, ax
+%if HAS_PCI_DISC
+        jmp pci_disconnects     ; AL = 01h: on
+%else
         ret
+%endif
 .vga:   out dx, ax              ; 0000h: VGA (MODE-146)
 %if HAS_CR66_ENH
         MOD_CR 0x66, 0x01, 0x00 ; CR66 bit 0 = 0 as well (MODE-163, VP-REG-1)
+%endif
+%if HAS_PCI_DISC
+        xor al, al              ; off
+        call pci_disconnects
 %endif
         jmp engine_close        ; MODE-149 (s3-trio64/hw/engine.inc)
 

@@ -136,9 +136,9 @@ post_wake:
 ; Trio64V+ rows of spec A are built into the 86c765.vbi image (its profile's HAS_x), which never
 ; reads CR6F for LPB mode either (on both of our V+ boards a CR6F read leaves CR38 = CR39 = 10h
 ; until the next POST, issue #267). Only in an image with a capability that asks (HAS_DDC_SERIAL,
-; HAS_STREAMS, HAS_FC_LPB). Clobbers: AX.
+; HAS_STREAMS, HAS_FC_LPB, HAS_PCI_DISC). Clobbers: AX.
 ; ---------------------------------------------------------------------------
-%if HAS_DDC_SERIAL || HAS_STREAMS || HAS_FC_LPB
+%if HAS_DDC_SERIAL || HAS_STREAMS || HAS_FC_LPB || HAS_PCI_DISC
 ext_chip_match:
         mov al, 0x30
         call cr_get

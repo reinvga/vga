@@ -18,7 +18,8 @@
 ;     what this ROM wrote (project choice).
 ; Not in it: the S3 keys SR08, CR38, CR39 (a save and a restore leave them as found, as every
 ; call does, CONV-8), the hardware cursor (CR45-CR4F: reading CR45 moves the cursor's stack
-; pointer, T32/64 CR45, so the save would change the state; this ROM never uses the cursor),
+; pointer, T32/64 CR45, so the save would change the state; this ROM never uses the cursor), CR66 (the
+; restore sets its PCI disconnect bits from the 4AE8h value, as a mode set does; pci_disconnects),
 ; the PLL and memory clock registers POST sets once (SR10, SR11, SR14), and the graphics engine's
 ; drawing registers.
 ;
@@ -68,6 +69,9 @@ s3_regs_restore:
 .idle:  mov dx, S3_ADV_FUNC
         movzx ax, byte [es:di+S3_STATE_REGS]    ; 4AE8h follows the list in the block
         out dx, ax
+%if HAS_PCI_DISC
+        call pci_disconnects    ; CR66 bits 7 and 3 as the restored mode has them (issue #501)
+%endif
         call s3_list_load       ; CR40 as saved among them
         mov al, 0x15            ; the clock of SR12, SR13 in (MODE-121, REG-1)
         call sr_get

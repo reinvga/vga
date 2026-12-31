@@ -15,6 +15,8 @@
 ;                    POST-36e's Trio64V+ exception, decision SRD-LPB, issue #504)
 ;   HAS_CR66_ENH     a VGA mode set clears CR66 bit 0 (EN ENH) as well as 4AE8h bit 0 (MODE-163,
 ;                    VP-REG-1; s3-trio64/mode/s3regs.inc load_engine)
+;   HAS_PCI_DISC     PCI disconnects (CR66 bits 7 and 3) on in the packed and direct colour modes and
+;                    off in the others (VP-REG-2, REG-2, MQ-20; s3-trio64/765/pcidisc.inc, issue #501)
 ; Values:
 ;   CHIP_CR30, CHIP_CR2E, CHIP_CR2F_MASK, CHIP_CR2F_BITS   the chip's IDs (ext_chip_match)
 ;   VGA_CR54         CR54 in the VGA modes (s3-trio64/mode/s3regs.inc)
@@ -27,6 +29,7 @@ CAPABILITY HAS_STREAMS
 CAPABILITY HAS_FIFO_M_MCLK
 CAPABILITY HAS_FC_LPB
 CAPABILITY HAS_CR66_ENH
+CAPABILITY HAS_PCI_DISC
 VALUE CHIP_CR30
 VALUE CHIP_CR2E
 VALUE CHIP_CR2F_MASK
