@@ -40,8 +40,8 @@
 ;   DCLK 108.409 MHz (M 104 N 5 R 1), / 2 by SR15 bit 4: 64.22 kHz, 60.25 Hz; HT 211, active 160, sync 166-180, blank 160-209 character clocks
 ;   memory 1310720 bytes (needs 2 MB), refresh 1 a line, FIFO M 5 (1 MB: 5)
 ; 108h: 80x60 chars, 8x8 cells, text; AH=00h 46h
-;   timing DMT: 25.175 MHz, H 640/16/96/48 -, V 480/10/2/33 -
-;   VGA clock 25.175 MHz: 31.47 kHz, 59.94 Hz; HT 100, active 80, sync 82-94, blank 80-98 character clocks
+;   timing TEXT80: 25.175 MHz, H 640/40/96/24 -, V 480/10/2/33 -
+;   VGA clock 25.175 MHz: 31.47 kHz, 59.94 Hz; HT 100, active 80, sync 85-97, blank 80-98 character clocks
 ;   memory 9600 bytes (fits 1 MB), refresh 3 a line, FIFO M 31 (1 MB: 31)
 ; 109h: 132x25 chars, 8x16 cells, text; AH=00h 47h
 ;   timing TEXT132: 39.268 MHz, H 1056/24/96/64 -, V 400/6/2/24 +
