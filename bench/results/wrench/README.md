@@ -12,8 +12,11 @@ The latest complete run of a board, in the folder WRENCH gives it,
 
 | Log | Board | ROM (CRC-32) | MCLK | WRENCH | GDI | DirectDraw | ERRORS |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| [764p_00/88_11_02/001](764p_00/88_11_02/001.log) | ECS VI-941B (2 MB) | 1.0.29-00966006 (4b9df88f) | 51.90 MHz | 1.4.1-28f62c6f | 265.73 | 210.54 | 0 |
 | [765_40/88_11_41/003](765_40/88_11_41/003.log) | STB Powergraph 64 (1 MB) | 1.0.30-cac8a5f9 (596d7fb1) | 50.51 MHz | 1.4.0-4a34d3ae | 295.55 | 243.74 | 0 |
 | [765_54/88_11_54/005](765_54/88_11_54/005.log) | Hercules Terminator 64 (2 MB) | 1.0.29-00966006 (2e29c1ad) | 50.51 MHz | 1.4.1-28f62c6f | 323.33 | 261.55 | 1 (#539) |
+
+The VI-940 and the VI-941B share the folder `764p_00/88_11_02`: the ROM's CRC-32 tells them apart here too.
 
 ## 21 December 2026
 
@@ -41,4 +44,4 @@ All of 21 December 2026, WRENCH 1.3.0, no switches (GDI and DirectDraw, 3 passes
 | [764_2](764_2.log) | ExpertColor DSP-3364P (86C764-X, 2 MB) | 1.0.13-84eb2f5d (b637a1a6) | 69.80 MHz | | complete, ERRORS 0 |
 
 The memory clock is the one S3MCLK or PROFILER read in a RUNTESTS run of the same ROM (`765_041`, `764p_044`,
-`764x_015`, `765_40/88_11_41/086.zip`, `765_54/88_11_54/086.zip`).
+`764x_015`, `764p_00/88_11_02/048.zip`, `765_40/88_11_41/086.zip`, `765_54/88_11_54/086.zip`).

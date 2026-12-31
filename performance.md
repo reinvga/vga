@@ -519,6 +519,15 @@ are on the share, `/srv/dosshare/rein/wresults/765_40/88_11_41/001.log` to `003.
 | `2026-12-31/765_2` | 297.17 | 240.32 | 0 |
 | `2026-12-31/765_3` | 295.55 | 243.74 | 0 |
 
+Run of 31 December 2026 on the ECS VI-941B, ROM 1.0.29 at 51.90 MHz, WRENCH 1.4.1, no switches, same machine:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764p_00/88_11_02/001](bench/results/wrench/764p_00/88_11_02/001.log) | 265.73 | 210.54 | 0 |
+
+- 1.0.29 is as fast as 1.0.13 on the VI-941B: over the 207 timed steps it shares with `764_1`, it is 0.5 % slower
+  at the median (GDI 0.4 %, DirectDraw 0.6 %). The scores are 6 % (GDI) and 5 % (DirectDraw) higher, from a
+  few outlying steps; the desktop differed too (800x600x16, 640x480x16 on 21 December).
 - 1.0.30 is as fast as 1.0.13 on the STB: over the 153 timed steps all the runs share, each 1.0.30 run is
   within 0.6 % of `765_13` at the median. Two DirectDraw steps at 640x480x8 are about 10 % slower in all
   three runs, D1 tile fill (8.0 against 7.2 ms) and D2 stretch 256x256 (3.4 against 3.0 ms); the cause is
@@ -529,8 +538,8 @@ are on the share, `/srv/dosshare/rein/wresults/765_40/88_11_41/001.log` to `003.
   with a few outliers, the vsync-bound DirectDraw COLORFILL steps and 800x600x16 SetPixel (#532).
   So between single runs a score difference of up to about 6 % GDI or 17 % DirectDraw is noise.
 - ERRORS: the lost screen-to-screen copies of #539, on the STB one run in four on 1.0.13 and one in
-  three on 1.0.30, and one in two on the Trio64 boards so far.
-- Over the 207 timed steps both 764 runs share, the DSP-3364P is 7 % faster than the VI-941B at the
+  three on 1.0.30, and one in three on the Trio64 boards so far (`764_1`).
+- Over the 207 timed steps both 764 runs of 21 December share, the DSP-3364P is 7 % faster than the VI-941B at the
   median (GDI 5 %, DirectDraw 16 %) at a memory clock 34 % higher.
 - The Hercules' own BIOS, by the dirty side's run of WRENCH 0.7.0 with a desktop of 800x600x8 (decision WR-2,
   [STOCK.txt](fact-base/s3/results/490-WRENCH/765-HERC-STOCK/STOCK.txt)): GDI 323.40, DirectDraw
