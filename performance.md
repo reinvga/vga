@@ -532,6 +532,21 @@ the board's 69.80 MHz ([README](bench/results/wrench/README.md)), WRENCH 1.4.1, 
 | --- | --- | --- | --- |
 | [764x_00/88_11_20/001](bench/results/wrench/764x_00/88_11_20/001.log) | 272.26 | 194.23 | 0 |
 
+Run of 31 December 2026 on the ECS VI-940 (1 MB), its first with our ROM: 1.0.31 with the display FIFO M of PR #616, at
+55.48 MHz, WRENCH 1.4.1, no switches, same machine:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764p_00/88_11_02/002](bench/results/wrench/764p_00/88_11_02/002.log) | 211.84 | 194.68 | 0 |
+
+- The VI-940 is the slowest of the test boards. Over the 184 timed steps it shares with the VI-941B
+  (`764p_00/88_11_02/001`) they take 19 % longer at the median: 6 % at 640x480x8, 16 % at 800x600x8, 30 % at
+  1024x768x8 and 78 % at 800x600x16, more the more bandwidth the picture takes. Expected with 1 MB: the
+  Trio64's memory data bus is then 32 bits, not 64 (T32/64, the PD pins). The scores of a 1 MB board also cover fewer
+  DirectDraw steps, so they do not compare directly with those of a 2 MB board.
+- Whether the lower FIFO M of PR #616 costs the VI-940 drawing speed is not known: there is no WRENCH run of the board with
+  the M of 1.0.30. Its own BIOS scored 241.07 and 226.23 on WRENCH 0.9.0 (below); the scores here are 12 % and 14 % lower,
+  but the WRENCH versions differ.
 - At the same memory clock the DSP-3364P is as fast as the VI-941B: over the 207 timed steps the median ratio
   to `764p_00/88_11_02/001` is 1.00. Against its own run at 69.80 MHz (`764_2`) the steps take 9 % longer at the
   median (GDI 6 %, DirectDraw 17 %), and large screen-to-screen copies and fills 1.4 to 1.9 times as long.
