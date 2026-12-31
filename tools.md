@@ -860,7 +860,9 @@ per-board DRAM timing of POST-18 for floating or too short straps (decision CR68
 the ECS VI-941B's has, `0000` ([getting-started.md](getting-started.md), "Workaround for a rare
 hardware issue"; [bios.md](bios.md), "A ROM for one card"), and
 `build.s3.trio64.sra7=on|off`, SRA bit 7 on or off in place of the default (on, POST-20): off, a departure from POST-20, for a card with glitches above 55 MHz (no bench profile
-has it; [bios.md](bios.md), "A ROM for one card").
+has it; [bios.md](bios.md), "A ROM for one card"), and `build.s3.trio64.fifo_m.<mode>h=M`, one line a mode
+(`build.s3.trio64.fifo_m.114h=3`), the display FIFO M of that VESA mode in place of the computed one (Trio64
+only; the VI-940's and VI-941B's profiles have it; same section).
 
 ### VGALOG
 

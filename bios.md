@@ -139,6 +139,31 @@ is four binary digits, always written out:
 Choose it from the DRAM's data sheet (tRP, tRAS, tRC) at the clock you build, or use `0000`, the
 slowest. The profile's `s3.trio64.cr68` line is only the strap as read; it never turns this on.
 
+**The display FIFO M** (CR54 bits 7-3) is how many memory cycles the CPU and the graphics engine get
+before the display FIFO is filled again: too high and the picture streaks under load, lower and drawing
+is slower. The ROM computes it for each mode from the memory clock (MODE-137). A profile can give its own,
+one line a mode, with no make option:
+
+```
+build.s3.trio64.fifo_m.113h=3
+build.s3.trio64.fifo_m.114h=3
+```
+
+The number is the VESA mode in hex with an `h`, the value M in decimal, 0 to 31, used with every memory
+size. The other modes keep the computed M. It works in the packed and direct colour modes of the Trio64
+image (100h, 101h, 103h, 105h, 107h, 10Dh-117h); the Trio64V+ has one M for all modes (MODE-153), so its
+build refuses the key. Windows 98 sets 800x600 in 16 bits through one of these modes and keeps the M. This
+is a project choice, below MODE-137's M, for a board that streaks at the computed one. It is not the M of
+the memory clock's PLL (SR11).
+
+**Project decision (owner, 31 December 2026):** the ECS VI-940 and VI-941B profiles take their M from
+12.3 MCLKs for a memory cycle, in place of the 9 of MODE-137: M = floor(F x MCLK / (12.3 x P x B)) - 1. 9 is
+the data book's slowest entry cycle; 12.3 is what S3TESTS' column fill measures for a page open on both
+boards, whose DRAM timing is the slow one (CR68 bits 3-0 = 0000). It may include time of the graphics
+engine itself. Both boards streaked in MPEG playback under Windows 98 at MODE-137's M (ROM 1.0.30) and are
+clean in all modes with these values. The other images keep MODE-137's M. The values belong to the
+profile's `build.mclk`: work them out again when you change it.
+
 ### Bench boards
 
 `make bench-roms` builds `build/bench/rom/<board>.vbi` from each test card's profile,

@@ -230,7 +230,11 @@ What the cards showed that the data book and the emulators do not; each comes wi
   bound's M = 6 and at 5 (issue #305). Those runs were at 54.89 MHz, and up to ROM 0.9.22 114h took
   M = 2 and 111h M = 4 with 1 MB, below the bound (issues #284, #305, #366). From 0.9.23 the default
   MCLK is 50.11 MHz, as on the Trio64V+ for issue #378, and every mode and memory size takes
-  MODE-137's bound, with no exception (owner, 13 December 2026).
+  MODE-137's bound, with no exception (owner, 13 December 2026). A board profile may give its own M
+  (`build.s3.trio64.fifo_m.<mode>h`): the VI-940 (55.48 MHz) and the VI-941B (51.90 MHz) streaked in
+  MPEG playback at the bound with ROM 1.0.30 and are clean at floor(F x MCLK / (12.3 x P x B)) - 1.
+  Project decision (owner, 31 December 2026): these two profiles count 12.3 MCLKs a memory cycle, S3TESTS'
+  column fill on both boards, not MODE-137's 9; every other image keeps MODE-137.
   The 86c765 images write one value in every mode, VGA and VESA, with every memory size:
   CR54 = 30h, M = 6 MCLKs in the Trio64V+'s units (CR54 bit 2 the sixth bit, db018 CR54, 7.5;
   MODE-153, decision VP-FIFO-2; issue #364), the value both V+ boards read with their own BIOSes.

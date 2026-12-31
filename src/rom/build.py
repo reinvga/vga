@@ -79,6 +79,13 @@ that shows graphical glitches above 55 MHz (getting-started.md, "The 2-MCLK writ
 the bit on the bench (issue #467); off departs from POST-20. The release images keep the default. --sra7 given as well replaces the profile's key;
 --sra7 auto is the default.
 
+`build.s3.trio64.fifo_m.<mode>h=M` in the --board profile, one line a mode (`build.s3.trio64.fifo_m.114h=3`),
+gives that VESA mode's display FIFO M (CR54 bits 7-3, 0 to 31) in place of MODE-137's bound, with every
+memory size: a project choice for a board that streaks at the bound, or a bench test. It is not the M of
+the MCLK PLL. The other modes keep the bound. Packed and direct colour modes of the Trio64 image only: the
+Trio64V+ has one M in all modes (MODE-153). A value above the bound departs from MODE-137, and S3TESTS
+reports it.
+
 `build.rom.kb=32|64` in the --board profile is the size in KB of the board's ROM chip, and so of the
 file: 64 (the default) the image twice, 32 once. --pad given as well replaces it.
 
@@ -114,7 +121,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.30"
+VERSION = "1.0.31"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -346,6 +353,7 @@ def main() -> None:
     if not args.out:
         ap.error("-o/--out is required")
     skip_ok = board_args(args) if args.board else False
+    fifo_m: dict[int, int] = args.fifo_m if args.board else {}
     if args.pad is None:
         args.pad = PAD_KB
     if args.pad < IMAGE_SIZE // 1024 or args.pad % (IMAGE_SIZE // 1024):
@@ -385,7 +393,7 @@ def main() -> None:
         font_bytes = sum(os.path.getsize(os.path.join(args.fonts, n)) for n in FONT_FILES)
         os.makedirs(os.path.join(td, "s3-trio64", "vbe"))
         with open(os.path.join(td, vesaparm.OUT[1]), "w") as f:     # the FIFO M is the S3 registers'
-            f.write(vesaparm.generate(vgaparm.VGAREF, mhz, profile.has("HAS_FIFO_M_MCLK"))[1])
+            f.write(vesaparm.generate(vgaparm.VGAREF, mhz, profile.has("HAS_FIFO_M_MCLK"), fifo_m)[1])
         listing = ["-l", os.path.abspath(args.listing)] if args.listing else []
         for path in (args.listing, args.map):
             if path:
@@ -444,6 +452,9 @@ def main() -> None:
     print("build.py: MCLK %.2f MHz (asked %g), SR10 = %02Xh, SR11 = %02Xh, SRA bit 7 = %d%s, FIFO M for it"
           % (mhz, args.mclk, sr10, sr11, sra_value(args.sra7) >> 7,
              " (--sra7 %s, not the default)" % args.sra7 if args.sra7 in ("on", "off") else ""))
+    if fifo_m:
+        print("build.py: FIFO M from the profile, not MODE-137's: %s"
+              % ", ".join("%03Xh %d" % n for n in sorted(fifo_m.items())))
     if args.hardcode_cr68 is not None:
         print("build.py: POST writes CR68 bits 3-0 = %sb, bits 7-4 as strapped (POST-18)"
               % format(args.hardcode_cr68, "04b"))
@@ -465,6 +476,32 @@ def cr68_defines(args: argparse.Namespace) -> list[str]:
     return [] if args.hardcode_cr68 is None else ["-DBOARD_CR68=0x%02X" % args.hardcode_cr68]
 
 
+FIFO_M_KEY = "build.s3.trio64.fifo_m."
+
+
+def fifo_m_keys(path: str, chip: str, values: dict[str, str]) -> dict[int, int]:
+    """The profile's display FIFO M by VESA mode number, from its build.s3.trio64.fifo_m.<mode>h=M lines."""
+    lines = {k: v for k, v in values.items() if k.startswith(FIFO_M_KEY)}
+    if not lines:
+        return {}
+    if chips.load(chip).has("HAS_FIFO_M_MCLK"):
+        die("%s: %s<mode>h is for the Trio64 image; the %s image has one FIFO M in every mode (MODE-153)"
+            % (path, FIFO_M_KEY, chip))
+    allowed = vesaparm.fifo_modes(vgaparm.VGAREF)
+    out: dict[int, int] = {}
+    for key, value in lines.items():
+        mode = re.fullmatch(r"([0-9A-Fa-f]{3})h", key[len(FIFO_M_KEY):])
+        if not mode or int(mode[1], 16) not in allowed:
+            die("%s: %s: expected one of the modes %s" % (path, key, " ".join("%03Xh" % n for n in allowed)))
+        if not re.fullmatch(r"[0-9]{1,2}", value) or int(value) > 31:
+            die("%s: %s=%s is not a FIFO M, 0 to 31" % (path, key, value))
+        number = int(mode[1], 16)
+        if number in out:
+            die("%s: %s: mode %03Xh is given twice" % (path, key, number))
+        out[number] = int(value)
+    return out
+
+
 def board_args(args: argparse.Namespace) -> bool:
     """--board: the chip, the CR68 write (build.s3.trio64.hardcode_cr68 unless --hardcode-cr68 is given), SRA
     bit 7 (build.s3.trio64.sra7
@@ -477,6 +514,7 @@ def board_args(args: argparse.Namespace) -> bool:
     if args.hardcode_cr68 is None:
         args.hardcode_cr68 = prof.hardcode_cr68
     args.sra7 = args.sra7 or prof.sra7
+    args.fifo_m = prof.fifo_m
     if args.pad is None:
         args.pad = prof.rom_kb
     if args.mclk is None:
@@ -501,6 +539,7 @@ class Board(NamedTuple):
     hardcode_cr68: int | None   # build.s3.trio64.hardcode_cr68=BITS: POST writes CR68 bits 3-0 (POST-18)
     sra7: str | None        # build.s3.trio64.sra7=on|off: SRA bit 7 on or off in place of SRA7_DEFAULT (issue #467)
     rom_kb: int             # build.rom.kb=32|64: the board's ROM chip, the file size in KB; PAD_KB without it
+    fifo_m: dict[int, int]  # build.s3.trio64.fifo_m.<mode>h=M: the display FIFO M by VESA mode, else MODE-137's
 
 
 # the keys of a format 2 profile (or one with no format line) and their format 3 names: the chip
@@ -537,14 +576,16 @@ def board(path: str) -> Board:
     kb = values.get("build.rom.kb", str(PAD_KB))
     if kb not in ROM_KB:
         die("%s: build.rom.kb=%s, expected one of %s" % (path, kb, ", ".join(ROM_KB)))
+    fifo_m = fifo_m_keys(path, chip, values)
     if "build.mclk" in values:
         try:
-            return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7, int(kb))
+            return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7, int(kb),
+                         fifo_m)
         except ValueError:
             die("%s: build.mclk=%s is not a clock in MHz" % (path, values["build.mclk"]))
     khz = values.get("mclk.khz", "unknown")
     mclk = int(khz) / 1000 if khz.isdigit() else None
-    return Board(chip, mclk, overclock, values.get("bios") == "ours", skip_ok, hard, sra7, int(kb))
+    return Board(chip, mclk, overclock, values.get("bios") == "ours", skip_ok, hard, sra7, int(kb), fifo_m)
 
 
 def pcir(rom: bytearray) -> int:
