@@ -13,10 +13,16 @@ The latest complete run of a board, in the folder WRENCH gives it,
 | Log | Board | ROM (CRC-32) | MCLK | WRENCH | GDI | DirectDraw | ERRORS |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [764p_00/88_11_02/001](764p_00/88_11_02/001.log) | ECS VI-941B (2 MB) | 1.0.29-00966006 (4b9df88f) | 51.90 MHz | 1.4.1-28f62c6f | 265.73 | 210.54 | 0 |
+| [764x_00/88_11_20/001](764x_00/88_11_20/001.log) | ExpertColor DSP-3364P (2 MB), with the VI-941B's ROM | 1.0.25-f363d87c (6084a154) | 51.90 MHz, not its 69.80 | 1.4.1-28f62c6f | 272.26 | 194.23 | 0 |
 | [765_40/88_11_41/003](765_40/88_11_41/003.log) | STB Powergraph 64 (1 MB) | 1.0.30-cac8a5f9 (596d7fb1) | 50.51 MHz | 1.4.0-4a34d3ae | 295.55 | 243.74 | 0 |
 | [765_54/88_11_54/005](765_54/88_11_54/005.log) | Hercules Terminator 64 (2 MB) | 1.0.29-00966006 (2e29c1ad) | 50.51 MHz | 1.4.1-28f62c6f | 323.33 | 261.55 | 1 (#539) |
 
 The VI-940 and the VI-941B share the folder `764p_00/88_11_02`: the ROM's CRC-32 tells them apart here too.
+
+The DSP-3364P ran the VI-941B's image: CRC-32 6084a154 is the ROM of RUNTESTS run `764p_00/88_11_02/046.zip`
+(VI-941B, 51.90 MHz), while the DSP-3364P's own 1.0.25 is 4ee27eb0 (`764x_00/88_11_20/016.zip`, 69.80 MHz).
+The folder, from CR2F = 20h, shows the board is the DSP-3364P. So the log is no measure of that board at its
+own memory clock; `764_2` below is.
 
 ## 21 December 2026
 
@@ -44,4 +50,4 @@ All of 21 December 2026, WRENCH 1.3.0, no switches (GDI and DirectDraw, 3 passes
 | [764_2](764_2.log) | ExpertColor DSP-3364P (86C764-X, 2 MB) | 1.0.13-84eb2f5d (b637a1a6) | 69.80 MHz | | complete, ERRORS 0 |
 
 The memory clock is the one S3MCLK or PROFILER read in a RUNTESTS run of the same ROM (`765_041`, `764p_044`,
-`764x_015`, `764p_00/88_11_02/048.zip`, `765_40/88_11_41/086.zip`, `765_54/88_11_54/086.zip`).
+`764x_015`, `764p_00/88_11_02/046.zip`, `764p_00/88_11_02/048.zip`, `765_40/88_11_41/086.zip`, `765_54/88_11_54/086.zip`).

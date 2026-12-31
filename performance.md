@@ -525,6 +525,18 @@ Run of 31 December 2026 on the ECS VI-941B, ROM 1.0.29 at 51.90 MHz, WRENCH 1.4.
 | --- | --- | --- | --- |
 | [764p_00/88_11_02/001](bench/results/wrench/764p_00/88_11_02/001.log) | 265.73 | 210.54 | 0 |
 
+Run of 31 December 2026 on the ExpertColor DSP-3364P with the VI-941B's image of ROM 1.0.25, so at 51.90 MHz and not
+the board's 69.80 MHz ([README](bench/results/wrench/README.md)), WRENCH 1.4.1, no switches, same machine:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764x_00/88_11_20/001](bench/results/wrench/764x_00/88_11_20/001.log) | 272.26 | 194.23 | 0 |
+
+- At the same memory clock the DSP-3364P is as fast as the VI-941B: over the 207 timed steps the median ratio
+  to `764p_00/88_11_02/001` is 1.00. Against its own run at 69.80 MHz (`764_2`) the steps take 9 % longer at the
+  median (GDI 6 %, DirectDraw 17 %), and large screen-to-screen copies and fills 1.4 to 1.9 times as long.
+  This is the memory clock, not a regression of the ROM. The desktop differed too (1024x768x8, 640x480x16 on
+  21 December).
 - 1.0.29 is as fast as 1.0.13 on the VI-941B: over the 207 timed steps it shares with `764_1`, it is 0.5 % slower
   at the median (GDI 0.4 %, DirectDraw 0.6 %). The scores are 6 % (GDI) and 5 % (DirectDraw) higher, from a
   few outlying steps; the desktop differed too (800x600x16, 640x480x16 on 21 December).
