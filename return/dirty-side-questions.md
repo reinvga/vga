@@ -1614,9 +1614,11 @@ an answer; the Trio32/Trio64 data book 7.4 and the CR54 description.
 milestone 15. Will clean-room.md, "Milestones", record them as follows?
 1. Milestone 15, the ViRGE: besides milestones 1 to 4, milestone 10 (Windows 98 SE at 800x600 in 256 colours)
    must pass on the ViRGE card, with the display driver for the ViRGE in place of the Trio32/64 one.
-2. Milestone 16, new: VL-Bus cards with a Trio64 or a Trio64V+. The pass condition is not decided yet.
+2. Milestone 16, new: VL-Bus cards with a Trio64 or a Trio64V+. It passes when milestones 1 to 4
+   and milestone 10 pass on such a card.
 3. Milestone 17, new: ISA cards. No chip of the project has an ISA interface, so it needs another chip. The S3
-   86C928 is a candidate, not a decision. The pass condition is not decided yet.
+   86C928 is a candidate, not a decision. It passes when milestones 1 to 4 and milestone 10 pass on such a card,
+   with the display driver for its chip.
 4. Milestone 18, new: VBE 2.0 with a linear frame buffer, the rules of part E. It passes when, on a card with a ROM
    that reports VBE 2.0, Quake (DOS) runs in its 640x480 VESA mode with a correct picture, and VBESHOW shows
    every mode the ROM supports, those with a linear frame buffer through it too. Milestones 1 to 4 and 10 are
@@ -1631,5 +1633,4 @@ milestone 14 leaves the VL-Bus out. Spec A POST-7 and open question 2 (S3): the 
 calls VBE 2.0 a later milestone and gives it no number. The Trio32/Trio64 and Trio64V+ data books, section 6: PCI
 or VL-Bus, no ISA. The 86C928 data book (DB02-C), section 1 and table 12-1: ISA, EISA or 386DX/486 local bus.
 
-**Wanted:** the four entries in clean-room.md with their decision IDs, or other numbers if 16 to 18 are taken, and
-the pass conditions of milestones 16 and 17 marked as open until the owner decides them.
+**Wanted:** the four entries in clean-room.md with their decision IDs, or other numbers if 16 to 18 are taken.
