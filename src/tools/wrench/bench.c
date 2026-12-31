@@ -2,7 +2,7 @@
  * WRENCH.EXE: GDI and DirectDraw function, pixel, workload and
  * score tests for Windows 98 and 98 SE (dirty-side issue 455, VIDTEST).
  *
- * Usage: WRENCH.EXE [/G] [/D] [/V] [/B] [/P 1..10]
+ * Usage: WRENCH.EXE [/G] [/D] [/V] [/B | /T] [/P 1..10]
  * Output: wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log beside the EXE,
  * as wresults\765_54\88_11_54\001.log: the folders and the numbering of
  * NEXTNAME's RESULTS archives (src/tools/nextname/nextname.asm), so a card's
@@ -16,6 +16,8 @@
  *   /V     add owner-guided pictures and GLITCHES to the score line
  *   /B     record workload rates in BASE.TXT next to the EXE
  *   /P n   set repeatable steps to n passes, 1..10 (default 3)
+ *   /T     trace: log each GDI call before it is made and after it, to find
+ *          where a lock-up happens; no score, not with /B (see "Trace" below)
  * No switches runs both groups. Without /B, BASE.TXT is loaded when present
  * and scores are geometric means of speed / baseline * 100. Without a
  * baseline the log says that raw median frames/s are reported. Copy a
@@ -106,6 +108,18 @@
  * dialog time is excluded from the budget and GLITCHES is printed only for
  * a /V run.
  *
+ * Trace (/T, issue #613): each GDI call that draws on, reads or sets up the
+ * screen logs "TRACE: <call>" before it is made and "TRACE: <call> done"
+ * after it returned and GdiFlush did. The same calls on the reference bitmap
+ * are traced too, as they come between the screen's. Covered: the mode set,
+ * the progress title, the GDI function checks, GG1-GG5, the timing sync, the
+ * readbacks and the details G1-G7; not DirectDraw and the /V pictures. After
+ * a lock-up the last line without its "done" is where the CPU stopped, which
+ * can be later than the call that hung the graphics engine. The disk writes
+ * put pauses between the calls and can hide a lock that needs them in quick
+ * succession. They spoil the timings too, so a /T run has no score, loads no
+ * BASE.TXT and refuses /B. Without /T no call and no log line changes.
+ *
  * Every log line is committed with FlushFileBuffers. The header retains the
  * Windows, msvcrt.dll and ddraw.dll versions, generic option-ROM size,
  * checksum, CRC-32 and printable sign-on runs, display devices, driver
@@ -160,8 +174,9 @@ static LARGE_INTEGER g_freq;
 
 /* Command-line switches (dirty-side issue 455, "Packaging"): /G GDI only, /D DirectDraw
  * only, /V adds the visual pictures, /B records a baseline file, /P selects
- * the pass count. */
+ * the pass count, /T traces the GDI calls. */
 static int g_do_gdi = 1, g_do_dd = 1, g_visual = 0, g_baseline = 0;
+static int g_trace; /* /T: log each GDI call before and after it (issue #613) */
 
 static void pump(void); /* defined below */
 static void sp_quit_check(void); /* defined below */
@@ -185,6 +200,48 @@ static void out(const char *fmt, ...)
 }
 
 /*
+ * The /T trace (issue #613). SP_TRACED(call, format, ...) logs what comes,
+ * makes the call and hands its result on; after the call it flushes GDI's
+ * batch before it logs "done", so a lock in the call or its flush leaves the
+ * line without a "done". Both keep the call's GetLastError for the caller.
+ * Without /T they do nothing.
+ */
+static char g_trace_what[160];
+
+static void sp_trace(const char *fmt, ...)
+{
+	DWORD error;
+	va_list ap;
+	if (!g_trace)
+		return;
+	error = GetLastError();
+	va_start(ap, fmt);
+	vsnprintf(g_trace_what, sizeof g_trace_what, fmt, ap);
+	va_end(ap);
+	out("  TRACE: %s\n", g_trace_what);
+	SetLastError(error);
+}
+
+static DWORD sp_traced(DWORD result)
+{
+	DWORD error;
+	if (!g_trace)
+		return result;
+	error = GetLastError();
+	GdiFlush();
+	out("  TRACE: %s done\n", g_trace_what);
+	SetLastError(error);
+	return result;
+}
+
+#define SP_TRACED(call, ...) (sp_trace(__VA_ARGS__), sp_traced((DWORD)(call)))
+/* sp_bool of a traced call; the trace names it as the error text does, in
+ * SP_DRAW_ON followed by where it draws. */
+#define SP_DRAW(call, what) sp_bool((BOOL)SP_TRACED(call, "%s", what), what)
+#define SP_DRAW_ON(call, what, where) \
+	sp_bool((BOOL)SP_TRACED(call, "%s %s", what, where), what)
+
+/*
  * On-screen progress indicator. The window is WS_POPUP (no title bar),
  * so the current section is drawn directly on the window surface with
  * TextOut between test sections, never inside a timed loop. A nonempty
@@ -205,7 +262,9 @@ static void progress(const char *text)
 		return;
 	SetBkColor(dc, RGB(0, 0, 0));
 	SetTextColor(dc, RGB(0, 255, 0));
-	ExtTextOutA(dc, 4, 2, ETO_OPAQUE, &r, text ? text : "", text ? (int)strlen(text) : 0, NULL);
+	SP_TRACED(ExtTextOutA(dc, 4, 2, ETO_OPAQUE, &r, text ? text : "",
+			      text ? (int)strlen(text) : 0, NULL),
+		  "progress \"%s\" ExtTextOut screen", text ? text : "");
 	GdiFlush();
 	ReleaseDC(g_wnd, dc);
 	pump();
@@ -1873,6 +1932,15 @@ static void sp_score_message(char *buf, size_t n)
 {
 	double gdi, dd;
 	int normalized = g_sp_baseline_file && g_sp_nbaselines > 0;
+	if (g_trace) {
+		if (g_visual)
+			snprintf(buf, n, "Trace run (/T), no score  ERRORS %d  GLITCHES %d",
+				 g_errors, g_sp_glitches);
+		else
+			snprintf(buf, n, "Trace run (/T), no score  ERRORS %d", g_errors);
+		out("\n%s\n", buf);
+		return;
+	}
 	gdi = sp_geomean_range(g_sp_scores, g_sp_nscores, "GDI", normalized);
 	dd = sp_geomean_range(g_sp_scores, g_sp_nscores, "DD", normalized);
 	if (g_visual)
@@ -2127,7 +2195,8 @@ static int sp_gdi_begin(SPGdi *g, const SPMode *m)
 		if (!sp_bool(g->pal != NULL, "CreatePalette")) {
 			ok = 0;
 		} else {
-			g->old_syspal = SetSystemPaletteUse(g->screen, SYSPAL_NOSTATIC);
+			g->old_syspal = SP_TRACED(SetSystemPaletteUse(g->screen, SYSPAL_NOSTATIC),
+						  "SetSystemPaletteUse nostatic screen");
 			if (g->old_syspal == SYSPAL_ERROR) {
 				err("SetSystemPaletteUse SYSPAL_NOSTATIC", (long)GetLastError());
 				ok = 0;
@@ -2136,7 +2205,7 @@ static int sp_gdi_begin(SPGdi *g, const SPMode *m)
 				if (!g->oldpal) {
 					err("SelectPalette screen", (long)GetLastError());
 					ok = 0;
-				} else if (!sp_bool(RealizePalette(g->screen) != GDI_ERROR,
+				} else if (!SP_DRAW(RealizePalette(g->screen) != GDI_ERROR,
 						    "RealizePalette screen")) {
 					ok = 0;
 				}
@@ -2172,10 +2241,11 @@ static void sp_gdi_end(SPGdi *g)
 	sp_dib_release(&g->ref);
 	if (g->pal) {
 		if (g->screen && g->old_syspal != SYSPAL_ERROR) {
-			SetSystemPaletteUse(g->screen, g->old_syspal);
+			SP_TRACED(SetSystemPaletteUse(g->screen, g->old_syspal),
+				  "SetSystemPaletteUse restore screen");
 			if (g->oldpal)
 				SelectPalette(g->screen, g->oldpal, FALSE);
-			RealizePalette(g->screen);
+			SP_TRACED(RealizePalette(g->screen), "RealizePalette restore screen");
 		}
 		DeleteObject(g->pal);
 	}
@@ -2218,6 +2288,7 @@ static int sp_gdi_fill(SPGdi *g, COLORREF color)
 	HBRUSH br = CreateSolidBrush(color);
 	HGDIOBJ old[3];
 	HDC dc[3];
+	static const char *const where[3] = {"screen", "reference", "readback bitmap"};
 	int i, ok = 1;
 	if (!sp_bool(br != NULL, "CreateSolidBrush"))
 		return 0;
@@ -2225,7 +2296,8 @@ static int sp_gdi_fill(SPGdi *g, COLORREF color)
 	dc[0] = g->screen; dc[1] = g->ref.dc; dc[2] = g->read.dc;
 	for (i = 0; i < 3; i++) {
 		old[i] = SelectObject(dc[i], br);
-		ok &= sp_bool(PatBlt(dc[i], 0, 0, g->w, g->h, PATCOPY), "PatBlt reset");
+		ok &= SP_DRAW_ON(PatBlt(dc[i], 0, 0, g->w, g->h, PATCOPY), "PatBlt reset",
+				 where[i]);
 	}
 	for (i = 0; i < 3; i++)
 		SelectObject(dc[i], old[i]);
@@ -2253,10 +2325,10 @@ static int sp_gdi_readback_vs(SPGdi *g, const char *name, int exact,
 		return 0;
 	}
 	b = sp_dib_bytes(&g->read);
-	if (!sp_bool(GdiFlush(), "GdiFlush screen readback"))
+	if (!SP_DRAW(GdiFlush(), "GdiFlush screen readback"))
 		return 0;
-	(void)GetPixel(g->screen, 0, 0);
-	if (!sp_bool(BitBlt(g->read.dc, 0, 0, g->w, g->h,
+	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel screen readback");
+	if (!SP_DRAW(BitBlt(g->read.dc, 0, 0, g->w, g->h,
 			    g->screen, 0, 0, SRCCOPY), "BitBlt screen readback"))
 		return 0;
 	g_sp_last_gdi_readback_call_ok = 1;
@@ -2273,10 +2345,10 @@ static int sp_gdi_readback_vs(SPGdi *g, const char *name, int exact,
 	}
 	sp_log_mm("REPORT", name, n1, " (first read, unconfirmed)");
 	out("  REPORT: %s: confirming with a synced re-read\n", name);
-	if (!sp_bool(GdiFlush(), "GdiFlush confirm readback"))
+	if (!SP_DRAW(GdiFlush(), "GdiFlush confirm readback"))
 		return 0;
-	(void)GetPixel(g->screen, 0, 0);
-	if (!sp_bool(BitBlt(g->read.dc, 0, 0, g->w, g->h,
+	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel confirm readback");
+	if (!SP_DRAW(BitBlt(g->read.dc, 0, 0, g->w, g->h,
 			    g->screen, 0, 0, SRCCOPY), "BitBlt confirm readback"))
 		return 0;
 	n2 = sp_scan_pixels(g->read.bits, g->read.stride, ref->bits, ref->stride,
@@ -2308,11 +2380,13 @@ static int sp_gdi_restore_screen(SPGdi *g)
 {
 	if (!g->read.bits || !g->ref.bits)
 		return 0;
-	if (!BitBlt(g->screen, 0, 0, g->w, g->h, g->ref.dc, 0, 0, SRCCOPY) ||
-	    !GdiFlush())
+	if (!SP_TRACED(BitBlt(g->screen, 0, 0, g->w, g->h, g->ref.dc, 0, 0, SRCCOPY),
+		       "BitBlt restore screen") ||
+	    !SP_TRACED(GdiFlush(), "GdiFlush restore screen"))
 		return 0;
-	(void)GetPixel(g->screen, 0, 0);
-	if (!BitBlt(g->read.dc, 0, 0, g->w, g->h, g->screen, 0, 0, SRCCOPY))
+	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel restore screen readback");
+	if (!SP_TRACED(BitBlt(g->read.dc, 0, 0, g->w, g->h, g->screen, 0, 0, SRCCOPY),
+		       "BitBlt restore screen readback"))
 		return 0;
 	return sp_scan_pixels(g->read.bits, g->read.stride, g->ref.bits,
 			      g->ref.stride, g->w, g->h,
@@ -2355,8 +2429,8 @@ static void sp_probe_overlap(SPGdi *g, int dx, int dy, int sx, int sy)
 
 static void sp_gdi_pair_patblt(SPGdi *g, int x, int y, int w, int h, DWORD rop)
 {
-	sp_bool(PatBlt(g->screen, x, y, w, h, rop), "PatBlt screen");
-	sp_bool(PatBlt(g->ref.dc, x, y, w, h, rop), "PatBlt reference");
+	SP_DRAW(PatBlt(g->screen, x, y, w, h, rop), "PatBlt screen");
+	SP_DRAW(PatBlt(g->ref.dc, x, y, w, h, rop), "PatBlt reference");
 }
 
 static void sp_gdi_pair_bitblt(SPGdi *g, int dx, int dy, int w, int h,
@@ -2364,16 +2438,16 @@ static void sp_gdi_pair_bitblt(SPGdi *g, int dx, int dy, int w, int h,
 {
 	HDC a = screen_source ? g->screen : g->src.dc;
 	HDC b = screen_source ? g->ref.dc : g->src.dc;
-	sp_bool(BitBlt(g->screen, dx, dy, w, h, a, sx, sy, rop), "BitBlt screen");
-	sp_bool(BitBlt(g->ref.dc, dx, dy, w, h, b, sx, sy, rop), "BitBlt reference");
+	SP_DRAW(BitBlt(g->screen, dx, dy, w, h, a, sx, sy, rop), "BitBlt screen");
+	SP_DRAW(BitBlt(g->ref.dc, dx, dy, w, h, b, sx, sy, rop), "BitBlt reference");
 }
 
 static void sp_gdi_pair_line(SPGdi *g, int x0, int y0, int x1, int y1)
 {
-	sp_bool(MoveToEx(g->screen, x0, y0, NULL), "MoveToEx screen");
-	sp_bool(LineTo(g->screen, x1, y1), "LineTo screen");
-	sp_bool(MoveToEx(g->ref.dc, x0, y0, NULL), "MoveToEx reference");
-	sp_bool(LineTo(g->ref.dc, x1, y1), "LineTo reference");
+	SP_DRAW(MoveToEx(g->screen, x0, y0, NULL), "MoveToEx screen");
+	SP_DRAW(LineTo(g->screen, x1, y1), "LineTo screen");
+	SP_DRAW(MoveToEx(g->ref.dc, x0, y0, NULL), "MoveToEx reference");
+	SP_DRAW(LineTo(g->ref.dc, x1, y1), "LineTo reference");
 }
 
 /* Fill a DIB with a deterministic byte pattern. This is one frame fill,
@@ -2456,9 +2530,9 @@ static void sp_gdi_getdibits_check(SPGdi *g, BITMAPINFO *bi)
 			goto done;
 		}
 		pal_selected = 1;
-		sp_bool(RealizePalette(dc) != GDI_ERROR, "RealizePalette GetDIBits");
+		SP_DRAW(RealizePalette(dc) != GDI_ERROR, "RealizePalette GetDIBits");
 	}
-	if (!sp_bool(BitBlt(dc, 0, 0, g->src.w, g->src.h,
+	if (!SP_DRAW(BitBlt(dc, 0, 0, g->src.w, g->src.h,
 			    g->src.dc, 0, 0, SRCCOPY), "BitBlt GetDIBits source"))
 		goto done;
 	/* GetDIBits requires the compatible bitmap to be unselected. */
@@ -2466,7 +2540,8 @@ static void sp_gdi_getdibits_check(SPGdi *g, BITMAPINFO *bi)
 		goto done;
 	selected = 0;
 	bi->bmiHeader.biHeight = g->src.h; /* positive: bottom-up staging */
-	ok = GetDIBits(dc, bmp, 0, g->src.h, stage, bi, DIB_RGB_COLORS);
+	ok = SP_TRACED(GetDIBits(dc, bmp, 0, g->src.h, stage, bi, DIB_RGB_COLORS),
+		       "GetDIBits compatible bitmap");
 	sp_bool(ok != 0, "GetDIBits");
 	if (ok) {
 		for (y = 0; y < g->src.h; y++)
@@ -2527,8 +2602,8 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 			   m->h > 240 ? 240 : m->h - 17, PATCOPY);
 	sp_gdi_readback(&g, "PatBlt solid fill", 1);
 	r.left = 21; r.top = 29; r.right = r.left + 160; r.bottom = r.top + 120;
-	sp_bool(FillRect(g.screen, &r, brush), "FillRect screen");
-	sp_bool(FillRect(g.ref.dc, &r, brush), "FillRect reference");
+	SP_DRAW(FillRect(g.screen, &r, brush), "FillRect screen");
+	SP_DRAW(FillRect(g.ref.dc, &r, brush), "FillRect reference");
 	sp_gdi_readback(&g, "FillRect", 1);
 	SelectObject(g.screen, oldbrush);
 	SelectObject(g.ref.dc, oldbrush);
@@ -2547,7 +2622,7 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 	sp_gdi_pair_bitblt(&g, 0, 0, m->w - 62, m->h - 54, 31, 27, SRCCOPY, 1);
 	if (!sp_gdi_readback(&g, "BitBlt overlap up-left", 1))
 		sp_probe_overlap(&g, 0, 0, 31, 27);
-	sp_bool(BitBlt(g.tmp.dc, 0, 0, g.w, g.h, g.ref.dc, 0, 0, SRCCOPY),
+	SP_DRAW(BitBlt(g.tmp.dc, 0, 0, g.w, g.h, g.ref.dc, 0, 0, SRCCOPY),
 		"BitBlt reference to memory");
 	sp_gdi_readback_vs(&g, "BitBlt screen to memory pixels", 1, &g.tmp, NULL);
 
@@ -2570,9 +2645,10 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 		COLORREF expected = sp_gdi_expected_rgb(&g, 77, c);
 		if (expected == (COLORREF)-1)
 			err("GetSystemPaletteEntries SetPixel check", (long)GetLastError());
-		sp_bool(SetPixel(g.screen, 5, 7, c) != (COLORREF)-1, "SetPixel screen");
-		sp_bool(SetPixel(g.ref.dc, 5, 7, c) != (COLORREF)-1, "SetPixel reference");
-		a = GetPixel(g.screen, 5, 7); b = GetPixel(g.ref.dc, 5, 7);
+		SP_DRAW(SetPixel(g.screen, 5, 7, c) != (COLORREF)-1, "SetPixel screen");
+		SP_DRAW(SetPixel(g.ref.dc, 5, 7, c) != (COLORREF)-1, "SetPixel reference");
+		a = SP_TRACED(GetPixel(g.screen, 5, 7), "GetPixel screen");
+		b = SP_TRACED(GetPixel(g.ref.dc, 5, 7), "GetPixel reference");
 		if (a == (COLORREF)-1 || b == (COLORREF)-1 ||
 		    (expected != (COLORREF)-1 &&
 		     ((a != c && a != expected) || (b != c && b != expected)))) {
@@ -2611,25 +2687,25 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 	 * different endpoint pixels.  Start Rectangle from a clean shared frame
 	 * so those known differences are not charged to this exact test. */
 	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-	sp_bool(Rectangle(g.screen, 70, 70, 220, 180), "Rectangle screen");
-	sp_bool(Rectangle(g.ref.dc, 70, 70, 220, 180), "Rectangle reference");
+	SP_DRAW(Rectangle(g.screen, 70, 70, 220, 180), "Rectangle screen");
+	SP_DRAW(Rectangle(g.ref.dc, 70, 70, 220, 180), "Rectangle reference");
 	sp_gdi_readback(&g, "Rectangle", 1);
-	sp_bool(Ellipse(g.screen, 240, 70, 390, 180), "Ellipse screen");
-	sp_bool(Ellipse(g.ref.dc, 240, 70, 390, 180), "Ellipse reference");
+	SP_DRAW(Ellipse(g.screen, 240, 70, 390, 180), "Ellipse screen");
+	SP_DRAW(Ellipse(g.ref.dc, 240, 70, 390, 180), "Ellipse reference");
 	sp_gdi_readback(&g, "Ellipse", 0);
 	SetBkMode(g.screen, TRANSPARENT); SetBkMode(g.ref.dc, TRANSPARENT);
 	SetTextColor(g.screen, sp_gdi_color(&g, 255, 255, 255, 210));
 	SetTextColor(g.ref.dc, sp_gdi_color(&g, 255, 255, 255, 210));
-	sp_bool(TextOutA(g.screen, 20, 220, "GDI TextOut 0123456789",
+	SP_DRAW(TextOutA(g.screen, 20, 220, "GDI TextOut 0123456789",
 			 (int)strlen("GDI TextOut 0123456789")), "TextOut screen");
-	sp_bool(TextOutA(g.ref.dc, 20, 220, "GDI TextOut 0123456789",
+	SP_DRAW(TextOutA(g.ref.dc, 20, 220, "GDI TextOut 0123456789",
 			 (int)strlen("GDI TextOut 0123456789")), "TextOut reference");
 	sp_gdi_readback(&g, "TextOut", 0);
 	r.left = 20; r.top = 250; r.right = 400; r.bottom = 280;
-	sp_bool(ExtTextOutA(g.screen, 20, 250, ETO_CLIPPED, &r,
+	SP_DRAW(ExtTextOutA(g.screen, 20, 250, ETO_CLIPPED, &r,
 			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
 		"ExtTextOut screen");
-	sp_bool(ExtTextOutA(g.ref.dc, 20, 250, ETO_CLIPPED, &r,
+	SP_DRAW(ExtTextOutA(g.ref.dc, 20, 250, ETO_CLIPPED, &r,
 			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
 		"ExtTextOut reference");
 	sp_gdi_readback(&g, "ExtTextOut", 0);
@@ -2642,9 +2718,9 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 	SP_GDI_STEP("GDI DIB transfers", 1800);
 	sp_dib_pattern(&g.src, 91);
 	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-	sp_bool(StretchBlt(g.screen, 0, 0, m->w, m->h, g.src.dc,
+	SP_DRAW(StretchBlt(g.screen, 0, 0, m->w, m->h, g.src.dc,
 			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt screen");
-	sp_bool(StretchBlt(g.ref.dc, 0, 0, m->w, m->h, g.src.dc,
+	SP_DRAW(StretchBlt(g.ref.dc, 0, 0, m->w, m->h, g.src.dc,
 			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt reference");
 	sp_gdi_readback(&g, "StretchBlt", 1);
 	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
@@ -2653,20 +2729,24 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 		BYTE storage[sizeof(BITMAPINFOHEADER) + 12 + 256 * sizeof(RGBQUAD)];
 		sp_dib_info(storage, &g.src);
 		bi = (BITMAPINFO *)storage;
-		ok = SetDIBitsToDevice(g.screen, 0, 0, m->w < 256 ? m->w : 256,
+		ok = SP_TRACED(SetDIBitsToDevice(g.screen, 0, 0, m->w < 256 ? m->w : 256,
 				       m->h < 256 ? m->h : 256, 0, 0, 0, g.src.h,
-				       g.src.bits, bi, DIB_RGB_COLORS);
+				       g.src.bits, bi, DIB_RGB_COLORS),
+			       "SetDIBitsToDevice screen");
 		sp_bool(ok != 0, "SetDIBitsToDevice screen");
-		ok = SetDIBitsToDevice(g.ref.dc, 0, 0, m->w < 256 ? m->w : 256,
+		ok = SP_TRACED(SetDIBitsToDevice(g.ref.dc, 0, 0, m->w < 256 ? m->w : 256,
 				       m->h < 256 ? m->h : 256, 0, 0, 0, g.src.h,
-				       g.src.bits, bi, DIB_RGB_COLORS);
+				       g.src.bits, bi, DIB_RGB_COLORS),
+			       "SetDIBitsToDevice reference");
 		sp_bool(ok != 0, "SetDIBitsToDevice reference");
 		sp_gdi_readback(&g, "SetDIBitsToDevice", 1);
-		ok = StretchDIBits(g.screen, 0, 0, m->w, m->h, 0, 0,
-				   g.src.w, g.src.h, g.src.bits, bi, DIB_RGB_COLORS, SRCCOPY);
+		ok = SP_TRACED(StretchDIBits(g.screen, 0, 0, m->w, m->h, 0, 0,
+				   g.src.w, g.src.h, g.src.bits, bi, DIB_RGB_COLORS, SRCCOPY),
+			       "StretchDIBits screen");
 		sp_bool(ok != 0, "StretchDIBits screen");
-		ok = StretchDIBits(g.ref.dc, 0, 0, m->w, m->h, 0, 0,
-				   g.src.w, g.src.h, g.src.bits, bi, DIB_RGB_COLORS, SRCCOPY);
+		ok = SP_TRACED(StretchDIBits(g.ref.dc, 0, 0, m->w, m->h, 0, 0,
+				   g.src.w, g.src.h, g.src.bits, bi, DIB_RGB_COLORS, SRCCOPY),
+			       "StretchDIBits reference");
 		sp_bool(ok != 0, "StretchDIBits reference");
 		sp_gdi_readback(&g, "StretchDIBits", 1);
 		sp_gdi_getdibits_check(&g, bi);
@@ -2679,17 +2759,17 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 		PALETTEENTRY pe[256];
 		if (sp_bool(p != NULL, "CreatePalette function check")) {
 			old = SelectPalette(g.screen, p, FALSE);
-			sp_bool(RealizePalette(g.screen) != GDI_ERROR, "RealizePalette");
+			SP_DRAW(RealizePalette(g.screen) != GDI_ERROR, "RealizePalette");
 			/* AnimatePalette needs initialized entries; make a real
 			 * one-call check with the current palette entries. */
 			if (sp_bool(GetPaletteEntries(p, 0, 256, pe) != 0, "GetPaletteEntries")) {
 				for (i = 0; i < 256; i++)
 					pe[i].peFlags = PC_RESERVED | PC_NOCOLLAPSE;
 				pe[0].peRed ^= 1;
-				sp_bool(AnimatePalette(p, 0, 256, pe), "AnimatePalette");
+				SP_DRAW(AnimatePalette(p, 0, 256, pe), "AnimatePalette");
 			}
 			SelectPalette(g.screen, old, FALSE);
-			RealizePalette(g.screen);
+			SP_TRACED(RealizePalette(g.screen), "RealizePalette restore screen");
 			DeleteObject(p);
 		}
 	} else {
@@ -3690,16 +3770,18 @@ static int sp_gdi_sync_pair(SPGdi *g)
 		err("GetSystemPaletteEntries timing sync", (long)GetLastError());
 		ok = 0;
 	}
-	if (!sp_bool(GdiFlush(), "GdiFlush timing sync")) ok = 0;
-	if (SetPixel(g->screen, 0, 0, c) == (COLORREF)-1) {
+	if (!SP_DRAW(GdiFlush(), "GdiFlush timing sync")) ok = 0;
+	if (SP_TRACED(SetPixel(g->screen, 0, 0, c),
+		      "SetPixel timing sync screen") == (COLORREF)-1) {
 		err("SetPixel timing sync screen", (long)GetLastError()); ok = 0;
 	}
-	if (SetPixel(g->ref.dc, 0, 0, c) == (COLORREF)-1) {
+	if (SP_TRACED(SetPixel(g->ref.dc, 0, 0, c),
+		      "SetPixel timing sync reference") == (COLORREF)-1) {
 		err("SetPixel timing sync reference", (long)GetLastError()); ok = 0;
 	}
-	if (!sp_bool(GdiFlush(), "GdiFlush timing readback")) ok = 0;
-	got = GetPixel(g->screen, 0, 0);
-	want = GetPixel(g->ref.dc, 0, 0);
+	if (!SP_DRAW(GdiFlush(), "GdiFlush timing readback")) ok = 0;
+	got = SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel timing sync screen");
+	want = SP_TRACED(GetPixel(g->ref.dc, 0, 0), "GetPixel timing sync reference");
 	if (got == (COLORREF)-1 || want == (COLORREF)-1 ||
 	    (expected != (COLORREF)-1 &&
 	     ((got != c && got != expected) || (want != c && want != expected)))) {
@@ -3720,11 +3802,11 @@ static void sp_gg1(SPGdi *g, const SPMode *m, int mode_index, int scored)
 	progress("GG1 DIB frame BitBlt...");
 	sp_dib_pattern(&g->src, 0x41);
 	sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
-	refok = sp_bool(BitBlt(g->ref.dc, 0, 0, m->w, m->h, g->src.dc, 0, 0, SRCCOPY),
+	refok = SP_DRAW(BitBlt(g->ref.dc, 0, 0, m->w, m->h, g->src.dc, 0, 0, SRCCOPY),
 			"GG1 reference BitBlt");
 	t0 = now_ms();
-	scrok = sp_bool(BitBlt(g->screen, 0, 0, m->w, m->h, g->src.dc, 0, 0, SRCCOPY),
-			"GG1 BitBlt");
+	scrok = SP_DRAW_ON(BitBlt(g->screen, 0, 0, m->w, m->h, g->src.dc, 0, 0, SRCCOPY),
+			   "GG1 BitBlt", "screen");
 	syncok = sp_gdi_sync_pair(g);
 	ms = now_ms() - t0;
 	ok = sp_gdi_readback(g, "GG1 last frame", 1);
@@ -3765,12 +3847,12 @@ static void sp_gg2(SPGdi *g, const SPMode *m, int mode_index, int scored)
 	/* The DIB-section StretchBlt is the software reference; the window
 	 * uses StretchDIBits. Both entry points therefore affect the compared
 	 * frame, while only the driver call is timed. */
-	refok = sp_bool(StretchBlt(g->ref.dc, 0, 0, m->w, m->h, g->src.dc,
+	refok = SP_DRAW(StretchBlt(g->ref.dc, 0, 0, m->w, m->h, g->src.dc,
 				   0, 0, sw, sh, SRCCOPY), "GG2 reference StretchBlt");
 	t0 = now_ms();
-	scrok = sp_bool(StretchDIBits(g->screen, 0, 0, m->w, m->h, 0, 0, sw, sh,
+	scrok = SP_DRAW_ON(StretchDIBits(g->screen, 0, 0, m->w, m->h, 0, 0, sw, sh,
 				      stage, bi, DIB_RGB_COLORS, SRCCOPY) != 0,
-			"GG2 StretchDIBits");
+			"GG2 StretchDIBits", "screen");
 	syncok = sp_gdi_sync_pair(g);
 	ms = now_ms() - t0;
 	ok = sp_gdi_readback(g, "GG2 last frame", exact);
@@ -3782,14 +3864,15 @@ static void sp_gg2(SPGdi *g, const SPMode *m, int mode_index, int scored)
 
 static int sp_gg3_draw(SPGdi *g, HDC dc)
 {
+	const char *where = dc == g->screen ? "screen" : "reference";
 	int i, ok = 1;
 	for (i = 0; i < 12; i++) {
 		int x = 11 + (i % 4) * 47, y = 13 + (i / 4) * 53;
-		if (!sp_bool(BitBlt(dc, x, y, 32, 32, g->tmp.dc, 0, 0, SRCAND),
-			     "GG3 mask SRCAND"))
+		if (!SP_DRAW_ON(BitBlt(dc, x, y, 32, 32, g->tmp.dc, 0, 0, SRCAND),
+				"GG3 mask SRCAND", where))
 			ok = 0;
-		if (!sp_bool(BitBlt(dc, x, y, 32, 32, g->src.dc, 0, 0, SRCPAINT),
-			     "GG3 sprite SRCPAINT"))
+		if (!SP_DRAW_ON(BitBlt(dc, x, y, 32, 32, g->src.dc, 0, 0, SRCPAINT),
+				"GG3 sprite SRCPAINT", where))
 			ok = 0;
 	}
 	return ok;
@@ -3807,18 +3890,18 @@ static void sp_gg3(SPGdi *g, const SPMode *m, int mode_index, int scored)
 	br = CreateSolidBrush(sp_gdi_color(g, 255, 255, 255, 255));
 	if (!sp_bool(br != NULL, "GG3 mask brush")) return;
 	old = SelectObject(g->tmp.dc, br);
-	if (!sp_bool(PatBlt(g->tmp.dc, 0, 0, 32, 32, BLACKNESS), "GG3 mask clear")) prep = 0;
+	if (!SP_DRAW(PatBlt(g->tmp.dc, 0, 0, 32, 32, BLACKNESS), "GG3 mask clear")) prep = 0;
 	for (y = 0; y < 4; y++)
 		for (x = 0; x < 4; x++)
 			if ((x + y) & 1)
-				if (!sp_bool(PatBlt(g->tmp.dc, x * 8, y * 8, 8, 8, PATCOPY),
+				if (!SP_DRAW(PatBlt(g->tmp.dc, x * 8, y * 8, 8, 8, PATCOPY),
 					     "GG3 mask block")) prep = 0;
 	SelectObject(g->tmp.dc, old);
 	DeleteObject(br);
 	br = CreateSolidBrush(sp_gdi_color(g, 220, 40, 80, 91));
 	if (!sp_bool(br != NULL, "GG3 sprite brush")) return;
 	old = SelectObject(g->src.dc, br);
-	if (!sp_bool(PatBlt(g->src.dc, 0, 0, 32, 32, PATCOPY), "GG3 sprite fill")) prep = 0;
+	if (!SP_DRAW(PatBlt(g->src.dc, 0, 0, 32, 32, PATCOPY), "GG3 sprite fill")) prep = 0;
 	SelectObject(g->src.dc, old);
 	DeleteObject(br);
 	if (!sp_gdi_fill(g, sp_gdi_color(g, 25, 60, 90, 13))) prep = 0;
@@ -3854,7 +3937,7 @@ static void sp_gg4(SPGdi *g, const SPMode *m, int mode_index, int scored)
 		DeleteObject(anim);
 		return;
 	}
-	if (!sp_bool(RealizePalette(g->screen) != GDI_ERROR, "GG4 realize animation palette"))
+	if (!SP_DRAW(RealizePalette(g->screen) != GDI_ERROR, "GG4 realize animation palette"))
 		ok = 0;
 	if (ok && !sp_bool(GetPaletteEntries(anim, 0, 256, pe) != 0, "GG4 GetPaletteEntries"))
 		ok = 0;
@@ -3866,10 +3949,11 @@ static void sp_gg4(SPGdi *g, const SPMode *m, int mode_index, int scored)
 		}
 		t0 = now_ms();
 		started = 1;
-		if (!sp_bool(AnimatePalette(anim, 0, 256, pe), "GG4 AnimatePalette")) ok = 0;
-		if (!sp_bool(RealizePalette(g->screen) != GDI_ERROR, "GG4 RealizePalette")) ok = 0;
-		previous = SetSystemPaletteUse(g->screen, SYSPAL_NOSTATIC);
-		if (!sp_bool(RealizePalette(g->screen) != GDI_ERROR, "GG4 realize after palette mode")) ok = 0;
+		if (!SP_DRAW(AnimatePalette(anim, 0, 256, pe), "GG4 AnimatePalette")) ok = 0;
+		if (!SP_DRAW(RealizePalette(g->screen) != GDI_ERROR, "GG4 RealizePalette")) ok = 0;
+		previous = SP_TRACED(SetSystemPaletteUse(g->screen, SYSPAL_NOSTATIC),
+				     "GG4 SetSystemPaletteUse screen");
+		if (!SP_DRAW(RealizePalette(g->screen) != GDI_ERROR, "GG4 realize after palette mode")) ok = 0;
 		ms = now_ms() - t0;
 		/* FlushFileBuffers in out() must not inflate the scored interval. */
 		out("  GG4: SetSystemPaletteUse previous mode %u\n", (unsigned)previous);
@@ -3891,7 +3975,7 @@ static void sp_gg4(SPGdi *g, const SPMode *m, int mode_index, int scored)
 	out("  REPORT: GG4 DAC pixels are report-only; no port reads in this build\n");
 	/* Restore the ordinary comparison palette before any later drawing. */
 	SelectPalette(g->screen, oldanim, FALSE);
-	RealizePalette(g->screen);
+	SP_TRACED(RealizePalette(g->screen), "GG4 RealizePalette restore screen");
 	DeleteObject(anim);
 	if (started)
 		sp_result_actual("GDI", m, mode_index, "GG4", ms, 1, "frames/s", scored, ok);
@@ -3902,6 +3986,7 @@ static void sp_gg4(SPGdi *g, const SPMode *m, int mode_index, int scored)
 static int sp_gg5_text(SPGdi *g, HDC dc)
 {
 	RECT r = {20, 200, 500, 260};
+	const char *where = dc == g->screen ? "screen" : "reference";
 	int ok = 1;
 	if (!SetBkMode(dc, TRANSPARENT)) {
 		err("GG5 SetBkMode", (long)GetLastError()); ok = 0;
@@ -3909,11 +3994,11 @@ static int sp_gg5_text(SPGdi *g, HDC dc)
 	if (SetTextColor(dc, sp_gdi_color(g, 255, 255, 255, 221)) == (COLORREF)-1) {
 		err("GG5 SetTextColor", (long)GetLastError()); ok = 0;
 	}
-	if (!sp_bool(TextOutA(dc, 20, 180, "GG5 heads-up display: 0123456789",
-			      (int)strlen("GG5 heads-up display: 0123456789")), "GG5 TextOut"))
+	if (!SP_DRAW_ON(TextOutA(dc, 20, 180, "GG5 heads-up display: 0123456789",
+			      (int)strlen("GG5 heads-up display: 0123456789")), "GG5 TextOut", where))
 		ok = 0;
-	if (!sp_bool(DrawTextA(dc, "GG5 DrawText HUD", -1, &r,
-			       DT_SINGLELINE | DT_NOPREFIX), "GG5 DrawText"))
+	if (!SP_DRAW_ON(DrawTextA(dc, "GG5 DrawText HUD", -1, &r,
+			       DT_SINGLELINE | DT_NOPREFIX), "GG5 DrawText", where))
 		ok = 0;
 	return ok;
 }
@@ -3992,11 +4077,12 @@ static void sp_gdi_copy_regions(const SPGdi *g, const char *name,
 /* Do not draw to the screen or count another error during these probes. */
 static int sp_gdi_copy_readback(SPGdi *g, int w, int h)
 {
-	if (!GdiFlush())
+	if (!SP_TRACED(GdiFlush(), "GdiFlush copy readback"))
 		return 0;
-	(void)GetPixel(g->screen, 0, 0);
-	return BitBlt(g->read.dc, 0, 0, w, h, g->screen, 0, 0, SRCCOPY) &&
-	       GdiFlush();
+	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel screen copy readback");
+	return SP_TRACED(BitBlt(g->read.dc, 0, 0, w, h, g->screen, 0, 0, SRCCOPY),
+			 "BitBlt screen copy readback") &&
+	       SP_TRACED(GdiFlush(), "GdiFlush after copy readback");
 }
 
 static void sp_gdi_copy_diagnostics(SPGdi *g, const char *name,
@@ -4048,9 +4134,10 @@ static void sp_gdi_details(const SPMode *m)
 		if (w > m->w) w = m->w;
 		if (h > m->h) h = m->h;
 		sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-		BitBlt(g.ref.dc, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY);
+		SP_TRACED(BitBlt(g.ref.dc, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY),
+			  "G1 BitBlt reference");
 		t0 = now_ms();
-		sp_bool(BitBlt(g.screen, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY),
+		SP_DRAW(BitBlt(g.screen, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY),
 			"G1 memory-to-screen BitBlt");
 		sp_gdi_sync_pair(&g);
 		ms = now_ms() - t0;
@@ -4066,9 +4153,10 @@ static void sp_gdi_details(const SPMode *m)
 			out("  REPORT: %s: screen restored from the reference after the mem->screen mismatch\n",
 			    id);
 		}
-		BitBlt(g.ref.dc, dx, dy, w, h, g.ref.dc, 0, 0, SRCCOPY);
+		SP_TRACED(BitBlt(g.ref.dc, dx, dy, w, h, g.ref.dc, 0, 0, SRCCOPY),
+			  "G1 BitBlt reference");
 		t0 = now_ms();
-		sp_bool(BitBlt(g.screen, dx, dy, w, h, g.screen, 0, 0, SRCCOPY),
+		SP_DRAW(BitBlt(g.screen, dx, dy, w, h, g.screen, 0, 0, SRCCOPY),
 			"G1 screen-to-screen BitBlt");
 		sp_gdi_sync_pair(&g);
 		ms = now_ms() - t0;
@@ -4086,16 +4174,18 @@ static void sp_gdi_details(const SPMode *m)
 		HGDIOBJ old = SelectObject(g.screen, br);
 		SelectObject(g.ref.dc, br);
 		sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-		PatBlt(g.ref.dc, 0, 0, w, h, PATCOPY);
+		SP_TRACED(PatBlt(g.ref.dc, 0, 0, w, h, PATCOPY),
+			  "G2 PatBlt reference");
 		t0 = now_ms();
-		sp_bool(PatBlt(g.screen, 0, 0, w, h, PATCOPY), "G2 PatBlt");
+		SP_DRAW_ON(PatBlt(g.screen, 0, 0, w, h, PATCOPY), "G2 PatBlt", "screen");
 		sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 		SelectObject(g.screen, old); SelectObject(g.ref.dc, old); DeleteObject(br);
 		snprintf(id, sizeof id, "G2 PatBlt %dx%d", w, h);
 		sp_gdi_readback(&g, id, 1); sp_detail_result(m, id, ms);
-		BitBlt(g.ref.dc, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY);
+		SP_TRACED(BitBlt(g.ref.dc, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY),
+			  "G2 BitBlt reference");
 		t0 = now_ms();
-		sp_bool(BitBlt(g.screen, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY), "G2 BitBlt");
+		SP_DRAW_ON(BitBlt(g.screen, 0, 0, w, h, g.src.dc, 0, 0, SRCCOPY), "G2 BitBlt", "screen");
 		sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 		snprintf(id, sizeof id, "G2 BitBlt %dx%d", w, h);
 		sp_gdi_readback(&g, id, 1); sp_detail_result(m, id, ms);
@@ -4105,10 +4195,12 @@ static void sp_gdi_details(const SPMode *m)
 		double t0, ms;
 		COLORREF c = sp_gdi_color(&g, 12, 34, 56, 78), got;
 		sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-		SetPixel(g.ref.dc, 3, 4, c);
+		SP_TRACED(SetPixel(g.ref.dc, 3, 4, c),
+			  "G3 SetPixel reference");
 		t0 = now_ms(); /* full-screen setup is outside the measurement */
-		SetPixel(g.screen, 3, 4, c);
-		got = GetPixel(g.screen, 3, 4);
+		SP_TRACED(SetPixel(g.screen, 3, 4, c),
+			  "G3 SetPixel screen");
+		got = SP_TRACED(GetPixel(g.screen, 3, 4), "G3 GetPixel screen");
 		sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 		if (got == (COLORREF)-1) err("G3 GetPixel", 0);
 		sp_gdi_readback(&g, "G3 SetPixel/GetPixel", 1);
@@ -4122,11 +4214,13 @@ static void sp_gdi_details(const SPMode *m)
 		RECT r = {30, 30, 190, 150};
 		SelectObject(g.ref.dc, br);
 		sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-		if (i == 0) Rectangle(g.ref.dc, 30, 30, 190, 150);
-		else FillRect(g.ref.dc, &r, br);
+		if (i == 0) SP_TRACED(Rectangle(g.ref.dc, 30, 30, 190, 150),
+				      "G4 Rectangle reference");
+		else SP_TRACED(FillRect(g.ref.dc, &r, br),
+			       "G4 FillRect reference");
 		t0 = now_ms();
-		if (i == 0) sp_bool(Rectangle(g.screen, 30, 30, 190, 150), "G4 Rectangle");
-		else sp_bool(FillRect(g.screen, &r, br), "G4 FillRect");
+		if (i == 0) SP_DRAW_ON(Rectangle(g.screen, 30, 30, 190, 150), "G4 Rectangle", "screen");
+		else SP_DRAW_ON(FillRect(g.screen, &r, br), "G4 FillRect", "screen");
 		sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 		SelectObject(g.screen, old); SelectObject(g.ref.dc, old); DeleteObject(br);
 		sp_gdi_readback(&g, i == 0 ? "G4 Rectangle new brush" : "G4 FillRect new brush", 1);
@@ -4138,8 +4232,9 @@ static void sp_gdi_details(const SPMode *m)
 		HBRUSH br = CreateSolidBrush(sp_gdi_color(&g, 20, 40, 220, 101));
 		HGDIOBJ old = SelectObject(g.screen, br);
 		SelectObject(g.ref.dc, br);
-		Ellipse(g.ref.dc, 50, 50, 250, 190);
-		t0 = now_ms(); sp_bool(Ellipse(g.screen, 50, 50, 250, 190), "G5 Ellipse");
+		SP_TRACED(Ellipse(g.ref.dc, 50, 50, 250, 190),
+			  "G5 Ellipse reference");
+		t0 = now_ms(); SP_DRAW_ON(Ellipse(g.screen, 50, 50, 250, 190), "G5 Ellipse", "screen");
 		sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 		SelectObject(g.screen, old); SelectObject(g.ref.dc, old); DeleteObject(br);
 		sp_gdi_readback(&g, "G5 filled ellipse", 0); sp_detail_result(m, "G5 filled ellipse", ms);
@@ -4150,8 +4245,8 @@ static void sp_gdi_details(const SPMode *m)
 		HGDIOBJ old = SelectObject(g.screen, pen);
 		SelectObject(g.ref.dc, pen);
 		sp_gdi_pair_line(&g, 17, 19, m->w - 23, m->h - 29);
-		sp_bool(LineTo(g.ref.dc, 31, m->h - 37), "G6 reference LineTo");
-		t0 = now_ms(); sp_bool(LineTo(g.screen, 31, m->h - 37), "G6 random LineTo");
+		SP_DRAW(LineTo(g.ref.dc, 31, m->h - 37), "G6 reference LineTo");
+		t0 = now_ms(); SP_DRAW_ON(LineTo(g.screen, 31, m->h - 37), "G6 random LineTo", "screen");
 		sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 		SelectObject(g.screen, old); SelectObject(g.ref.dc, old); DeleteObject(pen);
 		sp_gdi_readback(&g, "G6 random line new pen", 0);
@@ -4161,17 +4256,20 @@ static void sp_gdi_details(const SPMode *m)
 	{
 		double t0, ms;
 		sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-		BitBlt(g.screen, 0, 0, m->w, m->h, g.src.dc, 0, 0, SRCCOPY);
-		BitBlt(g.ref.dc, 0, 0, m->w, m->h, g.src.dc, 0, 0, SRCCOPY);
-		GdiFlush();
-		sp_bool(BitBlt(g.tmp.dc, 0, 0, m->w, m->h, g.screen, 0, 0, SRCCOPY),
+		SP_TRACED(BitBlt(g.screen, 0, 0, m->w, m->h, g.src.dc, 0, 0, SRCCOPY),
+			  "G7 BitBlt screen");
+		SP_TRACED(BitBlt(g.ref.dc, 0, 0, m->w, m->h, g.src.dc, 0, 0, SRCCOPY),
+			  "G7 BitBlt reference");
+		SP_TRACED(GdiFlush(), "G7 GdiFlush");
+		SP_DRAW(BitBlt(g.tmp.dc, 0, 0, m->w, m->h, g.screen, 0, 0, SRCCOPY),
 			"G7 screen to memory");
-		sp_bool(BitBlt(g.read.dc, 0, 0, m->w, m->h, g.ref.dc, 0, 0, SRCCOPY),
+		SP_DRAW(BitBlt(g.read.dc, 0, 0, m->w, m->h, g.ref.dc, 0, 0, SRCCOPY),
 			"G7 reference to memory");
 		sp_dib_compare(&g.tmp, &g.read, "G7 screen-to-memory pixels", 1);
-		BitBlt(g.ref.dc, 0, 0, m->w, m->h, g.read.dc, 0, 0, SRCCOPY);
+		SP_TRACED(BitBlt(g.ref.dc, 0, 0, m->w, m->h, g.read.dc, 0, 0, SRCCOPY),
+			  "G7 BitBlt reference");
 		t0 = now_ms();
-		sp_bool(BitBlt(g.screen, 0, 0, m->w, m->h, g.tmp.dc, 0, 0, SRCCOPY),
+		SP_DRAW(BitBlt(g.screen, 0, 0, m->w, m->h, g.tmp.dc, 0, 0, SRCCOPY),
 			"G7 memory to screen");
 		sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 		sp_gdi_readback(&g, "G7 copy round trip", 1);
@@ -4187,9 +4285,10 @@ static void sp_gdi_details(const SPMode *m)
 		if (sp_bool(br != NULL, "GDI 8x8 CreatePatternBrush")) {
 			old = SelectObject(g.screen, br); SelectObject(g.ref.dc, br);
 			sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-			PatBlt(g.ref.dc, 0, 0, m->w, m->h, PATCOPY);
-			t0 = now_ms(); sp_bool(PatBlt(g.screen, 0, 0, m->w, m->h, PATCOPY),
-					       "8x8 pattern PatBlt");
+			SP_TRACED(PatBlt(g.ref.dc, 0, 0, m->w, m->h, PATCOPY),
+				  "8x8 pattern PatBlt reference");
+			t0 = now_ms(); SP_DRAW_ON(PatBlt(g.screen, 0, 0, m->w, m->h, PATCOPY),
+					       "8x8 pattern PatBlt", "screen");
 			sp_gdi_sync_pair(&g); ms = now_ms() - t0;
 			SelectObject(g.screen, old); SelectObject(g.ref.dc, old);
 			sp_gdi_readback(&g, "8x8 pattern brush", 1);
@@ -5394,7 +5493,7 @@ static int sp_gdi_set_mode(const SPMode *m)
 	}
 	progress(name);
 	t0 = now_ms();
-	rc = ChangeDisplaySettingsA(&dm, CDS_FULLSCREEN);
+	rc = (LONG)SP_TRACED(ChangeDisplaySettingsA(&dm, CDS_FULLSCREEN), "%s", name);
 	ms = now_ms() - t0;
 	out("  MODE SET: GDI %s refresh %d, %.3f ms, result %ld\n",
 	    mtext, m->hz, ms, (long)rc);
@@ -5402,7 +5501,8 @@ static int sp_gdi_set_mode(const SPMode *m)
 		err("ChangeDisplaySettings", (long)rc);
 		return 0;
 	}
-	SetWindowPos(g_wnd, HWND_TOPMOST, 0, 0, m->w, m->h, SWP_SHOWWINDOW);
+	SP_TRACED(SetWindowPos(g_wnd, HWND_TOPMOST, 0, 0, m->w, m->h, SWP_SHOWWINDOW),
+		  "SetWindowPos %s", mtext);
 	dc = GetDC(g_wnd);
 	if (!dc) {
 		err("GetDC after ChangeDisplaySettings", (long)GetLastError());
@@ -5535,11 +5635,13 @@ static void sp_restore_desktop(void)
 	LONG rc;
 	if (!g_sp_have_desktop)
 		return;
-	rc = ChangeDisplaySettingsA(&g_sp_desktop, CDS_FULLSCREEN);
+	rc = (LONG)SP_TRACED(ChangeDisplaySettingsA(&g_sp_desktop, CDS_FULLSCREEN),
+			     "ChangeDisplaySettings restore desktop");
 	if (rc != DISP_CHANGE_SUCCESSFUL)
 		err("restore desktop ChangeDisplaySettings", (long)rc);
-	SetWindowPos(g_wnd, HWND_TOPMOST, 0, 0,
-		     g_sp_desktop.dmPelsWidth, g_sp_desktop.dmPelsHeight, SWP_SHOWWINDOW);
+	SP_TRACED(SetWindowPos(g_wnd, HWND_TOPMOST, 0, 0, g_sp_desktop.dmPelsWidth,
+			       g_sp_desktop.dmPelsHeight, SWP_SHOWWINDOW),
+		  "SetWindowPos restore desktop");
 }
 
 static int sp_dd_lowres_covered(const SPMode *m)
@@ -5732,7 +5834,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	(void)show;
 
 	/* Command-line switches: /G GDI only, /D DirectDraw only, /V visual,
-	 * /B baseline, /P pass count (1..10, default 3). */
+	 * /B baseline, /P pass count (1..10, default 3), /T trace. */
 	for (p = cmd; *p; p++) {
 		if ((*p == '/' || *p == '-') && p[1]) {
 			switch (p[1] | 0x20) {
@@ -5744,6 +5846,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 				g_do_dd = 1; p++; break;
 			case 'v': g_visual = 1; p++; break;
 			case 'b': g_baseline = 1; p++; break;
+			case 't': g_trace = 1; p++; break;
 			case 'p': {
 				char *arg = p + 2, *end;
 				long value;
@@ -5771,6 +5874,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	}
 	if (!g_do_gdi && !g_do_dd)
 		g_do_gdi = g_do_dd = 1;
+	if (g_trace && g_baseline) {
+		MessageBoxA(NULL, "/T cannot be used with /B: the trace's disk writes spoil the timings\n"
+				  "a baseline is made of. No test was run.",
+			    "WRENCH", MB_OK | MB_ICONSTOP);
+		return 1;
+	}
 
 	if (!rom_is_ours()) {
 		MessageBoxA(NULL, "WRENCH runs only with the reinVGA video ROM, and the ROM at C0000h\n"
@@ -5818,6 +5927,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	out("Switches    GDI %s, DirectDraw %s, visual %s, baseline %s, passes %d\n",
 	    g_do_gdi ? "on" : "off", g_do_dd ? "on" : "off",
 	    g_visual ? "on" : "off", g_baseline ? "on" : "off", g_sp_passes);
+	if (g_trace)
+		out("Trace       /T on: each GDI call is logged before it is made and after it, with a "
+		    "flush; the times and rates below are not valid and there is no score\n");
 	out("Windows     %lu.%lu.%lu %s\n", (unsigned long)os.dwMajorVersion,
 	    (unsigned long)os.dwMinorVersion, (unsigned long)LOWORD(os.dwBuildNumber),
 	    os.szCSDVersion);
@@ -5860,7 +5972,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	pump();
 	Sleep(500);
 
-	if (!g_baseline)
+	if (!g_baseline && !g_trace)
 		sp_baseline_load();
 	progress("Benchmark suite...");
 	sp_run_all();

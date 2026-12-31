@@ -762,9 +762,10 @@ DOS tools cannot look: the desktop fills and blits of the POST-63 fault (#503) s
 (cleanroom export 9e824e4, issue #502); its switches, checks and log are in
 [src/tools/wrench/README.md](src/tools/wrench/README.md).
 
-`WRENCH [/G] [/D] [/V] [/B] [/P 1..10]`: `/G` GDI only, `/D` DirectDraw only, `/V` the owner-guided
-pictures, `/B` record a baseline (`BASE.TXT`), `/P` the passes of each timed step (3 by default). Esc
-or Alt+F4 stops it with the log kept.
+`WRENCH [/G] [/D] [/V] [/B | /T] [/P 1..10]`: `/G` GDI only, `/D` DirectDraw only, `/V` the owner-guided
+pictures, `/B` record a baseline (`BASE.TXT`), `/P` the passes of each timed step (3 by default),
+`/T` log each GDI call before and after it, to find where a lock-up happens (no score, not with `/B`; issue
+#613). Esc or Alt+F4 stops it with the log kept.
 
 It runs only with our own ROM (decision WR-3): before any test it looks for our sign-on's build line,
 `Build reinVGA-`, in the ROM at C0000h, and refuses any other ROM with no log written. Needs
