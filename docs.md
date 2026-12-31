@@ -30,7 +30,7 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 │   │       ├── spec-a-post.md   specification A, the general rules: POST, conventions, option ROM
 │   │       ├── spec-b-modeset.md  specification B, the general rules: mode set
 │   │       ├── spec-c-vbe.md    specification C, the general rules: VBE 1.2
-│   │       ├── spec-e-vbe2.md   specification E, the general rules: VBE 2.0 (a later milestone)
+│   │       ├── spec-e-vbe2.md   specification E, the general rules: VBE 2.0 (milestone 18)
 │   │       └── primary-extracts/  short extracts from the primary sources (standards, DRAM sheets)
 │   └── s3/                      the rules of the S3 Trio64 family (the export's docs-s3/)
 │       ├── 86c764-rom.md        the PoC option ROM notes (the export's docs/poc-rom.md)

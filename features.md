@@ -24,6 +24,18 @@ All three supported chips get the same features, apart from VBE/DDC (4F15h), whi
 image has. The few places where the ROM acts differently by
 chip are noted below.
 
+### Buses
+
+| Bus | State | Notes |
+| --- | --- | --- |
+| PCI | Supported | Every test card is a PCI card |
+| VL-Bus (VLB) | Planned | The Trio64 and the Trio64V+ have a VL-Bus interface; the Trio64UV+ and the Trio64V2 do not. We have no VL-Bus card to test on |
+| ISA | Not possible with these chips | They connect to PCI or VL-Bus only (T32/64 section 6, V+ section 6). An ISA card carries another chip, which needs its own rules and chip layer; the S3 86C928, whose data book we have, is a candidate (milestone 17) |
+
+ISA still matters on a VL-Bus card: its video BIOS chip is read over the ISA part of the slot, 8 bits
+at a time (T32/64 10.1.2 and 10.1.3), so the ROM has to work as a plain ISA option ROM there. How one
+image could serve both buses is in [ideas.md](ideas.md), "One ROM for PCI and VL-Bus".
+
 ## The ROM (the bios)
 
 - Very good compatibility with MSDOS games. 
@@ -51,10 +63,15 @@ chip are noted below.
   stays on there too ([bios.md](bios.md), "POST"; issue #387).
 
 
+Planned, not in the ROM yet ([milestones.md](milestones.md)): 
+
+- VBE 2.0 with a linear frame buffer (milestone 18)
+- VL-Bus (VLB) cards with a Trio64 or Trio64V+ (milestone 16)
+
 No support for: 
 
 - Monochrome monitors (not planned)
-- Vbe2 
+- ISA graphics cards: none of the chips above has an ISA bus interface (see "Buses")
 - Vbe3 (not feasible)
 - The VESA Advanced Feature Connector on the Trio64 (764 image)
 
@@ -103,7 +120,7 @@ Any other function returns with every register unchanged.
 | 4F10h | VBE/PM 1.0: standby, suspend and off by stopping the sync signals (SR0D). The state lasts over a mode set, until the next 4F10h, a 4F04h restore or POST |
 | 4F15h | VBE/DDC: with the 86c765 images on a Trio64V+, the monitor's EDID over DDC2B (BL=00h reports DDC2, BL=01h reads block 0); on a Trio64, whose boards have no DDC lines, answers as a board without them |
 
-Not supported: VBE 2.0 and later (no linear frame buffer, no 4F09h or 4F0Ah), and Reduced On in
+Not supported: VBE 2.0 (planned: no linear frame buffer, 4F09h or 4F0Ah yet), VBE 3.0, and Reduced On in
 VBE/PM (a flat panel state).
 
 ### VESA modes
