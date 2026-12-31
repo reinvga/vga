@@ -35,8 +35,8 @@ Tests
       next mode is a FAIL whose line names the action; /G goes on with the next seed; MODEFUZZ.TMP is
       deleted at the end; /R names an action; a letter that is none refused
   tool.nextname.run
-      NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>\\<CR2F>\\<nnn>.ZIP, in ZIPNAME.BAT: the
-      modelled chip's code and CR2F, the folders made, 001 first, the highest nnn + 1 (other names ignored), a stale
+      NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<rev>\\<CR2D>_<CR2E>_<CR2F>\\<nnn>.ZIP, in ZIPNAME.BAT:
+      the modelled chip's code, PCI revision and CR2D-CR2F, the folders made, 001 first, the highest nnn + 1 (other names ignored), a stale
       ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed; /R (RUNTESTS' gate,
       #502) names the same with our ROM, exit 2 and no ZIPNAME.BAT without our build line or AA55
   tool.ddcread.run
@@ -467,19 +467,22 @@ def dacsoak_neighbour(c: Ctx, every: bool = False) -> Machine:
 
 
 def t_nextname(c: Ctx) -> str:
-    """NEXTNAME.COM writes ZIPNAME.BAT, "set ZIPNAME=RESULTS\\<code>\\<CR2F>\\<nnn>.ZIP": the code of the modelled
-    chip (764X/764P by CR2F 20h/02h on a Trio64, else 764; 765, 775, 732, 767), its CR2F in two hex digits, nnn
+    """NEXTNAME.COM writes ZIPNAME.BAT, "set ZIPNAME=RESULTS\\<code>_<rev>\\<CR2D>_<CR2E>_<CR2F>\\<nnn>.ZIP": the code of
+    the modelled chip (764X/764P by CR2F 20h/02h on a Trio64, else 764; 765, 775, 732, 767), its PCI revision and
+    its ID registers in two hex digits each, nnn
     one more than the highest <three digits>.ZIP in that folder (001 when there is none); other names, the
-    old RESULTS\\<code>_<nnn>.ZIP and the folders of another CR2F or chip do not count. The three folders are
+    older RESULTS\\<code>_<nnn>.ZIP and RESULTS\\<code>\\<CR2F>\\<nnn>.ZIP and the folders of another board do not count. The three folders are
     made when they are not there. With 999 there, or a file where a folder must be, it ends with exit 1 and leaves
     no ZIPNAME.BAT, not even a stale one. The file is committed before the exit.
     On the Trio64V2 model with PCI device 8900h (the 86C755) chipfind names the Trio64V2/DX and the code
     is 755. /R, RUNTESTS' gate (#502), names the same with our ROM; with our build line gone or no AA55
     at C000:0000 it ends with exit 2, no ZIPNAME.BAT and no folder, where NEXTNAME without /R names the archive."""
     com = c.tool('NEXTNAME.COM')
-    code, rev = chip_code(), '%02X' % chip_ids()[2]
+    code, ids = chip_code(), '%02X_%02X_%02X' % chip_ids()[:3]
+    rev = '%02X' % (CHIPS[Machine.chip]['ids'][2] if Machine.pci_rev is None else Machine.pci_rev)  # _pci_cfg
     other = '775' if code != '775' else '765'
-    rdir = 'RESULTS\\%s\\%s' % (code, rev)
+    chipdir = 'RESULTS\\%s_%s' % (code, rev)
+    rdir = chipdir + '\\' + ids
     def run(names: list[str], stale: bool = False, args: str = '',
             patch: tuple[int, bytes] | None = None) -> tuple[ComResult, str | None]:
         files = {n: b'PK' for n in names}
@@ -495,17 +498,18 @@ def t_nextname(c: Ctx) -> str:
     want = 'set ZIPNAME=%s\\001.ZIP\r\n' % rdir
     check(r.exit == ('exit', 0) and bat == want, 'no RESULTS: exit %s, ZIPNAME.BAT %r, expected %r; stdout %r'
           % (r.exit, bat, want, bytes(r.stdout)))
-    check(r.dirs == {'RESULTS', 'RESULTS\\' + code, rdir}, 'no RESULTS: folders made %s' % sorted(r.dirs))
+    check(r.dirs == {'RESULTS', chipdir, rdir}, 'no RESULTS: folders made %s' % sorted(r.dirs))
     out = bytes(r.stdout).decode('latin1')
     check(out.startswith('NEXTNAME ') and ', code %s\r\n' % code in out, 'stdout %r: no title or code %s' % (out, code))
     check('ZIPNAME.BAT' in r.synced, 'ZIPNAME.BAT closed without a commit (AH=68h or AH=0Dh)')
     r, bat = run([rdir + '\\' + n for n in ('003.ZIP', '099.ZIP', '12.ZIP', 'ABC.ZIP', '5000.ZIP', '500.LOG')]
-                 + ['RESULTS\\%s_600.ZIP' % code, 'RESULTS\\%s\\EE\\700.ZIP' % code,
-                    'RESULTS\\%s\\%s\\800.ZIP' % (other, rev)], stale=True)
+                 + ['RESULTS\\%s_600.ZIP' % code, chipdir + '\\88_11_EE\\700.ZIP',
+                    'RESULTS\\%s_%s\\%s\\800.ZIP' % (other, rev, ids), 'RESULTS\\%s_EE\\%s\\850.ZIP' % (code, ids),
+                    'RESULTS\\%s\\%s\\900.ZIP' % (code, ids[6:])], stale=True)
     want = 'set ZIPNAME=%s\\100.ZIP\r\n' % rdir
     check(r.exit == ('exit', 0) and bat == want, 'after 099: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
     for what, names, text in (('999', [rdir + '\\999.ZIP'], rdir + ' already holds 999.ZIP'),
-                              ('a file as the CR2F folder', [rdir], rdir + ' is not a folder'),
+                              ('a file as the CR2D-CR2F folder', [rdir], rdir + ' is not a folder'),
                               ('a file as RESULTS', ['RESULTS'], rdir + ' is not a folder')):
         r, bat = run(names, stale=True)
         out = bytes(r.stdout).decode('latin1')
@@ -529,12 +533,12 @@ def t_nextname(c: Ctx) -> str:
             r, bat = run([])
         finally:
             CHIPS['v2']['dev'] = 0x8901
-        want = 'set ZIPNAME=RESULTS\\755\\%s\\001.ZIP\r\n' % rev
+        want = 'set ZIPNAME=RESULTS\\755_%s\\%s\\001.ZIP\r\n' % (rev, ids)
         check(r.exit == ('exit', 0) and bat == want, 'device 8900h: ZIPNAME.BAT %r, expected %r' % (bat, want))
         out = bytes(r.stdout).decode('latin1')
         check('chip: Trio64V2/DX' in out, 'device 8900h: stdout %r does not name the Trio64V2/DX' % out)
         code += ', 755 on 8900h'
-    return '%s, CR2F %s: 001, 100 after 099, 999 and no folder refused, /R gate' % (code, rev)
+    return '%s, PCI revision %s, CR2D-CR2F %s: 001, 100 after 099, 999 and no folder refused, /R gate' % (code, rev, ids)
 
 
 def ddcread_board(c: Ctx, com: bytes, name: str, mon: bool, gate: bool, edids: tuple[int, ...]) -> str:
