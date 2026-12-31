@@ -38,7 +38,7 @@ those are set in [clean-room.md](fact-base/common/clean-room.md), which comes fr
 |---|---|---|
 | VBE 2.0 with a linear frame buffer | The rules: specification E, V2E-1 to V2E-81 ([general](fact-base/common/cleanroom/spec-e-vbe2.md), [S3](fact-base/s3/cleanroom/spec-e-vbe2.md)). Programs that need it: Quake, Heaven Seven and others ([#224](https://github.com/reinvga/vga/issues/224)) | The ROM code and its tests. The emulator has no linear frame buffer, so the picture is judged in 86Box and on the cards |
 | VL-Bus cards (Trio64, Trio64V+) | The chip tells the bus by itself, in CR36 bits 1-0 ([ideas.md](ideas.md), "One ROM for PCI and VL-Bus") | The rules: VL-Bus is deferred in S3 specification A (POST-7, open question 2). A VL-Bus card to test on. The tools, which find the chip through the PCI BIOS ([#623](https://github.com/reinvga/vga/issues/623)) |
-| ISA cards | Nothing: no chip of the project has an ISA interface ([features.md](features.md), "Buses") | A choice of chip, its data book and a card ([#623](https://github.com/reinvga/vga/issues/623)) |
+| ISA cards | No chip of the project has an ISA interface ([features.md](features.md), "Buses"). The data book of one that has, the S3 86C928 ([DB02-C](datasheets/s3/pdf/DB02-C_S3_86C928_GUI_Accelerator_Sep92.pdf)) | The choice of chip, a card, the rules, and a chip family in the ROM ([#623](https://github.com/reinvga/vga/issues/623)) |
 
 VBE 2.0 does not depend on the bus, but its linear frame buffer does: on PCI the system BIOS assigns the
 base address, on VL-Bus nobody does. Under the present rules (V2E-23) a VL-Bus card would report VBE 2.0
