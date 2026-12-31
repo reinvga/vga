@@ -67,7 +67,7 @@ gates; WRENCH.EXE is in the tools artifact.
 
 ## WRENCH.EXE
 
-    WRENCH.EXE [/G] [/D] [/V] [/B] [/P 1..10]
+    WRENCH.EXE [/G] [/D] [/V] [/B | /T] [/P 1..10]
 
 - `/G` runs the GDI group only; `/D` runs the DirectDraw group only; no switch runs both. DG7 still
   needs GDI `ChangeDisplaySettings` to select its windowed modes, even in a `/D` run.
@@ -80,6 +80,7 @@ gates; WRENCH.EXE is in the tools artifact.
   Without a baseline, the log reports raw median rates. Copy a card's baseline aside before recording
   another card. The baseline header records its `/P` value; use the same pass count for recording and
   comparison. A baseline recorded with the old single-pass build is not comparable.
+- `/T` traces the GDI calls, to find where a lock-up happens (below). No score, and not with `/B`.
 
 The results go to `wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log` next to the EXE, for example
 `wresults\765_54\88_11_54\001.log`: the folders and the numbering of RUNTESTS' archives in `RESULTS`
@@ -113,6 +114,30 @@ pass, outside the timed region. A failure counts once per failing test, not once
 issue's rule); inside a repeated step, identical error and SKIP texts are counted and printed once.
 Use the same pass count for a baseline and its comparison; old single-pass baselines are not
 comparable.
+
+**Finding a lock-up (`/T`, issue #613):** without it the log gets a line only when a step has finished, so
+after a lock-up it names the last finished step. With `/T` each GDI call that draws on, reads or sets up the
+screen logs a line before it is made, and one after the call and a `GdiFlush` have returned:
+
+      TRACE: GG5 TextOut screen
+      TRACE: GG5 TextOut screen done
+
+After a lock-up, a last line without its `done` names the call where the CPU stopped. After a `done` it
+stopped in WRENCH's own code between two calls, or in a call that is not traced.
+
+- Traced: the mode set, the progress title, the GDI function checks, GG1-GG5, the timing sync, each call
+  of the readbacks and the details G1-G7, with the same calls on the reference bitmap (`reference`), which come
+  between the screen's. Not traced: DirectDraw, the pictures of `/V` and a quit. For a lock in GDI, run
+  `WRENCH /G /T`.
+- The graphics engine can hang on one call and the CPU stop only at a later access, so the last line is
+  not proof of the cause.
+- The disk writes and flushes put pauses between the calls. A lock that needs them in quick succession can
+  stay away with `/T`, so a clean `/T` run says little unless the same card still locks without it. Find how
+  often it locks first, with repeated `WRENCH /G /P1` runs.
+- The times and rates in the log are not valid: there is no score, `BASE.TXT` is not loaded, and `/B` with
+  `/T` is refused with a message before any test. The log's header has a `Trace` line. The run also takes
+  longer, so the fifteen-minute budget can end it with SKIP lines; `/P1` makes it shorter.
+- Without `/T` the calls and the log are as they were.
 
 **Quitting:** Esc or Alt+F4 stops WRENCH at any point of a run, also in `/V` (where Esc used to end
 the visual run) and while the glitch note dialog is open. The log keeps every finished test and ends
