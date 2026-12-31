@@ -10,5 +10,3 @@ src/emu/__pycache__/
 nasm-3*
 /books/
 /cache/
-bench/wresults
-bench/wroutput
