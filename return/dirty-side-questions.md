@@ -1577,3 +1577,29 @@ example for 1024x768 with 256 colours at 75 Hz has CR54 = 70h (M = 14), more tha
 
 **Wanted:** MODE-137 confirmed, or amended with the cost of a memory cycle (one number, or one by CR68 bits
 3-2) and with what the FIFO's time must cover besides the M + 1 cycles.
+
+## Q-2026-12-31-2
+
+**Milestone:** later
+
+**Rules:** MODE-137
+
+**Question:** Two single observations on the ECS VI-940 card itself (86C764-P, 1 MB fast page) with its own BIOS:
+1. What does CR54 read after 4F02h sets 114h (800x600, 64K colours)? One byte.
+2. Does the picture streak in MPEG playback under Windows 98 SE, on a desktop of 800x600 in 16 bits? Yes or no.
+
+**Observed:** On this card with the clean ROM at 55.48 MHz, the clock open question 4 of spec A gives for its own BIOS,
+MPEG playback streaks at MODE-137's M and is clean at the lower M of Q-2026-12-31-1. In 114h that is M = 3 (CR54 =
+18h) and M = 2 (CR54 = 10h). Open question 17 of spec A has CR54 = 98h (M = 19) in 114h with the board's own BIOS, but in the
+emulator with 2 MB, where the FIFO is twice as long; the card has 1 MB.
+
+WRENCH, GDI and DirectDraw scores: 211.84 and 194.68 with the clean ROM at the lower M (WRENCH 1.4.1, 31 December
+2026), 241.07 and 226.23 with the board's own BIOS (WRENCH 0.9.0, STOCK-SCORES.txt). The versions differ, so the
+comparison is rough, but this is the board where the clean ROM is furthest behind. A lower M gives the CPU and the
+graphics engine less memory time, so M may be the cause; that is not shown.
+
+**Tried:** spec A open questions 4 and 17 (the clock, SRA bit 7, SR15 bit 7 and the emulator's CR54); MODE-137;
+Q-2026-12-17-3 point 6, which asked about streaks with the board's own BIOS on the VI-941B and was withdrawn without
+an answer; the Trio32/Trio64 data book 7.4 and the CR54 description.
+
+**Wanted:** the CR54 byte, and yes or no for the streaks.
