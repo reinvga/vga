@@ -20,8 +20,9 @@
 @rem IDs, CR36/CR37/CR68, the memory, the MCLK and our ROM's CRC-32 and build line, so a program can
 @rem tell from the archive alone which card and which ROM ran. Like S3MCLK it runs before VGALOG.
 @rem At the end they are packed with ZIP.EXE (Info-ZIP) into a new archive in RESULTS, one file to
-@rem copy back, named by NEXTNAME.COM before the tests: the chip code read from the card and one
-@rem more than the highest number already there for it (RESULTS\764P_001.ZIP, then 764P_002.ZIP),
+@rem copy back, named by NEXTNAME.COM before the tests: a folder for the chip code read from the card,
+@rem in it one for its CR2F (the revision, two hex digits), and one more than the highest number
+@rem already there (RESULTS\765\54\001.ZIP, then 002.ZIP); NEXTNAME makes the folders,
 @rem so an earlier run's archive is never overwritten. NEXTNAME writes the name to ZIPNAME.BAT.
 @rem The names go to ZIPLIST.TXT first and one ZIP call packs them all (-@ reads the names from
 @rem its input): Info-ZIP Zip 3.0 (FreeDOS's ZIP package) stops with "Zip file structure invalid"
@@ -31,8 +32,8 @@
 @rem RUNTESTS label: the words after RUNTESTS name the card (for example RUNTESTS DSP-3364P 2MB 70MHz)
 @rem and go to CARD.TXT, which is packed too. The label is optional: without it CARD.TXT says
 @rem "no label" and the run goes on (the chip code in the archive's name and the logs still say
-@rem which chip ran). RUNTESTS stops before any test when NEXTNAME finds no name (RESULTS holds
-@rem the chip's 999).
+@rem which chip ran). RUNTESTS stops before any test when NEXTNAME finds no name (the card's
+@rem folder holds 999.ZIP, or cannot be made).
 @rem The gate, the first thing it runs (issue #502, as WRENCH's): NEXTNAME /R names nothing and ends
 @rem with exit code 2 unless the video ROM at C000h is ours (the "Build reinVGA-" line of our
 @rem sign-on), and then RUNTESTS stops: no test, no file, no RESULTS folder. The run is for our ROM.
@@ -46,7 +47,6 @@
 @if errorlevel 2 goto notours
 @if errorlevel 1 goto noname
 @if not exist zipname.bat goto noname
-@if not exist results\nul md results
 @call zipname
 @if "%1"=="" goto nolabel
 @echo %1 %2 %3 %4 %5 %6 %7 %8 %9 > card.txt

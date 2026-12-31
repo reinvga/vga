@@ -35,8 +35,8 @@ Tests
       next mode is a FAIL whose line names the action; /G goes on with the next seed; MODEFUZZ.TMP is
       deleted at the end; /R names an action; a letter that is none refused
   tool.nextname.run
-      NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>_<nnn>.ZIP, in ZIPNAME.BAT: the
-      modelled chip's code, 001 first, the highest nnn + 1 (other names ignored), a stale
+      NEXTNAME.COM names RUNTESTS' next archive, RESULTS\\<code>\\<CR2F>\\<nnn>.ZIP, in ZIPNAME.BAT: the
+      modelled chip's code and CR2F, the folders made, 001 first, the highest nnn + 1 (other names ignored), a stale
       ZIPNAME.BAT deleted and 999 refused with exit 1, the file committed; /R (RUNTESTS' gate,
       #502) names the same with our ROM, exit 2 and no ZIPNAME.BAT without our build line or AA55
   tool.ddcread.run
@@ -467,19 +467,22 @@ def dacsoak_neighbour(c: Ctx, every: bool = False) -> Machine:
 
 
 def t_nextname(c: Ctx) -> str:
-    """NEXTNAME.COM writes ZIPNAME.BAT, "set ZIPNAME=RESULTS\\<code>_<nnn>.ZIP": the code of the modelled chip
-    (764X/764P by CR2F 20h/02h on a Trio64, else 764; 765, 775, 732, 767), nnn one more than the highest
-    <code>_<three digits>.ZIP in RESULTS (001 when there is none); other names do not count. With 999 there it
-    ends with exit 1 and leaves no ZIPNAME.BAT, not even a stale one. The file is committed before the exit.
+    """NEXTNAME.COM writes ZIPNAME.BAT, "set ZIPNAME=RESULTS\\<code>\\<CR2F>\\<nnn>.ZIP": the code of the modelled
+    chip (764X/764P by CR2F 20h/02h on a Trio64, else 764; 765, 775, 732, 767), its CR2F in two hex digits, nnn
+    one more than the highest <three digits>.ZIP in that folder (001 when there is none); other names, the
+    old RESULTS\\<code>_<nnn>.ZIP and the folders of another CR2F or chip do not count. The three folders are
+    made when they are not there. With 999 there, or a file where a folder must be, it ends with exit 1 and leaves
+    no ZIPNAME.BAT, not even a stale one. The file is committed before the exit.
     On the Trio64V2 model with PCI device 8900h (the 86C755) chipfind names the Trio64V2/DX and the code
     is 755. /R, RUNTESTS' gate (#502), names the same with our ROM; with our build line gone or no AA55
-    at C000:0000 it ends with exit 2 and no ZIPNAME.BAT, where NEXTNAME without /R names the archive."""
+    at C000:0000 it ends with exit 2, no ZIPNAME.BAT and no folder, where NEXTNAME without /R names the archive."""
     com = c.tool('NEXTNAME.COM')
-    code = chip_code()
+    code, rev = chip_code(), '%02X' % chip_ids()[2]
     other = '775' if code != '775' else '765'
+    rdir = 'RESULTS\\%s\\%s' % (code, rev)
     def run(names: list[str], stale: bool = False, args: str = '',
             patch: tuple[int, bytes] | None = None) -> tuple[ComResult, str | None]:
-        files = {'RESULTS\\' + n: b'PK' for n in names}
+        files = {n: b'PK' for n in names}
         if stale:
             files['ZIPNAME.BAT'] = b'set ZIPNAME=RESULTS\\OLD.ZIP\r\n'
         m = c.machine()
@@ -489,26 +492,32 @@ def t_nextname(c: Ctx) -> str:
         bat = r.files.get('ZIPNAME.BAT')
         return r, None if bat is None else bytes(bat).decode('latin1')
     r, bat = run([])
-    want = 'set ZIPNAME=RESULTS\\%s_001.ZIP\r\n' % code
-    check(r.exit == ('exit', 0) and bat == want, 'empty RESULTS: exit %s, ZIPNAME.BAT %r, expected %r; stdout %r'
+    want = 'set ZIPNAME=%s\\001.ZIP\r\n' % rdir
+    check(r.exit == ('exit', 0) and bat == want, 'no RESULTS: exit %s, ZIPNAME.BAT %r, expected %r; stdout %r'
           % (r.exit, bat, want, bytes(r.stdout)))
+    check(r.dirs == {'RESULTS', 'RESULTS\\' + code, rdir}, 'no RESULTS: folders made %s' % sorted(r.dirs))
     out = bytes(r.stdout).decode('latin1')
     check(out.startswith('NEXTNAME ') and ', code %s\r\n' % code in out, 'stdout %r: no title or code %s' % (out, code))
     check('ZIPNAME.BAT' in r.synced, 'ZIPNAME.BAT closed without a commit (AH=68h or AH=0Dh)')
-    r, bat = run(['%s_003.ZIP' % code, '%s_099.ZIP' % code, '%s_12.ZIP' % code, '%s_ABC.ZIP' % code,
-                  '%s_5000.ZIP' % code, '%s_500.ZIP' % other], stale=True)
-    want = 'set ZIPNAME=RESULTS\\%s_100.ZIP\r\n' % code
+    r, bat = run([rdir + '\\' + n for n in ('003.ZIP', '099.ZIP', '12.ZIP', 'ABC.ZIP', '5000.ZIP', '500.LOG')]
+                 + ['RESULTS\\%s_600.ZIP' % code, 'RESULTS\\%s\\EE\\700.ZIP' % code,
+                    'RESULTS\\%s\\%s\\800.ZIP' % (other, rev)], stale=True)
+    want = 'set ZIPNAME=%s\\100.ZIP\r\n' % rdir
     check(r.exit == ('exit', 0) and bat == want, 'after 099: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
-    r, bat = run(['%s_999.ZIP' % code], stale=True)
-    check(r.exit == ('exit', 1) and bat is None, 'with 999: exit %s, ZIPNAME.BAT %r, expected exit 1 and none'
-          % (r.exit, bat))
-    r, bat = run(['%s_003.ZIP' % code], args='/R')
-    want = 'set ZIPNAME=RESULTS\\%s_004.ZIP\r\n' % code
+    for what, names, text in (('999', [rdir + '\\999.ZIP'], rdir + ' already holds 999.ZIP'),
+                              ('a file as the CR2F folder', [rdir], rdir + ' is not a folder'),
+                              ('a file as RESULTS', ['RESULTS'], rdir + ' is not a folder')):
+        r, bat = run(names, stale=True)
+        out = bytes(r.stdout).decode('latin1')
+        check(r.exit == ('exit', 1) and bat is None and text in out,
+              'with %s: exit %s, ZIPNAME.BAT %r, stdout %r, expected exit 1 and none' % (what, r.exit, bat, out))
+    r, bat = run([rdir + '\\003.ZIP'], args='/R')
+    want = 'set ZIPNAME=%s\\004.ZIP\r\n' % rdir
     check(r.exit == ('exit', 0) and bat == want, '/R, our ROM: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
     for what, patch in (('no build line', (c.rom.find(b'Build reinVGA-'), b'Built')), ('no AA55', (0, b'\0\0'))):
         r, bat = run([], stale=True, args='/R', patch=patch)
         out = bytes(r.stdout).decode('latin1')
-        check(r.exit == ('exit', 2) and bat is None and 'not the reinVGA ROM' in out,
+        check(r.exit == ('exit', 2) and bat is None and not r.dirs and 'not the reinVGA ROM' in out,
               '/R, %s: exit %s, ZIPNAME.BAT %r, stdout %r; expected exit 2 and none' % (what, r.exit, bat, out))
         r, bat = run([], patch=patch)
         check(r.exit == ('exit', 0) and bat is not None, 'no /R, %s: exit %s, ZIPNAME.BAT %r' % (what, r.exit, bat))
@@ -520,12 +529,12 @@ def t_nextname(c: Ctx) -> str:
             r, bat = run([])
         finally:
             CHIPS['v2']['dev'] = 0x8901
-        want = 'set ZIPNAME=RESULTS\\755_001.ZIP\r\n'
+        want = 'set ZIPNAME=RESULTS\\755\\%s\\001.ZIP\r\n' % rev
         check(r.exit == ('exit', 0) and bat == want, 'device 8900h: ZIPNAME.BAT %r, expected %r' % (bat, want))
         out = bytes(r.stdout).decode('latin1')
         check('chip: Trio64V2/DX' in out, 'device 8900h: stdout %r does not name the Trio64V2/DX' % out)
         code += ', 755 on 8900h'
-    return 'code %s: 001, 100 after 099, 999 refused, /R gate' % code
+    return '%s, CR2F %s: 001, 100 after 099, 999 and no folder refused, /R gate' % (code, rev)
 
 
 def ddcread_board(c: Ctx, com: bytes, name: str, mon: bool, gate: bool, edids: tuple[int, ...]) -> str:
@@ -897,11 +906,12 @@ def t_runtests_bat(c: Ctx) -> str:
     it) before the first VGALOG /M, so its 4F00h call is in no VGALOG file; PROFILER runs once, as
     "PROFILER /N %1 ... > PROFILE.TXT" (no questions, the label as the card name), before it too (#431).
     The gate comes first (#502): NEXTNAME /R, and its exit code 2 jumps to a label that only prints and
-    ends, before RESULTS is made or anything else runs."""
+    ends, before anything else runs; NEXTNAME makes the RESULTS folders, the batch file none."""
     lines = [l.strip() for l in open(RUNTESTS, encoding='latin1') if l.strip()]
     head = ' '.join(l[4:] for l in lines if l.lower().startswith('@rem'))
     body = [l.lstrip('@') for l in lines if not l.lower().startswith('@rem')]
     zips = [l for l in body if l.lower().startswith('zip ')]
+    check(not [l for l in body if re.search(r'\b(md|mkdir) ', l, re.I)], 'RUNTESTS.BAT makes a folder: NEXTNAME does')
     check(zips == ['zip -q -@ %ZIPNAME% < ziplist.txt'],
           'RUNTESTS.BAT packs not with one "zip -q -@ %%ZIPNAME%% < ziplist.txt" (Zip 3.0 cannot add to an archive): %s'
           % zips)
