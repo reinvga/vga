@@ -1,6 +1,6 @@
-"""tests_tool_misc.py - tool.dacdump, tool.wrsoak, tool.dacsoak, tool.modefuzz, tool.nextname, tool.ddcread, tool.s3mclk, tool.s3alias, tool.profiler, tool.runtests_bat, tool.common: the other tools and what all tools share.
+"""tests_tool_misc.py - tool.dacdump, tool.wrsoak, tool.dacsoak, tool.modefuzz, tool.nextname, tool.ddcread, tool.s3mclk, tool.s3ras, tool.s3alias, tool.profiler, tool.runtests_bat, tool.common: the other tools and what all tools share.
 
-DACDUMP, WRSOAK, DACSOAK, MODEFUZZ, NEXTNAME, DDCREAD, S3MCLK, S3ALIAS, PROFILER and RUNTESTS.BAT; tool.common: rules every tool keeps
+DACDUMP, WRSOAK, DACSOAK, MODEFUZZ, NEXTNAME, DDCREAD, S3MCLK, S3RAS, S3ALIAS, PROFILER and RUNTESTS.BAT; tool.common: rules every tool keeps
 (the summary line and exit code, the S3 locks, no CR6F read).
 
 tests.py runs these tests (its header: every group, the options, how CI splits them).
@@ -56,6 +56,8 @@ Tests
       gaps over 0.5 MHz (71039 to 71590 to 72186 kHz, #437) to the highest pair at or below the
       cap as its last step, names a recommended maximum and puts the clock found at the start back. After /S and /T the card runs
       the pair in SR10/SR11, loaded at once by SR15 bit 5 (issue #617). SR08, CR38 and CR39 as found after each
+  tool.s3ras.run
+      S3RAS.COM: MM81EC and SRD reported, set by /R and /F, read back; one 32-bit write, screen off
   tool.s3alias.run
       S3ALIAS.COM (issue #502, from the cleanroom export 9e824e4): AH=00h AL=49h and 4Bh become VBE
       4F02h 101h and 103h (4F03h names them), AL bit 7 becomes BX bit 15 (the first byte of video
@@ -783,6 +785,85 @@ def profile_want(c: Ctx, m: Machine) -> dict[str, str]:
             'mem.type': types[(cr36 >> 2) & 3], 'mclk.khz': str(mclk_khz(sr10, sr11)), 'rom.ours': '1', 'end': '1'}
 
 
+class SRasSticky(dict[int, int]):
+    """Streams Processor registers whose MM81EC reads bits 27-20 as 1, as on the STB Powergraph 64."""
+
+    def __getitem__(self, o: int) -> int:
+        return super().__getitem__(o) | (0x0FF0_0000 if o == 0x81EC else 0)
+
+
+def t_s3ras(c: Ctx) -> str:
+    """S3RAS.COM on the Trio64V+ model with its Streams Processor registers. Without an option it writes
+    neither MM81EC nor SRD and reports what the model holds. /R1 sets MM81EC bit 15 (RAS low time 2.5
+    MCLKs, V+ 21) and /R0 clears it, by one 32-bit write at 81ECh through the Trio64-type window (CR53
+    bits 5-3 = 010b) with CR40 bit 0 = 1 and the screen off, the other defined bits as found, the reserved
+    ones 0; /F2 and /F3 set SRD bits 1-0 with the others kept. The window is never read. After each run:
+    mode 03h, the screen on, CR40 bit 0 and CR53 bits 4-3 as mode 03h has them, the locks as found. The
+    time is MCLKs / MCLK from the pair in SR10 and SR11 (14318 kHz, as pll.inc) and CR68 bit 2 (3.5 or 4.5).
+    A bad argument and /F1 (the Trio64-type connector), another chip and an MM81EC that does not answer
+    exit 1 with nothing written; /H exits 0. Reserved bits that read 1 after the write are no error. The model does not act on the RAS time."""
+    com = c.tool('S3RAS.COM')
+
+    def run(m: Machine, tail: str, code: int) -> str:
+        r = m.run_com(com, tail, name='S3RAS.COM')
+        text = bytes(r.stdout).decode('latin1')
+        with open(os.path.join(c.logs, 'S3RAS.LOG'), 'a', encoding='latin1', newline='') as f:
+            f.write('S3RAS %s -> %s\r\n%s\r\n' % (tail, r.exit, text))
+        check(r.exit == ('exit', code), 'S3RAS %s: %s, expected exit %d: %r' % (tail, r.exit, code, text[-200:]))
+        check(text.startswith('S3RAS '), 'S3RAS %s: title %r' % (tail, text[:40]))
+        return text
+    if Machine.chip != 'vplus':
+        check('no Trio64V+ found' in run(c.machine(), '/R1', 1), '/R1 on the %s not refused' % Machine.chip)
+        return 'refused on the %s' % CHIPS[Machine.chip]['name']
+    m = c.machine()
+    st = m.attach_streams({0x81EC: 0x0FF0_3000})        # bits 27-20 read 1 on the STB Powergraph 64
+    seq, crtc = m.r['seq'], m.r['crtc']
+    crtc[0x68] = 0xFF                                   # as strapped on the Hercules Terminator 64
+    seq[0x0D] = 0x33                                    # bits 5-4 must stay
+    khz = (14318 * ((seq[0x11] & 0x7F) + 2) // ((seq[0x10] & 0x1F) + 2)) >> (seq[0x10] >> 5 & 3)
+
+    def line(name: str, mm: int, srd: int) -> str:
+        t10 = 25 if mm & 0x8000 else 35 if crtc[0x68] & 4 else 45
+        ns = t10 * 10_000_000 // khz
+        return '%-19sMM81EC=%08X  RAS low %d.%d MCLKs = %d.%02d ns (CR68=%02X)  SRD=%02X' % (
+            name, mm, t10 // 10, t10 % 10, ns // 100, ns % 100, crtc[0x68], srd)
+
+    def locks() -> tuple[int, int, int]:
+        return seq.get(8, 0) & 0x0F, crtc.get(0x38, 0), crtc.get(0x39, 0)
+    before = locks()
+    text = run(m, '', 0)
+    check('Memory clock:      %d.%03d MHz (SR10=%02X SR11=%02X)' % (khz // 1000, khz % 1000, seq[0x10], seq[0x11]) in text
+          and line('As found:', 0x0FF0_3000, 0x33) in text and 'Now:' not in text, 'report: %r' % text)
+    check(not m.streams_win_log and seq[0x0D] == 0x33, 'the report wrote: %s, SRD %02Xh' % (m.streams_win_log, seq[0x0D]))
+    for tail, mm, srd in (('/R1', 0xB000, 0x33), ('/f2', 0xB000, 0x32), ('/R0 /F3', 0x3000, 0x33), ('/R1/F0', 0xB000, 0x30)):
+        was, wrote = (st[0x81EC], seq[0x0D]), len(m.streams_win_log)
+        text = run(m, tail, 0)
+        check(line('As found:', *was) in text and line('Now:', mm, srd) in text and 'read back: OK' in text,
+              'S3RAS %s: %r, expected %r' % (tail, text, line('Now:', mm, srd)))
+        check(st[0x81EC] == mm and seq[0x0D] == srd, 'S3RAS %s: MM81EC %08Xh, SRD %02Xh' % (tail, st[0x81EC], seq[0x0D]))
+        log = m.streams_win_log[wrote:]
+        check(len(log) == ('R' in tail) and all(w[:3] == (0x81EC, 4, mm) and w[3] & 0x20 and w[4] & 1
+                                                and w[5] & 0x38 == 0x10 for w in log),
+              'S3RAS %s: writes of the window %s' % (tail, log))
+        check(m.streams_win_reads == 0, 'S3RAS %s read the Trio64-type window' % tail)
+        check(m.mem(0x449, 1) == b'\x03' and not seq[1] & 0x20 and not crtc.get(0x40, 0) & 1
+              and not crtc.get(0x53, 0) & 0x18 and not crtc.get(0x58, 0) & 0x10 and locks() == before,
+              'S3RAS %s: mode %s, SR01 %02Xh, CR40 %02Xh, CR53 %02Xh, locks %s after it, %s before' % (
+                  tail, m.mem(0x449, 1).hex(), seq[1], crtc.get(0x40, 0), crtc.get(0x53, 0), locks(), before))
+    sticky = SRasSticky(st)                             # the STB: bits 27-20 read 1 after any write
+    m.streams = sticky
+    check('MM81EC=0FF0B000' in run(m, '/R1', 0), 'S3RAS /R1 with reserved bits that read 1')
+    m.streams = st
+    held, n = (st[0x81EC], seq[0x0D]), len(m.streams_win_log)
+    for tail in ('/F1', '/F4', '/R2', '/R', '/R11', '/X', 'R1'):
+        check('bad argument' in run(m, tail, 1), 'S3RAS %s: not a bad argument' % tail)
+    check('/R1' in run(m, '/H', 0), 'no help')
+    m.streams_mute = True                               # every register reads FFFFFFFFh (#316)
+    check('cannot be read. Nothing changed' in run(m, '/R1 /F2', 1), 'MM81EC without an answer')
+    check((st[0x81EC], seq[0x0D]) == held and len(m.streams_win_log) == n, 'a refused run wrote a register')
+    return 'report, /R and /F set and read back at %d kHz, one dword write each, refusals write nothing' % khz
+
+
 def t_s3alias(c: Ctx) -> str:
     """S3ALIAS.COM: AH=00h AL=49h and 4Bh become VBE 4F02h 101h and 103h (VESA mode numbers, RBIL table
     00083), AL bit 7 becomes BX bit 15 (preserve display memory, RBIL table 04082), the caller's AX comes
@@ -928,6 +1009,7 @@ RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3
                     'DACSOAK': 'a soak run of the DAC, started by hand (DACSOAK > DACSOAK.LOG)',
                     'MODEFUZZ': 'mode set chains to look for a freeze, started by hand (MODEFUZZ > MODEFUZZ.LOG)',
                     'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows',
+                    'S3RAS': 'it changes the RAS low time and the feature connector, for a bench comparison by hand',
                     'S3ALIAS': "a TSR for Pinball Illusions' S3 driver, loaded by hand before the game (not on 8811h)"}
 
 
@@ -1354,6 +1436,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.nextname.run', t_nextname, 'tools s3 card cleanroom clean'),
     ('tool.ddcread.run', t_ddcread, 'vbe s3 tools card cleanroom clean'),
     ('tool.s3mclk.run', t_mclk, 's3 tools card cleanroom clean'),
+    ('tool.s3ras.run', t_s3ras, 's3 tools card cleanroom clean'),
     ('tool.s3alias.run', t_s3alias, 'vbe tools card cleanroom clean'),
     ('tool.profiler.run', t_profiler, 's3 tools card cleanroom clean'),
     ('tool.runtests_bat', t_runtests_bat, 'tools card cleanroom clean'),

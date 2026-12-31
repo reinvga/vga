@@ -27,6 +27,8 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `DDCREAD.COM`: reads a DDC2 monitor's EDID through the serial port register MMFF20 (Trio64V+,
   Trio64V2, Trio64UV+, Aurora64V+, ViRGE), without a BIOS call;
 - `S3MCLK.COM`: shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and type;
+- `S3RAS.COM`: shows or sets the RAS low time (MM81EC bit 15) and the feature connector (SRD bits 1-0) of a
+  Trio64V+, for a bench comparison;
 - `S3ALIAS.COM`: a TSR for Pinball Illusions' S3 driver: INT 10h AH=00h 49h and 4Bh set through VBE
   4F02h 101h and 103h;
 - `PROFILER.COM`: the board profile (card name, DRAM part, chip and its IDs, CR68, memory, memory clock) as
@@ -726,6 +728,37 @@ run before relying on it.
 
 Example: `S3MCLK /T > MCLKT.LOG`, then `S3MCLK /S 59.96` and the card run at that clock.
 
+### S3RAS
+
+Shows or sets two settings of a Trio64V+ in DOS, to compare the card with and without them. A bench utility
+as S3MCLK is: no PASS or FAIL lines. It is for the two settings that the Hercules Terminator 64's own BIOS
+leaves otherwise than our ROM does
+([spec-a-post.md](fact-base/s3/cleanroom/spec-a-post.md), open questions 16 and 21, black-box observations):
+
+| Setting | Our ROM | The board's own BIOS |
+| --- | --- | --- |
+| RAS low time, MM81EC bit 15 | 0: 3.5 or 4.5 MCLKs by CR68 bit 2 (MM81EC = 00003000h; POST-49, decision MM81EC-OBS) | 1: 2.5 MCLKs (0000B000h) |
+| Feature connector, SRD bits 1-0 | 11b (POST-36e, decision SRD-LPB) | 10b |
+
+It was written for the lock-ups WRENCH and WRENCHR bring out on that card under Windows 98 and the palette
+errors of issue #571. Whether either setting has a part in them is not known: that is what it is for.
+
+| Option | Meaning |
+| --- | --- |
+| (none) | the report: the memory clock, MM81EC, the RAS low time in MCLKs and in ns, CR68, SRD. Changes nothing, but clears the screen |
+| `/R1`, `/R0` | MM81EC bit 15 = 1 (2.5 MCLKs) or 0 |
+| `/F0`, `/F2`, `/F3` | SRD bits 1-0 = 00b, 10b or 11b. `/F1` is refused: the Trio64-type connector uses pins of the 64-bit memory bus |
+| `/H`, `/?` | the help |
+
+A setting lasts until the next restart: POST writes both, no mode set does. So run `S3RAS /R1` in DOS and then
+`WIN`. `VGAREGS /N` in a DOS box shows whether the display driver kept MM81EC, WRENCH's `CHIP:` line shows
+SRD. Both Trio64V+ boards of the project carry 50 ns DRAM with a minimum RAS low time of 50 ns: 2.5 MCLKs are
+49.88 ns at 50.11 MHz, 49.49 ns at 50.51 and 49.01 ns at 51.01, so `/R1` is a little outside the DRAM's data
+sheet at all three, and an error seen with it alone says little.
+
+Exit code 0 when what was asked for reads back, 1 otherwise. MM81EC is read as VGAREGS /M reads it (in mode
+101h) and written as our POST writes it, with the screen off. Not run by RUNTESTS.BAT.
+
 ### S3ALIAS
 
 A TSR that lets Pinball Illusions' S3 driver run on an S3 card whose BIOS gives those mode numbers
@@ -1147,7 +1180,7 @@ that wrote it, as the build line of the ROM's sign-on (`Build reinVGA-0.9.19-<sh
 
 ## Tests
 
-The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DACSOAK, MODEFUZZ, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DACSOAK, MODEFUZZ, DDCREAD, S3MCLK, S3RAS, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
 VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
 result per check) against the ROM, with the tools built in `build/` (`--build`).
 The generic VGA planar memory operations live in [src/emu/vgaplanar.py](src/emu/vgaplanar.py);

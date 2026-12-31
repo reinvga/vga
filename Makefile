@@ -57,7 +57,7 @@ INCS = $(wildcard $(COMMON)/*.inc $(COMMON)/*.mac)
 VTINCS = src/tools/validate/vtshared.inc src/tools/validate/vgaref.inc
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
-TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3MCLK.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/DACSOAK.COM build/MODEFUZZ.COM build/RUNTESTS.BAT build/ZIP.EXE
+TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3MCLK.COM build/S3RAS.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/DACSOAK.COM build/MODEFUZZ.COM build/RUNTESTS.BAT build/ZIP.EXE
 # six images: each chip's at three memory clocks (build.py MCLK_SPEEDS), 50.51 MHz (_m50), 54.89 MHz
 # (_m55) and 59.96 MHz (_m60), each as a 64 KB file (_64kb) and a 32 KB file (_32kb); make check,
 # vbios-test and CI test the _m55_64kb images (owner, 15 and 29 December 2026): a _32kb file is the
@@ -153,6 +153,10 @@ build/DDCREAD.COM: src/tools/ddcread/ddcread.asm $(INCS) build/toolsha.txt | bui
 # S3MCLK, shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and
 # type (issue #413, ported from the cleanroom export 89e28ec as MCLK); RUNTESTS.BAT runs the report
 build/S3MCLK.COM: src/tools/s3mclk/s3mclk.asm $(INCS) build/toolsha.txt | build
+	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
+
+# S3RAS, shows or sets the RAS low time (MM81EC bit 15) and the feature connector (SRD) of a Trio64V+
+build/S3RAS.COM: src/tools/s3ras/s3ras.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
 # S3ALIAS, a TSR for Pinball Illusions' S3 driver: INT 10h AH=00h 49h and 4Bh set through VBE 4F02h
