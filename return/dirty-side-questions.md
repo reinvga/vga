@@ -1505,3 +1505,75 @@ A POST-49, POST-61 and open question 16; spec B MODE-162.
 
 **Wanted:** POST-49 confirmed for MMFF00 (not written) or amended with the value and the order of the writes, and
 a rule for the other LPB registers at POST, if a BIOS writes any.
+
+## Q-2026-12-31-1
+
+**Milestone:** later
+
+**Rules:** MODE-137, MODE-136, MODE-103, T64-MEM-1, T64-MEM-8
+
+**Question:** MODE-137 takes the display FIFO M (CR54 bits 7-3) from 9 MCLKs for each of the M + 1 memory
+cycles. On two 86C764-P boards that M is too high: the picture streaks in MPEG playback. With 12.3 MCLKs in
+place of the 9 it is clean on both.
+1. Should MODE-137 count more than 9 MCLKs a memory cycle, and is 12.3 the right number?
+2. Should the cost depend on the DRAM timing in CR68 bits 3-0? MODE-137 and MODE-103 say M does not depend
+   on it.
+3. Should the time a full FIFO lasts also cover the entry cycle of the refill itself, before its first data
+   arrives, and the RAM refresh and hardware cursor fetch, which the data book puts before the display FIFO?
+   MODE-137 lets the M + 1 cycles take all of it.
+
+**Observed:** Windows 98 SE with its S3 Trio32/64 display driver, which keeps the CR54 the mode set wrote;
+MPEG playback in Windows Media Player, 31 December 2026, with the clean ROM only. AVI playback on the
+VI-941B did not streak.
+
+- ECS VI-940, 1 MB fast page, 55.48 MHz, CR68 = 00h. ECS VI-941B, 2 MB fast page, 51.90 MHz, CR68 = 80h.
+- At MODE-137's M (ROM 1.0.30) both streak. On the VI-941B 1024x768 with 64K colours streaks more than
+  800x600 with 64K colours, and 800x600 with 256 colours is clean. It streaks at 54.89 MHz as well.
+- With M = floor(F x MCLK / (12.3 x P x B)) - 1 and nothing else changed both are clean in all modes:
+
+| Mode | VI-940: MODE-137 | VI-940: 12.3 | VI-941B: MODE-137 | VI-941B: 12.3 |
+| --- | --- | --- | --- | --- |
+| 101h | 14 | 10 | 28 | 20 |
+| 103h | 8 | 6 | 17 | 12 |
+| 105h | 5 | 3 | 10 | 7 |
+| 107h | - | - | 5 | 3 |
+| 111h | 6 | 4 | 13 | 9 |
+| 112h | - | - | 6 | 4 |
+| 114h | 3 | 2 | 8 | 5 |
+| 115h | - | - | 3 | 2 |
+| 117h | - | - | 4 | 3 |
+
+- The VI-940 at 54.89 MHz, 5 December 2026: 111h streaked at M = 6 and 5 and was clean at 4; 114h streaked at
+  3 and was acceptable at 2. The 12.3 formula gives 4 and 2 there. 9 MCLKs with one more entry cycle
+  taken off for the refill gives 5 and 2, so that alone is not enough in 111h.
+- On the VI-941B in 114h M = 6 and 7 were not tried, so 12.3 is a value that works, not a measured limit.
+
+12.3 is a measurement: the graphics engine fills 32 columns, each 1 pixel wide and 256 lines high, with a
+line pitch above a DRAM page, so every pixel opens a page; the screen is off (SR01 bit 5 = 1). The time
+divided by the pixels:
+
+| Board | CR68 bits 3-0 | MCLKs a pixel | MCLKs tried |
+| --- | --- | --- | --- |
+| VI-940, VI-941B | 0h | 12.2-12.5 | 50.11 to 69.80 MHz |
+| VI-941B | 2h | 12.3 | 54.89 MHz |
+| DSP-3364P (86C764X, 2 MB) | 1h | 12.3 | 59.96 MHz |
+| DSP-3364P | Dh | 10.2-10.3 | 50.11 to 69.80 MHz |
+
+The difference of 2 MCLKs is the data book's for CR68 bits 3 and 2 (RAS low 4.5 or 3.5 MCLKs, precharge 3.5
+or 2.5). The rest, about 4 MCLKs above the book's 8 and 6, may be time of the engine and not of the memory.
+The DSP-3364P, with Dh, did not streak in video playback at MODE-137's M (27 November 2026, 50.11 MHz).
+
+This corrects the status line of Q-2026-12-17-3, which puts the VI-941B's streaks in video playback down to
+its 59.96 MHz clock: it streaks at 51.90 and 54.89 MHz too, and a lower M cures it.
+
+The profiles of these two boards now build with the 12.3 formula, a project decision of 31 December 2026 that
+departs from MODE-137. Every other image follows the rule as it stands.
+
+**Tried:** the Trio32/Trio64 data book: 7.4 (M to be maximised without an underrun, "One entry cycle requires
+6-9 MCLKs; one page mode cycle requires 2 MCLKs", the order of priority of the memory accesses), 7.3 and
+the CR68 description (RAS low and precharge times), the CR54 and CR60 descriptions, and table 11-4, whose
+example for 1024x768 with 256 colours at 75 Hz has CR54 = 70h (M = 14), more than MODE-137 gives at 60 MHz
+(9); MODE-137, MODE-136, MODE-103, T64-MEM-1, T64-MEM-8.
+
+**Wanted:** MODE-137 confirmed, or amended with the cost of a memory cycle (one number, or one by CR68 bits
+3-2) and with what the FIFO's time must cover besides the M + 1 cycles.
