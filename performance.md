@@ -118,7 +118,7 @@ Modes in one list only: stock 1280x1024x16 (S-VGA); ours 160x60 (text), 264x50 (
 ### ROM 1.0.2 at 69.80 MHz (18 December 2026)
 
 The same comparison with ROM 1.0.2, built from main at fe67f10, the last change to `src/rom` and
-`bench` before the run (`102_dsp.spd`). The build loads the board's own clock, 69.80 MHz
+`bench` before the run ([102_dsp.spd](bench/results/vidspeed/102_dsp.spd)). The build loads the board's own clock, 69.80 MHz
 (`build.mclk=69.8`, `build.overclock=1` in [bench/boards/dsp3364p.prf](bench/boards/dsp3364p.prf),
 #422), and leaves SRA bit 7 off, as above 57 MHz it always does. Same card and machine (AMD K6-2,
 plain DOS after a cold boot), issue #423. Every figure is within 3.4 % of the ROM 0.8.11 column
@@ -216,7 +216,7 @@ card, same machine (AMD K6-2, plain DOS after a cold boot), issue #423.
   ([fact-base/s3/results/456-M1-STOCK/765-STB/](fact-base/s3/results/456-M1-STOCK/765-STB/),
   `S_STB.SPD`, received 15 December 2026).
 - Ours: ROM 1.0.2 built from main at fe67f10, the last change to `src/rom` and `bench` before the
-  run (`102_stb.spd`, 18 December 2026).
+  run ([102_stb.spd](bench/results/vidspeed/102_stb.spd), 18 December 2026).
 
 Bytes per millisecond, **stock / ours**, with the change in brackets when it is 2 % or more.
 
@@ -284,7 +284,7 @@ bit 7. Since 29 December 2026 the profile asks for 50.51 MHz (#571), which these
   ([fact-base/s3/results/456-M1-STOCK/765-HERC/](fact-base/s3/results/456-M1-STOCK/765-HERC/),
   `S_HERC.SPD`, received 15 December 2026).
 - Ours: ROM 1.0.2 built from main at fe67f10, the last change to `src/rom` and `bench` before the
-  run (`102_herc.spd`, 18 December 2026).
+  run ([102_herc.spd](bench/results/vidspeed/102_herc.spd), 18 December 2026).
 
 Bytes per millisecond, **stock / ours**, with the change in brackets when it is 2 % or more. The
 text lines are named as VIDSPEED prints them (appendix, "VIDSPEED's text mode lines").
@@ -352,7 +352,7 @@ the ROM sets SRA bit 7. Same card, same machine (AMD K6-2, plain DOS after a col
   ([fact-base/s3/results/456-M1-STOCK/764P-VI940/](fact-base/s3/results/456-M1-STOCK/764P-VI940/),
   `S_VI940.SPD`, received 15 December 2026).
 - Ours: ROM 1.0.2 built from main at fe67f10, the last change to `src/rom` and `bench` before the
-  run (`102_940.spd`, 18 December 2026).
+  run ([102_940.spd](bench/results/vidspeed/102_940.spd), 18 December 2026).
 
 Bytes per millisecond, **stock / ours**, with the change in brackets when it is 2 % or more. The
 text lines are named as VIDSPEED prints them (appendix, "VIDSPEED's text mode lines").
@@ -428,7 +428,7 @@ Windows at this clock came from that bit, on at every MCLK since ROM 1.0.5 (#463
   figures below are of the 59.96 MHz run, in the git history up to commit 03d395d. A run of ours at
   51.90 MHz to set against the new one is still to be made.
 - Ours: ROM 1.0.2 built from main at fe67f10, the last change to `src/rom` and `bench` before the
-  run (`102_941b.spd`, 18 December 2026).
+  run ([102_941b.spd](bench/results/vidspeed/102_941b.spd), 18 December 2026).
 
 Bytes per millisecond, **stock / ours**, with the change in brackets when it is 2 % or more. The
 text lines are named as VIDSPEED prints them (appendix, "VIDSPEED's text mode lines").
@@ -492,8 +492,8 @@ The other modes: 16- and 32-bit writes in 04h-06h, 0Dh-12h, 102h and 104h 15 % t
 WRENCH ([tools.md](tools.md), "WRENCH") times GDI and DirectDraw drawing under Windows 98 SE
 through the display driver. Its score is the geometric mean of the median rates of its timed steps
 in the four score modes (640x480x8, 800x600x8, 800x600x16, 1024x768x8), raw frames/s with no
-baseline; higher is faster. The logs, with the rate of every step, are not in the
-repository any more: git history has them in `bench/wrench/`, up to commit e9d61f9.
+baseline; higher is faster. The logs, with the rate of every step, are in
+[bench/results/wrench](bench/results/wrench/), each with its board, ROM and run.
 
 Runs of 21 December 2026, WRENCH 1.3.0 with no switches (GDI and DirectDraw, 3 passes), on the test
 machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
@@ -510,7 +510,8 @@ machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
 | ExpertColor DSP-3364P (86C764-X, 2 MB fast page) | 1.0.13 | 69.80 MHz | `764_2` | 291.81 | 237.76 | 0 |
 
 Runs of 31 December 2026 on the STB Powergraph 64, ROM 1.0.30 at 50.51 MHz, WRENCH 1.3.5 (`765_1`) and 1.4.0,
-no switches, same machine (logs on the share too, `/srv/dosshare/rein/wresults/765_40/88_11_41/001.log` to `003.log`):
+no switches, same machine (the third is [765_40/88_11_41/003.log](bench/results/wrench/765_40/88_11_41/003.log); all three
+are on the share, `/srv/dosshare/rein/wresults/765_40/88_11_41/001.log` to `003.log`):
 
 | Log | GDI | DirectDraw | ERRORS |
 | --- | --- | --- | --- |
