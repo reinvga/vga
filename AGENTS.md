@@ -122,12 +122,14 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
   the final word. Compare with the previous log: the pass, fail and warn counts and every changed line
   should be explained.
 - The card results are on the share: each RUNTESTS.BAT run on the test machine is a zip in
-  `/srv/dosshare/rein/results/`, named `<chip>/<CR2F>/<counter>.zip` (`765/54/001.zip` for the Hercules,
-  `765/41/` for the STB, `764x/20/` for the DSP-3364P). The highest counter in a folder is its latest
-  run, and the one below it is the previous log to compare with. The VI-940 and the VI-941B share
-  `764p/02/`: compare runs of the same memory size (1 MB and 2 MB). Runs up to 31 December 2026 were
-  named `<chip>_<counter>.zip`, one counter for all boards of a chip, and kept their number in the move: run
-  `765_084` in an issue or a document is `765/41/084.zip` now, so the numbers in a folder have gaps. The ROM that ran is the
+  `/srv/dosshare/rein/results/`, named `<chip>_<PCI revision>/<CR2D>_<CR2E>_<CR2F>/<counter>.zip` in hex
+  ([tools.md](tools.md), "NEXTNAME"): `764p_00/88_11_02/` the VI-940 and the VI-941B, `764x_00/88_11_20/` the
+  DSP-3364P, `765_40/88_11_41/` the STB, `765_54/88_11_54/` the Hercules. The highest counter in a folder is its
+  latest run, and the one below it is the previous log to compare with. The VI-940 and the VI-941B read the
+  same in all of these registers: tell their runs apart by the memory size (`mem.kb` in `profile.txt`; 1024 is
+  the VI-940, 2048 the VI-941B). Runs up to 31 December 2026 were named `<chip>_<counter>.zip`, one
+  counter for all boards of a chip, and kept their number in the move: run `765_084` in an issue or a document is
+  `765_40/88_11_41/084.zip` now, so the numbers in a folder have gaps. The ROM that ran is the
   `D:ENV VROMID=` line near the top of any `.dbg` file in the zip (`reinVGA-0.9.2-0075285b`), and
   `CRC=` on the `D:ENV SYSBIOS=` line above it tells apart images whose text does not say.
 - SR16 and SR17 in `vgaregs.txt` are expected to differ from run to run (00h 00h, 72h E9h, 76h FDh,

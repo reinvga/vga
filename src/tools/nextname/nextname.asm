@@ -1,14 +1,15 @@
 ; NEXTNAME.COM - the name of the next results archive in RESULTS, from the chip on the card (DOS, 386+)
 ;
 ; Purpose
-;   RUNTESTS.BAT packs each test run into its own archive, RESULTS\<code>\<CR2F>\<nnn>.ZIP, and never
-;   overwrites an earlier one. NEXTNAME finds that name: the chip code from the card (chipfind,
-;   chip.inc), its revision register CR2F in two hex digits, which tells apart boards with the same
-;   chip code (the STB Powergraph 64 is 765\41, the Hercules Terminator 64 765\54), and nnn one more
-;   than the highest number already in that folder (001 when there is none). It makes the folders that
-;   are not there. When no chip is found there is no CR2F and the folder is RESULTS\NONE. An
-;   archive of the old form RESULTS\<code>_<nnn>.ZIP (until 31 December 2026) does not count.
-;   It writes the name to ZIPNAME.BAT as "set ZIPNAME=RESULTS\764P\02\004.ZIP", which
+;   RUNTESTS.BAT packs each test run into its own archive, and never overwrites an earlier one:
+;     RESULTS\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.ZIP      RESULTS\764P_00\88_11_02\001.ZIP
+;   NEXTNAME finds that name. <code> is the chip code from the card (chipfind, chip.inc), <rev> the PCI
+;   revision (configuration byte 08h), then the chip's ID registers CR2D, CR2E and CR2F, all in two hex
+;   digits, and <nnn> is one more than the highest number already in that folder (001 when there is
+;   none). It makes the folders that are not there. When no chip is found there is nothing to read and
+;   the folder is RESULTS\NONE. Archives of the older forms, RESULTS\<code>_<nnn>.ZIP and
+;   RESULTS\<code>\<CR2F>\<nnn>.ZIP (both until 31 December 2026), do not count.
+;   It writes the name to ZIPNAME.BAT as "set ZIPNAME=RESULTS\764P_00\88_11_02\004.ZIP", which
 ;   RUNTESTS runs with CALL (a .COM program cannot set its caller's environment; and the batch file
 ;   has another name than this program, as DOS runs NEXTNAME.COM before a NEXTNAME.BAT).
 ;   An old ZIPNAME.BAT is deleted first, so a failed NEXTNAME leaves none behind.
@@ -29,8 +30,8 @@
 ;   ours (no ZIPNAME.BAT, no folder made). Only files named exactly <three digits>.ZIP count.
 ;
 ; Emulator test: t_nextname in src/emu/tests.py: the first name (001), the next after the highest
-;   (with names that do not count beside them, the old form and another CR2F's folder too), the code
-;   and CR2F of the modelled chip, the folders made, one that cannot be made refused with exit 1, a stale
+;   (with names that do not count beside them, the older forms and another board's folder too), the code,
+;   PCI revision and CR2D-CR2F of the modelled chip, the folders made, one that cannot be made refused with exit 1, a stale
 ;   ZIPNAME.BAT deleted, 999 refused with exit 1, ZIPNAME.BAT committed (AH=68h) and closed;
 ;   /R names the same with our ROM and refuses with exit 2 (no ZIPNAME.BAT) a ROM without our
 ;   build line or without AA55h, which NEXTNAME without /R still names.
@@ -111,7 +112,7 @@ run:    mov si,s_title
         mov si,s_crlf
         call puts
 
-        mov di,pattern                  ; RESULTS\<code>\<CR2F>, each folder made when it is not there
+        mov di,pattern                  ; RESULTS\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>, each folder made when not there
         mov si,s_dir
         call cpy
         call mkd
@@ -119,15 +120,27 @@ run:    mov si,s_title
         stosb
         mov si,[codep]
         call cpy
-        call mkd
-        cmp byte [chip],CHIP_NONE       ; no chip: no CR2F, RESULTS\NONE
+        cmp byte [chip],CHIP_NONE       ; no chip: no revision and no ID, RESULTS\NONE
         je .dirs
+        mov al,'_'
+        stosb
+        mov al,[chiprev]
+        call phex
+        call mkd
         mov al,'\'
+        stosb
+        mov al,[chipcr2d]               ; 88_11_02: eight characters, the most a DOS name has
+        call phex
+        mov al,'_'
+        stosb
+        mov al,[chipcr2e]
+        call phex
+        mov al,'_'
         stosb
         mov al,[chipcr2f]
         call phex
-        call mkd
-.dirs:  mov ax,0x4300                   ; the folder must be there now: ZIP packs into it after the whole run
+.dirs:  call mkd
+        mov ax,0x4300                   ; the folder must be there now: ZIP packs into it after the whole run
         mov dx,pattern
         int 0x21
         jc nodir
@@ -157,7 +170,7 @@ run:    mov si,s_title
 .found: inc bp
         cmp bp,999
         ja full
-        mov di,[nameat]                 ; pattern -> RESULTS\<code>\<CR2F>\nnn.ZIP
+        mov di,[nameat]                 ; pattern -> the folder's nnn.ZIP
         mov ax,bp
         mov bl,100
         div bl                          ; AL = hundreds, AH = tens and units
@@ -351,7 +364,7 @@ s_nodir db ' is not a folder and could not be made',13,10,0
 s_notours db 'NEXTNAME: the video ROM at C000h is not the reinVGA ROM (no "Build reinVGA-" line);',13,10
         db 'the test run is only for it',13,10,0
 s_use   db 'NEXTNAME ',VERSION,' - the name of the next results archive,',13,10
-        db '  RESULTS\<code>\<CR2F>\<nnn>.ZIP, as RESULTS\765\54\001.ZIP',13,10
+        db '  RESULTS\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.ZIP, as RESULTS\765_54\88_11_54\001.ZIP',13,10
         db '  NEXTNAME      finds the chip and the highest <nnn> in its folder (made if needed), then',13,10
         db '                writes ZIPNAME.BAT: set ZIPNAME=<folder>\<nnn+1>.ZIP (001 when none)',13,10
         db '  NEXTNAME /R   the same, only when the video ROM at C000h is ours (RUNTESTS)',13,10

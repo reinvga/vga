@@ -23,7 +23,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `VGAREGS.COM`: register snapshot (SR, CR, GR, PCI) appended to VGAREGS.TXT;
 - `VGAREGSW.EXE`: the same snapshot from the Windows 9x desktop (a Win32 console program);
 - `NEXTNAME.COM`: the name of the next results archive, from the chip on the card
-  (`RESULTS\764P\02\004.ZIP`), for RUNTESTS.BAT;
+  (`RESULTS\764P_00\88_11_02\004.ZIP`), for RUNTESTS.BAT;
 - `DDCREAD.COM`: reads a DDC2 monitor's EDID through the serial port register MMFF20 (Trio64V+,
   Trio64V2, Trio64UV+, Aurora64V+, ViRGE), without a BIOS call;
 - `S3MCLK.COM`: shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and type;
@@ -60,8 +60,8 @@ fonts) is used again without downloading it.
    "Environment check" under VALIDATE below).
    Use an LCD or a multisync CRT ("Monitor warning" below).
 3. In that folder, type `RUNTESTS` and a label naming the card: `RUNTESTS MY-CARD`.
-4. The results go to a new archive, `RESULTS\<chip>\<CR2F>\<nnn>.ZIP`
-   (`RESULTS\764P\02\001.ZIP` for the first run on a 764-P); RUNTESTS prints its name at the end. `VALIDATE.LOG` and `S3TESTS.LOG` in
+4. The results go to a new archive, `RESULTS\<chip>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.ZIP`
+   (`RESULTS\764P_00\88_11_02\001.ZIP` for the first run on a 764-P); RUNTESTS prints its name at the end. `VALIDATE.LOG` and `S3TESTS.LOG` in
    it have one PASS, FAIL, WARN, INFO or SKIP line per test and end with the counts. A good run on
    a supported card ends with `Failed: 0  Warnings: 0` in both logs; the bit legend in each log and
    the sections below say what a FAIL or WARN means.
@@ -1000,8 +1000,8 @@ is the only write to the engine.
 
 ### NEXTNAME
 
-Names RUNTESTS.BAT's next results archive, `RESULTS\<code>\<CR2F>\<nnn>.ZIP`, and writes the name to
-`ZIPNAME.BAT` as `set ZIPNAME=RESULTS\764P\02\004.ZIP` (a .COM program cannot set the environment of
+Names RUNTESTS.BAT's next results archive and writes the name to `ZIPNAME.BAT` as
+`set ZIPNAME=RESULTS\764P_00\88_11_02\004.ZIP` (a .COM program cannot set the environment of
 the batch file that runs it, so RUNTESTS runs `ZIPNAME.BAT` with `CALL`). The code is the chip on
 the card, found as S3TESTS finds it ([src/tools/common/chip.inc](src/tools/common/chip.inc)):
 
@@ -1018,13 +1018,33 @@ the card, found as S3TESTS finds it ([src/tools/common/chip.inc](src/tools/commo
 
 CR2F 20h and 02h are what our cards read (card runs of 25 November 2026), as in S3TESTS's MCLK
 board policy; the codes have at most four characters.
-`<CR2F>` is the card's revision register in two hex digits, so boards with the same chip code but another
-revision get their own folder: `765\41` is the STB Powergraph 64, `765\54` the Hercules Terminator 64
-(the VI-940 and the VI-941B both read 02h and share `764P\02`). When no chip is found the folder is
-`RESULTS\NONE`. `nnn` is one more than the highest number already in the folder, `001` when there is
-none; only names of exactly that form count, so an archive of the old form `RESULTS\764P_004.ZIP` (until
-31 December 2026) does not count until it is moved to `RESULTS\764P\02\004.ZIP`. NEXTNAME makes the folders that are not there. An
-old `ZIPNAME.BAT` is deleted first. When the folder already holds `999.ZIP` or cannot be made, NEXTNAME writes no `ZIPNAME.BAT` and ends with exit code 1, as it
+
+The name is `RESULTS\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.ZIP`, every value read from the card:
+
+| Part | What it is | Digits |
+| --- | --- | --- |
+| `<code>` | the chip code of the table above | up to 4 characters |
+| `<rev>` | the PCI revision, configuration byte 08h | 2, hex |
+| `<CR2D>_<CR2E>_<CR2F>` | the chip's ID registers: the device ID (CR2D 88h, CR2E 11h on the Trio64 and the Trio64V+) and the chip's own revision | 2 each, hex, with `_` between: 8 characters, the most a DOS name has |
+| `<nnn>` | one more than the highest number already in that folder, 001 when there is none | 3, decimal |
+
+Our cards:
+
+| Folder | Card |
+| --- | --- |
+| `764P_00\88_11_02` | ECS VI-940 (1 MB) and ECS VI-941B (2 MB) |
+| `764X_00\88_11_20` | ExpertColor DSP-3364P |
+| `765_40\88_11_41` | STB Powergraph 64 |
+| `765_54\88_11_54` | Hercules Terminator 64 |
+
+The VI-940 and the VI-941B read the same in all of these registers, so they share a folder; the memory size
+tells their runs apart (`mem.kb` in `PROFILE.TXT`). On the Trio64 the PCI revision is always 00h, so there only
+CR2F tells one kind of chip from another. When no chip is found there is nothing to read and the folder is
+`RESULTS\NONE`.
+
+Only names of exactly three digits and `.ZIP` count. The older forms do not: `RESULTS\764P_004.ZIP` and
+`RESULTS\764P\02\004.ZIP`, both until 31 December 2026, are `RESULTS\764P_00\88_11_02\004.ZIP` in the form of
+now. NEXTNAME makes the folders that are not there. An old `ZIPNAME.BAT` is deleted first. When the folder already holds `999.ZIP` or cannot be made, NEXTNAME writes no `ZIPNAME.BAT` and ends with exit code 1, as it
 does when the file cannot be written; else exit code 0.
 
 `/R` is RUNTESTS' gate (issue #502), as WRENCH's: the test run is only for our ROM, so with `/R`
@@ -1058,7 +1078,7 @@ RUNTESTS DSP-3364P 2MB 70MHz
 ```
 
 The archive's name comes from NEXTNAME, before any test: a folder for the chip code
-and one in it for CR2F, both read from the card, and a run number, `RESULTS\764X\20\001.ZIP` for the first run,
+and the PCI revision, one in it for CR2D, CR2E and CR2F, and a run number ("NEXTNAME" above), `RESULTS\764X_00\88_11_20\001.ZIP` for the first run,
 then `002.ZIP` and so on, so no run
 overwrites an earlier one. The name is printed at the end. The label goes to `CARD.TXT`, so every
 results archive says which card it came from. Without a label `CARD.TXT` says `no label` and the
