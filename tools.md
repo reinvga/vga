@@ -29,7 +29,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `S3MCLK.COM`: shows, sets (/S) or tests (/T) the memory clock (SR10/SR11), with the memory size and type;
 - `S3ALIAS.COM`: a TSR for Pinball Illusions' S3 driver: INT 10h AH=00h 49h and 4Bh set through VBE
   4F02h 101h and 103h;
-- `PROFILER.COM`: the board profile (card name, DRAM part, chip, CR68, memory, memory clock) as
+- `PROFILER.COM`: the board profile (card name, DRAM part, chip and its IDs, CR68, memory, memory clock) as
   `key=value` lines, for a user or tester to attach to an issue;
 - `WRSOAK.COM`: a soak test of CPU writes to video memory (13h, Mode X, 12h), each byte checked;
 - `DACSOAK.COM`: a soak test of palette transfers (DAC writes and reads by port and by the BIOS);
@@ -782,9 +782,12 @@ What a vendor BIOS left is observed, never copied (owner, 17 December 2026; the 
 [fact-base/common/clean-room.md](fact-base/common/clean-room.md): facts may be taken, a
 vendor's strings and sets of choices may not):
 
-- format 3 (as format 2 before it) prints only what a build or a board decision uses (owner, 17 December 2026): no PCI IDs,
-  chip ID registers, CR36, CR37 or PLL values, and of the video ROM only whether it is ours;
+- format 3 (as format 2 before it) prints only what a build or a board decision uses (owner, 17 December 2026): no CR36, CR37 or PLL values, and of the video ROM only whether it is ours;
 - the chip and the memory type and size are facts of the board;
+- the PCI ID and revision and the ID registers CR2D-CR2F are fixed in the chip, not left by a BIOS (owner, 31 December
+  2026): they give the chip's revision and the folder of the card's runs ([NEXTNAME](#nextname));
+- the PCI subsystem ID is the board's public identification, used for that alone, although on the Trio64V2 the card's
+  BIOS writes it (owner, 31 December 2026);
 - CR68 is read whatever ROM ran, but a vendor BIOS may write it, so it is used only for a board known
   to leave its straps floating (`build.s3.trio64.hardcode_cr68`, issue #435);
 - `mclk.khz` is the memory clock that BIOS chose: one observation per board, weighed with the DRAM
@@ -806,7 +809,8 @@ first line is `profiler=<version>`, the second `format=3`, the last `end=1` (a f
 short). A reader skips keys it does not know; a change an old reader would misread gets a new format
 number. A key of one chip family is named for it, `<maker>.<family>.<name>`: `s3.trio64.cr68`, and
 `build.s3.trio64.` for such a build key, so a profile of another family's card can hold its own keys
-next to the shared ones (`cirrus.gd5446.` for example; owner, 18 December 2026). Format 2 (PROFILER
+next to the shared ones (`cirrus.gd5446.` for example; owner, 18 December 2026). A key that starts with `info.` tells a
+person which card this is, and no build reads it (owner, 31 December 2026). Format 2 (PROFILER
 1.2.3 builds before 18 December 2026) had the same keys with `cr68` for `s3.trio64.cr68`;
 `build.py --board` reads a format 2 profile's `cr68` and `build.mclk_skip` as
 the format 3 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, the `pci.` keys, `cr2d`-`cr30`,
@@ -822,6 +826,10 @@ the format 3 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, t
 | `card_name` | the card's name as typed or given after `/N` (at most 40 characters, no `=`); `unknown` when none was given |
 | `dram` | the DRAM part number as typed; `unknown` when none was given (Enter alone, or `/N`) |
 | `chip` | the chip code, as NEXTNAME's (`764X`, `764P`, `764`, `765`, `775`, ...); `NONE` when no Trio64-family chip is found, and then the keys up to `mclk.khz` are left out |
+| `info.pci.id` | PCI vendor and device ID, as `5333:8811` |
+| `info.pci.rev` | PCI revision (configuration byte 08h); always `00` on the Trio64 |
+| `info.pci.subsystem_id` | PCI subsystem vendor and subsystem ID (configuration register 2Ch), as `5333:8901`, as read: `0000:0000` on the Trio64 and the Trio64V+, which do not have it; empty when it cannot be read. On newer chips it names the board's maker and model; on the Trio64V2 the card's BIOS fills it in |
+| `info.s3.trio64.cr2d`, `info.s3.trio64.cr2e`, `info.s3.trio64.cr2f` | the chip's ID registers: the device ID in two bytes, then the chip's revision. The `info.` keys came with tools 1.4.0 (31 December 2026); an older format 3 profile has none of them |
 | `s3.trio64.cr68` | CR68 as found: the strapping unless the BIOS wrote it; bits 3-0 the DRAM timing (our POST writes none of it; a board build may write bits 3-2, issue #435). With our standard ROM its strapped bits are as read at power-on, so the profile keeps no power-on copy (issue #436) |
 | `mem.kb` | video memory by VBE 4F00h, in KB; `none` when 4F00h fails |
 | `mem.type` | CR36 bits 3-2 by chip: `fpm` (fast page), `edo` (Trio32/64), `edo1` (1-cycle EDO), `edo2` (2-cycle EDO), `sgram`, `reserved` |

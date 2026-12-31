@@ -108,8 +108,9 @@ PROFILER only reads. It changes nothing on the card, it sets no video mode, and 
 anywhere: you decide what to attach. A profile holds:
 
 - the card name and DRAM part number you typed;
-- the chip and its PCI IDs;
-- the chip's strapping registers (CR36, CR37, CR68);
+- the chip, its PCI ID, revision and subsystem ID and its ID registers (CR2D, CR2E, CR2F), which say which
+  revision of the chip your card has;
+- the chip's strapping register CR68;
 - the amount and type of video memory;
 - the memory clock the BIOS set;
 - whether the video ROM is ours (`bios=`). It contains nothing of any other ROM: no text from it
