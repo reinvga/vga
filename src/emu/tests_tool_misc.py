@@ -744,6 +744,7 @@ def profile_want(c: Ctx, m: Machine) -> dict[str, str]:
     return {'format': '3', 'bios': 'ours', 'date': '%04d-%02d-%02d' % DOS_DATE, 'card_name': 'unknown', 'dram': 'unknown',
             'chip': chip_code(), 'info.pci.id': '5333:%04X' % CHIPS[Machine.chip]['dev'],
             'info.pci.rev': '%02X' % (CHIPS[Machine.chip]['ids'][2] if Machine.pci_rev is None else Machine.pci_rev),
+            'info.pci.subsystem_id': '%04X:%04X' % (m._pci_cfg(0x2C) & 0xFFFF, m._pci_cfg(0x2C) >> 16),
             **{'info.s3.trio64.cr2' + r: '%02X' % v for r, v in zip('def', chip_ids())},
             's3.trio64.cr68': '%02X' % crtc.get(0x68, 0), 'mem.kb': str(m.vlim >> 10),
             'mem.type': types[(cr36 >> 2) & 3], 'mclk.khz': str(mclk_khz(sr10, sr11)), 'rom.ours': '1', 'end': '1'}
@@ -828,7 +829,8 @@ def t_profiler(c: Ctx) -> str:
     """PROFILER.COM (issue #413): every line key=value (profile_run), each value against the model
     (profile_want), exactly the keys of format 3 (owner, 17 December 2026: only what a build or a board
     decision uses): card_name and dram unknown when Enter alone answers, the chip code (as NEXTNAME's),
-    the PCI ID and revision and CR2D-CR2F of the model (owner, 31 December 2026),
+    the PCI ID, revision and subsystem ID and CR2D-CR2F of the model (owner, 31 December 2026; the subsystem ID
+    empty when the PCI BIOS does not read it),
     CR68 as POST left it, bios=ours, the memory by POST's size and CR36's type codes (T64-MEM-5,
     VP-MEM-3, V2-MEM-2), the clock by the PLL formula from SR10/SR11, rom.ours=1; nothing changed;
     date= the emulated DOS date (DOS_DATE). Typed answers: leading and trailing blanks dropped,

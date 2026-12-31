@@ -36,7 +36,8 @@ copied (the open-source rules of [clean-room.md](fact-base/common/clean-room.md)
 taken, a vendor's strings and sets of choices may not):
 - the profile holds only what a build or a board decision uses (format 2, owner 17 December 2026):
   the chip, its PCI ID and revision and its ID registers CR2D-CR2F (owner, 31 December 2026: fixed in the chip, not left
-  by a BIOS, and the parts of the folder its runs are kept in), the memory type and size, CR68 and the memory clock in kHz;
+  by a BIOS, and the parts of the folder its runs are kept in), its PCI subsystem ID (owner, the same day: the
+  board's public identification, though on the Trio64V2 the card's BIOS writes it; for identification only), the memory type and size, CR68 and the memory clock in kHz;
 - CR68 is used only for a board known to leave its straps floating (a vendor BIOS may write it);
 - the memory clock is one observation per board, weighed with the DRAM part's data sheet and
   S3MCLK /T, never a vendor's table of clocks or its PLL values;

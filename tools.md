@@ -786,6 +786,8 @@ vendor's strings and sets of choices may not):
 - the chip and the memory type and size are facts of the board;
 - the PCI ID and revision and the ID registers CR2D-CR2F are fixed in the chip, not left by a BIOS (owner, 31 December
   2026): they give the chip's revision and the folder of the card's runs ([NEXTNAME](#nextname));
+- the PCI subsystem ID is the board's public identification, used for that alone, although on the Trio64V2 the card's
+  BIOS writes it (owner, 31 December 2026);
 - CR68 is read whatever ROM ran, but a vendor BIOS may write it, so it is used only for a board known
   to leave its straps floating (`build.s3.trio64.hardcode_cr68`, issue #435);
 - `mclk.khz` is the memory clock that BIOS chose: one observation per board, weighed with the DRAM
@@ -826,6 +828,7 @@ the format 3 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, t
 | `chip` | the chip code, as NEXTNAME's (`764X`, `764P`, `764`, `765`, `775`, ...); `NONE` when no Trio64-family chip is found, and then the keys up to `mclk.khz` are left out |
 | `info.pci.id` | PCI vendor and device ID, as `5333:8811` |
 | `info.pci.rev` | PCI revision (configuration byte 08h); always `00` on the Trio64 |
+| `info.pci.subsystem_id` | PCI subsystem vendor and subsystem ID (configuration register 2Ch), as `5333:8901`, as read: `0000:0000` on the Trio64 and the Trio64V+, which do not have it; empty when it cannot be read. On newer chips it names the board's maker and model; on the Trio64V2 the card's BIOS fills it in |
 | `info.s3.trio64.cr2d`, `info.s3.trio64.cr2e`, `info.s3.trio64.cr2f` | the chip's ID registers: the device ID in two bytes, then the chip's revision. The `info.` keys came with tools 1.4.0 (31 December 2026); an older format 3 profile has none of them |
 | `s3.trio64.cr68` | CR68 as found: the strapping unless the BIOS wrote it; bits 3-0 the DRAM timing (our POST writes none of it; a board build may write bits 3-2, issue #435). With our standard ROM its strapped bits are as read at power-on, so the profile keeps no power-on copy (issue #436) |
 | `mem.kb` | video memory by VBE 4F00h, in KB; `none` when 4F00h fails |

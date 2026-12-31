@@ -7,6 +7,7 @@ dram=V53C16258H50
 chip=765
 info.pci.id=5333:8811
 info.pci.rev=40
+info.pci.subsystem_id=0000:0000
 info.s3.trio64.cr2d=88
 info.s3.trio64.cr2e=11
 info.s3.trio64.cr2f=41

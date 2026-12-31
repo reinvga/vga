@@ -15,7 +15,8 @@
 ;   December 2026). Format 2 and 3 print only what a build or a board decision uses (owner, 17
 ;   December 2026): no CR36, CR37, SR10 or SR11, and nothing of the video ROM but whether it is ours:
 ;   - the PCI ID and revision and CR2D-CR2F name the chip and its revision (owner, 31 December 2026): they
-;     are fixed in the chip, not left by a BIOS, and give the folder NEXTNAME files the card's runs in;
+;     are fixed in the chip, not left by a BIOS, and give the folder NEXTNAME files the card's runs in. The
+;     PCI subsystem ID is the board's public identification, whoever wrote it (owner, the same day);
 ;   - the chip, the memory type (CR36 bits 3-2) and size are facts of the board;
 ;   - CR68 is read whatever ROM ran, but a vendor BIOS may write it: its value is used only for a
 ;     board known to leave its straps floating (build.s3.trio64.hardcode_cr68, issues #435, #505);
@@ -60,10 +61,14 @@
 ;                             are left out
 ;     info.pci.id=5333:8811   PCI vendor and device ID, configuration register 00h
 ;     info.pci.rev=00         PCI revision, configuration byte 08h (00 on every Trio64)
+;     info.pci.subsystem_id=0000:0000   subsystem vendor and subsystem ID, configuration register 2Ch, as read:
+;                             0000:0000 on the Trio64 and the Trio64V+, which have no such register; empty when
+;                             the PCI BIOS cannot read it. On the Trio64V2 the card's BIOS fills it in
+;                             (V2-PCI-1): it names the board's maker and model (owner, 31 December 2026)
 ;     info.s3.trio64.cr2d=88  the chip's ID registers: the device ID,
 ;     info.s3.trio64.cr2e=11  its low byte,
 ;     info.s3.trio64.cr2f=02  and the chip's revision. An info. key tells a person which card this is; no build
-;                             reads it. These five came with PROFILER 1.4.0 (builds from 31 December 2026); a
+;                             reads it. These six came with PROFILER 1.4.0 (builds from 31 December 2026); a
 ;                             format 3 profile made before has none of them
 ;     s3.trio64.cr68=8D       CR68 as found: the strapping unless the BIOS wrote it; bits 3-0 the
 ;                             DRAM timing (POST-18: our POST writes no part of it; a board build
@@ -208,7 +213,8 @@ quit:   mov bx,1
 ; ---------------------------------------------------------------------------
 ; the lines; each appends at DI
 
-; The info. keys: the PCI ID and revision and CR2D-CR2F, all as chipfind read them.
+; The info. keys: the PCI ID and revision and CR2D-CR2F as chipfind read them, and the PCI subsystem ID.
+; Changes EAX, BX, ECX, DX, SI.
 idlines:
         KEY 'info.pci.id'
         mov ax,0x5333                   ; the vendor chipfind looks for
@@ -221,6 +227,24 @@ idlines:
         KEY 'info.pci.rev'
         mov al,[chiprev]
         call hexnl
+        KEY 'info.pci.subsystem_id'
+        mov bx,[chipbx]
+        push di
+        mov di,0x2C                     ; read configuration dword -> ECX: the vendor low, the ID high
+        mov ax,0xB10A
+        int 0x1A
+        pop di
+        jc .nosub                       ; not read: the value stays empty
+        or ah,ah
+        jnz .nosub
+        mov ax,cx
+        call hex4
+        mov al,':'
+        stosb
+        shr ecx,16
+        mov ax,cx
+        call hex4
+.nosub: call nl
         KEY 'info.s3.trio64.cr2d'
         mov al,[chipcr2d]
         call hexnl
