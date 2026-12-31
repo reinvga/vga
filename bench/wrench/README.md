@@ -31,7 +31,8 @@ All of 21 December 2026, WRENCH 1.3.0, no switches (GDI and DirectDraw, 3 passes
 
 31 December 2026, the STB Powergraph 64 (86C765 rev 40h, 1 MB) on 1.0.30-cac8a5f9 (596d7fb1), 50.51 MHz, no
 switches (GDI and DirectDraw, 3 passes), desktop 800x600x16. The counter started again at 1 in a new
-`wroutput\` (on the share, `/srv/dosshare/rein/wroutput/`), so these logs are in a folder of their own:
+`wroutput\`, so these logs are in a folder of their own. On the share they are now
+`/srv/dosshare/rein/wresults/765_40/88_11_41/001.log` to `003.log`, `765_1` to `765_3` here:
 
 | Log | WRENCH | Windows up | Result |
 | --- | --- | --- | --- |
