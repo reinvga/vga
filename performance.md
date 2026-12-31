@@ -501,7 +501,8 @@ memory clock (median ratio 1.00, below). Our logs give the mode, and for the ref
 
 | Runs | Desktop at the start |
 | --- | --- |
-| The boards' own BIOSes (dirty side) | 800x600x16 at 60 Hz (owner, 31 December 2026); for the Hercules, STOCK.txt says 800x600x8 |
+| The boards' own BIOSes (dirty side): STB, VI-940, VI-941B, DSP-3364P | 800x600x16 at 60 Hz (owner, 31 December 2026) |
+| The Hercules' own BIOS (dirty side) | 800x600x8 (STOCK.txt) |
 | Ours, 21 December 2026: `765_1` to `765_3` | 800x600x16 |
 | Ours, 21 December 2026: `765_4` to `765_13`, `764_1`, `764_2` | 640x480x16 |
 | Ours, 31 December 2026: STB, Hercules, VI-941B | 800x600x16 |
