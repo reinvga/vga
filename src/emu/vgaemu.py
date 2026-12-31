@@ -213,6 +213,7 @@ class ComResult:
         self.given: dict[str, bytes] = {}   # files on the disk before the run (files=): name -> bytes
         self.exit: tuple[Any, ...] | None = None   # ('exit', code), ('tsr', code, paragraphs), ('error', text), ('budget', text)
         self.dos_calls: set[int] = set()   # (AH) values seen
+        self.dirs: set[str] = set()     # folders made with INT 21h AH=39h; a file's folders are there too
         self.synced: set[str] = set()   # files DOS was asked to put on disk after their last write: a
                                        # commit of its handle (AH=68h) or a disk reset (AH=0Dh); a
                                        # close alone may leave them in DOS's buffers or a write-behind
@@ -1526,6 +1527,10 @@ class Machine:
         """The ASCIZ file name at DS:DX, uppercased (DOS names are case-insensitive)."""
         return bytes(uc.mem_read(ds * 16 + dx, 128)).split(b'\0')[0].decode('latin1').upper()
 
+    def _isdir(self, name: str) -> bool:
+        """A folder of the emulated DOS: made with AH=39h, or on the path of a file."""
+        return name in self.com.dirs or any(f.startswith(name + '\\') for f in self.com.files)
+
     def _dtafill(self, uc: Any, name: str, size: int) -> None:
         """One find result into the current DTA (attribute at +15h, size at +1Ah, name at +1Eh)."""
         dta = bytearray(43)
@@ -1549,7 +1554,7 @@ class Machine:
         cf = 0
         if ah in (0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42):
             cf = self._dos_file(uc, ah)
-        elif ah in (0x43, 0x57, 0x4E, 0x4F, 0x71):
+        elif ah in (0x39, 0x43, 0x57, 0x4E, 0x4F, 0x71):
             cf = self._dos_find(uc, ah)
         elif ah in (0x48, 0x49, 0x4A):
             cf = self._dos_mem(uc, ah)
@@ -1710,7 +1715,8 @@ class Machine:
         return cf
 
     def _dos_find(self, uc: Any, ah: int) -> int:
-        """INT 21h AH=43h, 57h, 4Eh/4Fh and 71h of the emulated DOS: attributes, file time, find, long names; -> CF."""
+        """INT 21h AH=39h, 43h, 57h, 4Eh/4Fh and 71h of the emulated DOS: make a folder, attributes, file time, find,
+        long names; -> CF."""
         name: Any                                       # a file name, or None for a bad handle
         c = self.com
         ax = self._reg(UC_X86_REG_AX)
@@ -1718,9 +1724,21 @@ class Machine:
         ds = self._reg(UC_X86_REG_DS)
         si = self._reg(UC_X86_REG_SI)
         cf = 0
-        if ah == 0x43:                                # get/set attributes
-            if (ax & 0xFF) == 0:
-                uc.reg_write(UC_X86_REG_CX, 0x20)      # archive
+        if ah == 0x39:                                # make a folder: its parent there, the name free
+            name = self._dosname(uc, ds, dx)
+            up = name.rpartition('\\')[0]
+            if name in c.files or self._isdir(name) or (up and not self._isdir(up)):
+                cf = 1
+                uc.reg_write(UC_X86_REG_AX, 3 if up and not self._isdir(up) else 5)
+            else:
+                c.dirs.add(name)
+        elif ah == 0x43:                                # get/set attributes
+            name = self._dosname(uc, ds, dx)
+            if (ax & 0xFF) == 0 and (name in c.files or self._isdir(name)):
+                uc.reg_write(UC_X86_REG_CX, 0x20 if name in c.files else 0x10)     # archive, or a folder
+            elif (ax & 0xFF) == 0:
+                cf = 1
+                uc.reg_write(UC_X86_REG_AX, 2)          # no such file
             else:
                 cf = 1
                 uc.reg_write(UC_X86_REG_AX, 5)

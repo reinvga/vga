@@ -142,7 +142,7 @@ build/VGAREGS.COM: src/tools/vgaregs/vgaregs.asm $(INCS) build/toolsha.txt | bui
 build/VGAREGSW.EXE: src/tools/vgaregs/vgaregsw.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-# NEXTNAME, the name of RUNTESTS.BAT's next results archive (RESULTS\<chip>_<nnn>.ZIP)
+# NEXTNAME, the name of RUNTESTS.BAT's next results archive (RESULTS\<chip>\<CR2F>\<nnn>.ZIP)
 build/NEXTNAME.COM: src/tools/nextname/nextname.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
@@ -182,7 +182,7 @@ build/MODEFUZZ.COM: src/tools/modefuzz/modefuzz.asm src/tools/modefuzz/actions.i
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
 	cp $< $@
 
-# ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS\<chip>_<nnn>.ZIP with it
+# ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS\<chip>\<CR2F>\<nnn>.ZIP with it
 build/ZIP.EXE: src/tools/ZIP.EXE | build
 	cp $< $@
 
