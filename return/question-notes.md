@@ -797,3 +797,13 @@ WR-4). Stock is assumed not to run interlaced under Windows (owner), so the refr
 **Plan while open:** no ROM change. A WRENCH run of the VI-940 on ROM 1.0.30, with MODE-137's M, shows what the lower M
 costs without the dirty side. If the board's own BIOS has a high M and does not streak, the cause of the streaks is
 not M alone, and M can perhaps go up again; if it streaks, the lower M stays.
+
+### Q-2026-12-31-3: milestones 16 to 18 and the pass condition of milestone 15 (open, 31 December 2026)
+
+**Background:** owner decisions of 31 December 2026, recorded in [milestones.md](../milestones.md) (#624) and in issues
+#562 (ViRGE), #623 (VL-Bus and ISA) and #224 (VBE 2.0). [clean-room.md](../fact-base/common/clean-room.md) comes from
+the dirty side, so it is not edited here. The rules a VL-Bus card needs (open question 2 of S3 spec A) are not
+asked here; they get a question of their own when work on milestone 16 starts.
+
+**Plan while open:** milestones.md is the record. When the answer is imported, take over its decision IDs, and its
+numbers if they differ, and remove the note under the table.

@@ -33,8 +33,9 @@ names, and 7c on a Trio64 (added by the owner; cleanroom export 9e824e4).
 | 18 | VBE 2.0 with a linear frame buffer | not started | opened by the owner, 31 December 2026. Pass, on a card with VBE 2.0 in the ROM: Quake (DOS) runs in its 640x480 VESA mode with a correct picture, and VBESHOW shows every mode the ROM supports, those with a linear frame buffer through it too. VBESHOW draws through the banked window only today, so it needs linear frame buffer support first. The rules are in specification E, V2E-1 to V2E-81 ([general](fact-base/common/cleanroom/spec-e-vbe2.md), [S3](fact-base/s3/cleanroom/spec-e-vbe2.md)). Quake, Heaven Seven and others need it. The emulator has no linear frame buffer, so the picture is judged in 86Box and on the cards ([#224](https://github.com/reinvga/vga/issues/224)) |
 
 [clean-room.md](fact-base/common/clean-room.md) comes from the dirty side and does not have the owner's
-decisions of 31 December 2026 yet: milestones 16 to 18 and the longer pass condition of milestone 15. Until
-an export brings them, this table is the record. Milestone 10 includes the checks of milestone 9 (safe mode),
+decisions of 31 December 2026 yet: milestones 16 to 18 and the longer pass condition of milestone 15. They
+are asked as Q-2026-12-31-3 ([return/dirty-side-questions.md](return/dirty-side-questions.md)); until an export
+brings them, this table is the record. Milestone 10 includes the checks of milestone 9 (safe mode),
 made in the normal desktop.
 
 VBE 2.0 (milestone 18) does not depend on the bus, but its linear frame buffer does: on PCI the system BIOS assigns the
