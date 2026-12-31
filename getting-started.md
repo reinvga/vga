@@ -134,7 +134,7 @@ you need", above) and the profile:
 
 **The memory clock.** A higher clock gives the display more memory bandwidth (fewer streaks in video
 playback at high resolutions), but your memory has to take it: its data sheet and `S3MCLK /T` on
-the card ([tools.md](tools.md), "S3MCLK") tell you how far it goes. 50.11 MHz is the safe default.
+the card ([tools.md](tools.md), "S3MCLK") tell you how far it goes. 50.51 MHz, the clock of the `m50` images, is the safe choice.
 
 **The 2-MCLK writes.** The ROM sets SRA bit 7 at every boot: the CPU writes to video memory in 2
 memory clocks instead of 3, a performance boost (16- and 32-bit writes about a third faster in the
@@ -254,16 +254,16 @@ This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ 
 sign-on shows `1MB 1-cycle EDO at 50.5MHz`.
 
 **Example: the ECS VI-941B** (Trio64, 2 MB fast page). Its CR68 timing straps float (they read Dh,
-4h, 2h or 0h from boot to boot), so its profile has `build.s3.trio64.hardcode_cr68=0000`. It also needs more than
-50.11 MHz for video at 1024x768 with 64K colours: it streaked at 50.11 MHz and played clean at 54.89
-MHz. Its profile holds `build.mclk=59.96`, the clock we chose for it (issue #422):
+4h, 2h or 0h from boot to boot), so its profile has `build.s3.trio64.hardcode_cr68=0000`. Its
+profile also holds `build.mclk=51.90`: the 59.96 MHz of its own BIOS overclocks its 70 ns memory and gave
+streaks in video playback:
 
 ```
 make profile-rom PROFILE=bench/boards/vi941b.prf
 ```
 
-This builds `build/profile/rom/vi941b_64kb.vbi` (and `vi941b_32kb.vbi`), the Trio64 image at 59.96 MHz that writes CR68 bits 3-0 =
-0000b at every boot; the sign-on shows `at 60.0MHz, RAS 3.5+4.5 CAS +6.5ns` whatever the straps say. `MCLK=54.9`
+This builds `build/profile/rom/vi941b_64kb.vbi` (and `vi941b_32kb.vbi`), the Trio64 image at 51.90 MHz that writes CR68 bits 3-0 =
+0000b at every boot; the sign-on shows `at 51.9MHz, RAS 3.5+4.5 CAS +6.5ns` whatever the straps say. `MCLK=54.9`
 on the same line builds it at 54.89 MHz instead.
 
 Both profiles are in [bench/boards/](bench/boards/), the profiles of our test cards. `make bench-roms`

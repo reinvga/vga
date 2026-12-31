@@ -87,7 +87,7 @@ The results go to `wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log` next to
 names its maker (`wresults\775_06\89_01_06\10B41234\1234_001.log`) and `wresults\UNKNOWN` when no chip is found.
 The folders are created when missing, and the number is one plus the highest in the folder; at 999 WRENCH stops
 with a message before any test. Until 31 December 2026 the logs were `wroutput\<chip>_<counter>.log`; those do
-not count. The PCI revision and subsystem ID come from Windows, CR2D-CR2F (and CR6F bit 0 on the Trio64V2, for
+not count. Our runs from the test cards are kept in [bench/results/wrench/](../../../bench/results/wrench/). The PCI revision and subsystem ID come from Windows, CR2D-CR2F (and CR6F bit 0 on the Trio64V2, for
 `775` or `785`) from the card's ports, as VGAREGSW reads them, once at start with CR38, CR39 and the CRTC index
 put back. WRENCH does not run NEXTNAME.COM for this: it would open a DOS box just before
 the display is tested, need a second program beside the EXE, and names only `.ZIP` files in `RESULTS`. In a DOS

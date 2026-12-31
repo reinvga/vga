@@ -293,7 +293,7 @@ build/bench/rom/%.vbi: bench/boards/%.prf src/rom/vga/rom.asm $(ROM_INCS) $(ROM_
 
 bench-roms: $(BENCH_ROMS)
 
-# a ROM for one card from its PROFILER profile (bios.md, "A ROM for your card"):
+# a ROM for one card from its PROFILER profile (bios.md, "A ROM for one card"):
 # make profile-rom PROFILE=STB.TXT [MCLK=54.9] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] builds
 # build/profile/rom/<name>_64kb.vbi and _32kb.vbi (the file's name, lower case) with the profile's chip and its MCLK, or
 # MCLK= or the file's build.mclk= (one of them needed with a profile taken with the card's own BIOS;

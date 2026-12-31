@@ -762,7 +762,8 @@ It runs only with our own ROM (decision WR-3): before any test it looks for our 
 `msvcrt.dll` 6.00.9782.0 or newer (the Visual C++ 6.0 SP6 `vcredist.exe`) and DirectX 5 or later.
 For a run that judges a ROM, start Windows straight after a cold boot with nothing before it that
 uses the graphics engine or sets a VESA mode (#503: one engine command in DOS hides that fault).
-WRENCH logs go back to the dirty side as card logs, as WRENCH writes them.
+WRENCH logs go back to the dirty side as card logs, as WRENCH writes them. Our runs are kept in
+[bench/results/wrench/](bench/results/wrench/).
 
 ### PROFILER
 
@@ -845,7 +846,7 @@ Example: `PROFILER > STB765.TXT`. [CONTRIBUTING.md](CONTRIBUTING.md) is the guid
 testers who run it.
 
 The test cards' profiles are kept in `bench/boards/<board>.prf` (8.3 names), the input of
-`make bench-roms` ([bios.md](bios.md), "How to build"). Each comes from a PROFILER run or from the
+`make bench-roms` ([bios.md](bios.md), "Bench boards"). Each comes from a PROFILER run or from the
 results archive named by `source=` (a key PROFILER does not write; a reader skips it), with our ROM
 (`bios=ours`) or, on the 775 boards, the card's own (`bios=vendor`); a value no run shows is
 `unknown`. `s3.trio64.cr68` is as read. Any profile builds with `make profile-rom
@@ -857,9 +858,9 @@ the ECS VI-940's bench profile has (a project decision, [bios.md](bios.md)), and
 `build.s3.trio64.hardcode_cr68=<bits>`, CR68 bits 3-0 as four binary digits written by POST, the
 per-board DRAM timing of POST-18 for floating or too short straps (decision CR68-BOARD), which only
 the ECS VI-941B's has, `0000` ([getting-started.md](getting-started.md), "Workaround for a rare
-hardware issue"; [bios.md](bios.md), "How to build"), and
+hardware issue"; [bios.md](bios.md), "A ROM for one card"), and
 `build.s3.trio64.sra7=on|off`, SRA bit 7 on or off in place of the default (on, POST-20): off, a departure from POST-20, for a card with glitches above 55 MHz (no bench profile
-has it; [bios.md](bios.md), "How to build").
+has it; [bios.md](bios.md), "A ROM for one card").
 
 ### VGALOG
 
@@ -1186,4 +1187,4 @@ VALIDATE crashed when AH=13h failed on page 1.
 GitHub Actions (`.github/workflows/build.yml`) builds the tools on every pull request (the `tools`
 job, [CI.md](CI.md)) and publishes them as the `tools-<version>-<shortsha>.zip` artifact
 (`build/TOOLS.ZIP`, uploaded as the file itself); NASM 3.02 comes from the `ci_files` release. The
-`emu-suite` job then runs the emulator suite on the tools from that zip (see [bios.md](bios.md) "CI").
+`emu-suite` job then runs the emulator suite on the tools from that zip (see [CI.md](CI.md)).

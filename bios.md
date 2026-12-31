@@ -1,246 +1,265 @@
-# The video bios
+# The video BIOS
 
-This is a PCI option ROM for S3 Trio64-family cards. 
+A PCI option ROM for graphics cards with the S3 Trio64 (86C764) and Trio64V+ (86C765) chips. It
+brings the chip up at power-on and provides INT 10h: the standard VGA modes, VBE 1.2, VBE/PM and
+VBE/DDC.
 
-[cleanroom.md](cleanroom.md) describes the
-clean-room distribution: its contents and the emulator setup.
+This page covers how to build the ROM, what it does and why. Elsewhere:
+
+| To find | Read |
+| --- | --- |
+| Every INT 10h and VBE function, at a glance | [features.md](features.md) |
+| Which image fits a card, and a ROM for one card, step by step | [getting-started.md](getting-started.md) |
+| Burning the ROM to a chip | [docs/flashing.md](docs/flashing.md) |
+| The source file map and what the citations (`POST-n`, `MODE-n`, `T32/64 n.n`) mean | the header of [src/rom/vga/rom.asm](src/rom/vga/rom.asm) |
+| The rules for changing the source, and the lessons from card runs | [src/rom/CLAUDE.md](src/rom/CLAUDE.md) |
+| The DOS test tools | [tools.md](tools.md) |
+| CI and the emulator suite | [CI.md](CI.md) |
+
+A name such as "decision MCLK-50" is a recorded project decision; `#n` is a GitHub issue, which has
+the card runs and the full history. A name such as `bios.vbe.modes` is an emulator test
+(`python3 src/emu/tests.py -k <name>`).
 
 ## Building
+
 ### Requirements
 
-- NASM 3.02: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH; override with `NASM=/path/to/nasm`.
-- Python 3.12 or later.
-- Network access to GitHub for the first build after `make clean` (or `FONTZIP=`).
+- NASM 3.02, no other version: `nasm/nasm-3.02/nasm` if present, else `nasm` from PATH. Override
+  with `NASM=/path/to/nasm`.
+- Python 3.14 or later (CI runs 3.15).
+- `zip`, for the tools archive.
+- Network access to GitHub for the first build: the fonts, and for `make all` the WRENCH toolchain
+  (103 MB). Both are then kept in `cache/`, which `make clean` leaves alone.
+- For the emulator tests: `pip install .` ([cleanroom.md](cleanroom.md)).
 
-## Commands 
+### How to build
 
-`make all` (or just `make`) builds:
+| Command | Builds |
+| --- | --- |
+| `make` | Everything: the ROM images, the DOS tools and `build/TOOLS.ZIP` |
+| `make vbios` | The ROM images alone, in `build/video/rein/` |
+| `make profile-rom PROFILE=<file>` | A ROM for one card ("A ROM for one card", below) |
+| `make bench-roms` | A ROM for each of our test cards ("Bench boards", below) |
 
+The top of the [Makefile](Makefile) lists every target and option, the tests included.
+`make vbios VENDOR=0x.... DEVICE=0x....` writes another card's PCI IDs into the images.
+[src/rom/build.py](src/rom/build.py) builds one image and has more options (`--mclk`, `--pad`);
+its header describes them.
 
-## Key files, assembly
+### The images
 
-- The VBIOS is six images, `build/video/rein/86c764_m50`, `_m55` and `_m60` for the Trio64
-  cards and `86c765_m50`, `_m55` and `_m60` for the Trio64V+ cards, each as two files, `_64kb.vbi`
-  and `_32kb.vbi`, for a 64 KB and a 32 KB ROM chip, built from the same source
-  by `build.py --chip 764` and `--chip 765`; _m50, _m55 and _m60 are the memory clock POST loads,
-  50.51, 54.89 and 59.96 MHz (`build.py --speed`, "Memory clock" below). Each chip has a profile,
-  [src/rom/s3-trio64/764.inc](src/rom/s3-trio64/764.inc) and
-  [src/rom/s3-trio64/765.inc](src/rom/s3-trio64/765.inc): the PCI IDs and the capabilities
-  (`HAS_x`, 0 or 1) that choose the chip's code; build.py passes it to NASM as `PROFILE`, and
-  [src/rom/chips.py](src/rom/chips.py) reads it for build.py and vesaparm.py. The 765 image adds
-  VBE/DDC (`HAS_DDC`, [src/rom/vga/vbe/ddc.inc](src/rom/vga/vbe/ddc.inc)), the 764 image answers 4F15h as a
-  board without DDC lines. The Trio64V+ rows of POST are in the 765 image alone, chosen at build
-  time with no chip test and no CR6F read: 3C3h = 01h after the unlock (`HAS_3C3_WAKE`, POST-46),
-  4 MB tried with EDO memory too (`HAS_4MB_EDO`, POST-48), CR36 bits 3-2 = 00b shown as "1-cycle
-  EDO" (`HAS_EDO1`, POST-47) and the streams FIFO MM81EC written at POST (`HAS_STREAMS`, POST-49);
-  its mode sets write CR54 = 30h, the display FIFO M in MCLKs (`HAS_FIFO_M_MCLK`, MODE-153).
-  The two chips share PCI ID 5333:8811, so either image boots on the other chip; the emulator suite
-  runs both mix-ups (`764_on_765`, `765_on_764`, [CI.md](CI.md)). A 764 image on a Trio64V+ card,
-  the likelier one, lacks those rows: no DDC, no MM81EC write (the power-on value stays), the
-  Trio64's FIFO M, no memory type in the sign-on (00b is reserved on the Trio64), and a 4 MB card
-  is sized as 2 MB, since the image tries 4 MB on fast page memory only. Accepted (owner, 17 December
-  2026; #450): flash the 765 image on a Trio64V+. A `_64kb` file is the 32 KB ROM image (assembled
-  from [src/rom/vga/rom.asm](src/rom/vga/rom.asm) and the `.inc` files it includes, one topic each
-  (the file map, the provenance statement and the citation legend are in its header), by
-  [src/rom/build.py](src/rom/build.py), checksum patched) twice, at 0000h and 8000h (ROM-4 in
-  [spec-a-post.md](fact-base/s3/cleanroom/spec-a-post.md)). The chip decodes a 64 KB ROM range and a
-  board may map either half of the part, so one file
-  serves every board with a 64 KB chip. The `_32kb` file is the first half of the `_64kb` file, the
-  image once, so only the `_64kb` files are tested. A system BIOS that scans the ROM window for 55h AAh may find the second copy and call
-  its init as well. That's not common behaviour, but it is also supported; the init knows such a repeated call by the INT 10h vector (`init` in
-  [src/rom/vga/rom.asm](src/rom/vga/rom.asm)). Both images run on the 86C764-P, the 86C764X and
-  the Trio64V+ (86C765): they share the PCI IDs 5333:8811, and the sign-on names the chip by CR2F
-  (POST-43, POST-44), but each image takes the POST rows of its own chip.
-  Later chip-specific parts go into the image the same way: a capability in every profile, tested
-  with `%if HAS_x` ([src/rom/CLAUDE.md](src/rom/CLAUDE.md), "Layers").
+`make vbios` builds twelve files, `86c<chip>_<clock>_<size>.vbi`, from one source:
+
+| Part of the name | Values |
+| --- | --- |
+| Chip | `764`: Trio64 (86C764-P, 86C764X). `765`: Trio64V+ (86C765) |
+| Memory clock | `m50`: 50.51 MHz, for 1 MB cards. `m55`: 54.89 MHz, for 2 MB cards. `m60`: 59.96 MHz, for memory that takes it |
+| Size | `64kb`: for a 64 KB ROM chip, which most cards have. `32kb`: for a 32 KB chip |
+
+`make check` and CI test the `_m55_64kb` images.
+
+**What differs by chip.** Each chip has a profile, [764.inc](src/rom/s3-trio64/764.inc) and
+[765.inc](src/rom/s3-trio64/765.inc), whose capabilities (`HAS_x`) choose the code at build time:
+
+| Capability | 764 image | 765 image |
+| --- | --- | --- |
+| `HAS_DDC` | 4F15h answers as a board without DDC lines | 4F15h reads the monitor's EDID |
+| `HAS_3C3_WAKE` | Wakes the chip through 3C3h only when it does not answer 46E8h | Always writes 3C3h = 01h too (POST-46) |
+| `HAS_4MB_EDO` | Tries 4 MB on fast page memory only | Tries 4 MB on EDO memory too (POST-48) |
+| `HAS_EDO1` | CR36 bits 3-2 = 00b is reserved | 00b is 1-cycle EDO (POST-47) |
+| `HAS_STREAMS` | No streams processor | POST writes the streams FIFO register (POST-49) |
+| `HAS_FIFO_M_MCLK` | Display FIFO M set per mode | One FIFO M in every mode (MODE-153) |
+| `HAS_FC_LPB` | Feature connector off | Feature connector on (POST-36e) |
+| `HAS_CR66_ENH` | CR66 left alone in a mode set | A VGA mode set clears CR66 bit 0 (MODE-163) |
+
+**The wrong image on a card.** Both chips have the PCI ID 5333:8811, so either image boots on either
+chip. A 764 image on a Trio64V+ works but has no DDC, shows no type for 1-cycle EDO memory and
+sizes a 4 MB EDO card as 2 MB. Flash the 765 image there (#450), unless the board straps the chip to
+Trio64-compatible mode, which needs the 764 image
+([getting-started.md](getting-started.md), "Which ROM image").
+
+### Image
+
+- The ROM is 32 KB. The `_64kb` file holds it twice, at 0000h and 8000h, because a board may map
+  either half of its 64 KB chip (ROM-4). The `_32kb` file is the first half of the `_64kb` file.
+- A system BIOS may find the second copy and call its init too. The init recognises a repeated call
+  by the INT 10h vector.
+- The first 320 bytes hold no text but "PCIR" and "IBM" (ROM-14): the Windows 98 SE S3 driver
+  searches them for board makers' names, and changes its setup on a match (#367;
+  `rom.image.driver_reads`).
+
+### Memory clock
+
+POST loads the memory clock (MCLK) chosen at build time, and the sign-on shows it. A faster clock
+gives more display bandwidth, but the card's DRAM has to take it: two MCLKs a page mode cycle, against
+the tPC of its data sheet (T32/64 7.4).
+
+| Clock | Rule |
+| --- | --- |
+| Below 50 MHz | Not built (project choice) |
+| 50.11 MHz | The default of `build.py` without `--speed` or `--mclk` (decision MCLK-50). The `m50` images do not use it (below) |
+| 55 to 57 MHz | Refused: the data book wants SR15 bit 7 set there when linear addressing is used, as the Windows driver does (T64-MEM-4, decision MCLK-SKIP) |
+| Above 60 MHz, up to 70 | An overclock beyond the data book: only with `--overclock` (`OVERCLOCK=1`; POST-22) |
+
+- **Why 1 MB cards take `m50`:** at 54.89 MHz the 1 MB ECS VI-940 and STB Powergraph 64 streaked in
+  video playback (#254, #284, #305, #378).
+- **Why `m50` is 50.51 MHz and not 50.11:** 50.11 MHz is exactly twice the 25.06 MHz pixel clock of
+  the 640-pixel modes, and there the Hercules Terminator 64 often slips a DAC entry in a palette
+  transfer. At 49.72 MHz it is worse; at 50.51 MHz it is rare, but not gone. The cause is not
+  proven (decision MCLK-NOT-2X, #571).
+- **CPU writes in 2 MCLKs** (SRA bit 7) are on at every clock (decision SRA7-ALL). They are faster,
+  and on the ECS VI-941B at 59.96 MHz they cured pixel errors under Windows (#463, #467).
+
+### A ROM for one card
+
+```
+make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]
+```
+
+builds `build/profile/rom/<file>_64kb.vbi` and `_32kb.vbi`. The profile gives the chip. An option on
+the command line wins over the same key in the profile:
+
+| Option | Profile key | Meaning |
+| --- | --- | --- |
+| `MCLK=` | `build.mclk=` | The memory clock in MHz. Without either, `mclk.khz` is used, but only from a profile taken with our ROM: a clock a vendor BIOS chose is not copied |
+| `OVERCLOCK=1` | `build.overclock=1` | Allows a clock above 60 MHz |
+| `HARDCODE_CR68=` | `build.s3.trio64.hardcode_cr68=` | POST writes the DRAM timing, CR68 bits 3-0 (below). Off by default |
+| `SRA7=` | `build.s3.trio64.sra7=` | `off` turns the 2-MCLK CPU writes off, for a card that shows glitches with them |
+
+**CR68** is for a board whose strapping pins float, so that its DRAM timing changes from boot to
+boot, or give a timing its memory does not meet (POST-18, decision CR68-BOARD; #435, #505). The value
+is four binary digits, always written out:
+
+| Bits | Meaning |
+| --- | --- |
+| 3 | RAS precharge: 0 = 3.5, 1 = 2.5 MCLKs |
+| 2 | RAS low time: 0 = 4.5, 1 = 3.5 MCLKs |
+| 1-0 | CAS/OE stretch and WE delay: 00 = 6.5, 01 = 5, 10 = 3.5, 11 = 0 ns |
+
+Choose it from the DRAM's data sheet (tRP, tRAS, tRC) at the clock you build, or use `0000`, the
+slowest. The profile's `s3.trio64.cr68` line is only the strap as read; it never turns this on.
+
+### Bench boards
+
+`make bench-roms` builds `build/bench/rom/<board>.vbi` from each test card's profile,
+[bench/boards/](bench/boards/)`<board>.prf`. `build.rom.kb` in the profile is the file's size.
+
+| Board | Chip, memory | MCLK | Why this clock |
+| --- | --- | --- | --- |
+| ECS VI-940 | 86C764-P, 1 MB fast page | 55.48 MHz | Its own BIOS's clock. It is in the refused range; `build.s3.trio64.mclk_skip=allow` permits it for this bench image only, never for a release |
+| ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
+| ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
+| STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 50.51 MHz | As the Hercules, as a precaution: no palette error seen on it |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 50.51 MHz | The palette fault at 50.11 MHz ("Memory clock", above) |
+| Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
+| ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 
 ## Fonts
 
-The ROM fonts (8x8, 8x14 and 8x16) are the VGA built-in fonts of Joseph (Yossi) Gil's EGA/VGA
-screen font collection, FNTCOL16.ZIP version 1.6. They are not stored here: `make fonts` (run by
-`make all`) downloads the copy of the archive in this repository's `ci_files` release
-([FNTCOL16.ZIP](https://github.com/reinvga/vga/releases/download/ci_files/FNTCOL16.ZIP)); its public
-origin is the x2ftp mirror
-([fntcol16.zip](http://ftp.lanet.lv/ftp/mirror/x2ftp/msdos/programming/misc/fntcol16.zip)). It checks
-`VGA-ROM.F08`, `VGA-ROM.F14`, `VGA-ROM.F16` and `COPYLEFT.TXT` against the SHA-256 hashes in the
-allowlist entry
-([allowlist.md](fact-base/common/cleanroom/allowlist.md), "Public sources cleared to cross") and writes them to `build/fonts/` (`src/rom/gilfonts.py`).
-The download is kept in the download cache, `cache/FNTCOL16.ZIP` (ignored by git, left alone by
-`make clean`): a copy there with the archive's pinned SHA-256 (`ZIP_SHA256` in gilfonts.py, the
-`ci_files` release's `FNTCOL16.ZIP_SHA256.txt`) is used without a download.
-`FONTZIP=path/to/fntcol16.zip` uses a local copy instead of the download, either one, as the files
-are checked by their hashes, not by the archive's.
+The fonts come from Joseph (Yossi) Gil's EGA/VGA font collection, FNTCOL16.ZIP version 1.6. They are
+not stored in the repository: [src/rom/gilfonts.py](src/rom/gilfonts.py) downloads the archive from
+our `ci_files` release, checks the files against the SHA-256 hashes in the
+[allowlist](fact-base/common/cleanroom/allowlist.md) and writes `build/fonts/`.
+`FONTZIP=path/to/fntcol16.zip` uses a local copy.
 
-The collection has no 9-dot fonts, so `make fonts` also builds, by our own rules, the ROM's 8x16
-font and the 9x14 and 9x16 alternate tables (`ROM8X16.BIN`, `ALT9X14.BIN`, `ALT9X16.BIN`), in IBM's
-layout: the fonts for 8-dot character cells, the alternates with the wider forms for the 9-dot
-text modes. Gil draws 18 characters (M T V W X Y Z m v w x 0 and six others) 8 columns wide in his
-8x16 font and 7 in his 8x14 font. Those 18 are narrowed by one column in the ROM's 8x16 font, and
-Gil's wide forms go into the 9x16 table; the 9x14 table holds his 8x14 glyphs widened by one
-column (the rules are in `src/rom/gilfonts.py`). The narrowed 8x16 glyphs and the widened 9x14
-glyphs are **our modification, not Gil's fonts**: his notice asks that modified versions of his
-fonts not be passed off as his, so they are labelled as ours here, in `FONTS.TXT` and in the ROM
-source. The 8x8 and 8x14 fonts and the 9x16 alternates are his glyphs, unmodified. Gil's notice
-governs the use of the fonts and is kept whole with them.
+The collection has no 9-dot fonts, so gilfonts.py builds some tables by our own rules:
 
-A font of another height (AX=1121h, 1122h, 1124h) changes the character cell in the graphics modes
-above 7 only. In 04h-06h a cell stays 8 lines and a glyph 8 bytes, whatever 0040:0085h then holds:
-below mode 7 "a CGA emulation mode is in effect and the 8-by-8 character font is selected", and the
-bytes per character at 0485h count above mode 7, "because a user-specified character size may be
-selected in these modes" (Ferraro 7.1.5, 7.1.6; B06-6). Up to ROM 1.0.17 these modes used 0040:0085h
-(issue #566).
+| Font in the ROM | Glyphs |
+| --- | --- |
+| 8x8, 8x14 | Gil's, unmodified |
+| 8x16 | Gil's, but 18 wide characters (such as M, T, V, W) narrowed by one column: **our modification** |
+| 9x14 alternates | Gil's 8x14 glyphs widened by one column: **our modification** |
+| 9x16 alternates | Gil's wide 8x16 forms, unmodified |
 
-## How to build 
-`make all` builds the ROM as `make vbios` does. The image carries the S3 Trio64's PCI IDs,
-5333:8811 (`86c764/765 [Trio32/64/64V+]` from the PCI ID database). 
+Gil's notice asks that modified versions not be passed off as his. Keep the modified glyphs labelled
+as ours, here, in [FONTS.TXT](src/rom/FONTS.TXT) and in the source, and ship his notice
+(`COPYLEFT.TXT`) whole with the ROM.
 
-Options: `VENDOR=0x.... DEVICE=0x....` write another card's PCI IDs into the image, and every image comes as
-a 64 KB file (`_64kb.vbi`, the image twice) and a 32 KB file (`_32kb.vbi`, once). For a larger part,
-`build.py --pad 128` writes the image into every 32 KB block (four copies).
+In the CGA modes 04h-06h a character cell stays 8 lines high, whatever font height a program sets with
+AH=11h (B06-6, #566).
 
-A ROM for one card: `make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]`
-builds `build/profile/rom/<file>_64kb.vbi` and `_32kb.vbi` from the card's PROFILER profile (`build.py --board`, issue
-#435): the chip from `chip` (764P and 764X take the 764 image, 765 the 765 image), the memory clock
-from `MCLK=`, else the file's `build.mclk=` (MHz, the builder's own choice, a key PROFILER never
-writes), else `mclk.khz`, which a profile taken with the card's own BIOS cannot give (its clock is
-that BIOS's choice, not copied); above 60 MHz `OVERCLOCK=1` or `build.overclock=1`.
+## Power-on (POST)
 
-CR68 timing: `build.s3.trio64.hardcode_cr68=<bits>` in the profile (or `HARDCODE_CR68=<bits>`,
-`build.py --hardcode-cr68 <bits>`), off by default, has POST write CR68 bits 3-0 = `<bits>`, four
-binary digits: bit 3 the RAS precharge (0 = 3.5, 1 = 2.5 MCLKs), bit 2 the RAS low time (0 = 4.5,
-1 = 3.5 MCLKs), bits 1-0 the CAS/OE stretch and WE delay (00b 6.5, 01b 5, 10b 3.5, 11b 0 ns), as the
-T32/64 CR68 description and table 5-2 define them. The value is always written out: `0000` is the
-slowest timing, and a bare `1` is refused. It is the per-board build input of POST-18 (decision
-CR68-BOARD, 20 December 2026, the answer to Q-2026-12-17-2; issues #435, #505), for a board whose
-strapping pins float, so the timing changes from boot to boot (the ECS VI-941B), or give a timing its
-memory does not meet at the memory clock POST loads. The value is chosen from the DRAM's data sheet
-at that clock (the RAS precharge, RAS low time and cycle time against tRP, tRAS and tRC); a value
-from the dirty side for the board where there is one, else `0000` (owner, 21 December 2026). POST
-writes it by read-modify-write before it loads the memory clock and sizes the memory; bits 7-4
-(monitor information, memory data bus size) and CR37 keep the strapping, CR58 bit 7 stays 0, and no
-mode set writes CR68 again (MODE-177). The command line's value replaces the profile's. The profile's
-`s3.trio64.cr68` line is the strap as read and never turns it on. Without it the image is the
-chip's image at that clock.
+The chip's steps are in `chip_post`, [src/rom/s3-trio64/post/chip.inc](src/rom/s3-trio64/post/chip.inc);
+the rest is in `init`, [src/rom/vga/rom.asm](src/rom/vga/rom.asm). Every init call runs all of them, a
+warm boot too. In order:
 
-SRA bit 7: `SRA7=on` or `SRA7=off` (`build.py --sra7`, or `build.s3.trio64.sra7=on|off` in the
-profile) sets SRA bit 7, 2-MCLK CPU writes, on or off in place of the build's default, on at every
-memory clock (`SRA7_DEFAULT`, decision SRA7-ALL below). Off is for a card that shows graphical
-glitches with a memory clock above 55 MHz ([getting-started.md](getting-started.md), "The 2-MCLK
-writes"), or to measure the bit on the bench (issue #467); off departs from POST-20, and the release
-images keep the default.
-build.py says "not the default" on its MCLK line. `SRA7=` given as well replaces the profile's key.
-`--chip` or `--speed` with `--board` is an error. The guide, with the STB Powergraph 64 and the ECS
-VI-941B as examples, is [getting-started.md](getting-started.md), "A ROM for your card".
+| Step | What it does | Why |
+| --- | --- | --- |
+| Power-up pause | Waits at least 2 ms before the first access to the chip | The DRAM sheets ask for up to 500 us (POST-41) |
+| Wake and unlock | Wakes the chip through 46E8h or 3C3h and unlocks the S3 registers | A board can choose either port (#58) |
+| Screen off | Turns the screen off and waits 3 lines | Clocks change next ("Changing modes safely", below; #590) |
+| Pixel clock PLL | Turns it off and on again, with 10 ms pauses, and puts a valid clock in SR12/SR13 | It does not start after some power-ons of the Hercules (#182), and an invalid clock can stop it (#320) |
+| PCI, linear addressing | Turns PCI decoding on and linear addressing off. A build with a CR68 value writes it here | |
+| Engine and MMIO | Waits for a running engine command, then turns memory-mapped I/O off | After Windows, a warm boot finds MMIO on, and a 2 MB card was sized as 1 MB (#330) |
+| Memory clock | Loads the build's MCLK | |
+| DRAM start | Eight CAS-before-RAS refresh cycles | Every test card's DRAM sheet accepts these (POST-41, #388) |
+| Memory size | Tries 4, 2 and 1 MB. When none holds, goes on as a 1 MB card, with no message | POST-62; old bank registers are cleared first (#355) |
+| Graphics engine | Resets it, then issues one fill that draws nothing | On the Trio64V+ two engine registers take effect only with a command; without it Windows' drawing failed on the Hercules (POST-63; #342, #503) |
+| S3 registers | Puts them in a known state. On the Trio64V+ also the streams FIFO and the feature connector (below) | |
+| BIOS data and mode 03h | Fills the BIOS data area, then sets 80x25 text, which turns the screen on | |
+| Sign-on | Three lines (below), then locks the S3 registers | |
+| Hold | Waits about 4 s, on the first call only | An LCD can need a second or two to show the picture |
 
-Bench boards: `make bench-roms` builds `build/bench/rom/<board>.vbi` from each test card's profile,
-`bench/boards/<board>.prf` (8.3 names; PROFILER's `key=value` format, [tools.md](tools.md)
-"PROFILER"). Every profile has the board's `s3.trio64.cr68` as read (profile format 3); only the ECS VI-941B's
-has `build.s3.trio64.hardcode_cr68=0000`, the slowest CR68 timing (its straps float; the dirty side gave
-no value for it, and 0000 meets its TC514256AJ-70's tRP, tRAS and tRC at its 51.90 MHz and at 59.96 MHz). Each profile's
-`build.mclk` is the clock its board runs: the owner's choice of 17 December 2026, each board's own
-BIOS clock from issue #422 (decision MCLK-RANGE: any clock of the data book range is ours to choose
-per board). Each profile's `build.rom.kb`, 32 or 64, is the size of the board's ROM chip in KB and so of
-the file: 64 the image twice, 32 once, 64 without the key. Every bench profile has 64. `make profile-rom`
-builds both sizes and does not use it. The 775 profiles hold their clocks for when a Trio64V2/DX image exists; `make
-bench-roms` skips them until then.
+The sign-on:
 
-| Board | Chip, memory | MCLK | Why |
-| --- | --- | --- | --- |
-| ECS VI-940 | 86C764-P, 1 MB fast page | 55.48 MHz, `build.s3.trio64.mclk_skip=allow` | its own BIOS's clock. It lies in the 55-57 MHz range every other build refuses (POST-23, decision MCLK-SKIP); allowing it for this bench profile is a project decision (owner, 17 December 2026), for our bench tests only, never in a release image. POST still leaves SR15 bit 7 = 0 there, which the data book asks to be set with SRA bit 7 when linear addressing is used (T64-MEM-4). The 1 MB VI-940 streaked in video playback at 54.89 MHz before (#254, #284, #305) |
-| ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz, `build.s3.trio64.hardcode_cr68=0000` | owner, 20 December 2026: its own BIOS's 59.96 MHz is an overclock its 70 ns TC514256AJ-70 parts are not fit for. Its streaks in video playback at 59.96 MHz came from that overclock (owner, 21 December 2026) |
-| ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz, `build.overclock=1` | its own BIOS's clock, the board overclock of T64-MEM-7; `S3MCLK /T /A 0` passed every step up to 74.84 MHz |
-| STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 50.51 MHz | owner, 29 December 2026: as the Hercules Terminator 64 below, the same chip and memory (#571). A precaution: no palette error has been seen on this board. Its own BIOS runs 50.11 MHz. A 1 MB board; it streaked in windowed video at 54.89 MHz (#378), 50.51 MHz is still to be checked for that |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 50.51 MHz | owner, 29 December 2026: at its own BIOS's 50.11 MHz, exactly twice the 25.06 MHz pixel clock of the 640-pixel modes, palette transfers often slip a DAC entry, and at 49.72 MHz more often still; at 50.51 MHz far less often, not proven never (#571). It is 1 % above the 50 MHz the V+ data book's feature list gives for 1-cycle EDO, accepted by the owner |
-| Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | its own BIOS's clock (no image yet) |
-| ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | its own BIOS's clock (no image yet) |
+1. The chip and the ROM version.
+2. The chip's revision, the memory size and type, the memory clock, and the DRAM timing in CR68. If the
+   timing changes from boot to boot, the board's straps float.
+3. The build: the version and the commit.
 
-Project decision MCLK-NOT-2X (owner, 29 December 2026, issue #571): the _m50 images and the bench images of the Trio64V+ boards do not
-run the memory clock at exactly twice the 25.06 MHz pixel clock of the 640-pixel modes, which 50.11 MHz is. On the
-Hercules Terminator 64 palette transfers slip a DAC entry at that clock. The clock to take is the next one above,
-50.51 MHz (47h/7Dh, ratio 2.016), never the one below: 49.72 MHz (47h/7Bh, ratio 1.984) is off 2:1 as well and was
-worse on the card (rounds of DACSOAK read wrong: 7.9 % at 49.72 MHz, 3.7 % at 50.11, 0.014 % at 50.51). So the
-ratio is the reason for the decision, not a proven cause, and the fault is rare at 50.51 MHz, not gone. The
-STB Powergraph 64 follows as a precaution. The _m50 release images of both chips load 50.51 MHz too;
-the fault has been seen only on the Hercules. `build.py` without `--speed` or `--mclk` still takes POST-23's
-default input, 50 MHz, which gives 50.11 MHz (decision MCLK-50).
+Every wait for the graphics engine ends only when it is idle and its queue is empty (9AE8h bits
+10-9 = 10b). Bit 9 alone also reads idle for a command that has not started yet (POST-64, #499).
 
-Memory clock: `make` builds each chip's image at three memory clocks, named by about the clock in
-MHz (owner, 15 December 2026; [src/rom/build.py](src/rom/build.py) `MCLK_SPEEDS`, `--speed`):
-_m50 is 50.51 MHz (SR10/SR11 = 47h/7Dh; up to ROM 1.0.23 50.11 MHz, 41h/28h, POST-23's default input of 50 MHz,
-decision MCLK-50, the answer to Q-2026-12-13-2; changed by MCLK-NOT-2X above), _m55 is 54.89 MHz (41h/2Ch), the highest below
-the 55-57 MHz the build refuses, and _m60 is 59.96 MHz (42h/41h), the highest PLL setting below the
-data book's 60 MHz (MEM-1). POST sets SRA bit 7 (2-MCLK CPU writes) at every clock, so at
-57 MHz and above too (project decision SRA7-ALL, owner, 18 December 2026, which POST-20 and POST-36c
-of spec A now make the rule: bit 7 = 1 at every MCLK): up to ROM 1.0.4 it left the bit 0 there, and the ECS VI-941B
-at 59.96 MHz showed cyan and magenta pixel errors under Windows 98 SE that setting the bit after POST
-cured (issue #463); on the DSP-3364P at 69.8 MHz the bit brings 13h and Mode X writes above its own
-BIOS (issue #467, [performance.md](performance.md)). A 1 MB card takes _m50, a 2 MB
-card _m55; _m60 is for memory and boards that take it. Video playback streaks are resolved on
-every test card (owner, 21 December 2026); the VI-941B's at 59.96 MHz came from that clock
-overclocking its 70 ns memory. Each
-DRAM's data sheet sets the limit: two MCLKs a page mode cycle (T32/64 7.4) against its tPC. make
-check and CI test the _m55_64kb images. `build.py --mclk` builds any clock of 50 to 60 MHz but
-not 55 to 57. Above the data book's 60 MHz is an overclock: `--mclk` up to 70 MHz (the ExpertColor
-DSP-3364P's own clock, T64-MEM-7) builds only with `--overclock` (POST-22, decision MCLK-RANGE). It takes the PLL setting nearest to it (spec A POST-23), so `--mclk 60` gives 59.96 MHz
-(42h/41h). 50.11 MHz was the default of every image
-before 2 December 2026. From then the default was 54.9 MHz, 54.89 MHz (41h/2Ch, owner decision
-MCLK-55), up to ROM 0.9.20 in the 765 image and 0.9.22 in the 764 image. The 765 image went back to 50 MHz by the owner's decision of 13 December 2026 (issue
-#378): at 54.89 MHz the 1 MB STB Powergraph 64 showed thin black lines moving in windowed video under
-Windows 98 SE at 1024x768x8, with every display FIFO M from 1 to 63. The 764 image followed in 0.9.23
-for the same reason (owner, 13 December 2026): at 54.89 MHz the 1 MB VI-940 streaked in video playback
-at MODE-137's display FIFO bound (#254, #284, #305). Those runs are the evidence of decision MCLK-50
-(15 December 2026), which made 50 MHz POST-23's default input on every chip. The sign-on shows the memory clock POST loaded.
-The build refuses 55 to 57 MHz and never picks a setting there (POST-23, owner decision MCLK-SKIP): in
-that range the data book asks for SR15 bit 7 with SRA bit 7 when linear addressing is used
-(T64-MEM-4, VP-MEM-2), and the Windows display driver uses linear addressing. 
+### Trio64V+ registers
 
-The display FIFO M of the VESA modes follows this clock (spec B MODE-137): the build writes [src/rom/s3-trio64/vbe/vesaregs.inc](src/rom/s3-trio64/vbe/vesaregs.inc)
-for its `MCLK`. The 86c764 images write the Trio64's M, the 8-byte cycles other processes get,
-less one (T32/64 CR54, 7.4), at MODE-137's bound in every packed and direct colour mode, with every memory size. Up to ROM 0.9.22,
-at 54.89 MHz, 111h took M = 4 and 114h M = 2 with 1 MB, below the bound, as a project decision (issue
-#366): on the 1 MB VI-940 both modes streaked under Windows 98 at the bound, 114h during video playback
-(#254, #284) and 111h at M = 6 and 5 (#305). From 0.9.23 the default MCLK is 50.11 MHz and both modes
-take the bound with 1 MB, 6 and 3 (owner, 13 December 2026). The 86c765 images write one value in every mode, VGA and VESA,
-whatever the memory and the MCLK: CR54 = 30h (spec B MODE-153, decision VP-FIFO-2; issue #364). db018
-CR54 and section 7.5 make bits 2 and 7-3 one 6-bit count of MCLKs (bit 2 the high bit), for the LPB
-mode, the only mode db018 describes and the strapping of both our V+ boards, so 30h is M = 6 MCLKs.
-On the V+ the streams FIFO thresholds in MM81EC, not M, keep the display from running dry (V+ 7.5),
-and POST writes MM81EC = 00003000h, its power-on value (below, "Registers left"). Both V+ boards
-read CR54 = 30h after POST and in 101h with their own BIOSes. From ROM 0.9.10 to 0.9.17 the image
-wrote the Trio64's bound converted to MCLKs, up to 63 (issue #293), which the dirty side's findings
-flagged. The image does not read CR6F to tell the compatible mode (on the STB a CR6F read sets CR38
-and CR39, #267); a Trio64V+ strapped for the compatible mode takes an 86c764 image
-([getting-started.md](getting-started.md)). N (CR60) stays FFh on both. The derivation is in the
-header of [src/rom/vesaparm.py](src/rom/vesaparm.py); S3TESTS checks every packed and direct colour
-mode, against the bound on the Trio64 and against 30h on the Trio64V+ (groups `764` and `765`,
-[tools.md](tools.md)). The data book limit is 60 MHz:
-above it is an overclock of the board (POST-22), and S3TESTS reports it as WARN 02 on its two MCLK
-lines, INFO with `board max 70000` on the 86C764X up to 70 MHz (T64-MEM-7).
-A change of `MCLK` builds the ROM again (`build/mclk.txt`); `make return-export` needs the same `MCLK`.
+The 765 image follows these rules. Most of them come from faults seen on the cards.
 
-`make vbios-test` builds the ROM and runs the rom_test tests on it in the emulator, with the Trio64
-model and then with the Trio64V+ model (needs `pip install .`, see
-[cleanroom.md](cleanroom.md)). `make clean` empties `build/`.
+| Register | Rule | Why |
+| --- | --- | --- |
+| MM81EC, streams FIFO | POST writes 00003000h, its power-on value. A mode set never writes it | Undoes what a driver left. Written in every mode set, it locked Windows 98 at the login on the STB (decision VP-FIFO-5, #372) |
+| MM81EC | Never read | A dword read stopped both V+ boards |
+| The other streams registers and the LPB | Never written | A power-on or a program sets them (MODE-162, #314) |
+| CR6F | Never read | On both V+ boards the read changes CR38 and CR39 until the next POST (#267). So the image assumes LPB mode |
+| CR54, display FIFO M | 30h in every mode | On this chip MM81EC, not M, keeps the display from running dry (MODE-153, #364) |
+| CR66 bit 0 | Cleared by a VGA mode set | Left set by Windows, it gave the shut-down screen wrong colours (#500) |
+| CR66 bits 7 and 3, PCI disconnects | Off | On, they gave no speed gain in WRENCH on the STB (#501). To be looked at again if copies get lost only with them off (#539) |
+| SRD bits 1-0, feature connector | On (11b) after POST, and no mode set changes it | Supports the VESA feature connector (decision SRD-LPB, #504) |
+
+The feature connector (VAFC) is untested: no device has been on it (#387). Its limit is a 37.5 MHz
+pixel clock, which 102h-105h, 107h, 109h-10Ch and 113h-117h exceed.
+
+## Changing modes safely
+
+A mode set, a state restore (AH=1Ch, 4F04h, AH=12h BL=35h) and POST all change clocks or engine
+registers. New code that does so has to follow the same rules:
+
+- **Screen off, then wait 3 lines** (about 97 us) before the first change. Without the wait both
+  V+ boards froze now and then in a mode set (#585, #590). The emulator checks the wait
+  (`bios.mode.screen_off_wait`, `bios.state.restore_screen_off`, `rom.post.screen_off`); the
+  freeze shows only on a card, with MODEFUZZ.
+- **The graphics engine's mode register (4AE8h) first**, before the other registers of a mode set
+  (MODE-132, MODE-146; #220).
+- **SR12/SR13 before MISC.** The MISC write loads them into the pixel clock PLL at once, and an invalid
+  value stopped the PLL on the Hercules: no picture until the next POST (#320; `rom.post.dclk_load`).
+- **An idle engine before CR40 bit 0 goes to 0** (T32/64 11.2.2). An engine still busy after 110 to
+  220 ms is reset.
+- **No mode set writes SR0D or SRA** (MODE-177): the monitor's power state and the CPU write speed
+  stay as they were.
+
+The ROM times its waits on PIT channel 0 and never programs it. A program may have given the channel a
+shorter period, so every wait counts with `pit_since`
+([src/rom/vga/hw/timer.inc](src/rom/vga/hw/timer.inc)), which can make a wait longer but never
+shorter (#585).
+
+BEL (AH=0Eh, 13h) sounds for 55 or 110 ms, with interrupts on when the caller had them on, so the BIOS
+clock loses no tick. The exception is a BEL inside an AH=13h string in a graphics mode
+(`bios.text.bel`).
 
 ## VESA modes
 
-The ROM lists every VBE 1.2 mode ([standards/vesa/vbe12.txt](standards/vesa/vbe12.txt), section
-4) that the Trio64 can show at a VESA DMT timing (DMT 1.0 rev. 13, public copy
-[glenwing.github.io/docs/VESA-DMT-1.13.pdf](https://glenwing.github.io/docs/VESA-DMT-1.13.pdf)) or at the IBM VGA timing, within
-the data book's clock limits (T32/64 table 8-1, chip rule CLK-1). The registers of each are derived
-by [src/rom/vesaparm.py](src/rom/vesaparm.py) with the formulas of spec B (MODE-104 to MODE-136)
-and written to [src/rom/vga/vbe/vesamodes.inc](src/rom/vga/vbe/vesamodes.inc) (the rows, the
-ModeInfoBlocks, the parameter table entries) and
-[src/rom/s3-trio64/vbe/vesaregs.inc](src/rom/s3-trio64/vbe/vesaregs.inc) (the S3 registers of each
-mode); `make check` fails when they and the generator differ. The four DMT timings it uses (`DMT_*`: pixel clock, porches, sync, polarities) and the
-emulator tests' own copy (`VBE12_MODES`) are checked against [src/emu/dmt113.py](src/emu/dmt113.py),
-the values of DMT 1.13 pages 21, 26, 33 and 53 typed in with the borders apart, by the test
-`rom.image.dmt_timings`.
-The mode list that 4F00h points to (VideoModePtr) ends in FFFFh twice (spec C VBE-132, issue #367):
-the Windows 98 SE S3 Trio32/64 display driver copies 200 bytes from VideoModePtr, whatever the
-list's length, and takes the words between the first and the second FFFFh as its list of modes, so
-with one FFFFh it read words of the mode table as mode numbers. A program that stops at the first
-FFFFh sees no change. Checked by `rom.image.driver_reads`.
+The ROM lists every VBE 1.2 mode the chip can show at a VESA DMT or IBM VGA timing within the data
+book's clock limits.
 
 | Mode | Picture | Colours | Timing | Memory | AH=00h |
 | --- | --- | --- | --- | --- | --- |
@@ -263,256 +282,102 @@ FFFFh sees no change. Checked by `rom.image.driver_reads`.
 | 115h | 800x600 | 16.8M | DMT 60 Hz | 2 MB | 53h |
 | 116h, 117h | 1024x768 | 32K, 64K | DMT 60 Hz | 2 MB | 54h, 55h |
 
-The AH=00h numbers are this ROM's own (VBE12 3), but for 40h (101h, spec C VBE-45), 6Ah (102h,
-VBE12 4) and the S3 numbers 49h and 4Bh, which Pinball Illusions' S3 driver sets 640x480 and
-800x600 in 256 colours with (S3M-2, issue #280). 49h is a second number of 101h: it sets 101h as
-40h does and leaves 40h in 0040:0049h, so AH=0Fh returns 40h (S3M-5). 4F02h with BH = 00h takes
-these numbers as AH=00h does, with the memory check (S3M-3, S3M-4). 4F01h and 4F02h take the S3
-numbers 0201h and 0203h (8201h, 8203h keep memory) as 0101h and 0103h (S3M-7, for the Windows 98
-S3 driver, which asks for 8201h before 8101h); 4F03h then returns 0101h or 0103h, as S3M-7 asks
-since its amendment by decision S3-2XX-2 (the answer to Q-2026-12-05-1, issue #369): no register or
-BIOS data tells the two sets apart, and MODE-177 keeps the BIOS flag registers out of a mode set.
-S3TESTS checks it on its lines `4F02 0201h` and `4F02 0203h` ([tools.md](tools.md)), the emulator
-in `bios.vbe.s3_mode_numbers`.
+A mode that needs 2 MB is listed on a 1 MB card too, marked as not supported, and 4F02h refuses it.
 
-Not listed: 106h (1280x1024x16 needs 108 MHz, and a planar mode runs in colour mode 0, 80 MHz at
-most), 118h (65 MHz, above the 50 MHz of 32 bits a pixel) and 119h-11Bh (108 MHz, above 80 MHz in
-15/16 bits a pixel and 50 MHz in 32; 11Bh would also need more than 4 MB). The data book's own
-resolution table (T32/64 1.6) has 1024x768x32 and 1280x1024x16 only interlaced. A mode that needs
-2 MB is listed on a 1 MB card too, with ModeAttributes D0 = 0, and 4F02h refuses it.
+Not listed, because the pixel clock is too high (CLK-1):
 
-A VESA mode's pixel clock goes into SR12/SR13 before MISC selects it (clock select 11b), and the
-SR15 bit 5 pulse then loads it (MODE-121). With SR15 bit 1 = 1 the MISC write loads SR12/SR13 by
-itself, so they hold the mode's values by then, whatever a program left there. Written after
-MISC, as before ROM 0.9.13, the PLL ran for a moment on the old values, 00h/00h after POST; on the
-Hercules Terminator 64 that stopped the PLL (no sync until the next POST) whenever the mode set
-ran slowly, single-stepped by `VGALOG /T` in DOS or under Windows 98 (issue #320). POST also puts
-a valid clock there (the POST table below). Checked by the emulator test `dclk_load`.
+| Mode | Needs | Limit |
+| --- | --- | --- |
+| 106h, 1280x1024x16 | 108 MHz | 80 MHz, planar |
+| 118h, 1024x768x16.8M | 65 MHz | 50 MHz at 32 bits a pixel |
+| 119h-11Bh, 1280x1024 | 108 MHz | 80 MHz at 15 and 16 bits a pixel, 50 MHz at 32 |
 
-Every mode set turns the screen off (SR01 bit 5) and then waits about 97 us on the PIT, the time of 3
-lines of our slowest mode and a little more, before it touches the chip (`chip_mode_prepare`). The
-Trio64V2 book says the screen off may take up to 3 HSYNCs to take effect, and MODE-161 asks for the
-wait on that chip; we do it on every chip (project choice). Without it the STB Powergraph 64 and the
-Hercules Terminator 64 (Trio64V+) froze now and then in a mode set, at the first CPU access to video
-memory (issue #585). In PIT mode 2 the same count lasts twice as long. Checked by the emulator test
-`bios.mode.screen_off_wait`; the freeze itself shows only on a card (`MODEFUZZ`).
+### Mode numbers
 
-The ROM reads PIT channel 0 and never programs it, so the BIOS and DOS clock is not disturbed. A program may
-have given the channel a smaller divisor for a faster tick, so the count can reload at any value during a wait.
-The waits then count only the units down to the reload (`pit_since` in
-[src/rom/vga/hw/timer.inc](src/rom/vga/hw/timer.inc)): a wait may last a little longer, never shorter. Up to
-ROM 1.0.27 such a reload ended the wait after the screen off at once: at 1000 Hz 10 to 14 % of the mode sets
-waited less than 3 lines, 22 us at the least. A graphics engine that was only busy was reset after 2 to 6 ms
-there, instead of 110 to 220 ms. Found by reading the source and measured in the emulator (issue #585).
+| Number | Sets | Notes |
+| --- | --- | --- |
+| The AH=00h column | The same mode, through AH=00h or 4F02h | Our own numbers, but for 40h, 6Ah (VESA's), 49h and 4Bh |
+| 49h, 4Bh | 101h, 103h | For Pinball Illusions' S3 driver (#280). After 49h, AH=0Fh returns 40h |
+| 0201h, 0203h | 101h, 103h | For the Windows 98 S3 driver, which asks for 8201h first. 4F03h then returns 0101h or 0103h (#369) |
 
-BEL (AH=0Eh and AH=13h) sounds the speaker for 55 ms, or 110 ms with PIT channel 0 in mode 2, whatever its
-divisor. Interrupts are on meanwhile when the caller had them on, so the BIOS clock loses no tick. Up to ROM
-1.0.27 they were off, which cost one tick a BEL in PIT mode 2, and the tone got shorter with the divisor. Only
-a BEL inside an AH=13h string in a graphics mode keeps them off, because the ROM has changed the drawing
-registers by then (project choice). Checked by the emulator test `bios.text.bel`.
+The mode list of 4F00h ends in FFFFh twice, because the Windows 98 SE S3 driver reads on past the
+first one (#367).
 
-A state restore goes the same way (`state_restore` in
-[src/rom/vga/state/state.inc](src/rom/vga/state/state.inc)): AH=1Ch, 4F04h and AH=12h BL=35h with the
-hardware or the Super VGA class turn the screen off, wait the same 3 lines, write every class, and only then
-turn the screen on again, or leave it off when it was saved so. The data books want CR54 and CR60 changed only
-with the screen off (MODE-138); up to ROM 1.0.26 a 4F04h restore wrote them with the screen on, and the clock
-as well. The wait is a project choice, as in the mode set. The Super VGA class also waits for an idle graphics
-engine before it writes 4AE8h, the memory mapping and CR40, whose bit 0 may go to 0 only then (T32/64 11.2.2);
-an engine still busy after 110 to 220 ms is reset, as in POST. A restore of the BIOS data or the DAC alone
-does none of this. No failure was seen on a card; the two rules were found broken by reading the source
-(issue #590). Checked by the emulator tests `bios.state.restore_screen_off` and `bios.state.restore_engine`.
+### Where the registers come from
 
-POST goes the same way (`chip_post` in [src/rom/s3-trio64/post/chip.inc](src/rom/s3-trio64/post/chip.inc)): once
-the chip is awake it turns the screen off and waits the same 3 lines before it changes a clock or the graphics
-engine's mode, and the screen comes on at the end of the mode 03h set. Up to ROM 1.0.28 it changed them with the
-screen on, at power-on and over the mode a warm boot finds. No rule asks for it in POST and no failure was seen on
-a card (project choice, issue #590). Checked by the emulator test `rom.post.screen_off`.
+[src/rom/vesaparm.py](src/rom/vesaparm.py) derives every register value from the timings and writes
+two files. Do not edit them by hand: `make check` fails when they and the generator differ.
 
-The first chip register a mode set writes is the graphics engine's mode register 4AE8h: 0001h in the packed and
-direct colour modes, 0000h in the others (MODE-132, MODE-146). On the Trio64V+ (the 86c765 images,
-`HAS_CR66_ENH`) a VGA mode set clears CR66 bit 0 (EN ENH) right after it, by read-modify-write, the
-other CR66 bits kept (MODE-163, VP-REG-1). The V+ data book calls that bit a duplicate of 4AE8h
-bit 0, but on the Hercules Terminator 64 the two did not act as one bit: a CR66 bit 0 = 1 written on
-the Windows 98 desktop kept acting after a mode set that wrote 4AE8h = 0000h, and the VGA mode
-Windows set for its shut-down screen had wrong colours (issue #500). The packed modes leave CR66 as
-found. MODE-177 lists CR66 among the registers no mode set writes, except this bit in a VGA mode set.
-The Trio64 images write no CR66 in a mode set: there bits 5-0 are reserved (T32/64 CR66). Checked by
-the emulator test `bios.mode.cr66_enh_off`.
+| File | Holds |
+| --- | --- |
+| [vesamodes.inc](src/rom/vga/vbe/vesamodes.inc) | The mode rows, ModeInfoBlocks and parameter table entries |
+| [vesaregs.inc](src/rom/s3-trio64/vbe/vesaregs.inc) | The S3 registers of each mode. The display FIFO M depends on the memory clock, so build.py writes a copy of its own for each build |
 
-PCI disconnects stay off on the Trio64V+: POST clears CR66 bit 3 and then bit 7 (POST-36x, REG-2),
-and no mode set turns them on (the choice of spec B MQ-20, issue #501), although the Hercules
-Terminator 64's own BIOS sets both in the packed modes (VP-REG-2). WRENCH ran on the STB Powergraph
-64 with ROM 1.0.13, two valid runs with CR66 = 88h set from DOS before Windows and two with 00h
-([bench/wrench](bench/wrench/)): no lock in any of the four, and no speed difference (the scores
-overlap; the median step ratio of the first pair is 1.01). One of the 00h runs lost two
-screen-to-screen copies, but the VI-941B, a Trio64 without bit 3, lost one too, so that fault has its
-own issue (#539). WRENCH has not run on the Hercules with the bits set. The choice is to be looked at
-again if more runs show that a Trio64V+ loses copies with 00h only.
+The header of vesaparm.py has the formula and the reason for each value. On the Trio64, M is
+MODE-137's bound for the mode, the memory size and the clock; above it the picture streaks under
+drawing traffic (#156).
 
-The 132-column text modes 109h-10Ch run at a pixel clock of 39.375 MHz, below the 40 MHz above
-which the data book wants CR31 bit 6 and CR3A bit 5 (high speed text font fetch and writing), so
-both stay 0 (MODE-173, T64-CLK-2; issue #232; at a pixel clock above 40 MHz
-the DSP-3364P locked up with CR31 bit 6 on and garbled the text with it off, issue #98). 10Bh and 10Ch are
-listed as VBE-151 allows, for FreeDOS MODE (FD-14), on the line of 109h and 10Ah (MODE-172); both
-have been seen on a card (29 December 2026). The emulator test `bios.vbe.text_modes` checks all five text modes
-as text modes (issue #560).
+### Choices to know before changing a mode
 
-Choices the specification settled, or left to the project, through the questions to the dirty side
-([return/dirty-side-questions.md](return/dirty-side-questions.md),
-[return/question-notes.md](return/question-notes.md)):
+- **132-column text** has no public timing, so the line is our own (MODE-172, MODE-173). Its
+  39.375 MHz pixel clock stays below 40 MHz, above which the chip needs a font fetch mode that locked up
+  the DSP-3364P (#98).
+- **109h, 10Ah and 10Bh have 432 lines**, not the 449 of MODE-172. A Dell 2001FP takes any 449-line
+  picture for VGA text and cuts it at the right.
+- **10Ah** shows its 344 lines in the middle of the 400 of 109h and 10Bh, so one monitor setting suits
+  all three. The black bands above and below are intended.
+- **108h** has its sync where 03h has it, 3 characters later than DMT. With DMT's the Dell showed the
+  picture too far right.
+- **Horizontal blank and sync** are at most 64 and 32 character clocks, since CR5D bits 3 and 5 stay 0
+  (MODE-113, #90).
+- **BitsPerPixel** is 15 in the 1:5:5:5 modes, and 32 in the 16.8M modes, whose pixels take four bytes.
 
-- The 16-bit modes count the horizontal registers in units of 4 pixels (8 bytes), the rule of
-  VALIDATE's refresh prediction, which matched the card for 110h-117h: MODE-109 (all modes) in
-  [spec-b-modeset.md](fact-base/s3/cleanroom/spec-b-modeset.md).
-- CR5D bits 3 and 5 stay 0, so a horizontal blank is at most 64 and a sync at most 32 character
-  clocks (MODE-113, all modes): 113h and 114h get a sync of 32, 116h and 117h a blank of 64 and a
-  sync of 32 (issue #90).
-- No public timing has 132 columns: 109h-10Ch use our own line (MODE-172 and MODE-173: the
-  measured 70.53 Hz at 449 lines with a pixel clock of 40 MHz or below): 1056
-  of 1240 pixels, front porch 24, sync 96, back porch 64, at 39.375 MHz (31.75 kHz),
-  with 432 lines in 109h-10Bh (next point) and the DMT 480-line vertical timing in 10Ch ([src/rom/vesaparm.py](src/rom/vesaparm.py)).
-- 109h, 10Ah and 10Bh have 432 lines in all, 73.5 Hz, where MODE-172 (should) has 449 and 70 Hz. A Dell 2001FP
-  takes every picture of 449 lines for the VGA's text mode, whatever the sync polarities, and shows 80 %
-  of its line: 124 of the 132 columns, whatever auto-adjust does. With 432 lines it shows them all, as
-  does a Hansol 720E (seen 29 December 2026). 109h and 10Bh had 449 lines before ROM 1.0.21, 10Ah before 1.0.22.
-- 108h has the DMT 640x480 line with the sync 3 character clocks later, where 03h has it (CR04 = 55h,
-  CR05 = 81h; MODE-173 leaves the place of HSYNC to the BIOS). At DMT's place (52h, 9Eh), up to ROM 1.0.29, a
-  Dell 2001FP showed the picture 3 columns too far right, and its auto-adjust moved it 21 columns, where it
-  placed the 640x480 graphics modes right; with the sync of 03h it is in place before and after auto-adjust
-  and a Hansol 720E shows it well too (Hercules Terminator 64, 31 December 2026).
-- 10Ah shows its 344 lines in the middle of the 400 of 109h and 10Bh, with the same signal, so one setting
-  of the monitor suits all three; 28 lines above and 28 below stay black. ROM 1.0.19 to 1.0.21 had the
-  350-line frame of 03h with 43 rows, which fills the screen of a monitor that tells 350 lines by the sync
-  polarities, but which the Dell cut at the right. Frames of 416 lines and fewer make the bands smaller,
-  but reach the 75 Hz limit of such monitors (the Dell shows 75.1 Hz and refuses 75.7).
-- 106h is left out for its clock: MODE-102 (all modes).
-- BitsPerPixel is 15 in the 1:5:5:5 modes (VBE 1.2's "bits that define the color", as VALIDATE
-  checks it) and 32 in the 8:8:8 modes, whose pixels take four bytes (VBE 2.0's definition; 24
-  would describe 3-byte pixels, which the Trio64 does not have).
-- The BIOS text and pixel calls (AH=06h/07h, 08h, 09h/0Ah, 0Ch/0Dh, 0Eh, 13h) draw in every VESA
-  mode but 104h (ModeAttributes D2 = 1; no output in 104h is a project decision, issue #75): the text modes, 102h (VESA's mode 6Ah),
-  the 256-colour modes 100h, 101h, 103h, 105h and 107h and the direct colour modes 10Dh-117h
-  (issues #74 and #77, [src/rom/vga/gfx/vesa.inc](src/rom/vga/gfx/vesa.inc)). VBE 1.2 asks a BIOS that
-  reports D2 = 1 for all of them (VBE-31, Q-2026-11-25-6). In the 256-colour and direct colour
-  modes they work as in mode 13h: one page, the colour BL a DAC entry with no XOR (the pixel itself
-  at 8 bits a pixel, packed to the mode's pixel in a direct colour mode: 07h light grey, 0Fh white),
-  AH=09h/0Ah on background BH, AH=0Eh and 13h on pixel 0 (black), AH=08h a pixel set when not 0, AH=0Dh in a
-  direct colour mode the first DAC entry of that colour, AH=06h/07h the new lines in colour BH, and
-  AH=05h leaves the display start (4F07h) alone. The CPU draws through the bank window; a scroll
-  moves the lines with the graphics engine at 1 byte a pixel (one BitBLT where a scan line is one
-  engine line, else one a line and piece) and fills the new lines with the CPU.
+### VBE functions in detail
 
-In 102h, 4F06h accepts a logical line up to 864 pixels wide. The BIOS draws text and
-pixels through one 64 KB window per plane. A pitch of 108 bytes takes 64800 bytes for
-600 lines. A request for 865 pixels rounds up to 110 bytes per line, so the BIOS returns
-AX = 014Fh and leaves the previous pitch in place. This limit applies only to 102h
-([issue #498](https://github.com/reinvga/vga/issues/498), emulator test `bios.vbe.planar_output`).
-
-4F07h counts the display start in 4-byte units in the packed and direct colour modes, with 1 MB
-and 2 MB alike (VBE-64). The data book points that way: CR69 makes the start 20 bits, "allowing
-addressing of up to 4 MBytes" (T32/64 CR69). It says nothing per memory size, so spec B open
-question MQ-10 asked whether a 2 MB card's 64-bit bus counts in 8-byte units. Checked on the cards
-on 21 December 2026 with ROM 1.0.13 ([issue #511](https://github.com/reinvga/vga/issues/511)):
-`VBESHOW 101 /O CR0C=4B` (start 4B00h) moved the picture up 120 lines, a quarter of the screen,
-with the bottom quarter black. 8-byte units would have moved it 240 lines. Seen on the VI-940
-(Trio64, 1 MB, `764p_041`), the VI-941B (Trio64, 2 MB, `764p_043`), the DSP-3364P (Trio64, 2 MB,
-`764x_014`) and the STB (Trio64V+, 1 MB, `765_042`). A 2 MB Trio64V+ (the Hercules) is not yet
-checked.
-
-Every mode is checked in the emulator (`bios.vbe.modes` in [src/emu/tests_bios_vbe.py](src/emu/tests_bios_vbe.py), with
-1, 2 and 4 MB, and VALIDATE's line per mode), and on the test cards by VALIDATE, S3TESTS and
-`VBESHOW /R` in RUNTESTS.BAT ([tools.md](tools.md)).
+- **Text and pixel output** (AH=06h-0Eh, 13h) works in every VESA mode but 104h (#74, #75, #77). In the
+  256-colour and direct colour modes it works as in mode 13h: one page, and a colour is a DAC entry.
+  The CPU draws, and the graphics engine scrolls. The rules are in the header of
+  [src/rom/vga/gfx/vesa.inc](src/rom/vga/gfx/vesa.inc).
+- **4F06h in 102h** takes a line of at most 864 pixels, so that all 600 lines fit the one 64 KB window
+  the BIOS draws through. A wider request fails and changes nothing (#498).
+- **4F07h** counts the display start in 4-byte units in the packed and direct colour modes, with every
+  memory size (VBE-64). Seen on the cards with 1 and 2 MB, except a 2 MB Trio64V+ (#511).
 
 ### VBE/PM (4F10h)
 
-VBE/PM 1.0 ([standards/vesa/VBEPM10.pdf](standards/vesa/VBEPM10.pdf), section 3.2), by spec C VBE-92 and
-VBE-133 to VBE-136 (decisions VBE-PM, PM-STATES, PM-LASTS, PM-SYNC; until 12 December 2026 VBE-92 refused it), in [src/rom/vga/vbe/pm.inc](src/rom/vga/vbe/pm.inc). The aim is a safe
-answer to a power manager, so that no call leaves a screen only a reset brings back:
+VBE/PM 1.0 ([standards/vesa/VBEPM10.pdf](standards/vesa/VBEPM10.pdf); VBE-92, VBE-133 to VBE-136), in
+[src/rom/vga/vbe/pm.inc](src/rom/vga/vbe/pm.inc) and, for the chip,
+[src/rom/s3-trio64/vbe/pm.inc](src/rom/s3-trio64/vbe/pm.inc).
 
-- BL=00h reports VBE/PM 1.0 (BL = 10h) and standby, suspend and off (BH = 07h). Reduced On is for
-  flat panels and is not offered.
-- BL=01h sets the state in BH through SR0D bits 7-4 (T32/64 10.2 and SR0D; V+ SRD; the V2 book
-  keeps those bits): standby holds HSYNC, suspend VSYNC, off both (the DPMS sync table,
-  [standards/vesa/DPMS monitor specification.html](<standards/vesa/DPMS monitor specification.html>)). A stopped sync is held at 0 whatever MISC bits 7-6
-  hold (VBE-133, decision PM-SYNC). On (00h) runs both again. Any
-  other BH, and BL 03h-FFh, fail with AX = 014Fh and change nothing (VBE-136). SR0D bits 3-0 (the feature
-  connector, the LPB) are kept, and so are the S3 keys and the index registers.
-- BL=02h reads the state back from SR0D (VBE-134), so a state a program wrote there itself reads back too.
-- The state lasts until 4F10h BL=01h sets another, a 4F04h restore puts back the SR0D it saved, or
-  POST (spec C VBE-135, decision PM-LASTS): no mode set writes SR0D (spec B MODE-177), and neither do
-  AH=12h BL=36h, AH=11h or AX=1C02h. A program that wants the picture back after a mode set calls
-  4F10h BL=01h with BH = 00h. In ROM 0.9.16 and 0.9.17 every mode set (AH=00h and 4F02h) cleared SR0D
-  bits 7-4 instead, which the dirty side's findings flagged (issue #365). For the same rule no mode
-  set writes SRA either: POST sets its bit 7, the 2-MCLK CPU writes ([src/rom/s3-trio64/post/s3state.inc](src/rom/s3-trio64/post/s3state.inc)), and a
-  value a display driver leaves there stays.
+| BL | Call | Result |
+| --- | --- | --- |
+| 00h | Capabilities | Version 1.0; standby, suspend and off (BX = 0710h). Reduced On is not offered |
+| 01h | Set the state in BH | 00h on, 01h standby (HSYNC stopped), 02h suspend (VSYNC stopped), 04h off (both stopped) |
+| 02h | Get the state | Read back from SR0D, so a state a program wrote there itself shows too |
 
-CX (the controller number) and ES:DI are not read: any CX gives the result of CX = 0 (VBE-136). Tests: `bios.vbe.pm` in the emulator ([src/emu/tests_bios_vbe.py](src/emu/tests_bios_vbe.py)); on the
-cards VALIDATE '4F10 power management (DPMS)' and S3TESTS '4F10 DPMS sync control (SR0D)', which
-stop the syncs for a moment (the monitor may show its power-saving message).
+- Anything else fails with AX = 014Fh and changes nothing. CX and ES:DI are ignored.
+- **A mode set does not turn the monitor back on** (decision PM-LASTS). The state lasts until the next
+  4F10h, a 4F04h restore or POST.
 
+Tests: `bios.vbe.pm`; on a card, VALIDATE and S3TESTS stop the syncs for a moment.
 
 ### VBE/DDC (4F15h)
 
-In the 86c765 images, on a Trio64V+, 4F15h reads the monitor's EDID over DDC2B (issue #136, spec C VBE-100 to VBE-115 and
-VBE-131): BL=00h answers BX = 0102h (DDC2, one second a block) when a device acknowledges A0h, and
-BL=01h reads block 0 into ES:DI, three tries, AX = 004Fh when the 128 bytes sum to 00h. Without a
-monitor, on the Trio64 (none of our 764 boards wires the DDC lines, VBE-119), and always in the
-86c764 images, the answers are
-those of a board without DDC lines (VBE-84): BL=00h BX = 0000h, BL=01h AX = 014Fh. The code is
-[src/rom/vga/vbe/ddc.inc](src/rom/vga/vbe/ddc.inc); why each choice was made is in its header:
+Reads the monitor's EDID over DDC2B (VBE-100 to VBE-115, VBE-131; #136). Only the 765 image on a
+Trio64V+ does this; none of our Trio64 boards wires the DDC lines.
 
-- The lines are the V+ serial port register MMFF20, reached through the CR53 MMIO window at
-  A000:FF20h: both of our V+ boards strap CR6F = 1Eh, so the register has no I/O port there. The
-  window and the CR39 key are opened and closed inside each single access, with interrupts off for
-  that access only.
-- 4F15h is the one ROM function that enables interrupts: with the caller's IF set they are on
-  between the accesses, so the BIOS clock and serial input keep running (owner decision M7-DDC).
-- Every bus wait is at least 12 counts of PIT channel 0 (5 us or more), so the clock stays under
-  100 kHz on any CPU. A clock held low ends the transfer after 2 ms or more; a data line held low
-  gets up to nine clock pulses before the START.
-- The feature connector is off for the transfer (SR0D bits 1-0 = 0, VBE-131), and SR0D comes back
-  as found: 11b after POST since 1.0.12 (#504), and with it on the DDC clock pin may not follow MMFF20
-  (VP-DDC-2), so a program that drives MMFF20 itself clears the bits first, as DDCREAD's passes 2 to 5 do. CR5C and SR1C are not touched: DDCREAD read the EDID on both V+ boards with CR5C at
-  every value (issue #208), and the boards need no switch setting (spec C VBE-114, decision DDC-BOARD-1).
-- CR6F is not read: on both V+ boards a CR6F read leaves CR38 = CR39 = 10h until the next POST
-  (issue #267). So 4F15h takes any Trio64V+ as being in LPB mode (spec C VBE-110 and VBE-113,
-  decisions DDC-LPB-1 and LOCK-READ).
+| BL | Call | With a monitor | Without one, or on a Trio64 |
+| --- | --- | --- | --- |
+| 00h | Capabilities | BX = 0102h: DDC2, one second a block | BX = 0000h |
+| 01h | Read EDID block 0 into ES:DI | AX = 004Fh, after at most three tries | AX = 014Fh |
 
-The emulator test `bios.vbe.ddc` ([src/emu/tests_bios_vbe.py](src/emu/tests_bios_vbe.py)) reads the EDID of a model monitor and checks the
-registers left as found, the interrupt flag at each access and SR0D during the transfer. The bus
-times are not judged there: the model's port accesses take longer than a clock phase.
+- It is the one VBE function that enables interrupts, when the caller had them on, so the BIOS clock
+  and serial input keep running (decision M7-DDC).
+- The feature connector is off during the transfer and comes back as found. A program that drives the
+  DDC lines (MMFF20) itself has to turn it off too: SRD bits 1-0 = 0.
+- The protocol and its timing are in the header of [src/rom/vga/vbe/ddc.inc](src/rom/vga/vbe/ddc.inc);
+  the chip's DDC lines are in
+  [src/rom/s3-trio64/765/ddcserial.inc](src/rom/s3-trio64/765/ddcserial.inc).
 
-On the card (issue #310, 7 December 2026): with ROM 0.9.12 on the STB Powergraph 64 and the Dell
-2001FP, Windows 98 names the monitor "Dell 2001FP" from its EDID, where it showed only a generic
-Plug and Play monitor before. VGALOG shows Windows calling 4F15h at start-up, after its logo and
-before the display driver's first 4F02h: BL=00h returns AX = 004Fh BX = 0102h, and BL=01h returns
-AX = 004Fh.
-
-### Image
-
-- A 32 KB PCI option ROM, stored twice in the `_64kb` file, so a board may map either half of its
-  EEPROM, and once in the `_32kb` file, for a 32 KB chip. The VGA cards themselves have a 64KB EEPROM or EPROM from the factory, so the `_64kb` file fits them well.
-- The first 320 bytes hold no text but the PCI data structure's "PCIR" and the IBM mark "IBM" at 1Eh
-  (spec A ROM-14; the mark allowed by ROM-9 and ROM-10, decision ROM-IBM, and read as outside ROM-14,
-  IBM being no maker of these boards: owner, 17 December 2026, #415): the Windows
-  98 SE S3 display driver searches them for board makers' names when Windows starts and sets the
-  card up for that maker's boards on a match. Checked by `rom.image.driver_reads` (issue #367).
-
-## Power-on (POST)
-
-| Step | What it does |
-| --- | --- |
-| Power-up pause | Waits at least 2 ms before the first access to the chip |
-| Wake, unlock, identify | Wakes the chip through 3C3h, unlocks the S3 registers and identifies the chip by CR2D-CR2F |
-| Screen off | Turns the screen off (SR01 bit 5) and waits 3 lines before the first clock or engine change; it comes on with mode 03h (#590) |
-| Pixel clock PLL | Restarts the PLL: off for at least 10 ms, on, then 10 ms to settle (#182). Puts a valid pixel clock in SR12/SR13 (61h/28h, 25.057 MHz), not loaded: the chip leaves 00h/00h there, and a MISC write with clock select 11b loads them (#320) |
-| Memory clock | Loads the build's `MCLK`, after any running graphics engine command has finished |
-| DRAM initialisation | Before the memory test the DRAM gets eight CAS-before-RAS refresh cycles, the cycle every DRAM sheet of the test cards accepts (POST-41, decision A-1). The pause before them comes on every start, warm ones too (POST-65). The chip makes them during horizontal blanking, so POST loads mode 03h's timing (three refresh cycles a line, CR3A bit 2 = 0) and waits for three complete blanking periods on 3DAh bit 0, at most 65536 reads a phase. Up to 0.9.24 POST did eight reads 8 KB apart instead, which only the Vitelic sheets accept (#388). Checked by `rom.post.dram_init` |
-| Memory size | Finds 1, 2 or 4 MB, within each chip's data book limits. Memory-mapped I/O is turned off first (CR53 = 00h, 4AE8h = 0000h): a warm boot after the Windows 98 S3 driver finds CR53 = 10h, and with it A0000h-A7FFFh reaches the graphics engine, not video memory, so a 2 MB card was sized as 1 MB (#330). The old bank fields (CR35 bits 3-0, CR51 bits 3-2) are cleared too: while CR6A is 0 the chip takes the page from them, and a bank a program left there before a warm boot made a 2 MB card read as 1 MB and a 4 MB card as 2 MB (#355). When no size holds, also when less than 1 MB does, the 1 MB code stays and the ROM stays installed and reports nothing: the same sign-on, TotalMemory and mode sets as on a 1 MB card, no beep (POST-62, decision A-5c; A-5b). The emulator checks it with a memory that keeps nothing or 512 KB (`rom.post.memsize_none`, #369) |
-| Graphics engine | Resets the engine, writes the registers of a fill (BEE8h index D and E at 000h among them), then issues one rectangle fill with draw off (9AE8h = 40A1h, 1x1 at 0,0), which writes no pixel, and waits until the engine is idle. Every engine wait (POST, the mode set clear, the VESA scroll, the CR40 close) ends on 9AE8h bits 10-9 = 10b, idle with every FIFO slot empty, not on bit 9 alone: a command written but not yet started reads bits 10-9 = 00b (POST-64, ENG-5; #499, emulator `chip.engine_queued_wait`). On the Trio64V+ family BEE8h index D and E take a written value only with a command issued after the write (POST-63, ENG-6). Without the command the Windows 98 S3 display driver's fills and blits did not land on the Hercules Terminator 64 on most boots: that driver sets its modes without the clear (4F02h BX bit 15 = 1), so no mode set issues a command for it (#342, #503). The Trio64 images issue it too. The emulator checks it with `chip.engine_two_step` |
-| Sign-on | Three lines: the chip maker, the chip and the version; the chip, its revision, the memory size and type, the memory clock and the DRAM timing the board's strapping set (CR68 bits 3-0: RAS precharge and low time in MCLKs, the CAS stretch; POST never writes it, so a board whose straps float, such as the ECS VI-941B, shows it on every boot; its bench image, `make bench-roms`, writes bits 3-2 = 00b before the memory clock); the build (version and commit). Held on screen for about 4 s (73 timer periods), so it can be read also on an LCD that needs a second or two to show the picture after power-on (owner, 13 December 2026; 1.92 s before) |
-| Mode 03h | Sets 80x25 text. Every init call, a warm reset too, runs the whole POST |
-| Registers left | The S3 registers locked again; on the Trio64V+ its extra registers set up as well. POST on the Trio64V+ (the 86c765 images) writes the streams FIFO register MM81EC = 00003000h, its power-on value: all 24 slots to the primary stream, threshold 12, so that a warm boot does not keep an allocation a display driver left (POST-49; spec A open question 16). That is one 32-bit write at A000:81ECh through the Trio64-type MMIO window (CR53 = 10h), with CR40 bit 0 = 1, then CR53 = 00h and CR40 bit 0 = 0 (`post_streams`, [src/rom/s3-trio64/post/s3state.inc](src/rom/s3-trio64/post/s3state.inc)); the register is never read (a dword read there stopped both V+ boards). No mode set writes it, as POST-49 and MODE-153 have it since decision VP-FIFO-5 (15 December 2026, the answer to Q-2026-12-12-2; MODE-162 likewise): ROM 0.9.18 wrote it in every mode set, as MODE-153 then asked (#364, decision VP-FIFO-4), and on the STB Powergraph 64 (1 MB) Windows 98 then locked hard at the login, with the write first in the mode set and with it after CR67, CR54 and CR60 alike; with the write at POST only it logged in (test images on the card, 13 December 2026; issue #372). The Hercules and the VI-940 never locked. That is the evidence of VP-FIFO-5; the Trio64V+ BIOSes of the MODE-153 evidence also write it at POST only. None of MM81EC bits 15-18 is set: the power-on value stays (decision MM81EC-OBS). On a chip that is not a Trio64V+ (`ext_chip_match`, the IDs of the image's profile) the image writes nothing there. The other Streams Processor registers (MM8180-MM81FC) and the LPB (MMFF00) are not written, by POST or by a mode set (POST-49, MODE-162): after a power-on they hold the chip's own values, several of them undefined, and after a warm boot what the last program left (on the STB a reset puts back those that have a power-on value, V+ 21, and keeps the others). Issue #314, after the windowed video crop on the STB Powergraph 64 (#313); question Q-2026-12-06-1, answered by MODE-153 and MODE-162. Checked: S3TESTS group `765` (MM81EC 3000h, and no register with a power-on value changed by AH=00h 03h, 12h, 13h or 4F02h 101h, 8111h, 8114h; the undefined ones, which drift by themselves on the STB, on an INFO line, #325; MMFF00 bit 0 = 0, the LPB off, #424) and the emulator test `chip.streams_kept`. Last, on a Trio64V+ the 86c765 images leave the LPB feature connector on, SRD bits 1-0 = 11b (`post_fc_lpb`, the same file), as the boards' own BIOSes do: five of the project's eight V+ BIOS images leave 11b after POST and in every mode, three 10b (spec A open question 21). POST-36e allows it on the Trio64V+ in LPB mode (decision SRD-LPB, 20 December 2026); the owner chose it over SRD = 00h on 21 December 2026 (#504). With bit 1 = 1 the 32-bit pixel bus of the Trio64-compatible connector does not apply (V+ 12.5), so 2 MB keeps its 64-bit bus. No mode set writes SRD (MODE-177), 4F10h keeps bits 3-0, and 4F15h clears bits 1-0 for its transfer (below). The Trio64 images, and the 86c765 images on a Trio64, leave SRD = 00h (POST-36e). Checked by `rom.post.warm_boot_state` and `rom.post.second_init`. So the 86c765 images support the VESA Advanced Feature Connector (VAFC), untested: with SR1C bits 1-0 = 00b (pin 151 is ENFEAT), MMFF00 bit 0 = 0 and CR67 bits 3-2 = 00b as POST leaves them, V+ 12.5 and table 12-3 put the pixel data, VCLK, HSYNC, VSYNC and BLANK on the connector. The VAFC maximum is 37.5 MHz (V+ table 4-15 note 2, for data into the chip; table 4-14, the output, gives no limit), which every standard mode and 100h, 101h, 108h, 10Dh-112h meet; 102h-105h, 107h, 109h-10Ch and 113h-117h are faster, and the connector stays on there as well, since no mode set writes SRD (MODE-177; all eight V+ BIOS images of spec A open question 21 keep their SRD bits 1-0 above 37.5 MHz too). No mode set turns the connector off above 37.5 MHz (MODE-177; the question, Q-2026-12-21-3, was withdrawn by the owner, 29 December 2026). The card runs 765_032 to 765_035 (SRD = 03h set by hand on ROM 0.9.33, both V+ boards) showed the picture and timing of modes 03h, 12h, 13h and every VESA mode unchanged on the VGA connector; no device or scope has been on the feature connector (issue #387) |
-| BIOS data | Display combination code 0Bh at 0040:008Ah; the inter-application area 0040:00F0h-00FFh left alone |
-
-
+Tests: `bios.vbe.ddc`, which does not judge the bus timing. On the STB, Windows 98 names the Dell
+2001FP from its EDID (#310).

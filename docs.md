@@ -47,6 +47,9 @@ public reference texts, and the clean-room facts the BIOS and tools are written 
 │   └── s3/                      S3 graphics accelerator data books
 │       ├── pdf/                 the original PDFs
 │       └── markdown/            text conversions of the same documents (two of them as HTML)
+├── bench/                       our test cards
+│   ├── boards/                  their PROFILER profiles, the input of make bench-roms
+│   └── results/                 the VIDSPEED and WRENCH logs of our ROM on them
 ├── docs/                        surveys: the INT 10h calls of DOS games and VESA programs;
 │                                flashing.md: burning the ROM to a card's EEPROM
 ├── return/                      the questions to the dirty side and the return export
