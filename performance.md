@@ -509,13 +509,26 @@ machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
 | ECS VI-941B (86C764-P, 2 MB fast page) | 1.0.13 | 51.90 MHz | `764_1` | 251.00 | 201.15 | 1 |
 | ExpertColor DSP-3364P (86C764-X, 2 MB fast page) | 1.0.13 | 69.80 MHz | `764_2` | 291.81 | 237.76 | 0 |
 
+Runs of 31 December 2026 on the STB Powergraph 64, ROM 1.0.30 at 50.51 MHz, WRENCH 1.3.5 (`765_1`) and 1.4.0,
+no switches, same machine (logs in [bench/wrench/2026-12-31](bench/wrench/2026-12-31/)):
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| `2026-12-31/765_1` | 294.90 | 241.68 | 1 |
+| `2026-12-31/765_2` | 297.17 | 240.32 | 0 |
+| `2026-12-31/765_3` | 295.55 | 243.74 | 0 |
+
+- 1.0.30 is as fast as 1.0.13 on the STB: over the 153 timed steps all the runs share, each 1.0.30 run is
+  within 0.6 % of `765_13` at the median. Two DirectDraw steps at 640x480x8 are about 10 % slower in all
+  three runs, D1 tile fill (8.0 against 7.2 ms) and D2 stretch 256x256 (3.4 against 3.0 ms); the cause is
+  not known, and the desktop differed too (800x600x16, 640x480x16 on 21 December).
 - The STB's GDI runs on 1.0.11 locked the machine at the 800x600x16 ExtTextOut step and have no
   score (#532); 1.0.13 ended that. Its four 1.0.13 runs spread 278-294 GDI and 238-279
   DirectDraw. The step rates of `765_8` and `765_7` agree to 1 % at the median: the scores move
   with a few outliers, the vsync-bound DirectDraw COLORFILL steps and 800x600x16 SetPixel (#532).
   So between single runs a score difference of up to about 6 % GDI or 17 % DirectDraw is noise.
-- ERRORS: the lost screen-to-screen copies of #539, one run in four on the STB and one in two on
-  the Trio64 boards so far.
+- ERRORS: the lost screen-to-screen copies of #539, on the STB one run in four on 1.0.13 and one in
+  three on 1.0.30, and one in two on the Trio64 boards so far.
 - Over the 207 timed steps both 764 runs share, the DSP-3364P is 7 % faster than the VI-941B at the
   median (GDI 5 %, DirectDraw 16 %) at a memory clock 34 % higher.
 - The Hercules' own BIOS, by the dirty side's run of WRENCH 0.7.0 with a desktop of 800x600x8 (decision WR-2,
