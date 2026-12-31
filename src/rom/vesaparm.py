@@ -30,7 +30,7 @@ The modes (VBE12 4) and why some are not listed:
   100h 640x400x8      IBM 400 lines   101h 640x480x8      DMT       102h 800x600x4 planar  DMT
   103h 800x600x8      DMT             104h 1024x768x4     DMT       105h 1024x768x8        DMT
   107h 1280x1024x8    DMT, colour mode 8 (two pixels a VCLK, CLK-3), 2 MB
-  108h 80x60 text     DMT 480         109h-10Ch 132x25, 132x43, 132x50, 132x60 text (TEXT132)
+  108h 80x60 text     DMT 480 (TEXT80) 109h-10Ch 132x25, 132x43, 132x50, 132x60 text (TEXT132)
   10Dh-10Fh 320x200 in 15, 16, 32 bpp: IBM 400 lines, double-scanned, the pixel at DCLK / 2 (CLK-7)
   110h-117h 640x480, 800x600, 1024x768 in 15, 16, 32 bpp (no 1024x768x32)
   not listed: 106h (1280x1024x4 needs 108 MHz; a planar mode runs in colour mode 0, 80 MHz at most,
@@ -176,6 +176,11 @@ Timing = tuple[float, tuple[int, ...], str, tuple[int, ...], str]
 # A row of the mode list: (number, AH=00h number, kind, X, Y, bpp or cell, timing, extra).
 ModeRow = tuple[int, int, str, int, int, int, Timing, dict[str, int]]
 DMT_640_480: Timing = (25.175, (640, 16, 96, 48), '-', (480, 10, 2, 33), '-')       # DMT 640x480 at 60 Hz
+# TEXT80, 108h's line: DMT's 640x480 with the sync 3 character clocks later, where the VGA's own 80-column text
+# has it (CR04 = 55h, CR05 = 81h, as 03h; the place of HSYNC in the blanking is the BIOS's choice, MODE-173). At
+# DMT's place (52h, 9Eh) the picture was 3 columns too far right on a Dell 2001FP with a Hercules Terminator 64, and
+# its auto-adjust moved it 21 columns; here it is in place, before and after auto-adjust (31 December 2026)
+TEXT80: Timing = (25.175, (640, 40, 96, 24)) + DMT_640_480[2:]
 DMT_800_600: Timing = (40.000, (800, 40, 128, 88), '+', (600, 1, 4, 23), '+')       # DMT 800x600 at 60 Hz
 DMT_1024_768: Timing = (65.000, (1024, 24, 136, 160), '-', (768, 3, 6, 29), '-')    # DMT 1024x768 at 60 Hz
 DMT_1280_1024: Timing = (108.000, (1280, 48, 112, 248), '+', (1024, 1, 3, 38), '+')  # DMT 1280x1024 at 60 Hz
@@ -220,7 +225,7 @@ def modes(s: vgaparm.Sources) -> list[ModeRow]:
         (0x107, 0x45, 'packed', 1280, 1024, 8, DMT_1280_1024, {'cmode': 1}),
         # 108h keeps the VGA's fixed 25.175 MHz clock where MODE-174 has every text mode on the PLL: the
         # DMT rate exactly, where the PLL gives 25.057 MHz (project choice, issue #556)
-        (0x108, 0x46, 'text', 80, 60, 8, DMT_640_480, {'vgaclock': True}),
+        (0x108, 0x46, 'text', 80, 60, 8, TEXT80, {'vgaclock': True}),
         (0x109, 0x47, 'text', 132, 25, 16, (p132, h132, h400pol, v432, v400pol), {}),
         (0x10A, 0x48, 'text', 132, 43, 8, (p132, h132, h400pol, v344, v400pol), {}),
         (0x10B, 0x56, 'text', 132, 50, 8, (p132, h132, h400pol, v432, v400pol), {}),
@@ -549,7 +554,7 @@ def generate(vgaref: str, mclk: float = MCLK_DEFAULT, fifo_m_mclk: bool = False)
         m = Mode(s, *row, mclk=mclk, fifo_m_mclk=fifo_m_mclk)
         t = row[6]
         m.source = ('DMT' if t in (DMT_640_480, DMT_800_600, DMT_1024_768, DMT_1280_1024) else
-                    'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
+                    'TEXT80' if t == TEXT80 else 'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
         ms.append(m)
     # one AH=00h number a mode, in 14h-7Fh (S3M-1, S3M-6); 49h is 101h's second number (modes.inc
     # AH00_101_S3, S3M-2), so no row has it
