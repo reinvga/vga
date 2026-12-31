@@ -984,10 +984,16 @@ static double sp_budget_elapsed(void)
  * test thread acts on the flag at its next log line, budget check or message
  * pump, never inside a timed loop. The watcher never ends the process
  * itself: taking a thread out of a driver call can hang Windows 9x, so a
- * driver call that never returns still cannot be interrupted. */
+ * driver call that never returns still cannot be interrupted.
+ *
+ * For the same reason the watcher is never left for the process exit to
+ * kill, where it could be inside GetAsyncKeyState: sp_quit_watch_stop lets
+ * it return and waits for it, before every exit after its start. */
 static const char *volatile g_sp_quit_how;
 static volatile LONG g_sp_quit_armed;
 static int g_sp_dd_exclusive;
+static HANDLE g_sp_watch;	      /* the watcher thread, or NULL */
+static volatile LONG g_sp_watch_stop; /* 1: the watcher returns */
 
 static void sp_quit_request(const char *how)
 {
@@ -1001,7 +1007,7 @@ static DWORD WINAPI sp_quit_watch(LPVOID arg)
 	/* Bit 0 means "pressed since the last call": drop a press made before
 	 * WRENCH started. */
 	GetAsyncKeyState(VK_ESCAPE);
-	for (;;) {
+	while (!g_sp_watch_stop) {
 		SHORT esc = GetAsyncKeyState(VK_ESCAPE);
 		SHORT alt = GetAsyncKeyState(VK_MENU);
 		SHORT f4 = GetAsyncKeyState(VK_F4);
@@ -1012,6 +1018,19 @@ static DWORD WINAPI sp_quit_watch(LPVOID arg)
 		Sleep(30);
 	}
 	return 0;
+}
+
+/* End the watcher thread: it sees the flag within one 30 ms poll. The timeout
+ * only keeps a stuck watcher from holding the exit up. */
+static void sp_quit_watch_stop(void)
+{
+	if (!g_sp_watch)
+		return;
+	InterlockedExchange((LONG *)&g_sp_watch_stop, 1);
+	if (WaitForSingleObject(g_sp_watch, 2000) != WAIT_OBJECT_0)
+		out("WARNING: the quit key watcher thread did not end within 2 s\n");
+	CloseHandle(g_sp_watch);
+	g_sp_watch = NULL;
 }
 
 /* Restore the static desktop palette on quit after SYSPAL_NOSTATIC (dirty-side issue 496). */
@@ -1038,6 +1057,7 @@ static void sp_quit_now(void)
 	const char *how = g_sp_quit_how;
 	/* Disarm first: out() below checks the flag again. */
 	InterlockedExchange((LONG *)&g_sp_quit_armed, 0);
+	sp_quit_watch_stop();
 	out("\nQUIT: %s pressed %.1f s into the run; WRENCH stopped there and the "
 	    "remaining tests did not run\n", how, (now_ms() - g_sp_start) / 1000.0);
 	out("No score line and no baseline for a quit run; ERRORS so far %d\n", g_errors);
@@ -1050,6 +1070,10 @@ static void sp_quit_now(void)
 	if (g_log)
 		fclose(g_log);
 	g_log = NULL;
+	/* DirectDraw still holds the window of an exclusive object, and both go
+	 * with the process. */
+	if (!g_sp_dd_exclusive)
+		DestroyWindow(g_wnd);
 	ExitProcess(1);
 }
 
@@ -5818,14 +5842,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 				0, 0, WIN_W, WIN_H, NULL, NULL, inst, NULL);
 	if (!g_wnd) {
 		MessageBoxA(NULL, "CreateWindowEx failed", "WRENCH", MB_OK | MB_ICONSTOP);
+		fclose(g_log);
 		return 1;
 	}
 	UpdateWindow(g_wnd);
 	{
 		DWORD tid;
-		HANDLE t = CreateThread(NULL, 0, sp_quit_watch, NULL, 0, &tid);
-		if (t) {
-			CloseHandle(t);
+		g_sp_watch = CreateThread(NULL, 0, sp_quit_watch, NULL, 0, &tid);
+		if (g_sp_watch) {
 			out("Quit keys   Esc or Alt+F4 stops the run at once; the log keeps every finished test\n");
 		} else {
 			out("Quit keys   watcher thread failed (%lu); Esc and Alt+F4 act only between sections\n",
@@ -5842,12 +5866,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	sp_run_all();
 	/* The run is complete: the baseline, score and dialog are not cut short. */
 	InterlockedExchange((LONG *)&g_sp_quit_armed, 0);
+	sp_quit_watch_stop();
 	progress(NULL);
 	sp_baseline_save();
 	sp_score_message(msg, sizeof msg);
 	if (g_log)
 		fclose(g_log);
+	g_log = NULL;
 	DestroyWindow(g_wnd);
+	g_wnd = NULL;
+	pump(); /* what the closed window left in the queue */
 	{
 		char shown[MAX_PATH];
 		size_t used;
