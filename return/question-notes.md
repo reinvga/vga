@@ -786,3 +786,14 @@ Trio64V+ nor the Trio64V2 data book names an LPB or Streams Processor register a
 question 16 of spec A already has what four BIOSes write to MM81EC and MMFF00; the question asks for the rest:
 which of them write MMFF00, on a warm boot too, with the LPB reset or without, and the other LPB registers. No
 link between these registers and the freeze has been seen.
+
+### Q-2026-12-31-2: the VI-940's CR54 and streaks with its own BIOS (open, 31 December 2026)
+
+**Background:** the first WRENCH run of the VI-940 with our ROM scored 12 % (GDI) and 14 % (DirectDraw) under its own
+BIOS ([performance.md](../performance.md), "Windows: WRENCH"). The memory clock is the same, so the display FIFO M is
+the main suspect. Only single values are asked for: the rates of the timed steps do not cross for this board (decision
+WR-4). Stock is assumed not to run interlaced under Windows (owner), so the refresh rate is not asked.
+
+**Plan while open:** no ROM change. A WRENCH run of the VI-940 on ROM 1.0.30, with MODE-137's M, shows what the lower M
+costs without the dirty side. If the board's own BIOS has a high M and does not streak, the cause of the streaks is
+not M alone, and M can perhaps go up again; if it streaks, the lower M stays.
