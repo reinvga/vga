@@ -65,7 +65,7 @@ image could serve both buses is in [ideas.md](ideas.md), "One ROM for PCI and VL
 
 Planned, not in the ROM yet ([milestones.md](milestones.md)): 
 
-- VBE 2.0 with a linear frame buffer
+- VBE 2.0 with a linear frame buffer (milestone 18)
 - VL-Bus (VLB) cards with a Trio64 or Trio64V+ (milestone 16)
 
 No support for: 
