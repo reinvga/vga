@@ -1475,9 +1475,9 @@ the 449 lines confirmed with what depends on them.
 
 **Milestone:** later
 
-**Rules:** POST-49, POST-61, MODE-162, spec A open question 16
+**Rules:** POST-49, POST-61, MODE-162
 
-**Question:** Open question 16 has three of four Trio64V+ BIOSes writing zero to MMFF00 (LPB Mode) at POST
+**Question:** Open question 16 of spec A has three of four Trio64V+ BIOSes writing zero to MMFF00 (LPB Mode) at POST
 and one leaving it alone. The rest of the LPB's registers it does not name.
 1. Which BIOSes write MMFF00: do those of the two project boards (STB Powergraph 64, Hercules Terminator 64)?
    Do they write it on a warm boot as on a cold one?
