@@ -545,6 +545,17 @@ the board's 69.80 MHz ([README](bench/results/wrench/README.md)), WRENCH 1.4.1, 
 | --- | --- | --- | --- |
 | [764x_00/88_11_20/001](bench/results/wrench/764x_00/88_11_20/001.log) | 272.26 | 194.23 | 0 |
 
+Run of 31 December 2026 on the DSP-3364P with its own image, ROM 1.0.31 at 69.80 MHz, WRENCH 1.4.1, no switches, same
+machine:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764x_00/88_11_20/002](bench/results/wrench/764x_00/88_11_20/002.log) | 309.38 | 245.49 | 0 |
+
+- 1.0.31 is as fast as 1.0.13 on the DSP-3364P: over the 207 timed steps it shares with `764_2`, it is 0.8 % slower at
+  the median (GDI 1.0 %, DirectDraw 0.1 %). The scores are 6 % (GDI) and 3 % (DirectDraw) higher, from a few outlying
+  steps.
+
 Run of 31 December 2026 on the ECS VI-940 (1 MB), its first with our ROM: 1.0.31 with the display FIFO M of PR #616, at
 55.48 MHz, WRENCH 1.4.1, no switches, same machine:
 
