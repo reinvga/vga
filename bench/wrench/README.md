@@ -28,5 +28,15 @@ All of 21 December 2026, WRENCH 1.3.0, no switches (GDI and DirectDraw, 3 passes
 | [764_1](764_1.log) | ECS VI-941B (86C764-P, 2 MB) | 1.0.13-84eb2f5d (8860216b) | 51.90 MHz | | complete, ERRORS 1 (#539) |
 | [764_2](764_2.log) | ExpertColor DSP-3364P (86C764-X, 2 MB) | 1.0.13-84eb2f5d (b637a1a6) | 69.80 MHz | | complete, ERRORS 0 |
 
+31 December 2026, the STB Powergraph 64 (86C765 rev 40h, 1 MB) on 1.0.30-cac8a5f9 (596d7fb1), 50.51 MHz, no
+switches (GDI and DirectDraw, 3 passes), desktop 800x600x16. The counter started again at 1 in a new
+`wroutput\` (on the share, `/srv/dosshare/rein/wroutput/`), so these logs are in a folder of their own:
+
+| Log | WRENCH | Windows up | Result |
+| --- | --- | --- | --- |
+| [2026-12-31/765_1](2026-12-31/765_1.log) | 1.3.5-3145d9d5 | 1:48 | complete, ERRORS 1 (#539) |
+| [2026-12-31/765_2](2026-12-31/765_2.log) | 1.4.0-40937f88 | 3:56 | complete, ERRORS 0 |
+| [2026-12-31/765_3](2026-12-31/765_3.log) | 1.4.0-4a34d3ae | 9:54 | complete, ERRORS 0 |
+
 The memory clock is the one S3MCLK read in the RUNTESTS run of the same ROM (`765_041`, `764p_044`,
-`764x_015`; the bench profiles, [bench/boards](../boards/)).
+`764x_015`; the bench profiles, [bench/boards](../boards/)), and for 31 December `765_40/88_11_41/086.zip`.
