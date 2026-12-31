@@ -496,8 +496,8 @@ baseline; higher is faster. The logs, with the rate of every step, are in
 [bench/results/wrench](bench/results/wrench/), each with its board, ROM and run.
 
 The desktop the runs were started from was not the same for all. WRENCH sets its own modes for the timed steps, so
-it should matter little: the DSP-3364P from 1024x768x8 and the VI-941B from 800x600x16 were equally fast at the same
-memory clock (median ratio 1.00, below). Our logs give the mode, and for the refresh rate only "the driver's default":
+it should matter little, and it does: the DSP-3364P with the same ROM was 0.7 % faster at the median from 800x600x16
+than from 1024x768x8 (`764x_00/88_11_20/003` and `002`, below). Our logs give the mode, and for the refresh rate only "the driver's default":
 
 | Runs | Desktop at the start |
 | --- | --- |
@@ -505,8 +505,8 @@ memory clock (median ratio 1.00, below). Our logs give the mode, and for the ref
 | The Hercules' own BIOS (dirty side) | 800x600x8 (STOCK.txt) |
 | Ours, 21 December 2026: `765_1` to `765_3` | 800x600x16 |
 | Ours, 21 December 2026: `765_4` to `765_13`, `764_1`, `764_2` | 640x480x16 |
-| Ours, 31 December 2026: STB, Hercules, VI-941B | 800x600x16 |
-| Ours, 31 December 2026: VI-940, DSP-3364P | 1024x768x8 |
+| Ours, 31 December 2026: STB, Hercules, VI-941B, DSP-3364P `003` | 800x600x16 |
+| Ours, 31 December 2026: VI-940, DSP-3364P `001` and `002` | 1024x768x8 |
 
 Runs of 21 December 2026, WRENCH 1.3.0 with no switches (GDI and DirectDraw, 3 passes), on the test
 machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
@@ -545,16 +545,19 @@ the board's 69.80 MHz ([README](bench/results/wrench/README.md)), WRENCH 1.4.1, 
 | --- | --- | --- | --- |
 | [764x_00/88_11_20/001](bench/results/wrench/764x_00/88_11_20/001.log) | 272.26 | 194.23 | 0 |
 
-Run of 31 December 2026 on the DSP-3364P with its own image, ROM 1.0.31 at 69.80 MHz, WRENCH 1.4.1, no switches, same
-machine:
+Runs of 31 December 2026 on the DSP-3364P with its own image, ROM 1.0.31 at 69.80 MHz, WRENCH 1.4.1, no switches, same
+machine (`002` is on the share only):
 
 | Log | GDI | DirectDraw | ERRORS |
 | --- | --- | --- | --- |
-| [764x_00/88_11_20/002](bench/results/wrench/764x_00/88_11_20/002.log) | 309.38 | 245.49 | 0 |
+| `764x_00/88_11_20/002`, desktop 1024x768x8 | 309.38 | 245.49 | 0 |
+| [764x_00/88_11_20/003](bench/results/wrench/764x_00/88_11_20/003.log), desktop 800x600x16 | 308.89 | 238.82 | 0 |
 
-- 1.0.31 is as fast as 1.0.13 on the DSP-3364P: over the 207 timed steps it shares with `764_2`, it is 0.8 % slower at
-  the median (GDI 1.0 %, DirectDraw 0.1 %). The scores are 6 % (GDI) and 3 % (DirectDraw) higher, from a few outlying
-  steps.
+- 1.0.31 is as fast as 1.0.13 on the DSP-3364P: over the 207 timed steps shared with `764_2`, `003` is equal at the
+  median (GDI 0.1 % faster, DirectDraw 0.9 % slower) and `002` 0.8 % slower. The GDI scores are 6 % higher, from a few
+  outlying steps.
+- The desktop makes no difference that shows: `003` against `002` is 0.7 % faster at the median (GDI 1.2 %, DirectDraw
+  0.0 %). The DirectDraw scores differ by 3 %, from the steps that vary most in any run (DG4, D3 vsync COLORFILL).
 
 Run of 31 December 2026 on the ECS VI-940 (1 MB), its first with our ROM: 1.0.31 with the display FIFO M of PR #616, at
 55.48 MHz, WRENCH 1.4.1, no switches, same machine:
