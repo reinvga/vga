@@ -71,6 +71,7 @@ its header describes them.
 | `HAS_FIFO_M_MCLK` | Display FIFO M set per mode | One FIFO M in every mode (MODE-153) |
 | `HAS_FC_LPB` | Feature connector off | Feature connector on (POST-36e) |
 | `HAS_CR66_ENH` | CR66 left alone in a mode set | A VGA mode set clears CR66 bit 0 (MODE-163) |
+| `HAS_PCI_DISC` | PCI disconnects as POST leaves them, off | On in the 256-colour and direct colour VESA modes (#501) |
 
 **The wrong image on a card.** Both chips have the PCI ID 5333:8811, so either image boots on either
 chip. A 764 image on a Trio64V+ works but has no DDC, shows no type for 1-cycle EDO memory and
@@ -249,7 +250,7 @@ The 765 image follows these rules. Most of them come from faults seen on the car
 | CR6F | Never read | On both V+ boards the read changes CR38 and CR39 until the next POST (#267). So the image assumes LPB mode |
 | CR54, display FIFO M | 30h in every mode | On this chip MM81EC, not M, keeps the display from running dry (MODE-153, #364) |
 | CR66 bit 0 | Cleared by a VGA mode set | Left set by Windows, it gave the shut-down screen wrong colours (#500) |
-| CR66 bits 7 and 3, PCI disconnects | Off | On, they gave no speed gain in WRENCH on the STB (#501). To be looked at again if copies get lost only with them off (#539) |
+| CR66 bits 7 and 3, PCI disconnects | On in the 256-colour and direct colour VESA modes, off after POST and in every other mode. Bit 7 goes on first and off last | The Hercules' own BIOS has them so (VP-REG-2; owner decision on MQ-20, #501). Bit 3 without bit 7 hangs the chip (REG-2). No speed cost in WRENCH on the STB, and no cure for the WRENCH lock-up on the Hercules |
 | SRD bits 1-0, feature connector | On (11b) after POST, and no mode set changes it | Supports the VESA feature connector (decision SRD-LPB, #504) |
 
 The feature connector (VAFC) is untested: no device has been on it (#387). Its limit is a 37.5 MHz

@@ -36,6 +36,9 @@
                                 ;   POST-36e, decision SRD-LPB, issue #504)
 %define HAS_CR66_ENH     1      ; a VGA mode set clears CR66 bit 0 as well as 4AE8h bit 0
                                 ;   (MODE-163, VP-REG-1; issue #500)
+%define HAS_PCI_DISC     1      ; PCI disconnects (CR66 bits 7 and 3) on in the packed and direct
+                                ;   colour modes, on a Trio64V+ alone (ext_chip_match; VP-REG-2,
+                                ;   MQ-20, issue #501)
 
 ; CR54 in the VGA modes (s3-trio64/mode/s3regs.inc): 30h, M = 6 MCLKs, the value of every mode on the
 ; Trio64V+ (CR54 bit 2 the sixth bit, V+ CR54, 7.5; MODE-153, decision VP-FIFO-2; issue #364), as

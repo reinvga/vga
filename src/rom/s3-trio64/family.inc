@@ -20,6 +20,9 @@
 %include "s3-trio64/gfx/vesascroll.inc" ; chip_vesa_scroll: its scroll with the graphics engine
 %include "s3-trio64/vbe/vbe.inc"        ; VBE's window, line, start, memory size, DAC width
 %include "s3-trio64/vbe/pm.inc"         ; chip_dpms_set, chip_dpms_get: VBE/PM's syncs
+%if HAS_PCI_DISC
+%include "s3-trio64/765/pcidisc.inc"    ; pci_disconnects: the Trio64V+'s PCI bus disconnects
+%endif
 section modedata
 %include "s3-trio64/vbe/vesaregs.inc"   ; the S3 registers of each VESA mode (vesaparm.py)
 section .text
