@@ -1,19 +1,19 @@
 WRENCH, GDI and DirectDraw function, workload and score tests
-Log         F:\REIN\wresults\764X_00\88_11_20\002.log
+Log         F:\REIN\wresults\764X_00\88_11_20\003.log
 WRENCH.EXE    version 1.4.1-28f62c6f
 WRENCH.EXE    317013 bytes, CRC-32 460fd839, built Dec 31 2026 13:52:15
 Repeat rule: median of 3 passes per repeatable timed step (default 3, /P 1..10); spread (max-min)/median logged
 Switches    GDI on, DirectDraw on, visual off, baseline off, passes 3
 Windows     4.10.2222  A 
 msvcrt.dll  6.00.9782.0
-Started     2026-12-31 16:41:10 local, Windows up 0:00:48
+Started     2026-12-31 16:50:06 local, Windows up 0:00:30
 Video ROM   32 KB at C0000h, checksum OK, CRC-32 f6576a33
   0353  Build reinVGA-1.0.31-448e4cc1         
   037c   Video BIOS. Version 1.0.31        
 Display     S3 Trio32/64 PCI (732/764) (\\.\Display1), primary
     ID           PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_0A&FUNC_00
     key          System\CurrentControlSet\Services\Class\Display\0002
-Desktop     1024x768x8, refresh setting 0 (the driver's default)
+Desktop     800x600x16, refresh setting 0 (the driver's default)
 Driver      Display\0000: S3 Trio64V+ PCI (765)
     ProviderName Microsoft
     DriverDate    4-23-1999
@@ -76,7 +76,7 @@ Desktop modes (EnumDisplaySettings, 10 entries; refresh 0 or 1 = default):
   1024x768 x16 refresh 0
    640x480 x32 refresh 0
    800x600 x32 refresh 0
-  MODE SET: GDI 640x480x8 refresh 0, 26.134 ms, result 0
+  MODE SET: GDI 640x480x8 refresh 0, 84.407 ms, result 0
 
 GDI function check 640x480x8 (one call per step)
   COLORRES     18 bits (6 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -118,23 +118,23 @@ GDI game workloads 640x480x8 (median of 3 for repeatable steps)
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
-  GDI   640x480x8    GG1                              5.728 ms      174.569 frames/s (median of 3, spread 3.9%; passes 5.728/5.630/5.857 ms)
+  GDI   640x480x8    GG1                              5.687 ms      175.830 frames/s (median of 3, spread 3.8%; passes 5.687/5.626/5.845 ms)
   PIXELS: GG2 last frame: exact match
   PIXELS: GG2 last frame: exact match
   PIXELS: GG2 last frame: exact match
-  GDI   640x480x8    GG2                              5.594 ms      178.754 frames/s (median of 3, spread 0.2%; passes 5.598/5.594/5.587 ms)
+  GDI   640x480x8    GG2                              6.028 ms      165.881 frames/s (median of 3, spread 3.5%; passes 6.028/6.047/5.843 ms)
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
-  GDI   640x480x8    GG3                              7.150 ms      139.864 frames/s (median of 3, spread 6.5%; passes 6.798/7.150/7.247 ms)
+  GDI   640x480x8    GG3                              6.843 ms      146.133 frames/s (median of 3, spread 1.9%; passes 6.822/6.955/6.843 ms)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
-  GDI   640x480x8    GG5                              0.337 ms     2968.109 frames/s (median of 3, spread 12.1%; passes 0.382/0.336/0.337 ms)
+  GDI   640x480x8    GG5                              0.326 ms     3067.301 frames/s (median of 3, spread 2.6%; passes 0.327/0.326/0.318 ms)
   GG4: SetSystemPaletteUse previous mode 2
   REPORT: GG4 DAC pixels are report-only; no port reads in this build
-  GDI   640x480x8    GG4                              0.719 ms     1390.653 frames/s (single sample, spread n/a)
-  MODE SET: GDI 800x600x8 refresh 0, 39.178 ms, result 0
+  GDI   640x480x8    GG4                              0.723 ms     1382.596 frames/s (single sample, spread n/a)
+  MODE SET: GDI 800x600x8 refresh 0, 77.261 ms, result 0
 
 GDI function check 800x600x8 (one call per step)
   COLORRES     18 bits (6 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -176,26 +176,26 @@ GDI game workloads 800x600x8 (median of 3 for repeatable steps)
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
-  GDI   800x600x8    GG1                              8.963 ms      111.564 frames/s (median of 3, spread 2.9%; passes 8.963/9.147/8.882 ms)
+  GDI   800x600x8    GG1                              9.703 ms      103.065 frames/s (median of 3, spread 1.8%; passes 9.638/9.818/9.703 ms)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
-  GDI   800x600x8    GG2                              8.325 ms      120.123 frames/s (median of 3, spread 1.2%; passes 8.234/8.337/8.325 ms)
+  GDI   800x600x8    GG2                              8.227 ms      121.555 frames/s (median of 3, spread 2.8%; passes 8.054/8.285/8.227 ms)
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
-  GDI   800x600x8    GG3                              7.061 ms      141.624 frames/s (median of 3, spread 3.0%; passes 6.876/7.079/7.061 ms)
+  GDI   800x600x8    GG3                              6.827 ms      146.474 frames/s (median of 3, spread 4.3%; passes 7.093/6.790/6.827 ms)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
-  GDI   800x600x8    GG5                              0.337 ms     2968.109 frames/s (median of 3, spread 0.5%; passes 0.337/0.335/0.337 ms)
+  GDI   800x600x8    GG5                              0.349 ms     2868.221 frames/s (median of 3, spread 3.5%; passes 0.349/0.347/0.360 ms)
   GG4: SetSystemPaletteUse previous mode 2
   REPORT: GG4 DAC pixels are report-only; no port reads in this build
-  GDI   800x600x8    GG4                              0.721 ms     1387.419 frames/s (single sample, spread n/a)
-  MODE SET: GDI 800x600x16 refresh 0, 81.450 ms, result 0
+  GDI   800x600x8    GG4                              0.722 ms     1384.200 frames/s (single sample, spread n/a)
+  MODE SET: GDI 800x600x16 refresh 0, 73.592 ms, result 0
 
 GDI function check 800x600x16 (one call per step)
   COLORRES     0 bits (0 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -238,24 +238,24 @@ GDI game workloads 800x600x16 (median of 3 for repeatable steps)
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
-  GDI   800x600x16   GG1                             20.707 ms       48.293 frames/s (median of 3, spread 3.8%; passes 20.707/20.979/20.193 ms)
+  GDI   800x600x16   GG1                             19.874 ms       50.318 frames/s (median of 3, spread 0.3%; passes 19.874/19.866/19.927 ms)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
-  GDI   800x600x16   GG2                             17.258 ms       57.944 frames/s (median of 3, spread 4.6%; passes 17.258/16.861/17.662 ms)
+  GDI   800x600x16   GG2                             17.250 ms       57.972 frames/s (median of 3, spread 0.4%; passes 17.250/17.253/17.182 ms)
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
-  GDI   800x600x16   GG3                             12.235 ms       81.736 frames/s (median of 3, spread 2.2%; passes 12.235/12.165/12.442 ms)
+  GDI   800x600x16   GG3                             12.225 ms       81.797 frames/s (median of 3, spread 0.7%; passes 12.183/12.270/12.225 ms)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
-  GDI   800x600x16   GG5                              0.335 ms     2982.950 frames/s (median of 3, spread 4.3%; passes 0.335/0.341/0.327 ms)
+  GDI   800x600x16   GG5                              0.343 ms     2917.311 frames/s (median of 3, spread 1.2%; passes 0.343/0.344/0.339 ms)
   SKIP: GG4: palette animation is 8-bit only
-  MODE SET: GDI 1024x768x8 refresh 0, 116.490 ms, result 0
+  MODE SET: GDI 1024x768x8 refresh 0, 101.108 ms, result 0
 
 GDI function check 1024x768x8 (one call per step)
   COLORRES     18 bits (6 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -297,67 +297,67 @@ GDI game workloads 1024x768x8 (median of 3 for repeatable steps)
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
   PIXELS: GG1 last frame: exact match
-  GDI   1024x768x8   GG1                             17.056 ms       58.630 frames/s (median of 3, spread 1.9%; passes 17.056/17.248/16.918 ms)
+  GDI   1024x768x8   GG1                             17.322 ms       57.731 frames/s (median of 3, spread 1.8%; passes 17.322/17.367/17.064 ms)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
   REPORT: GG2 uses a non-integer stretch ratio; pixel differences are not counted
   PIXELS: GG2 last frame: match (report-only test)
-  GDI   1024x768x8   GG2                             13.606 ms       73.499 frames/s (median of 3, spread 1.7%; passes 13.493/13.727/13.606 ms)
+  GDI   1024x768x8   GG2                             13.548 ms       73.813 frames/s (median of 3, spread 0.7%; passes 13.494/13.591/13.548 ms)
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
   PIXELS: GG3 last frame: exact match
-  GDI   1024x768x8   GG3                              7.499 ms      133.346 frames/s (median of 3, spread 3.3%; passes 7.499/7.352/7.600 ms)
+  GDI   1024x768x8   GG3                              7.258 ms      137.781 frames/s (median of 3, spread 2.1%; passes 7.322/7.170/7.258 ms)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
   PIXELS: GG5 last frame (text report-only): match (report-only test)
-  GDI   1024x768x8   GG5                              0.366 ms     2730.389 frames/s (median of 3, spread 5.2%; passes 0.366/0.386/0.366 ms)
+  GDI   1024x768x8   GG5                              0.368 ms     2717.950 frames/s (median of 3, spread 10.4%; passes 0.368/0.339/0.375 ms)
   GG4: SetSystemPaletteUse previous mode 2
   REPORT: GG4 DAC pixels are report-only; no port reads in this build
   GDI   1024x768x8   GG4                              0.722 ms     1384.200 frames/s (single sample, spread n/a)
-  MODE SET: GDI 640x480x8 refresh 0, 100.878 ms, result 0
+  MODE SET: GDI 640x480x8 refresh 0, 95.865 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 640x480x8 refresh 0, 1.580 ms, result 0
+  MODE SET: GDI 640x480x8 refresh 0, 1.750 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 640x480x8 refresh 0, 1.518 ms, result 0
+  MODE SET: GDI 640x480x8 refresh 0, 1.532 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  DD    640x480x8    DG7                              3.416 ms      292.733 frames/s (median of 3, spread 56.8%; passes 7.836/3.416/3.402 ms)
-  MODE SET: GDI 800x600x8 refresh 0, 43.244 ms, result 0
+  DD    640x480x8    DG7                              3.424 ms      292.088 frames/s (median of 3, spread 55.4%; passes 7.581/3.424/3.404 ms)
+  MODE SET: GDI 800x600x8 refresh 0, 43.820 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 800x600x8 refresh 0, 1.559 ms, result 0
+  MODE SET: GDI 800x600x8 refresh 0, 1.799 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 800x600x8 refresh 0, 1.485 ms, result 0
+  MODE SET: GDI 800x600x8 refresh 0, 1.780 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  DD    800x600x8    DG7                              5.394 ms      185.392 frames/s (median of 3, spread 3.8%; passes 5.604/5.394/5.393 ms)
-  MODE SET: GDI 800x600x16 refresh 0, 83.252 ms, result 0
+  DD    800x600x8    DG7                              5.551 ms      180.157 frames/s (median of 3, spread 2.5%; passes 5.690/5.547/5.551 ms)
+  MODE SET: GDI 800x600x16 refresh 0, 63.394 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 800x600x16 refresh 0, 1.583 ms, result 0
+  MODE SET: GDI 800x600x16 refresh 0, 1.620 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 800x600x16 refresh 0, 1.617 ms, result 0
+  MODE SET: GDI 800x600x16 refresh 0, 1.622 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  DD    800x600x16   DG7                             13.440 ms       74.406 frames/s (median of 3, spread 0.1%; passes 13.450/13.436/13.440 ms)
-  MODE SET: GDI 1024x768x8 refresh 0, 91.445 ms, result 0
+  DD    800x600x16   DG7                             13.834 ms       72.288 frames/s (median of 3, spread 3.7%; passes 13.951/13.453/13.834 ms)
+  MODE SET: GDI 1024x768x8 refresh 0, 85.830 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 1024x768x8 refresh 0, 1.649 ms, result 0
+  MODE SET: GDI 1024x768x8 refresh 0, 1.673 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  MODE SET: GDI 1024x768x8 refresh 0, 1.508 ms, result 0
+  MODE SET: GDI 1024x768x8 refresh 0, 1.603 ms, result 0
   DG7 back buffer                    video memory
   PIXELS: DG7 last frame: exact match
-  DD    1024x768x8   DG7                             10.561 ms       94.689 frames/s (median of 3, spread 3.3%; passes 10.561/10.494/10.847 ms)
+  DD    1024x768x8   DG7                             10.550 ms       94.787 frames/s (median of 3, spread 1.4%; passes 10.687/10.538/10.550 ms)
 ddraw.dll   4.06.3.518
-  MEMORY: PCI 5333:8811:00 is shared by cards with different fitted memory (VI-940 (1 MB), VI-941B (2 MB) and DSP-3364P (2 MB) all read PCI 8811 rev 00h); probed total 1231 KB, no ground-truth check possible
+  MEMORY: PCI 5333:8811:00 is shared by cards with different fitted memory (VI-940 (1 MB), VI-941B (2 MB) and DSP-3364P (2 MB) all read PCI 8811 rev 00h); probed total 1050 KB, no ground-truth check possible
 DirectDraw driver capabilities (HAL):
   caps         BLT GDI COLORKEY BLTCOLORFILL
   caps2        CERTIFIED CANRENDERWINDOWED
@@ -365,7 +365,7 @@ DirectDraw driver capabilities (HAL):
   effects      none
   palette      none
   surfaces     FLIP OFFSCREENPLAIN PRIMARYSURFACE MODEX STANDARDVGAMODE
-  video memory total 1231 KB, free 1231 KB
+  video memory total 1050 KB, free 1050 KB
   alignment    source boundary 0 size 0, destination boundary 0 size 0, stride 0
   overlays     0 visible at most, stretch 0 to 0 (1000 = 1x), 0 FourCC codes
 DirectDraw emulation (HEL): caps f4c08241, colour keys 00000200, effects 0003fce3
@@ -383,14 +383,14 @@ DirectDraw display modes (24):
 Mode sweep collected 9 GDI and 24 DirectDraw entries
 
 DirectDraw mode 640x480x8
-  MODE SET: 640x480x8 54.444 ms
+  MODE SET: 640x480x8 101.888 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       640x480x8, pitch 640, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 16.754 ms, 59.69 Hz
+  REFRESH: 3 interval(s), median 16.753 ms, 59.69 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1703 KB, free 1703 KB
-  REPORT: GetAvailableVidMem total 1744640 differs from GetCaps total 1260544; memory pools can differ (the ground-truth comparison runs on the GetCaps total at DirectDraw init)
+  REPORT: GetAvailableVidMem total 1744640 differs from GetCaps total 1075200; memory pools can differ (the ground-truth comparison runs on the GetCaps total at DirectDraw init)
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
@@ -409,16 +409,16 @@ DirectDraw mode 640x480x8
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
-  DD    640x480x8    DG1                              5.965 ms      167.652 frames/s (median of 3, spread 4.2%; passes 5.825/5.965/6.072 ms)
+  DD    640x480x8    DG1                              5.810 ms      172.126 frames/s (median of 3, spread 2.7%; passes 5.809/5.971/5.810 ms)
   SKIP: DG2: driver caps lack DDCAPS_CANBLTSYSMEM
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
-  DD    640x480x8    DG3                              1.714 ms      583.462 frames/s (median of 3, spread 0.4%; passes 1.717/1.711/1.714 ms)
+  DD    640x480x8    DG3                              1.699 ms      588.643 frames/s (median of 3, spread 0.9%; passes 1.714/1.699/1.699 ms)
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
-  DD    640x480x8    DG4                             10.250 ms       97.562 frames/s (median of 3, spread 101.1%; passes 10.250/5.401/11.555 ms)
+  DD    640x480x8    DG4                              6.613 ms      151.227 frames/s (median of 3, spread 79.2%; passes 6.613/4.902/11.870 ms)
   SKIP: DG6: driver caps lack DDCAPS_CANBLTSYSMEM
   REPORT: 640x480x8 DG8 last frame (text report-only): 835 mismatching pixel(s) (not counted)
   REPORT: 640x480x8 DG8 last frame (text report-only): pixel 13,15: got a3 want 8a
@@ -438,13 +438,13 @@ DirectDraw mode 640x480x8
   REPORT: 640x480x8 DG8 last frame (text report-only): pixel 15,15: got a3 want 8a
   REPORT: 640x480x8 DG8 last frame (text report-only): pixel 16,15: got a3 want 8b
   REPORT: 640x480x8 DG8 last frame (text report-only): pixel 17,15: got a3 want 8b
-  DD    640x480x8    DG8                              0.678 ms     1474.883 frames/s (median of 3, spread 10.6%; passes 0.629/0.698/0.678 ms)
+  DD    640x480x8    DG8                              0.702 ms     1423.842 frames/s (median of 3, spread 8.0%; passes 0.656/0.702/0.709 ms)
 
 DirectDraw mode 800x600x8
-  MODE SET: 800x600x8 104.315 ms
+  MODE SET: 800x600x8 57.309 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       800x600x8, pitch 800, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 16.580 ms, 60.31 Hz
+  REFRESH: 3 interval(s), median 16.531 ms, 60.49 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1532 KB, free 1532 KB
@@ -465,16 +465,16 @@ DirectDraw mode 800x600x8
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
-  DD    800x600x8    DG1                              9.603 ms      104.135 frames/s (median of 3, spread 4.2%; passes 9.603/9.470/9.880 ms)
+  DD    800x600x8    DG1                              9.834 ms      101.686 frames/s (median of 3, spread 2.5%; passes 9.663/9.905/9.834 ms)
   SKIP: DG2: driver caps lack DDCAPS_CANBLTSYSMEM
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
-  DD    800x600x8    DG3                              2.648 ms      377.708 frames/s (median of 3, spread 8.1%; passes 2.624/2.852/2.648 ms)
+  DD    800x600x8    DG3                              2.605 ms      383.906 frames/s (median of 3, spread 3.0%; passes 2.534/2.610/2.605 ms)
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
-  DD    800x600x8    DG4                              4.957 ms      201.755 frames/s (median of 3, spread 410.8%; passes 1.095/4.957/11.787 ms)
+  DD    800x600x8    DG4                             10.898 ms       91.762 frames/s (median of 3, spread 175.3%; passes 16.275/4.498/10.898 ms)
   SKIP: DG6: driver caps lack DDCAPS_CANBLTSYSMEM
   REPORT: 800x600x8 DG8 last frame (text report-only): 835 mismatching pixel(s) (not counted)
   REPORT: 800x600x8 DG8 last frame (text report-only): pixel 13,15: got a3 want 8a
@@ -494,13 +494,13 @@ DirectDraw mode 800x600x8
   REPORT: 800x600x8 DG8 last frame (text report-only): pixel 15,15: got a3 want 8a
   REPORT: 800x600x8 DG8 last frame (text report-only): pixel 16,15: got a3 want 8b
   REPORT: 800x600x8 DG8 last frame (text report-only): pixel 17,15: got a3 want 8b
-  DD    800x600x8    DG8                              0.710 ms     1408.713 frames/s (median of 3, spread 17.8%; passes 0.641/0.710/0.764 ms)
+  DD    800x600x8    DG8                              0.745 ms     1342.160 frames/s (median of 3, spread 6.3%; passes 0.724/0.771/0.745 ms)
 
 DirectDraw mode 800x600x16
-  MODE SET: 800x600x16 101.257 ms
+  MODE SET: 800x600x16 91.477 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       800x600x16, pitch 1600, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 16.529 ms, 60.50 Hz
+  REFRESH: 3 interval(s), median 16.534 ms, 60.48 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1050 KB, free 1050 KB
@@ -519,7 +519,7 @@ DirectDraw mode 800x600x16
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
-  DD    800x600x16   DG1                             20.978 ms       47.668 frames/s (median of 3, spread 3.2%; passes 20.978/21.451/20.771 ms)
+  DD    800x600x16   DG1                             19.475 ms       51.348 frames/s (median of 3, spread 3.5%; passes 19.098/19.475/19.770 ms)
   SKIP: DG2: driver caps lack DDCAPS_CANBLTSYSMEM
   SKIP: DG3: no video-memory sprite surface
   SKIP: DG4: palette fade is 8-bit only
@@ -542,13 +542,13 @@ DirectDraw mode 800x600x16
   REPORT: 800x600x16 DG8 last frame (text report-only): pixel 15,15: got ffff want 0d01
   REPORT: 800x600x16 DG8 last frame (text report-only): pixel 16,15: got ffff want 2d01
   REPORT: 800x600x16 DG8 last frame (text report-only): pixel 17,15: got ffff want 6d09
-  DD    800x600x16   DG8                              0.422 ms     2367.421 frames/s (median of 3, spread 15.1%; passes 0.465/0.422/0.399 ms)
+  DD    800x600x16   DG8                              0.463 ms     2161.558 frames/s (median of 3, spread 31.9%; passes 0.463/0.614/0.432 ms)
 
 DirectDraw mode 1024x768x8
-  MODE SET: 1024x768x8 129.534 ms
+  MODE SET: 1024x768x8 133.234 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       1024x768x8, pitch 1024, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 16.666 ms, 60.00 Hz
+  REFRESH: 3 interval(s), median 16.619 ms, 60.17 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1231 KB, free 1231 KB
@@ -569,16 +569,16 @@ DirectDraw mode 1024x768x8
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
-  DD    1024x768x8   DG1                             15.467 ms       64.653 frames/s (median of 3, spread 2.9%; passes 15.868/15.467/15.414 ms)
+  DD    1024x768x8   DG1                             15.040 ms       66.491 frames/s (median of 3, spread 3.7%; passes 14.956/15.523/15.040 ms)
   SKIP: DG2: driver caps lack DDCAPS_CANBLTSYSMEM
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
-  DD    1024x768x8   DG3                              4.707 ms      212.461 frames/s (median of 3, spread 0.3%; passes 4.721/4.707/4.706 ms)
+  DD    1024x768x8   DG3                              4.571 ms      218.772 frames/s (median of 3, spread 7.3%; passes 4.704/4.571/4.376 ms)
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
   REPORT: DG4 DAC pixels are report-only; port readback awaits leak review
-  DD    1024x768x8   DG4                             11.712 ms       85.380 frames/s (median of 3, spread 164.2%; passes 16.891/5.016/11.712 ms)
+  DD    1024x768x8   DG4                             12.021 ms       83.189 frames/s (median of 3, spread 159.2%; passes 17.329/5.260/12.021 ms)
   SKIP: DG6: driver caps lack DDCAPS_CANBLTSYSMEM
   REPORT: 1024x768x8 DG8 last frame (text report-only): 835 mismatching pixel(s) (not counted)
   REPORT: 1024x768x8 DG8 last frame (text report-only): pixel 13,15: got a3 want 8a
@@ -598,37 +598,37 @@ DirectDraw mode 1024x768x8
   REPORT: 1024x768x8 DG8 last frame (text report-only): pixel 15,15: got a3 want 8a
   REPORT: 1024x768x8 DG8 last frame (text report-only): pixel 16,15: got a3 want 8b
   REPORT: 1024x768x8 DG8 last frame (text report-only): pixel 17,15: got a3 want 8b
-  DD    1024x768x8   DG8                              0.759 ms     1316.976 frames/s (median of 3, spread 19.9%; passes 0.685/0.759/0.835 ms)
-  MODE SET: 320x200x8 53.622 ms
+  DD    1024x768x8   DG8                              0.795 ms     1257.302 frames/s (median of 3, spread 11.0%; passes 0.743/0.829/0.795 ms)
+  MODE SET: 320x200x8 39.098 ms
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
   PIXELS: DG1 last frame: exact match
-  DD    320x200x8    DG1                              1.417 ms      705.606 frames/s (median of 3, spread 100.2%; passes 294.236/1.408/1.417 ms)
+  DD    320x200x8    DG1                              1.300 ms      769.297 frames/s (median of 3, spread 100.5%; passes 300.596/1.300/1.287 ms)
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
   PIXELS: DG3 last frame: exact match
-  DD    320x200x8    DG3                              0.602 ms     1661.811 frames/s (median of 3, spread 4.0%; passes 0.624/0.599/0.602 ms)
+  DD    320x200x8    DG3                              0.593 ms     1685.282 frames/s (median of 3, spread 4.0%; passes 0.615/0.591/0.593 ms)
   SKIP: DG5 320x240x8 Mode X: driver did not enumerate 320x240x8 DDSCAPS_MODEX
-  MODE SET: 640x480x8 91.896 ms
+  MODE SET: 640x480x8 95.848 ms
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
   DG9: one hide/show activation cycle, then desktop/test mode switch
   DG9: surface loss seen; one Restore on the primary (including implicit back buffers)
   PIXELS: DG9 frame after Restore: exact match
-  DD    640x480x8    DG9                              0.065 ms    15297.179 frames/s (single sample, spread n/a)
+  DD    640x480x8    DG9                              0.064 ms    15699.737 frames/s (single sample, spread n/a)
   SWEEP: DirectDraw sweep 320x200x8 already covered by DG5
 
 DirectDraw mode sweep entry 2/24: 320x200x16
 
 DirectDraw mode 320x200x16
-  MODE SET: 320x200x16 66.787 ms
+  MODE SET: 320x200x16 65.889 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       320x200x16, pitch 1280, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 14.325 ms, 69.81 Hz
+  REFRESH: 3 interval(s), median 14.324 ms, 69.81 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1868 KB, free 1868 KB
@@ -647,10 +647,10 @@ DirectDraw mode 320x200x16
 DirectDraw mode sweep entry 3/24: 320x200x32
 
 DirectDraw mode 320x200x32
-  MODE SET: 320x200x32 55.178 ms
+  MODE SET: 320x200x32 50.902 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       320x200x32, pitch 2560, masks R ff0000 G 00ff00 B 0000ff
-  REFRESH: 3 interval(s), median 14.323 ms, 69.82 Hz
+  REFRESH: 3 interval(s), median 14.329 ms, 69.79 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1722 KB, free 1722 KB
@@ -669,10 +669,10 @@ DirectDraw mode 320x200x32
 DirectDraw mode sweep entry 4/24: 320x240x8
 
 DirectDraw mode 320x240x8
-  MODE SET: 320x240x8 83.282 ms
+  MODE SET: 320x240x8 99.117 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       320x240x8, pitch 640, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 16.812 ms, 59.48 Hz
+  REFRESH: 3 interval(s), median 16.861 ms, 59.31 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1930 KB, free 1930 KB
@@ -691,10 +691,10 @@ DirectDraw mode 320x240x8
 DirectDraw mode sweep entry 5/24: 320x240x16
 
 DirectDraw mode 320x240x16
-  MODE SET: 320x240x16 66.858 ms
+  MODE SET: 320x240x16 60.102 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       320x240x16, pitch 1280, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 16.817 ms, 59.46 Hz
+  REFRESH: 3 interval(s), median 16.862 ms, 59.31 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1845 KB, free 1845 KB
@@ -713,10 +713,10 @@ DirectDraw mode 320x240x16
 DirectDraw mode sweep entry 6/24: 320x240x32
 
 DirectDraw mode 320x240x32
-  MODE SET: 320x240x32 54.390 ms
+  MODE SET: 320x240x32 54.722 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       320x240x32, pitch 2560, masks R ff0000 G 00ff00 B 0000ff
-  REFRESH: 3 interval(s), median 16.865 ms, 59.29 Hz
+  REFRESH: 3 interval(s), median 16.816 ms, 59.47 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1675 KB, free 1675 KB
@@ -735,10 +735,10 @@ DirectDraw mode 320x240x32
 DirectDraw mode sweep entry 7/24: 400x300x8
 
 DirectDraw mode 400x300x8
-  MODE SET: 400x300x8 103.756 ms
+  MODE SET: 400x300x8 115.599 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       400x300x8, pitch 640, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 16.580 ms, 60.31 Hz
+  REFRESH: 3 interval(s), median 16.629 ms, 60.14 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1887 KB, free 1887 KB
@@ -760,10 +760,10 @@ DirectDraw mode 400x300x8
 DirectDraw mode sweep entry 8/24: 400x300x16
 
 DirectDraw mode 400x300x16
-  MODE SET: 400x300x16 67.141 ms
+  MODE SET: 400x300x16 61.909 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       400x300x16, pitch 1280, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 16.636 ms, 60.11 Hz
+  REFRESH: 3 interval(s), median 16.583 ms, 60.30 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1760 KB, free 1760 KB
@@ -785,10 +785,10 @@ DirectDraw mode 400x300x16
 DirectDraw mode sweep entry 9/24: 400x300x32
 
 DirectDraw mode 400x300x32
-  MODE SET: 400x300x32 61.639 ms
+  MODE SET: 400x300x32 62.099 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       400x300x32, pitch 2560, masks R ff0000 G 00ff00 B 0000ff
-  REFRESH: 3 interval(s), median 16.637 ms, 60.11 Hz
+  REFRESH: 3 interval(s), median 16.587 ms, 60.29 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1506 KB, free 1506 KB
@@ -808,10 +808,10 @@ DirectDraw mode 400x300x32
 DirectDraw mode sweep entry 10/24: 512x384x8
 
 DirectDraw mode 512x384x8
-  MODE SET: 512x384x8 108.708 ms
+  MODE SET: 512x384x8 124.581 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       512x384x8, pitch 640, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 13.314 ms, 75.11 Hz
+  REFRESH: 3 interval(s), median 13.312 ms, 75.12 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1813 KB, free 1813 KB
@@ -833,10 +833,10 @@ DirectDraw mode 512x384x8
 DirectDraw mode sweep entry 11/24: 512x384x16
 
 DirectDraw mode 512x384x16
-  MODE SET: 512x384x16 69.971 ms
+  MODE SET: 512x384x16 67.565 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       512x384x16, pitch 1280, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 13.558 ms, 73.76 Hz
+  REFRESH: 3 interval(s), median 13.559 ms, 73.75 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1609 KB, free 1609 KB
@@ -858,10 +858,10 @@ DirectDraw mode 512x384x16
 DirectDraw mode sweep entry 12/24: 512x384x32
 
 DirectDraw mode 512x384x32
-  MODE SET: 512x384x32 72.798 ms
+  MODE SET: 512x384x32 337.029 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       512x384x32, pitch 2560, masks R ff0000 G 00ff00 B 0000ff
-  REFRESH: 3 interval(s), median 13.364 ms, 74.83 Hz
+  REFRESH: 3 interval(s), median 13.312 ms, 75.12 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1207 KB, free 1207 KB
@@ -881,10 +881,10 @@ DirectDraw mode 512x384x32
 DirectDraw mode sweep entry 13/24: 640x400x8
 
 DirectDraw mode 640x400x8
-  MODE SET: 640x400x8 131.495 ms
+  MODE SET: 640x400x8 130.969 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       640x400x8, pitch 640, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 14.269 ms, 70.08 Hz
+  REFRESH: 3 interval(s), median 14.324 ms, 69.81 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1753 KB, free 1753 KB
@@ -906,10 +906,10 @@ DirectDraw mode 640x400x8
 DirectDraw mode sweep entry 14/24: 640x400x16
 
 DirectDraw mode 640x400x16
-  MODE SET: 640x400x16 87.439 ms
+  MODE SET: 640x400x16 79.261 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       640x400x16, pitch 1280, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 13.521 ms, 73.96 Hz
+  REFRESH: 3 interval(s), median 13.524 ms, 73.95 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1492 KB, free 1492 KB
@@ -931,7 +931,7 @@ DirectDraw mode 640x400x16
 DirectDraw mode sweep entry 15/24: 640x400x32
 
 DirectDraw mode 640x400x32
-  MODE SET: 640x400x32 79.206 ms
+  MODE SET: 640x400x32 84.810 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       640x400x32, pitch 2560, masks R ff0000 G 00ff00 B 0000ff
   REFRESH: 3 interval(s), median 13.523 ms, 73.95 Hz
@@ -956,10 +956,10 @@ DirectDraw mode 640x400x32
 DirectDraw mode sweep entry 17/24: 640x480x16
 
 DirectDraw mode 640x480x16
-  MODE SET: 640x480x16 114.662 ms
+  MODE SET: 640x480x16 109.572 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       640x480x16, pitch 1280, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 16.811 ms, 59.49 Hz
+  REFRESH: 3 interval(s), median 16.800 ms, 59.52 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 1393 KB, free 1393 KB
@@ -981,10 +981,10 @@ DirectDraw mode 640x480x16
 DirectDraw mode sweep entry 18/24: 640x480x32
 
 DirectDraw mode 640x480x32
-  MODE SET: 640x480x32 96.706 ms
+  MODE SET: 640x480x32 94.293 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       640x480x32, pitch 2560, masks R ff0000 G 00ff00 B 0000ff
-  REFRESH: 3 interval(s), median 16.701 ms, 59.88 Hz
+  REFRESH: 3 interval(s), median 16.754 ms, 59.69 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 770 KB, free 770 KB
@@ -1006,10 +1006,10 @@ DirectDraw mode 640x480x32
 DirectDraw mode sweep entry 21/24: 800x600x32
 
 DirectDraw mode 800x600x32
-  MODE SET: 800x600x32 111.309 ms
+  MODE SET: 800x600x32 114.844 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       800x600x32, pitch 3200, masks R ff0000 G 00ff00 B 0000ff
-  REFRESH: 3 interval(s), median 16.538 ms, 60.47 Hz
+  REFRESH: 3 interval(s), median 16.532 ms, 60.49 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 84 KB, free 84 KB
@@ -1029,10 +1029,10 @@ DirectDraw mode 800x600x32
 DirectDraw mode sweep entry 23/24: 1024x768x16
 
 DirectDraw mode 1024x768x16
-  MODE SET: 1024x768x16 157.734 ms
+  MODE SET: 1024x768x16 152.121 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       1024x768x16, pitch 2048, masks R 00f800 G 0007e0 B 00001f, 5-6-5
-  REFRESH: 3 interval(s), median 16.673 ms, 59.98 Hz
+  REFRESH: 3 interval(s), median 16.665 ms, 60.01 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 446 KB, free 446 KB
@@ -1052,10 +1052,10 @@ DirectDraw mode 1024x768x16
 DirectDraw mode sweep entry 24/24: 1280x1024x8
 
 DirectDraw mode 1280x1024x8
-  MODE SET: 1280x1024x8 149.052 ms
+  MODE SET: 1280x1024x8 160.061 ms
   REFRESH: driver frequency unavailable (0x80004001)
   Display mode                       1280x1024x8, pitch 1280, masks R 000000 G 000000 B 000000, 8-bit palette
-  REFRESH: 3 interval(s), median 16.637 ms, 60.11 Hz
+  REFRESH: 3 interval(s), median 16.586 ms, 60.29 Hz
   SCANLINE: not available in this sample (0x80004001)
   VBLANK: GetVerticalBlankStatus reports in active display (one sample)
   MEMORY: total 713 KB, free 713 KB
@@ -1075,25 +1075,25 @@ DirectDraw mode 1280x1024x8
   PIXELS: Flip frame pixels: exact match
 
 DirectDraw detail tests 640x480x8 (median of 3 for repeatable steps)
-  MODE SET: 640x480x8 58.222 ms
+  MODE SET: 640x480x8 99.631 ms
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 0.9 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
+  PRIMARY LOCK: write 0.9 MB/s, read 6.0 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 50.0 MB/s, read 6.2 MB/s (this pass; the median follows in the result lines)
+  PRIMARY LOCK: write 53.2 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 49.6 MB/s, read 6.2 MB/s (this pass; the median follows in the result lines)
-  DD    640x480x8    primary Lock CPU write           6.193 ms      161.481 ops/s (median of 3, spread 99.1%; passes 350.596/6.139/6.193 ms)
-  DD    640x480x8    primary Lock CPU read           49.326 ms       20.273 ops/s (median of 3, spread 1.4%; passes 49.982/49.293/49.326 ms)
+  PRIMARY LOCK: write 52.1 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
+  DD    640x480x8    primary Lock CPU write           5.894 ms      169.654 ops/s (median of 3, spread 100.3%; passes 356.792/5.779/5.894 ms)
+  DD    640x480x8    primary Lock CPU read           50.354 ms       19.860 ops/s (median of 3, spread 1.4%; passes 50.872/50.166/50.354 ms)
   PIXELS: D1 last frame: exact match
   PIXELS: D1 last frame: exact match
   PIXELS: D1 last frame: exact match
-  DD    640x480x8    D1 tile fill                     4.879 ms      204.979 ops/s (median of 3, spread 6.2%; passes 4.879/4.904/4.618 ms)
+  DD    640x480x8    D1 tile fill                     4.865 ms      205.543 ops/s (median of 3, spread 5.6%; passes 4.879/4.620/4.865 ms)
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
@@ -1109,19 +1109,19 @@ DirectDraw detail tests 640x480x8 (median of 3 for repeatable steps)
   PIXELS: D2 stretch pixels: exact match
   REPORT: D2 640x480 has a non-integer sampling ratio; differences are not counted
   PIXELS: D2 stretch pixels: match (report-only test)
-  DD    640x480x8    D2 stretch 64x64                 5.184 ms      192.884 ops/s (median of 3, spread 5.9%; passes 5.296/5.184/4.995 ms)
-  DD    640x480x8    D2 stretch 128x128              16.864 ms       59.297 ops/s (median of 3, spread 3.9%; passes 17.257/16.593/16.864 ms)
-  DD    640x480x8    D2 stretch 256x256               2.070 ms      483.069 ops/s (median of 3, spread 0.8%; passes 2.072/2.070/2.056 ms)
-  DD    640x480x8    D2 stretch 640x480              51.943 ms       19.252 ops/s (median of 3, spread 0.7%; passes 51.954/51.579/51.943 ms)
+  DD    640x480x8    D2 stretch 64x64                 5.288 ms      189.123 ops/s (median of 3, spread 5.9%; passes 5.315/5.288/5.018 ms)
+  DD    640x480x8    D2 stretch 128x128              16.537 ms       60.469 ops/s (median of 3, spread 1.7%; passes 16.392/16.537/16.672 ms)
+  DD    640x480x8    D2 stretch 256x256               2.077 ms      481.509 ops/s (median of 3, spread 0.5%; passes 2.069/2.077/2.080 ms)
+  DD    640x480x8    D2 stretch 640x480              51.633 ms       19.368 ops/s (median of 3, spread 0.7%; passes 51.467/51.831/51.633 ms)
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
-  DD    640x480x8    D3 vsync COLORFILL               9.448 ms      105.844 ops/s (median of 3, spread 37.3%; passes 13.514/8.812/9.448 ms)
+  DD    640x480x8    D3 vsync COLORFILL              10.454 ms       95.661 ops/s (median of 3, spread 85.9%; passes 10.454/13.555/6.411 ms)
   SKIP: D4: driver caps lack DDCAPS_CANBLTSYSMEM
   PIXELS: palette SetEntries/GetEntries exact RGB match
   D5: primary lPitch 640, row bytes 640, masks R 000000 G 000000 B 000000
   PIXELS: D5 all 480 line markers agree with GDI GetPixel
-  D5: GDI verification took 10.936 ms (outside marker-write timing)
+  D5: GDI verification took 10.510 ms (outside marker-write timing)
   DD    640x480x8    D5 marker write                  0.106 ms     9395.118 ops/s (single sample, spread n/a)
   SP primary                         video memory
   SP back buffer                     video memory
@@ -1135,10 +1135,10 @@ DirectDraw detail tests 640x480x8 (median of 3 for repeatable steps)
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
   PIXELS: two-back-buffer Flip frame: exact match
-  DD    640x480x8    Flip two back buffers            6.137 ms      162.958 ops/s (median of 3, spread 3.5%; passes 6.300/6.137/6.080 ms)
+  DD    640x480x8    Flip two back buffers            5.815 ms      171.978 ops/s (median of 3, spread 5.4%; passes 5.815/5.800/6.132 ms)
 
 DirectDraw detail tests 800x600x8 (median of 3 for repeatable steps)
-  MODE SET: 800x600x8 75.262 ms
+  MODE SET: 800x600x8 115.879 ms
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
@@ -1147,16 +1147,16 @@ DirectDraw detail tests 800x600x8 (median of 3 for repeatable steps)
   PRIMARY LOCK: write 1.4 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 47.9 MB/s, read 6.2 MB/s (this pass; the median follows in the result lines)
+  PRIMARY LOCK: write 50.5 MB/s, read 6.0 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 48.3 MB/s, read 6.2 MB/s (this pass; the median follows in the result lines)
-  DD    800x600x8    primary Lock CPU write          10.023 ms       99.773 ops/s (median of 3, spread 97.9%; passes 343.812/10.023/9.939 ms)
-  DD    800x600x8    primary Lock CPU read           77.522 ms       12.900 ops/s (median of 3, spread 1.3%; passes 78.374/77.522/77.375 ms)
+  PRIMARY LOCK: write 47.2 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
+  DD    800x600x8    primary Lock CPU write          10.170 ms       98.326 ops/s (median of 3, spread 104.0%; passes 351.457/9.512/10.170 ms)
+  DD    800x600x8    primary Lock CPU read           78.797 ms       12.691 ops/s (median of 3, spread 3.1%; passes 78.797/80.621/78.126 ms)
   PIXELS: D1 last frame: exact match
   PIXELS: D1 last frame: exact match
   PIXELS: D1 last frame: exact match
-  DD    800x600x8    D1 tile fill                     7.902 ms      126.544 ops/s (median of 3, spread 0.3%; passes 7.902/7.888/7.911 ms)
+  DD    800x600x8    D1 tile fill                     7.894 ms      126.678 ops/s (median of 3, spread 2.7%; passes 7.864/8.084/7.894 ms)
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
@@ -1187,20 +1187,20 @@ DirectDraw detail tests 800x600x8 (median of 3 for repeatable steps)
   REPORT: 800x600x8 D2 stretch pixels: pixel 2,37: got 54 want 00
   REPORT: 800x600x8 D2 stretch pixels: pixel 3,37: got 54 want 00
   REPORT: 800x600x8 D2 stretch pixels: pixel 4,37: got 54 want 00
-  DD    800x600x8    D2 stretch 64x64                 6.094 ms      164.101 ops/s (median of 3, spread 2.4%; passes 6.094/6.229/6.079 ms)
-  DD    800x600x8    D2 stretch 128x128              17.636 ms       56.702 ops/s (median of 3, spread 2.7%; passes 17.572/18.065/17.636 ms)
-  DD    800x600x8    D2 stretch 256x256               3.003 ms      333.011 ops/s (median of 3, spread 2.2%; passes 2.952/3.018/3.003 ms)
-  DD    800x600x8    D2 stretch 800x600              55.045 ms       18.167 ops/s (median of 3, spread 0.2%; passes 54.995/55.116/55.045 ms)
+  DD    800x600x8    D2 stretch 64x64                 6.224 ms      160.676 ops/s (median of 3, spread 0.5%; passes 6.245/6.224/6.213 ms)
+  DD    800x600x8    D2 stretch 128x128              18.083 ms       55.301 ops/s (median of 3, spread 0.4%; passes 18.083/18.126/18.059 ms)
+  DD    800x600x8    D2 stretch 256x256               3.001 ms      333.197 ops/s (median of 3, spread 6.9%; passes 2.808/3.001/3.002 ms)
+  DD    800x600x8    D2 stretch 800x600              56.813 ms       17.602 ops/s (median of 3, spread 2.3%; passes 55.650/56.813/56.951 ms)
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
-  DD    800x600x8    D3 vsync COLORFILL              16.641 ms       60.092 ops/s (median of 3, spread 214.8%; passes 17.332/5.355/16.641 ms)
+  DD    800x600x8    D3 vsync COLORFILL              12.509 ms       79.940 ops/s (median of 3, spread 201.9%; passes 12.509/14.853/4.372 ms)
   SKIP: D4: driver caps lack DDCAPS_CANBLTSYSMEM
   PIXELS: palette SetEntries/GetEntries exact RGB match
   D5: primary lPitch 800, row bytes 800, masks R 000000 G 000000 B 000000
   PIXELS: D5 all 600 line markers agree with GDI GetPixel
-  D5: GDI verification took 12.623 ms (outside marker-write timing)
-  DD    800x600x8    D5 marker write                  0.132 ms     7551.772 ops/s (single sample, spread n/a)
+  D5: GDI verification took 13.335 ms (outside marker-write timing)
+  DD    800x600x8    D5 marker write                  0.128 ms     7798.562 ops/s (single sample, spread n/a)
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
@@ -1213,36 +1213,36 @@ DirectDraw detail tests 800x600x8 (median of 3 for repeatable steps)
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
   PIXELS: two-back-buffer Flip frame: exact match
-  DD    800x600x8    Flip two back buffers            9.535 ms      104.877 ops/s (median of 3, spread 0.4%; passes 9.547/9.535/9.513 ms)
+  DD    800x600x8    Flip two back buffers            9.768 ms      102.375 ops/s (median of 3, spread 5.4%; passes 9.834/9.768/9.325 ms)
 
 DirectDraw detail tests 800x600x16 (median of 3 for repeatable steps)
-  MODE SET: 800x600x16 93.643 ms
+  MODE SET: 800x600x16 90.348 ms
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
   SKIP: video-memory offscreen surface unavailable
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 2.7 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
+  PRIMARY LOCK: write 2.6 MB/s, read 5.9 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 46.2 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
+  PRIMARY LOCK: write 47.9 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 46.4 MB/s, read 6.1 MB/s (this pass; the median follows in the result lines)
-  DD    800x600x16   primary Lock CPU write          20.802 ms       48.073 ops/s (median of 3, spread 94.8%; passes 361.072/20.802/20.693 ms)
-  DD    800x600x16   primary Lock CPU read          156.950 ms        6.371 ops/s (median of 3, spread 0.9%; passes 158.341/156.902/156.950 ms)
+  PRIMARY LOCK: write 47.4 MB/s, read 5.9 MB/s (this pass; the median follows in the result lines)
+  DD    800x600x16   primary Lock CPU write          20.263 ms       49.352 ops/s (median of 3, spread 95.5%; passes 367.809/20.062/20.263 ms)
+  DD    800x600x16   primary Lock CPU read          162.420 ms        6.157 ops/s (median of 3, spread 3.5%; passes 163.615/157.972/162.420 ms)
   SKIP: D1: no video-memory tile surface
   SKIP: D2: no video-memory stretch source
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
-  DD    800x600x16   D3 vsync COLORFILL               9.921 ms      100.792 ops/s (median of 3, spread 48.2%; passes 18.920/9.856/9.921 ms)
+  DD    800x600x16   D3 vsync COLORFILL              15.347 ms       65.158 ops/s (median of 3, spread 202.1%; passes 5.410/15.347/18.808 ms)
   SKIP: D4: driver caps lack DDCAPS_CANBLTSYSMEM
   D5: primary lPitch 1600, row bytes 1600, masks R 00f800 G 0007e0 B 00001f
   PIXELS: D5 all 600 line markers agree with GDI GetPixel
-  D5: GDI verification took 19.543 ms (outside marker-write timing)
-  DD    800x600x16   D5 marker write                  0.371 ms     2693.409 ops/s (single sample, spread n/a)
+  D5: GDI verification took 12.755 ms (outside marker-write timing)
+  DD    800x600x16   D5 marker write                  0.372 ms     2687.342 ops/s (single sample, spread n/a)
   SP primary                         system memory
   SP back buffer                     system memory
   PLACEMENT: back buffer system memory
@@ -1255,10 +1255,10 @@ DirectDraw detail tests 800x600x16 (median of 3 for repeatable steps)
   SP back buffer                     system memory
   PLACEMENT: back buffer system memory
   PIXELS: two-back-buffer Flip frame: exact match
-  DD    800x600x16   Flip two back buffers           72.468 ms       13.799 ops/s (median of 3, spread 1.8%; passes 72.821/71.506/72.468 ms)
+  DD    800x600x16   Flip two back buffers           72.671 ms       13.761 ops/s (median of 3, spread 2.9%; passes 72.671/71.809/73.944 ms)
 
 DirectDraw detail tests 1024x768x8 (median of 3 for repeatable steps)
-  MODE SET: 1024x768x8 135.451 ms
+  MODE SET: 1024x768x8 138.909 ms
   SP primary                         video memory
   SP back buffer                     video memory
   PLACEMENT: back buffer video memory
@@ -1267,16 +1267,16 @@ DirectDraw detail tests 1024x768x8 (median of 3 for repeatable steps)
   PRIMARY LOCK: write 2.2 MB/s, read 5.9 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 48.1 MB/s, read 5.9 MB/s (this pass; the median follows in the result lines)
+  PRIMARY LOCK: write 48.6 MB/s, read 5.8 MB/s (this pass; the median follows in the result lines)
   PIXELS: primary Lock CPU write readback: exact match
   PIXELS: primary Lock CPU read pixels: exact match
-  PRIMARY LOCK: write 48.1 MB/s, read 5.9 MB/s (this pass; the median follows in the result lines)
-  DD    1024x768x8   primary Lock CPU write          16.353 ms       61.151 ops/s (median of 3, spread 95.5%; passes 355.142/16.353/16.334 ms)
-  DD    1024x768x8   primary Lock CPU read          132.832 ms        7.528 ops/s (median of 3, spread 1.5%; passes 134.371/132.356/132.832 ms)
+  PRIMARY LOCK: write 48.6 MB/s, read 5.8 MB/s (this pass; the median follows in the result lines)
+  DD    1024x768x8   primary Lock CPU write          16.198 ms       61.736 ops/s (median of 3, spread 95.6%; passes 355.846/16.176/16.198 ms)
+  DD    1024x768x8   primary Lock CPU read          134.617 ms        7.428 ops/s (median of 3, spread 1.6%; passes 132.528/134.640/134.617 ms)
   PIXELS: D1 last frame: exact match
   PIXELS: D1 last frame: exact match
   PIXELS: D1 last frame: exact match
-  DD    1024x768x8   D1 tile fill                    14.283 ms       70.014 ops/s (median of 3, spread 0.6%; passes 14.363/14.275/14.283 ms)
+  DD    1024x768x8   D1 tile fill                    14.367 ms       69.606 ops/s (median of 3, spread 1.3%; passes 14.554/14.367/14.367 ms)
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
@@ -1289,20 +1289,20 @@ DirectDraw detail tests 1024x768x8 (median of 3 for repeatable steps)
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
   PIXELS: D2 stretch pixels: exact match
-  DD    1024x768x8   D2 stretch 64x64                 8.277 ms      120.816 ops/s (median of 3, spread 7.8%; passes 7.897/8.528/8.277 ms)
-  DD    1024x768x8   D2 stretch 128x128              20.108 ms       49.730 ops/s (median of 3, spread 4.8%; passes 20.108/20.279/19.348 ms)
-  DD    1024x768x8   D2 stretch 256x256               5.178 ms      193.134 ops/s (median of 3, spread 7.9%; passes 4.806/5.178/5.184 ms)
-  DD    1024x768x8   D2 stretch 1024x768             61.297 ms       16.314 ops/s (median of 3, spread 3.5%; passes 61.205/61.297/63.405 ms)
+  DD    1024x768x8   D2 stretch 64x64                 8.245 ms      121.283 ops/s (median of 3, spread 3.6%; passes 8.254/7.966/8.245 ms)
+  DD    1024x768x8   D2 stretch 128x128              19.861 ms       50.349 ops/s (median of 3, spread 1.9%; passes 19.861/19.773/20.164 ms)
+  DD    1024x768x8   D2 stretch 256x256               5.173 ms      193.321 ops/s (median of 3, spread 7.8%; passes 5.173/4.805/5.179 ms)
+  DD    1024x768x8   D2 stretch 1024x768             61.577 ms       16.240 ops/s (median of 3, spread 0.3%; passes 61.624/61.427/61.577 ms)
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
   PIXELS: D3 fill pixels: exact match
-  DD    1024x768x8   D3 vsync COLORFILL              14.758 ms       67.760 ops/s (median of 3, spread 52.5%; passes 10.526/14.758/16.821 ms)
+  DD    1024x768x8   D3 vsync COLORFILL              13.640 ms       73.314 ops/s (median of 3, spread 81.2%; passes 14.648/13.640/7.823 ms)
   SKIP: D4: driver caps lack DDCAPS_CANBLTSYSMEM
   PIXELS: palette SetEntries/GetEntries exact RGB match
   D5: primary lPitch 1024, row bytes 1024, masks R 000000 G 000000 B 000000
   PIXELS: D5 all 768 line markers agree with GDI GetPixel
-  D5: GDI verification took 12.584 ms (outside marker-write timing)
-  DD    1024x768x8   D5 marker write                  0.162 ms     6182.280 ops/s (single sample, spread n/a)
+  D5: GDI verification took 14.091 ms (outside marker-write timing)
+  DD    1024x768x8   D5 marker write                  0.158 ms     6313.122 ops/s (single sample, spread n/a)
   SP primary                         system memory
   SP back buffer                     system memory
   PLACEMENT: back buffer system memory
@@ -1315,10 +1315,10 @@ DirectDraw detail tests 1024x768x8 (median of 3 for repeatable steps)
   SP back buffer                     system memory
   PLACEMENT: back buffer system memory
   PIXELS: two-back-buffer Flip frame: exact match
-  DD    1024x768x8   Flip two back buffers           36.573 ms       27.343 ops/s (median of 3, spread 6.6%; passes 37.373/36.573/35.018 ms)
+  DD    1024x768x8   Flip two back buffers           36.259 ms       27.579 ops/s (median of 3, spread 6.4%; passes 38.191/36.259/35.783 ms)
 
 GDI mode sweep entry 4/9: 1280x1024x8 refresh 0
-  MODE SET: GDI 1280x1024x8 refresh 0, 89.768 ms, result 0
+  MODE SET: GDI 1280x1024x8 refresh 0, 123.904 ms, result 0
 
 GDI function check 1280x1024x8 (one call per step)
   COLORRES     18 bits (6 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -1357,7 +1357,7 @@ GDI function check 1280x1024x8 (one call per step)
   PIXELS: GetDIBits pixels: exact match
 
 GDI mode sweep entry 5/9: 640x480x16 refresh 0
-  MODE SET: GDI 640x480x16 refresh 0, 79.050 ms, result 0
+  MODE SET: GDI 640x480x16 refresh 0, 68.073 ms, result 0
 
 GDI function check 640x480x16 (one call per step)
   COLORRES     0 bits (0 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -1397,7 +1397,7 @@ GDI function check 640x480x16 (one call per step)
   SKIP: GDI palette animation: not an 8-bit mode
 
 GDI mode sweep entry 7/9: 1024x768x16 refresh 0
-  MODE SET: GDI 1024x768x16 refresh 0, 106.390 ms, result 0
+  MODE SET: GDI 1024x768x16 refresh 0, 88.648 ms, result 0
 
 GDI function check 1024x768x16 (one call per step)
   COLORRES     0 bits (0 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -1437,7 +1437,7 @@ GDI function check 1024x768x16 (one call per step)
   SKIP: GDI palette animation: not an 8-bit mode
 
 GDI mode sweep entry 8/9: 640x480x32 refresh 0
-  MODE SET: GDI 640x480x32 refresh 0, 100.194 ms, result 0
+  MODE SET: GDI 640x480x32 refresh 0, 140.938 ms, result 0
 
 GDI function check 640x480x32 (one call per step)
   COLORRES     0 bits (0 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -1487,7 +1487,7 @@ GDI function check 640x480x32 (one call per step)
   SKIP: GDI palette animation: not an 8-bit mode
 
 GDI mode sweep entry 9/9: 800x600x32 refresh 0
-  MODE SET: GDI 800x600x32 refresh 0, 109.391 ms, result 0
+  MODE SET: GDI 800x600x32 refresh 0, 99.485 ms, result 0
 
 GDI function check 800x600x32 (one call per step)
   COLORRES     0 bits (0 per colour; 18 = a 6-bit DAC, meaningful in 8-bit modes)
@@ -1535,7 +1535,7 @@ GDI function check 800x600x32 (one call per step)
   PIXELS: StretchDIBits: exact match
   PIXELS: GetDIBits pixels: exact match
   SKIP: GDI palette animation: not an 8-bit mode
-  MODE SET: GDI 640x480x8 refresh 0, 115.957 ms, result 0
+  MODE SET: GDI 640x480x8 refresh 0, 160.837 ms, result 0
 
 GDI detail tests 640x480x8 (median of 3 calls per step)
   PIXELS: G1 mem->screen 1x1: exact match
@@ -1644,40 +1644,40 @@ GDI detail tests 640x480x8 (median of 3 calls per step)
   PIXELS: G7 screen-to-memory pixels: exact match
   PIXELS: G7 copy round trip: exact match
   PIXELS: 8x8 pattern brush: exact match
-  GDI   640x480x8    G1 mem->screen 1x1               0.262 ms     3812.077 ops/s (median of 3, spread 10.9%; passes 0.237/0.263/0.262 ms)
-  GDI   640x480x8    G1 screen->screen 1x1            0.115 ms     8709.343 ops/s (median of 3, spread 100.5%; passes 1.268/0.105/0.115 ms)
-  GDI   640x480x8    G1 mem->screen 2x2               0.230 ms     4354.672 ops/s (median of 3, spread 75.6%; passes 0.132/0.230/0.232 ms)
-  GDI   640x480x8    G1 screen->screen 2x2            0.105 ms     9545.440 ops/s (median of 3, spread 3.2%; passes 0.104/0.107/0.105 ms)
-  GDI   640x480x8    G1 mem->screen 4x4               0.132 ms     7599.873 ops/s (median of 3, spread 13.7%; passes 0.122/0.139/0.132 ms)
-  GDI   640x480x8    G1 screen->screen 4x4            0.102 ms     9780.164 ops/s (median of 3, spread 4.0%; passes 0.101/0.106/0.102 ms)
-  GDI   640x480x8    G1 mem->screen 8x8               0.135 ms     7411.056 ops/s (median of 3, spread 2.5%; passes 0.135/0.135/0.132 ms)
-  GDI   640x480x8    G1 screen->screen 8x8            0.106 ms     9469.683 ops/s (median of 3, spread 6.6%; passes 0.106/0.107/0.101 ms)
-  GDI   640x480x8    G1 mem->screen 16x16             0.140 ms     7144.790 ops/s (median of 3, spread 3.6%; passes 0.140/0.138/0.143 ms)
-  GDI   640x480x8    G1 screen->screen 16x16          0.106 ms     9395.118 ops/s (median of 3, spread 4.0%; passes 0.106/0.108/0.104 ms)
-  GDI   640x480x8    G1 mem->screen 32x32             0.149 ms     6703.258 ops/s (median of 3, spread 6.7%; passes 0.144/0.149/0.154 ms)
-  GDI   640x480x8    G1 screen->screen 32x32          0.105 ms     9545.440 ops/s (median of 3, spread 4.7%; passes 0.105/0.109/0.104 ms)
-  GDI   640x480x8    G1 mem->screen 64x64             0.203 ms     4930.496 ops/s (median of 3, spread 8.1%; passes 0.192/0.208/0.203 ms)
-  GDI   640x480x8    G1 screen->screen 64x64          0.127 ms     7849.868 ops/s (median of 3, spread 3.9%; passes 0.127/0.130/0.125 ms)
-  GDI   640x480x8    G1 mem->screen 128x128           0.421 ms     2376.853 ops/s (median of 3, spread 6.8%; passes 0.399/0.427/0.421 ms)
-  GDI   640x480x8    G1 screen->screen 128x128        0.275 ms     3637.744 ops/s (median of 3, spread 1.5%; passes 0.274/0.278/0.275 ms)
-  GDI   640x480x8    G1 mem->screen 256x256           1.346 ms      742.951 ops/s (median of 3, spread 5.5%; passes 1.346/1.416/1.338 ms)
-  GDI   640x480x8    G1 screen->screen 256x256        0.832 ms     1201.591 ops/s (median of 3, spread 0.7%; passes 0.832/0.834/0.828 ms)
-  GDI   640x480x8    G1 mem->screen 640x480           6.277 ms      159.324 ops/s (median of 3, spread 8.3%; passes 6.159/6.708/6.277 ms)
-  GDI   640x480x8    G1 screen->screen 640x480        3.321 ms      301.080 ops/s (median of 3, spread 4.6%; passes 3.321/3.324/3.179 ms)
-  GDI   640x480x8    G2 PatBlt 64x64                  0.111 ms     9039.242 ops/s (median of 3, spread 6.0%; passes 0.111/0.115/0.108 ms)
-  GDI   640x480x8    G2 BitBlt 64x64                  0.190 ms     5256.300 ops/s (median of 3, spread 4.4%; passes 0.186/0.194/0.190 ms)
-  GDI   640x480x8    G2 PatBlt 256x256                0.373 ms     2681.303 ops/s (median of 3, spread 0.9%; passes 0.373/0.375/0.371 ms)
-  GDI   640x480x8    G2 BitBlt 256x256                1.302 ms      767.812 ops/s (median of 3, spread 5.4%; passes 1.302/1.363/1.290 ms)
-  GDI   640x480x8    G2 PatBlt 640x480                1.464 ms      682.988 ops/s (median of 3, spread 18.4%; passes 1.479/1.464/1.247 ms)
-  GDI   640x480x8    G2 BitBlt 640x480                6.342 ms      157.682 ops/s (median of 3, spread 7.6%; passes 6.342/6.525/6.054 ms)
-  GDI   640x480x8    G3 SetPixel new colour           0.092 ms    10847.091 ops/s (median of 3, spread 9.6%; passes 0.092/0.094/0.085 ms)
-  GDI   640x480x8    G4 Rectangle new brush           0.220 ms     4536.806 ops/s (median of 3, spread 4.1%; passes 0.218/0.227/0.220 ms)
-  GDI   640x480x8    G4 FillRect new brush            0.178 ms     5628.208 ops/s (median of 3, spread 65.9%; passes 0.178/0.178/0.520 ms)
-  GDI   640x480x8    G5 filled ellipse                1.262 ms      792.284 ops/s (median of 3, spread 8.7%; passes 1.198/1.262/1.307 ms)
-  GDI   640x480x8    G6 random line new pen           0.093 ms    10749.369 ops/s (median of 3, spread 6.1%; passes 0.091/0.097/0.093 ms)
-  GDI   640x480x8    G7 copy round trip               6.544 ms      152.815 ops/s (median of 3, spread 7.9%; passes 6.544/6.930/6.393 ms)
-  GDI   640x480x8    8x8 pattern brush                1.457 ms      686.130 ops/s (median of 3, spread 9.2%; passes 1.473/1.348/1.457 ms)
-  MODE SET: GDI 800x600x8 refresh 0, 69.290 ms, result 0
+  GDI   640x480x8    G1 mem->screen 1x1               0.243 ms     4114.414 ops/s (median of 3, spread 15.2%; passes 0.249/0.215/0.243 ms)
+  GDI   640x480x8    G1 screen->screen 1x1            0.110 ms     9108.244 ops/s (median of 3, spread 59.8%; passes 0.258/0.107/0.110 ms)
+  GDI   640x480x8    G1 mem->screen 2x2               0.210 ms     4772.720 ops/s (median of 3, spread 67.3%; passes 0.210/0.132/0.228 ms)
+  GDI   640x480x8    G1 screen->screen 2x2            0.105 ms     9545.440 ops/s (median of 3, spread 9.2%; passes 0.098/0.105/0.107 ms)
+  GDI   640x480x8    G1 mem->screen 4x4               0.126 ms     7954.533 ops/s (median of 3, spread 16.5%; passes 0.114/0.126/0.134 ms)
+  GDI   640x480x8    G1 screen->screen 4x4            0.106 ms     9469.683 ops/s (median of 3, spread 9.1%; passes 0.099/0.106/0.108 ms)
+  GDI   640x480x8    G1 mem->screen 8x8               0.127 ms     7901.854 ops/s (median of 3, spread 15.5%; passes 0.114/0.127/0.132 ms)
+  GDI   640x480x8    G1 screen->screen 8x8            0.104 ms     9622.419 ops/s (median of 3, spread 9.7%; passes 0.099/0.104/0.109 ms)
+  GDI   640x480x8    G1 mem->screen 16x16             0.131 ms     7648.590 ops/s (median of 3, spread 18.4%; passes 0.114/0.131/0.136 ms)
+  GDI   640x480x8    G1 screen->screen 16x16          0.104 ms     9622.419 ops/s (median of 3, spread 9.0%; passes 0.099/0.104/0.108 ms)
+  GDI   640x480x8    G1 mem->screen 32x32             0.146 ms     6857.356 ops/s (median of 3, spread 20.7%; passes 0.128/0.146/0.157 ms)
+  GDI   640x480x8    G1 screen->screen 32x32          0.105 ms     9545.440 ops/s (median of 3, spread 11.4%; passes 0.098/0.105/0.110 ms)
+  GDI   640x480x8    G1 mem->screen 64x64             0.196 ms     5099.060 ops/s (median of 3, spread 12.0%; passes 0.175/0.196/0.196 ms)
+  GDI   640x480x8    G1 screen->screen 64x64          0.130 ms     7697.935 ops/s (median of 3, spread 4.7%; passes 0.125/0.130/0.131 ms)
+  GDI   640x480x8    G1 mem->screen 128x128           0.406 ms     2465.248 ops/s (median of 3, spread 2.6%; passes 0.405/0.416/0.406 ms)
+  GDI   640x480x8    G1 screen->screen 128x128        0.281 ms     3561.731 ops/s (median of 3, spread 15.0%; passes 0.245/0.282/0.281 ms)
+  GDI   640x480x8    G1 mem->screen 256x256           1.375 ms      727.105 ops/s (median of 3, spread 9.4%; passes 1.499/1.375/1.360 ms)
+  GDI   640x480x8    G1 screen->screen 256x256        0.840 ms     1190.798 ops/s (median of 3, spread 1.6%; passes 0.826/0.840/0.840 ms)
+  GDI   640x480x8    G1 mem->screen 640x480           6.184 ms      161.699 ops/s (median of 3, spread 10.5%; passes 5.991/6.670/6.184 ms)
+  GDI   640x480x8    G1 screen->screen 640x480        3.310 ms      302.147 ops/s (median of 3, spread 7.7%; passes 3.310/3.082/3.319 ms)
+  GDI   640x480x8    G2 PatBlt 64x64                  0.105 ms     9545.440 ops/s (median of 3, spread 6.4%; passes 0.101/0.108/0.105 ms)
+  GDI   640x480x8    G2 BitBlt 64x64                  0.185 ms     5399.005 ops/s (median of 3, spread 12.4%; passes 0.173/0.185/0.195 ms)
+  GDI   640x480x8    G2 PatBlt 256x256                0.370 ms     2705.624 ops/s (median of 3, spread 1.3%; passes 0.369/0.374/0.370 ms)
+  GDI   640x480x8    G2 BitBlt 256x256                1.350 ms      740.646 ops/s (median of 3, spread 4.4%; passes 1.309/1.350/1.367 ms)
+  GDI   640x480x8    G2 PatBlt 640x480                1.456 ms      686.920 ops/s (median of 3, spread 0.9%; passes 1.449/1.462/1.456 ms)
+  GDI   640x480x8    G2 BitBlt 640x480                6.216 ms      160.871 ops/s (median of 3, spread 14.0%; passes 5.788/6.659/6.216 ms)
+  GDI   640x480x8    G3 SetPixel new colour           0.086 ms    11584.272 ops/s (median of 3, spread 6.1%; passes 0.086/0.082/0.087 ms)
+  GDI   640x480x8    G4 Rectangle new brush           0.213 ms     4697.559 ops/s (median of 3, spread 1.2%; passes 0.213/0.214/0.211 ms)
+  GDI   640x480x8    G4 FillRect new brush            0.173 ms     5792.136 ops/s (median of 3, spread 3.8%; passes 0.173/0.178/0.171 ms)
+  GDI   640x480x8    G5 filled ellipse                1.159 ms      862.748 ops/s (median of 3, spread 0.9%; passes 1.157/1.159/1.167 ms)
+  GDI   640x480x8    G6 random line new pen           0.087 ms    11472.885 ops/s (median of 3, spread 23.4%; passes 0.087/0.084/0.108 ms)
+  GDI   640x480x8    G7 copy round trip               6.582 ms      151.939 ops/s (median of 3, spread 2.8%; passes 6.582/6.691/6.508 ms)
+  GDI   640x480x8    8x8 pattern brush                1.455 ms      687.316 ops/s (median of 3, spread 3.3%; passes 1.459/1.455/1.412 ms)
+  MODE SET: GDI 800x600x8 refresh 0, 85.092 ms, result 0
 
 GDI detail tests 800x600x8 (median of 3 calls per step)
   PIXELS: G1 mem->screen 1x1: exact match
@@ -1786,40 +1786,40 @@ GDI detail tests 800x600x8 (median of 3 calls per step)
   PIXELS: G7 screen-to-memory pixels: exact match
   PIXELS: G7 copy round trip: exact match
   PIXELS: 8x8 pattern brush: exact match
-  GDI   800x600x8    G1 mem->screen 1x1               0.237 ms     4216.184 ops/s (median of 3, spread 18.0%; passes 0.237/0.248/0.209 ms)
-  GDI   800x600x8    G1 screen->screen 1x1            0.116 ms     8646.232 ops/s (median of 3, spread 2.2%; passes 0.116/0.116/0.114 ms)
-  GDI   800x600x8    G1 mem->screen 2x2               0.142 ms     7018.706 ops/s (median of 3, spread 7.8%; passes 0.153/0.141/0.142 ms)
-  GDI   800x600x8    G1 screen->screen 2x2            0.115 ms     8709.343 ops/s (median of 3, spread 4.3%; passes 0.118/0.115/0.113 ms)
-  GDI   800x600x8    G1 mem->screen 4x4               0.143 ms     6977.661 ops/s (median of 3, spread 6.3%; passes 0.150/0.141/0.143 ms)
-  GDI   800x600x8    G1 screen->screen 4x4            0.115 ms     8709.343 ops/s (median of 3, spread 2.2%; passes 0.116/0.115/0.113 ms)
-  GDI   800x600x8    G1 mem->screen 8x8               0.143 ms     6977.661 ops/s (median of 3, spread 7.6%; passes 0.155/0.143/0.143 ms)
-  GDI   800x600x8    G1 screen->screen 8x8            0.115 ms     8709.343 ops/s (median of 3, spread 10.4%; passes 0.124/0.115/0.111 ms)
-  GDI   800x600x8    G1 mem->screen 16x16             0.153 ms     6520.109 ops/s (median of 3, spread 9.3%; passes 0.165/0.150/0.153 ms)
-  GDI   800x600x8    G1 screen->screen 16x16          0.114 ms     8773.382 ops/s (median of 3, spread 5.0%; passes 0.119/0.114/0.113 ms)
-  GDI   800x600x8    G1 mem->screen 32x32             0.162 ms     6182.280 ops/s (median of 3, spread 6.4%; passes 0.172/0.162/0.161 ms)
-  GDI   800x600x8    G1 screen->screen 32x32          0.116 ms     8584.029 ops/s (median of 3, spread 4.9%; passes 0.121/0.116/0.115 ms)
-  GDI   800x600x8    G1 mem->screen 64x64             0.222 ms     4502.566 ops/s (median of 3, spread 43.9%; passes 0.393/0.222/0.221 ms)
-  GDI   800x600x8    G1 screen->screen 64x64          0.138 ms     7231.394 ops/s (median of 3, spread 13.1%; passes 0.125/0.138/0.142 ms)
-  GDI   800x600x8    G1 mem->screen 128x128           0.462 ms     2165.481 ops/s (median of 3, spread 2.2%; passes 0.468/0.462/0.458 ms)
-  GDI   800x600x8    G1 screen->screen 128x128        0.300 ms     3332.905 ops/s (median of 3, spread 1.7%; passes 0.300/0.303/0.298 ms)
-  GDI   800x600x8    G1 mem->screen 256x256           1.414 ms      707.279 ops/s (median of 3, spread 3.5%; passes 1.398/1.447/1.414 ms)
-  GDI   800x600x8    G1 screen->screen 256x256        0.888 ms     1125.642 ops/s (median of 3, spread 0.3%; passes 0.889/0.887/0.888 ms)
-  GDI   800x600x8    G1 mem->screen 800x600           9.707 ms      103.020 ops/s (median of 3, spread 4.8%; passes 9.693/10.184/9.707 ms)
-  GDI   800x600x8    G1 screen->screen 800x600        5.433 ms      184.048 ops/s (median of 3, spread 0.4%; passes 5.450/5.433/5.428 ms)
-  GDI   800x600x8    G2 PatBlt 64x64                  0.118 ms     8462.270 ops/s (median of 3, spread 8.0%; passes 0.112/0.122/0.118 ms)
-  GDI   800x600x8    G2 BitBlt 64x64                  0.207 ms     4830.688 ops/s (median of 3, spread 2.9%; passes 0.209/0.207/0.203 ms)
-  GDI   800x600x8    G2 PatBlt 256x256                0.419 ms     2386.360 ops/s (median of 3, spread 1.6%; passes 0.417/0.419/0.424 ms)
-  GDI   800x600x8    G2 BitBlt 256x256                1.385 ms      722.264 ops/s (median of 3, spread 3.0%; passes 1.347/1.385/1.387 ms)
-  GDI   800x600x8    G2 PatBlt 800x600                2.364 ms      422.963 ops/s (median of 3, spread 0.7%; passes 2.364/2.351/2.367 ms)
-  GDI   800x600x8    G2 BitBlt 800x600                9.871 ms      101.306 ops/s (median of 3, spread 3.2%; passes 9.871/10.143/9.817 ms)
-  GDI   800x600x8    G3 SetPixel new colour           0.091 ms    10946.606 ops/s (median of 3, spread 1.9%; passes 0.090/0.091/0.091 ms)
-  GDI   800x600x8    G4 Rectangle new brush           0.230 ms     4354.672 ops/s (median of 3, spread 1.5%; passes 0.231/0.228/0.230 ms)
-  GDI   800x600x8    G4 FillRect new brush            0.184 ms     5448.311 ops/s (median of 3, spread 2.8%; passes 0.184/0.179/0.184 ms)
-  GDI   800x600x8    G5 filled ellipse                1.230 ms      812.793 ops/s (median of 3, spread 7.5%; passes 1.214/1.310/1.230 ms)
-  GDI   800x600x8    G6 random line new pen           0.096 ms    10375.478 ops/s (median of 3, spread 2.6%; passes 0.097/0.096/0.095 ms)
-  GDI   800x600x8    G7 copy round trip              10.958 ms       91.257 ops/s (median of 3, spread 9.0%; passes 10.958/10.518/11.517 ms)
-  GDI   800x600x8    8x8 pattern brush                2.362 ms      423.414 ops/s (median of 3, spread 0.7%; passes 2.373/2.356/2.362 ms)
-  MODE SET: GDI 800x600x16 refresh 0, 84.906 ms, result 0
+  GDI   800x600x8    G1 mem->screen 1x1               0.251 ms     3977.267 ops/s (median of 3, spread 7.9%; passes 0.251/0.251/0.233 ms)
+  GDI   800x600x8    G1 screen->screen 1x1            0.108 ms     9249.457 ops/s (median of 3, spread 12.3%; passes 0.108/0.102/0.116 ms)
+  GDI   800x600x8    G1 mem->screen 2x2               0.234 ms     4276.631 ops/s (median of 3, spread 4.2%; passes 0.234/0.241/0.230 ms)
+  GDI   800x600x8    G1 screen->screen 2x2            0.112 ms     8904.328 ops/s (median of 3, spread 5.4%; passes 0.112/0.107/0.113 ms)
+  GDI   800x600x8    G1 mem->screen 4x4               0.133 ms     7504.277 ops/s (median of 3, spread 5.5%; passes 0.133/0.139/0.132 ms)
+  GDI   800x600x8    G1 screen->screen 4x4            0.111 ms     8971.278 ops/s (median of 3, spread 7.2%; passes 0.111/0.110/0.118 ms)
+  GDI   800x600x8    G1 mem->screen 8x8               0.136 ms     7365.309 ops/s (median of 3, spread 3.6%; passes 0.136/0.140/0.135 ms)
+  GDI   800x600x8    G1 screen->screen 8x8            0.111 ms     9039.242 ops/s (median of 3, spread 1.5%; passes 0.111/0.110/0.111 ms)
+  GDI   800x600x8    G1 mem->screen 16x16             0.142 ms     7018.706 ops/s (median of 3, spread 4.0%; passes 0.148/0.142/0.142 ms)
+  GDI   800x600x8    G1 screen->screen 16x16          0.111 ms     8971.278 ops/s (median of 3, spread 3.0%; passes 0.111/0.111/0.114 ms)
+  GDI   800x600x8    G1 mem->screen 32x32             0.153 ms     6520.109 ops/s (median of 3, spread 18.1%; passes 0.151/0.184/0.153 ms)
+  GDI   800x600x8    G1 screen->screen 32x32          0.112 ms     8904.328 ops/s (median of 3, spread 1.5%; passes 0.112/0.111/0.112 ms)
+  GDI   800x600x8    G1 mem->screen 64x64             0.208 ms     4811.210 ops/s (median of 3, spread 4.3%; passes 0.208/0.215/0.205 ms)
+  GDI   800x600x8    G1 screen->screen 64x64          0.138 ms     7231.394 ops/s (median of 3, spread 1.2%; passes 0.139/0.137/0.138 ms)
+  GDI   800x600x8    G1 mem->screen 128x128           0.448 ms     2230.243 ops/s (median of 3, spread 12.7%; passes 0.489/0.448/0.430 ms)
+  GDI   800x600x8    G1 screen->screen 128x128        0.303 ms     3296.077 ops/s (median of 3, spread 1.4%; passes 0.303/0.299/0.303 ms)
+  GDI   800x600x8    G1 mem->screen 256x256           1.348 ms      741.566 ops/s (median of 3, spread 3.8%; passes 1.378/1.348/1.326 ms)
+  GDI   800x600x8    G1 screen->screen 256x256        0.885 ms     1129.905 ops/s (median of 3, spread 1.0%; passes 0.891/0.882/0.885 ms)
+  GDI   800x600x8    G1 mem->screen 800x600          10.086 ms       99.151 ops/s (median of 3, spread 3.0%; passes 10.086/10.091/9.796 ms)
+  GDI   800x600x8    G1 screen->screen 800x600        5.274 ms      189.604 ops/s (median of 3, spread 3.0%; passes 5.274/5.273/5.436 ms)
+  GDI   800x600x8    G2 PatBlt 64x64                  0.113 ms     8838.370 ops/s (median of 3, spread 7.6%; passes 0.107/0.116/0.113 ms)
+  GDI   800x600x8    G2 BitBlt 64x64                  0.201 ms     4971.583 ops/s (median of 3, spread 2.5%; passes 0.197/0.201/0.202 ms)
+  GDI   800x600x8    G2 PatBlt 256x256                0.422 ms     2372.127 ops/s (median of 3, spread 1.0%; passes 0.423/0.422/0.419 ms)
+  GDI   800x600x8    G2 BitBlt 256x256                1.317 ms      759.020 ops/s (median of 3, spread 2.1%; passes 1.299/1.317/1.327 ms)
+  GDI   800x600x8    G2 PatBlt 800x600                2.350 ms      425.528 ops/s (median of 3, spread 8.8%; passes 2.166/2.357/2.350 ms)
+  GDI   800x600x8    G2 BitBlt 800x600                9.993 ms      100.065 ops/s (median of 3, spread 2.6%; passes 9.993/10.229/9.967 ms)
+  GDI   800x600x8    G3 SetPixel new colour           0.090 ms    11151.215 ops/s (median of 3, spread 5.7%; passes 0.091/0.090/0.086 ms)
+  GDI   800x600x8    G4 Rectangle new brush           0.225 ms     4452.164 ops/s (median of 3, spread 2.6%; passes 0.225/0.230/0.224 ms)
+  GDI   800x600x8    G4 FillRect new brush            0.182 ms     5498.525 ops/s (median of 3, spread 1.9%; passes 0.183/0.182/0.179 ms)
+  GDI   800x600x8    G5 filled ellipse                1.232 ms      811.687 ops/s (median of 3, spread 1.9%; passes 1.221/1.232/1.245 ms)
+  GDI   800x600x8    G6 random line new pen           0.093 ms    10749.369 ops/s (median of 3, spread 7.5%; passes 0.093/0.101/0.093 ms)
+  GDI   800x600x8    G7 copy round trip              10.594 ms       94.390 ops/s (median of 3, spread 5.2%; passes 10.666/10.594/10.138 ms)
+  GDI   800x600x8    8x8 pattern brush                2.351 ms      425.376 ops/s (median of 3, spread 0.7%; passes 2.364/2.348/2.351 ms)
+  MODE SET: GDI 800x600x16 refresh 0, 65.887 ms, result 0
 
 GDI detail tests 800x600x16 (median of 3 calls per step)
   PIXELS: G1 mem->screen 1x1: exact match
@@ -1928,40 +1928,40 @@ GDI detail tests 800x600x16 (median of 3 calls per step)
   PIXELS: G7 screen-to-memory pixels: exact match
   PIXELS: G7 copy round trip: exact match
   PIXELS: 8x8 pattern brush: exact match
-  GDI   800x600x16   G1 mem->screen 1x1               0.122 ms     8172.466 ops/s (median of 3, spread 2.8%; passes 0.123/0.120/0.122 ms)
-  GDI   800x600x16   G1 screen->screen 1x1            0.080 ms    12428.958 ops/s (median of 3, spread 8.7%; passes 0.082/0.080/0.075 ms)
-  GDI   800x600x16   G1 mem->screen 2x2               0.118 ms     8462.270 ops/s (median of 3, spread 3.5%; passes 0.116/0.121/0.118 ms)
-  GDI   800x600x16   G1 screen->screen 2x2            0.080 ms    12559.789 ops/s (median of 3, spread 5.4%; passes 0.080/0.080/0.076 ms)
-  GDI   800x600x16   G1 mem->screen 4x4               0.117 ms     8522.714 ops/s (median of 3, spread 4.2%; passes 0.116/0.121/0.117 ms)
-  GDI   800x600x16   G1 screen->screen 4x4            0.081 ms    12300.825 ops/s (median of 3, spread 11.0%; passes 0.083/0.081/0.075 ms)
-  GDI   800x600x16   G1 mem->screen 8x8               0.122 ms     8228.828 ops/s (median of 3, spread 8.1%; passes 0.118/0.128/0.122 ms)
-  GDI   800x600x16   G1 screen->screen 8x8            0.079 ms    12693.404 ops/s (median of 3, spread 6.4%; passes 0.081/0.079/0.076 ms)
-  GDI   800x600x16   G1 mem->screen 16x16             0.127 ms     7849.868 ops/s (median of 3, spread 2.0%; passes 0.129/0.127/0.127 ms)
-  GDI   800x600x16   G1 screen->screen 16x16          0.083 ms    12052.323 ops/s (median of 3, spread 6.5%; passes 0.083/0.083/0.078 ms)
-  GDI   800x600x16   G1 mem->screen 32x32             0.158 ms     6313.122 ops/s (median of 3, spread 13.6%; passes 0.143/0.163/0.158 ms)
-  GDI   800x600x16   G1 screen->screen 32x32          0.093 ms    10749.369 ops/s (median of 3, spread 2.7%; passes 0.094/0.093/0.091 ms)
-  GDI   800x600x16   G1 mem->screen 64x64             0.261 ms     3824.295 ops/s (median of 3, spread 5.0%; passes 0.251/0.261/0.263 ms)
-  GDI   800x600x16   G1 screen->screen 64x64          0.194 ms     5165.281 ops/s (median of 3, spread 3.1%; passes 0.194/0.195/0.189 ms)
-  GDI   800x600x16   G1 mem->screen 128x128           0.732 ms     1366.758 ops/s (median of 3, spread 5.3%; passes 0.701/0.739/0.732 ms)
-  GDI   800x600x16   G1 screen->screen 128x128        0.570 ms     1754.676 ops/s (median of 3, spread 0.4%; passes 0.569/0.572/0.570 ms)
-  GDI   800x600x16   G1 mem->screen 256x256           2.564 ms      390.056 ops/s (median of 3, spread 3.3%; passes 2.624/2.539/2.564 ms)
-  GDI   800x600x16   G1 screen->screen 256x256        2.002 ms      499.447 ops/s (median of 3, spread 0.3%; passes 2.000/2.006/2.002 ms)
-  GDI   800x600x16   G1 mem->screen 800x600          21.278 ms       46.998 ops/s (median of 3, spread 4.0%; passes 21.278/21.348/20.527 ms)
-  GDI   800x600x16   G1 screen->screen 800x600       13.140 ms       76.105 ops/s (median of 3, spread 0.4%; passes 13.183/13.140/13.132 ms)
-  GDI   800x600x16   G2 PatBlt 64x64                  0.154 ms     6484.674 ops/s (median of 3, spread 0.5%; passes 0.154/0.153/0.154 ms)
-  GDI   800x600x16   G2 BitBlt 64x64                  0.243 ms     4114.414 ops/s (median of 3, spread 2.1%; passes 0.243/0.244/0.239 ms)
-  GDI   800x600x16   G2 PatBlt 256x256                0.994 ms     1006.054 ops/s (median of 3, spread 8.1%; passes 1.020/0.942/0.994 ms)
-  GDI   800x600x16   G2 BitBlt 256x256                2.487 ms      402.150 ops/s (median of 3, spread 3.7%; passes 2.570/2.487/2.476 ms)
-  GDI   800x600x16   G2 PatBlt 800x600                5.913 ms      169.125 ops/s (median of 3, spread 4.8%; passes 6.108/5.822/5.913 ms)
-  GDI   800x600x16   G2 BitBlt 800x600               20.693 ms       48.324 ops/s (median of 3, spread 4.5%; passes 21.059/20.129/20.693 ms)
-  GDI   800x600x16   G3 SetPixel new colour           0.062 ms    16124.054 ops/s (median of 3, spread 4.0%; passes 0.061/0.062/0.064 ms)
-  GDI   800x600x16   G4 Rectangle new brush           0.393 ms     2544.094 ops/s (median of 3, spread 1.1%; passes 0.393/0.397/0.393 ms)
-  GDI   800x600x16   G4 FillRect new brush            0.372 ms     2687.342 ops/s (median of 3, spread 31.5%; passes 0.372/0.375/0.285 ms)
-  GDI   800x600x16   G5 filled ellipse                1.558 ms      641.840 ops/s (median of 3, spread 1.2%; passes 1.558/1.571/1.552 ms)
-  GDI   800x600x16   G6 random line new pen           0.078 ms    12829.892 ops/s (median of 3, spread 8.6%; passes 0.081/0.078/0.075 ms)
-  GDI   800x600x16   G7 copy round trip              22.497 ms       44.450 ops/s (median of 3, spread 6.4%; passes 21.212/22.571/22.497 ms)
-  GDI   800x600x16   8x8 pattern brush                5.615 ms      178.087 ops/s (median of 3, spread 11.7%; passes 5.407/5.615/6.097 ms)
-  MODE SET: GDI 1024x768x8 refresh 0, 122.329 ms, result 0
+  GDI   800x600x16   G1 mem->screen 1x1               0.113 ms     8838.370 ops/s (median of 3, spread 3.0%; passes 0.115/0.111/0.113 ms)
+  GDI   800x600x16   G1 screen->screen 1x1            0.080 ms    12559.789 ops/s (median of 3, spread 4.3%; passes 0.080/0.077/0.080 ms)
+  GDI   800x600x16   G1 mem->screen 2x2               0.110 ms     9108.244 ops/s (median of 3, spread 9.8%; passes 0.121/0.109/0.110 ms)
+  GDI   800x600x16   G1 screen->screen 2x2            0.080 ms    12559.789 ops/s (median of 3, spread 5.2%; passes 0.082/0.078/0.080 ms)
+  GDI   800x600x16   G1 mem->screen 4x4               0.119 ms     8402.676 ops/s (median of 3, spread 13.0%; passes 0.119/0.107/0.122 ms)
+  GDI   800x600x16   G1 screen->screen 4x4            0.079 ms    12693.404 ops/s (median of 3, spread 6.1%; passes 0.083/0.078/0.079 ms)
+  GDI   800x600x16   G1 mem->screen 8x8               0.116 ms     8646.232 ops/s (median of 3, spread 10.1%; passes 0.127/0.116/0.114 ms)
+  GDI   800x600x16   G1 screen->screen 8x8            0.079 ms    12693.404 ops/s (median of 3, spread 8.3%; passes 0.083/0.076/0.079 ms)
+  GDI   800x600x16   G1 mem->screen 16x16             0.122 ms     8228.828 ops/s (median of 3, spread 12.5%; passes 0.132/0.116/0.122 ms)
+  GDI   800x600x16   G1 screen->screen 16x16          0.080 ms    12559.789 ops/s (median of 3, spread 9.2%; passes 0.080/0.077/0.085 ms)
+  GDI   800x600x16   G1 mem->screen 32x32             0.151 ms     6628.778 ops/s (median of 3, spread 7.1%; passes 0.158/0.147/0.151 ms)
+  GDI   800x600x16   G1 screen->screen 32x32          0.096 ms    10375.478 ops/s (median of 3, spread 2.6%; passes 0.097/0.095/0.096 ms)
+  GDI   800x600x16   G1 mem->screen 64x64             0.252 ms     3964.053 ops/s (median of 3, spread 13.3%; passes 0.287/0.250/0.252 ms)
+  GDI   800x600x16   G1 screen->screen 64x64          0.194 ms     5143.017 ops/s (median of 3, spread 0.4%; passes 0.194/0.194/0.194 ms)
+  GDI   800x600x16   G1 mem->screen 128x128           0.736 ms     1358.975 ops/s (median of 3, spread 8.2%; passes 0.736/0.797/0.732 ms)
+  GDI   800x600x16   G1 screen->screen 128x128        0.566 ms     1767.674 ops/s (median of 3, spread 1.3%; passes 0.571/0.563/0.566 ms)
+  GDI   800x600x16   G1 mem->screen 256x256           2.649 ms      377.469 ops/s (median of 3, spread 1.6%; passes 2.684/2.649/2.640 ms)
+  GDI   800x600x16   G1 screen->screen 256x256        2.004 ms      499.030 ops/s (median of 3, spread 23.9%; passes 1.624/2.004/2.015 ms)
+  GDI   800x600x16   G1 mem->screen 800x600          21.011 ms       47.594 ops/s (median of 3, spread 2.2%; passes 21.423/20.949/21.011 ms)
+  GDI   800x600x16   G1 screen->screen 800x600       13.201 ms       75.753 ops/s (median of 3, spread 0.7%; passes 13.201/13.216/13.121 ms)
+  GDI   800x600x16   G2 PatBlt 64x64                  0.155 ms     6449.622 ops/s (median of 3, spread 34.1%; passes 0.155/0.131/0.184 ms)
+  GDI   800x600x16   G2 BitBlt 64x64                  0.239 ms     4186.596 ops/s (median of 3, spread 1.0%; passes 0.239/0.238/0.241 ms)
+  GDI   800x600x16   G2 PatBlt 256x256                0.927 ms     1078.825 ops/s (median of 3, spread 0.9%; passes 0.934/0.926/0.927 ms)
+  GDI   800x600x16   G2 BitBlt 256x256                2.528 ms      395.617 ops/s (median of 3, spread 2.9%; passes 2.528/2.488/2.560 ms)
+  GDI   800x600x16   G2 PatBlt 800x600                5.817 ms      171.903 ops/s (median of 3, spread 8.2%; passes 5.837/5.394/5.817 ms)
+  GDI   800x600x16   G2 BitBlt 800x600               21.303 ms       46.942 ops/s (median of 3, spread 1.7%; passes 21.340/21.303/20.981 ms)
+  GDI   800x600x16   G3 SetPixel new colour           0.057 ms    17546.765 ops/s (median of 3, spread 13.2%; passes 0.065/0.056/0.057 ms)
+  GDI   800x600x16   G4 Rectangle new brush           0.391 ms     2554.989 ops/s (median of 3, spread 1.3%; passes 0.395/0.391/0.390 ms)
+  GDI   800x600x16   G4 FillRect new brush            0.372 ms     2687.342 ops/s (median of 3, spread 1.4%; passes 0.372/0.368/0.373 ms)
+  GDI   800x600x16   G5 filled ellipse                1.570 ms      637.042 ops/s (median of 3, spread 5.1%; passes 1.557/1.570/1.640 ms)
+  GDI   800x600x16   G6 random line new pen           0.079 ms    12693.404 ops/s (median of 3, spread 3.3%; passes 0.079/0.076/0.079 ms)
+  GDI   800x600x16   G7 copy round trip              22.179 ms       45.087 ops/s (median of 3, spread 1.7%; passes 22.179/21.953/22.333 ms)
+  GDI   800x600x16   8x8 pattern brush                5.496 ms      181.943 ops/s (median of 3, spread 7.7%; passes 5.848/5.406/5.496 ms)
+  MODE SET: GDI 1024x768x8 refresh 0, 106.072 ms, result 0
 
 GDI detail tests 1024x768x8 (median of 3 calls per step)
   PIXELS: G1 mem->screen 1x1: exact match
@@ -2070,41 +2070,41 @@ GDI detail tests 1024x768x8 (median of 3 calls per step)
   PIXELS: G7 screen-to-memory pixels: exact match
   PIXELS: G7 copy round trip: exact match
   PIXELS: 8x8 pattern brush: exact match
-  GDI   1024x768x8   G1 mem->screen 1x1               0.256 ms     3899.281 ops/s (median of 3, spread 11.4%; passes 0.259/0.232/0.256 ms)
-  GDI   1024x768x8   G1 screen->screen 1x1            0.116 ms     8646.232 ops/s (median of 3, spread 2.8%; passes 0.119/0.116/0.116 ms)
-  GDI   1024x768x8   G1 mem->screen 2x2               0.153 ms     6520.109 ops/s (median of 3, spread 16.5%; passes 0.153/0.134/0.157 ms)
-  GDI   1024x768x8   G1 screen->screen 2x2            0.117 ms     8522.714 ops/s (median of 3, spread 3.5%; passes 0.120/0.116/0.117 ms)
-  GDI   1024x768x8   G1 mem->screen 4x4               0.149 ms     6703.258 ops/s (median of 3, spread 8.1%; passes 0.158/0.146/0.149 ms)
-  GDI   1024x768x8   G1 screen->screen 4x4            0.116 ms     8584.029 ops/s (median of 3, spread 2.1%; passes 0.119/0.116/0.116 ms)
-  GDI   1024x768x8   G1 mem->screen 8x8               0.156 ms     6414.946 ops/s (median of 3, spread 14.7%; passes 0.160/0.139/0.156 ms)
-  GDI   1024x768x8   G1 screen->screen 8x8            0.120 ms     8343.916 ops/s (median of 3, spread 9.5%; passes 0.120/0.127/0.116 ms)
-  GDI   1024x768x8   G1 mem->screen 16x16             0.157 ms     6380.642 ops/s (median of 3, spread 3.7%; passes 0.161/0.157/0.155 ms)
-  GDI   1024x768x8   G1 screen->screen 16x16          0.117 ms     8522.714 ops/s (median of 3, spread 1.4%; passes 0.118/0.117/0.116 ms)
-  GDI   1024x768x8   G1 mem->screen 32x32             0.178 ms     5628.208 ops/s (median of 3, spread 7.9%; passes 0.180/0.167/0.178 ms)
-  GDI   1024x768x8   G1 screen->screen 32x32          0.122 ms     8228.828 ops/s (median of 3, spread 9.3%; passes 0.122/0.130/0.118 ms)
-  GDI   1024x768x8   G1 mem->screen 64x64             0.227 ms     4402.878 ops/s (median of 3, spread 4.8%; passes 0.227/0.221/0.232 ms)
-  GDI   1024x768x8   G1 screen->screen 64x64          0.149 ms     6703.258 ops/s (median of 3, spread 1.7%; passes 0.150/0.148/0.149 ms)
-  GDI   1024x768x8   G1 mem->screen 128x128           0.450 ms     2221.937 ops/s (median of 3, spread 0.9%; passes 0.450/0.454/0.450 ms)
-  GDI   1024x768x8   G1 screen->screen 128x128        0.329 ms     3043.827 ops/s (median of 3, spread 15.8%; passes 0.329/0.285/0.330 ms)
-  GDI   1024x768x8   G1 mem->screen 256x256           1.457 ms      686.525 ops/s (median of 3, spread 39.3%; passes 1.385/1.457/2.211 ms)
-  GDI   1024x768x8   G1 screen->screen 256x256        1.036 ms      965.356 ops/s (median of 3, spread 1.0%; passes 1.036/1.030/1.040 ms)
-  GDI   1024x768x8   G1 mem->screen 1024x768         17.005 ms       58.806 ops/s (median of 3, spread 0.9%; passes 17.116/17.005/16.960 ms)
-  GDI   1024x768x8   G1 screen->screen 1024x768      10.447 ms       95.722 ops/s (median of 3, spread 1.1%; passes 10.447/10.351/10.470 ms)
-  GDI   1024x768x8   G2 PatBlt 64x64                  0.127 ms     7901.854 ops/s (median of 3, spread 0.7%; passes 0.127/0.126/0.127 ms)
-  GDI   1024x768x8   G2 BitBlt 64x64                  0.205 ms     4870.122 ops/s (median of 3, spread 5.2%; passes 0.214/0.203/0.205 ms)
-  GDI   1024x768x8   G2 PatBlt 256x256                0.475 ms     2104.374 ops/s (median of 3, spread 3.1%; passes 0.463/0.475/0.478 ms)
-  GDI   1024x768x8   G2 BitBlt 256x256                1.358 ms      736.531 ops/s (median of 3, spread 4.0%; passes 1.348/1.405/1.358 ms)
-  GDI   1024x768x8   G2 PatBlt 1024x768               4.399 ms      227.316 ops/s (median of 3, spread 0.3%; passes 4.399/4.394/4.407 ms)
-  GDI   1024x768x8   G2 BitBlt 1024x768              16.725 ms       59.791 ops/s (median of 3, spread 6.7%; passes 17.333/16.214/16.725 ms)
-  GDI   1024x768x8   G3 SetPixel new colour           0.100 ms    10026.723 ops/s (median of 3, spread 4.2%; passes 0.101/0.100/0.097 ms)
-  GDI   1024x768x8   G4 Rectangle new brush           0.257 ms     3886.580 ops/s (median of 3, spread 5.1%; passes 0.257/0.246/0.258 ms)
-  GDI   1024x768x8   G4 FillRect new brush            0.203 ms     4930.496 ops/s (median of 3, spread 21.2%; passes 0.170/0.203/0.207 ms)
-  GDI   1024x768x8   G5 filled ellipse                1.198 ms      834.976 ops/s (median of 3, spread 6.8%; passes 1.281/1.195/1.198 ms)
-  GDI   1024x768x8   G6 random line new pen           0.107 ms     9321.719 ops/s (median of 3, spread 3.1%; passes 0.106/0.107/0.109 ms)
-  GDI   1024x768x8   G7 copy round trip              18.313 ms       54.605 ops/s (median of 3, spread 1.6%; passes 18.423/18.124/18.313 ms)
-  GDI   1024x768x8   8x8 pattern brush                4.052 ms      246.780 ops/s (median of 3, spread 4.6%; passes 4.052/4.030/4.221 ms)
+  GDI   1024x768x8   G1 mem->screen 1x1               0.272 ms     3682.654 ops/s (median of 3, spread 17.1%; passes 0.272/0.286/0.242 ms)
+  GDI   1024x768x8   G1 screen->screen 1x1            0.116 ms     8584.029 ops/s (median of 3, spread 8.8%; passes 0.121/0.111/0.116 ms)
+  GDI   1024x768x8   G1 mem->screen 2x2               0.143 ms     6977.661 ops/s (median of 3, spread 46.8%; passes 0.252/0.138/0.143 ms)
+  GDI   1024x768x8   G1 screen->screen 2x2            0.113 ms     8838.370 ops/s (median of 3, spread 5.1%; passes 0.117/0.111/0.113 ms)
+  GDI   1024x768x8   G1 mem->screen 4x4               0.139 ms     7187.831 ops/s (median of 3, spread 7.1%; passes 0.146/0.136/0.139 ms)
+  GDI   1024x768x8   G1 screen->screen 4x4            0.113 ms     8838.370 ops/s (median of 3, spread 6.3%; passes 0.120/0.112/0.113 ms)
+  GDI   1024x768x8   G1 mem->screen 8x8               0.145 ms     6896.994 ops/s (median of 3, spread 36.6%; passes 0.145/0.135/0.204 ms)
+  GDI   1024x768x8   G1 screen->screen 8x8            0.115 ms     8709.343 ops/s (median of 3, spread 4.3%; passes 0.119/0.114/0.115 ms)
+  GDI   1024x768x8   G1 mem->screen 16x16             0.148 ms     6741.130 ops/s (median of 3, spread 7.9%; passes 0.160/0.148/0.148 ms)
+  GDI   1024x768x8   G1 screen->screen 16x16          0.113 ms     8838.370 ops/s (median of 3, spread 8.0%; passes 0.119/0.110/0.113 ms)
+  GDI   1024x768x8   G1 mem->screen 32x32             0.168 ms     5936.219 ops/s (median of 3, spread 3.9%; passes 0.168/0.166/0.173 ms)
+  GDI   1024x768x8   G1 screen->screen 32x32          0.116 ms     8584.029 ops/s (median of 3, spread 5.7%; passes 0.121/0.114/0.116 ms)
+  GDI   1024x768x8   G1 mem->screen 64x64             0.228 ms     4386.691 ops/s (median of 3, spread 8.5%; passes 0.228/0.214/0.232 ms)
+  GDI   1024x768x8   G1 screen->screen 64x64          0.150 ms     6665.810 ops/s (median of 3, spread 3.9%; passes 0.153/0.150/0.147 ms)
+  GDI   1024x768x8   G1 mem->screen 128x128           0.458 ms     2181.316 ops/s (median of 3, spread 1.8%; passes 0.458/0.461/0.453 ms)
+  GDI   1024x768x8   G1 screen->screen 128x128        0.329 ms     3036.081 ops/s (median of 3, spread 2.8%; passes 0.336/0.329/0.327 ms)
+  GDI   1024x768x8   G1 mem->screen 256x256           1.446 ms      691.699 ops/s (median of 3, spread 1.4%; passes 1.458/1.446/1.438 ms)
+  GDI   1024x768x8   G1 screen->screen 256x256        1.029 ms      971.645 ops/s (median of 3, spread 1.5%; passes 1.029/1.024/1.039 ms)
+  GDI   1024x768x8   G1 mem->screen 1024x768         17.261 ms       57.933 ops/s (median of 3, spread 2.9%; passes 17.525/17.261/17.026 ms)
+  GDI   1024x768x8   G1 screen->screen 1024x768      10.832 ms       92.323 ops/s (median of 3, spread 3.7%; passes 10.465/10.853/10.832 ms)
+  GDI   1024x768x8   G2 PatBlt 64x64                  0.123 ms     8116.871 ops/s (median of 3, spread 8.7%; passes 0.130/0.119/0.123 ms)
+  GDI   1024x768x8   G2 BitBlt 64x64                  0.212 ms     4716.126 ops/s (median of 3, spread 4.4%; passes 0.212/0.207/0.216 ms)
+  GDI   1024x768x8   G2 PatBlt 256x256                0.472 ms     2119.325 ops/s (median of 3, spread 39.7%; passes 0.338/0.472/0.472 ms)
+  GDI   1024x768x8   G2 BitBlt 256x256                1.382 ms      723.578 ops/s (median of 3, spread 5.4%; passes 1.382/1.452/1.374 ms)
+  GDI   1024x768x8   G2 PatBlt 1024x768               4.045 ms      247.240 ops/s (median of 3, spread 8.1%; passes 4.045/4.037/4.390 ms)
+  GDI   1024x768x8   G2 BitBlt 1024x768              17.096 ms       58.492 ops/s (median of 3, spread 1.2%; passes 17.263/17.063/17.096 ms)
+  GDI   1024x768x8   G3 SetPixel new colour           0.093 ms    10749.369 ops/s (median of 3, spread 10.8%; passes 0.093/0.088/0.098 ms)
+  GDI   1024x768x8   G4 Rectangle new brush           0.247 ms     4044.678 ops/s (median of 3, spread 9.9%; passes 0.272/0.246/0.247 ms)
+  GDI   1024x768x8   G4 FillRect new brush            0.207 ms     4830.688 ops/s (median of 3, spread 12.1%; passes 0.207/0.199/0.225 ms)
+  GDI   1024x768x8   G5 filled ellipse                1.160 ms      862.124 ops/s (median of 3, spread 0.7%; passes 1.161/1.153/1.160 ms)
+  GDI   1024x768x8   G6 random line new pen           0.108 ms     9249.457 ops/s (median of 3, spread 3.1%; passes 0.108/0.107/0.111 ms)
+  GDI   1024x768x8   G7 copy round trip              18.089 ms       55.281 ops/s (median of 3, spread 3.6%; passes 18.390/17.748/18.089 ms)
+  GDI   1024x768x8   8x8 pattern brush                4.319 ms      231.551 ops/s (median of 3, spread 9.1%; passes 4.411/4.037/4.319 ms)
 
-Run time: 447.8 s charged to the budget, 0.0 s owner visual time excluded
+Run time: 450.4 s charged to the budget, 0.0 s owner visual time excluded
 Unstable readbacks (clean on re-read, not counted in ERRORS): 0
 
-Score (raw frames/s, no baseline geometric mean): GDI 309.38  DDRAW 245.49  ERRORS 0
+Score (raw frames/s, no baseline geometric mean): GDI 308.89  DDRAW 238.82  ERRORS 0

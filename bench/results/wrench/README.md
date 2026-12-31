@@ -15,7 +15,7 @@ The latest complete run of a board, in the folder WRENCH gives it,
 | [764p_00/88_11_02/001](764p_00/88_11_02/001.log) | ECS VI-941B (2 MB) | 1.0.29-00966006 (4b9df88f) | 51.90 MHz | 1.4.1-28f62c6f | 265.73 | 210.54 | 0 |
 | [764p_00/88_11_02/002](764p_00/88_11_02/002.log) | ECS VI-940 (1 MB) | 1.0.31-cac8a5f9+ (3076c28f) | 55.48 MHz | 1.4.1-28f62c6f | 211.84 | 194.68 | 0 |
 | [764x_00/88_11_20/001](764x_00/88_11_20/001.log) | ExpertColor DSP-3364P (2 MB), with the VI-941B's ROM | 1.0.25-f363d87c (6084a154) | 51.90 MHz, not its 69.80 | 1.4.1-28f62c6f | 272.26 | 194.23 | 0 |
-| [764x_00/88_11_20/002](764x_00/88_11_20/002.log) | ExpertColor DSP-3364P (2 MB) | 1.0.31-448e4cc1 (f6576a33) | 69.80 MHz | 1.4.1-28f62c6f | 309.38 | 245.49 | 0 |
+| [764x_00/88_11_20/003](764x_00/88_11_20/003.log) | ExpertColor DSP-3364P (2 MB) | 1.0.31-448e4cc1 (f6576a33) | 69.80 MHz | 1.4.1-28f62c6f | 308.89 | 238.82 | 0 |
 | [765_40/88_11_41/003](765_40/88_11_41/003.log) | STB Powergraph 64 (1 MB) | 1.0.30-cac8a5f9 (596d7fb1) | 50.51 MHz | 1.4.0-4a34d3ae | 295.55 | 243.74 | 0 |
 | [765_54/88_11_54/005](765_54/88_11_54/005.log) | Hercules Terminator 64 (2 MB) | 1.0.29-00966006 (2e29c1ad) | 50.51 MHz | 1.4.1-28f62c6f | 323.33 | 261.55 | 1 (#539) |
 
@@ -28,7 +28,7 @@ the memory clock is the profile's `build.mclk`, the clock read in the board's ea
 The DSP-3364P's `001` ran the VI-941B's image: CRC-32 6084a154 is the ROM of RUNTESTS run `764p_00/88_11_02/046.zip`
 (VI-941B, 51.90 MHz), while the DSP-3364P's own 1.0.25 is 4ee27eb0 (`764x_00/88_11_20/016.zip`, 69.80 MHz).
 The folder, from CR2F = 20h, shows the board is the DSP-3364P. So `001` is no measure of that board at its
-own memory clock; it is kept as the comparison of the two boards at one clock. `002` ran the board's own image;
+own memory clock; it is kept as the comparison of the two boards at one clock. `003` ran the board's own image;
 its memory clock is the profile's `build.mclk`, read in the board's earlier runs (`764x_00/88_11_20/017.zip`).
 
 ## 21 December 2026
