@@ -237,7 +237,10 @@ post_linear:
 ;      MISC write safe, a program's or the 4F04h restore's (project choice: POST-36f does not need
 ;      them in mode 03h);
 ;   4. SR10, SR11 = the PLL values (POST-23);
-;   5. SR15 bit 0 written 1, then 0, loads them (POST-24);
+;   5. SR15 bit 5 written 1, then 0, loads them at once (POST-24, REG-1). It would load SR12/SR13 too
+;      with clock select 11b, but step 1 selected a fixed clock. ROMs up to 1.0.31 pulsed bit 0: that
+;      load comes "a short but variable period of time" later (T32/64 9.2), and clearing the bit at
+;      once may come before it (issue #617);
 ;   6. a pause of MCLK_PAUSE, 600 counts of PIT channel 0: at least 250 us, 500 us when channel 0
 ;      counts by 1 (pit_delay, vga/hw/timer.inc), before the memory test uses the new clock (POST-29).
 ; The pause is a project choice (owner, 28 November 2026, issue #182), our margin: no book gives a
@@ -269,8 +272,8 @@ post_mclk:
         SET_SR 0x13, DCLK_POST_SR13
         SET_SR 0x10, MCLK_SR10  ; N bits 4-0, R bits 6-5
         SET_SR 0x11, MCLK_SR11  ; M bits 6-0
-        MOD_SR 0x15, 0x00, 0x01 ; load the new values ...
-        MOD_SR 0x15, 0x01, 0x00 ; ... and back to 0
+        MOD_SR 0x15, 0x00, 0x20 ; load the new values at once ...
+        MOD_SR 0x15, 0x20, 0x00 ; ... and back to 0
         mov cx, MCLK_PAUSE
         jmp pit_delay
 
