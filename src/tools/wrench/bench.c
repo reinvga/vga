@@ -3,8 +3,12 @@
  * score tests for Windows 98 and 98 SE (dirty-side issue 455, VIDTEST).
  *
  * Usage: WRENCH.EXE [/G] [/D] [/V] [/B] [/P 1..10]
- * Output: wroutput\<chip>_<counter>.log beside the EXE; the folder is created
- * when missing and the counter increments per run and chip (chip from the PCI id).
+ * Output: wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log beside the EXE,
+ * as wresults\765_54\88_11_54\001.log: the folders and the numbering of
+ * NEXTNAME's RESULTS archives (src/tools/nextname/nextname.asm), so a card's
+ * WRENCH logs and its RUNTESTS archives are found under the same names
+ * (sp_log_path). The folders are created when missing and the number counts
+ * up per folder.
  * The end-of-run dialog truncates a long log path to its tail; the log header
  * always carries the full path.
  *   /G     GDI tests only
@@ -1454,33 +1458,114 @@ static int sp_pci_ids(unsigned *ven, unsigned *device, unsigned long *subsys,
 	return have;
 }
 
-/* Chip code for the log file name, from the primary display device's PCI id
- * (the README "Chip codes" table): 8901 = 775 (785 shares it), 8814 = 767,
- * 8811 with revision bit 6 set (4xh/5xh) = 765, any other 8811 = 764 (the
- * 764X/764P/732 lump: CR2F and CR2E are not readable from Win32 and the
- * README allows 764 for 764x/764p). Unknown device = its 4-hex-digit id,
- * no PCI display device = "none". */
-static void sp_chip_id(char *out, size_t out_size)
-{
+/* What the log's folder is named after: the PCI identity from Windows and the
+ * chip's ID registers from the card. */
+typedef struct {
 	unsigned ven, dev, rev;
-	unsigned long subsys;
+	unsigned long subsys; /* ID in the high word, vendor in the low word */
+	unsigned cr2d, cr2e, cr2f;
+	unsigned cr6f; /* read on the Trio64V2 only, else 0 */
+} SPCard;
 
-	if (!sp_pci_ids(&ven, &dev, &subsys, &rev, NULL, 0)) {
-		snprintf(out, out_size, "none");
-		return;
+static BYTE sp_inb(unsigned port)
+{
+	BYTE v;
+	__asm__ __volatile__("inb %w1, %b0" : "=a"(v) : "Nd"(port));
+	return v;
+}
+
+static void sp_outb(unsigned port, unsigned v)
+{
+	__asm__ __volatile__("outb %b0, %w1" : : "a"(v), "Nd"(port));
+}
+
+static void sp_outw(unsigned port, unsigned v)
+{
+	__asm__ __volatile__("outw %w0, %w1" : : "a"(v), "Nd"(port));
+}
+
+/* One CRTC register. The display driver uses the same index port, so the
+ * index is read back after the data and the read made again, at most 8 times,
+ * while the driver has moved it (as VGAREGSW's rdreg, issue #344). */
+static unsigned sp_crtc_read(unsigned port, unsigned index)
+{
+	unsigned v = 0;
+	int i;
+	for (i = 0; i < 8; i++) {
+		sp_outb(port, index);
+		v = sp_inb(port + 1);
+		if (sp_inb(port) == index)
+			break;
 	}
-	(void)ven;
-	(void)subsys;
-	if (dev == 0x8901)
-		snprintf(out, out_size, "775");
-	else if (dev == 0x8814)
-		snprintf(out, out_size, "767");
-	else if (dev == 0x8811 && (rev & 0x40))
-		snprintf(out, out_size, "765");
-	else if (dev == 0x8811)
-		snprintf(out, out_size, "764");
-	else
-		snprintf(out, out_size, "%04x", dev);
+	return v;
+}
+
+/* The PCI device IDs chipfind looks for (src/tools/common/chip.inc). */
+static int sp_known_dev(unsigned ven, unsigned dev)
+{
+	if (ven != 0x5333)
+		return 0;
+	return dev == 0x8901 || dev == 0x8900 || dev == 0x8A13 || dev == 0x8904 ||
+	       dev == 0x8811 || dev == 0x8813 || dev == 0x8814 || dev == 0x8812 ||
+	       dev == 0x5631 || (dev >= 0x8905 && dev <= 0x890F);
+}
+
+/* CR2D-CR2F, and CR6F on the Trio64V2 only (on the STB Powergraph 64 a CR6F
+ * read changes CR38 and CR39 until the next POST, issue #267), read as
+ * chipidregs of chip.inc does: CR38 and CR39 unlocked, then put back with the
+ * CRTC index. Windows 9x lets a Win32 program use the ports, and the display
+ * driver does not trap them for the desktop (VGAREGSW reads the card the same
+ * way). Call only for a card sp_known_dev names: the lock registers may mean
+ * something else on another chip. */
+static void sp_read_chip_ids(SPCard *c)
+{
+	unsigned port = (sp_inb(0x3CC) & 1) ? 0x3D4 : 0x3B4;
+	unsigned index = sp_inb(port), cr38, cr39;
+
+	cr38 = sp_crtc_read(port, 0x38);
+	sp_outw(port, 0x4838);
+	cr39 = sp_crtc_read(port, 0x39);
+	sp_outw(port, 0xA539);
+	c->cr2d = sp_crtc_read(port, 0x2D);
+	c->cr2e = sp_crtc_read(port, 0x2E);
+	c->cr2f = sp_crtc_read(port, 0x2F);
+	if (c->dev == 0x8901 || c->dev == 0x8900)
+		c->cr6f = sp_crtc_read(port, 0x6F);
+	sp_outw(port, cr39 << 8 | 0x39);
+	sp_outw(port, cr38 << 8 | 0x38);
+	sp_outb(port, index);
+}
+
+/* The chip code of NEXTNAME's folders: chipfind and chipcode of
+ * src/tools/common/chip.inc, which gives the sources; keep the two alike.
+ * "NONE" when chipfind would find no chip. */
+static const char *sp_chip_code(const SPCard *c)
+{
+	if (!sp_known_dev(c->ven, c->dev))
+		return "NONE";
+	switch (c->dev) {
+	case 0x8901: return (c->cr6f & 1) ? "785" : "775";
+	case 0x8900: return "755";
+	case 0x8A13: return "3D2X";
+	case 0x8904: return "3D";
+	case 0x8814: return "767";
+	case 0x8812: return "M65";
+	case 0x5631: return "325";
+	case 0x8811:
+		if (c->cr2f & 0x40)
+			return "765";
+		break;
+	case 0x8813:
+		break;
+	default: return "765"; /* 8905h-890Fh */
+	}
+	if (c->cr2f & 0xC0)
+		return "NONE";
+	if (c->cr2e == 0x10)
+		return "732";
+	if (c->cr2e != 0x11)
+		return "NONE";
+	return c->cr2f == 0x20 ? "764X" : c->cr2f == 0x02 ? "764P" : "764";
 }
 
 /* Ground truth for the video-memory size check (dirty-side issue 488, fixing the exact
@@ -1558,43 +1643,107 @@ static void sp_vidmem_check(DWORD total)
 		    ven, dev, rev, id_text, (unsigned long)(total / 1024));
 }
 
-/* Log path: <EXE folder>\wroutput\<chip>_<counter>.log.  The folder is
- * created when missing; the counter is one plus the highest existing
- * counter for that chip, so runs accumulate instead of overwriting. */
-static int sp_log_path(char *out, size_t out_size)
+/* Appends "\<name>" to the folder path and makes that folder; one that is
+ * there stays as it is. 0 when it does not fit or cannot be made. */
+static int sp_subdir(char *path, size_t size, const char *name)
 {
-	char dir[MAX_PATH], chip[8], dir2[MAX_PATH], pattern[MAX_PATH * 2];
+	size_t used = strlen(path);
+	int n = snprintf(path + used, size - used, "%s%s",
+			 used && path[used - 1] != '\\' ? "\\" : "", name);
+	if (n <= 0 || (size_t)n >= size - used)
+		return 0;
+	return CreateDirectoryA(path, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+/* The number of a log named exactly <prefix><three digits>.log, else -1. */
+static int sp_log_number(const char *name, const char *prefix)
+{
+	size_t n = strlen(prefix);
+	int i, num = 0;
+	if (strlen(name) != n + 7 || _strnicmp(name, prefix, n) != 0)
+		return -1;
+	for (i = 0; i < 3; i++) {
+		char d = name[n + i];
+		if (d < '0' || d > '9')
+			return -1;
+		num = num * 10 + (d - '0');
+	}
+	return lstrcmpiA(name + n + 3, ".log") == 0 ? num : -1;
+}
+
+/* The next log of card c below base (the EXE's folder), NEXTNAME's scheme with
+ * wresults for RESULTS and .log for .ZIP:
+ *   wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log
+ * and, when the PCI subsystem vendor is a board maker's (not 0, FFFFh or S3's
+ * 5333h), wresults\...\<vendor><ID>\<ID>_<nnn>.log; wresults\NONE\<nnn>.log
+ * when no chip is found. Hex in upper case. <nnn> is one more than the highest
+ * number in the folder, 001 when there is none. The folders are made. Returns
+ * NULL, or what went wrong. */
+static const char *sp_next_log(char *path, size_t size, const char *base, const SPCard *c)
+{
+	const char *code = sp_chip_code(c);
+	unsigned maker = (unsigned)(c->subsys & 0xFFFF), id = (unsigned)(c->subsys >> 16 & 0xFFFF);
+	char dir[MAX_PATH], name[16], prefix[8] = "", pattern[MAX_PATH + 8];
 	WIN32_FIND_DATAA fd;
 	HANDLE h;
-	unsigned best = 0, num;
-	int n;
+	int best = 0, n;
+	static const char nodir[] = "Cannot make the log's folder in wresults";
 
-	if (!sp_exe_sibling_path(dir, sizeof dir, ""))
-		return 0;
-	sp_chip_id(chip, sizeof chip);
-	n = snprintf(dir2, sizeof dir2, "%swroutput", dir);
-	if (n <= 0 || (size_t)n >= sizeof dir2)
-		return 0;
-	if (!CreateDirectoryA(dir2, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
-		return 0;
-	n = snprintf(pattern, sizeof pattern, "%s\\%s_*.log", dir2, chip);
-	if (n <= 0 || (size_t)n >= sizeof pattern)
-		return 0;
+	n = snprintf(dir, sizeof dir, "%s", base);
+	if (n < 0 || (size_t)n >= sizeof dir || !sp_subdir(dir, sizeof dir, "wresults"))
+		return nodir;
+	if (strcmp(code, "NONE") == 0) {
+		if (!sp_subdir(dir, sizeof dir, code))
+			return nodir;
+	} else {
+		snprintf(name, sizeof name, "%s_%02X", code, c->rev & 0xFF);
+		if (!sp_subdir(dir, sizeof dir, name))
+			return nodir;
+		snprintf(name, sizeof name, "%02X_%02X_%02X", c->cr2d & 0xFF, c->cr2e & 0xFF,
+			 c->cr2f & 0xFF);
+		if (!sp_subdir(dir, sizeof dir, name))
+			return nodir;
+		if (maker != 0 && maker != 0xFFFF && maker != 0x5333) {
+			snprintf(name, sizeof name, "%04X%04X", maker, id);
+			if (!sp_subdir(dir, sizeof dir, name))
+				return nodir;
+			snprintf(prefix, sizeof prefix, "%04X_", id);
+		}
+	}
+	snprintf(pattern, sizeof pattern, "%s\\*.log", dir);
 	h = FindFirstFileA(pattern, &fd);
 	if (h != INVALID_HANDLE_VALUE) {
 		do {
-			if (sscanf(fd.cFileName + strlen(chip) + 1, "%u", &num) == 1 && num > best)
-				best = num;
+			n = sp_log_number(fd.cFileName, prefix);
+			if (n > best)
+				best = n;
 		} while (FindNextFileA(h, &fd));
 		FindClose(h);
 	}
-	n = snprintf(out, out_size, "%s\\%s_%u.log", dir2, chip, best + 1);
-	return n > 0 && (size_t)n < out_size;
+	if (best >= 999)
+		return "The card's folder in wresults already holds log 999;\nmove the logs out first";
+	n = snprintf(path, size, "%s\\%s%03d.log", dir, prefix, best + 1);
+	return n > 0 && (size_t)n < size ? NULL : "The log's path is too long";
+}
+
+/* Log path beside the EXE for the card in the machine (sp_next_log). NULL, or
+ * what went wrong. */
+static const char *sp_log_path(char *path, size_t size)
+{
+	char base[MAX_PATH];
+	SPCard c;
+
+	memset(&c, 0, sizeof c);
+	if (!sp_exe_sibling_path(base, sizeof base, ""))
+		return "Cannot construct the log path";
+	if (sp_pci_ids(&c.ven, &c.dev, &c.subsys, &c.rev, NULL, 0) && sp_known_dev(c.ven, c.dev))
+		sp_read_chip_ids(&c);
+	return sp_next_log(path, size, base, &c);
 }
 
 /* Path as shown in the end-of-run dialog: the full path when it is at
  * most 48 characters, otherwise the tail cut at a backslash boundary
- * with "..." in front, so the wroutput folder and the file name stay
+ * with "..." in front, so the wresults folder and the file name stay
  * visible and the dialog stays narrow enough for 640x480. The full
  * path always stays in the log header line. */
 static void sp_dialog_path(const char *path, char *out, size_t out_size)
@@ -5543,6 +5692,7 @@ static int rom_is_ours(void)
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
 	char path[MAX_PATH], msg[512];
+	const char *why;
 	DWORD ms, ls;
 	WNDCLASSA wc = {
 		.lpfnWndProc = wndproc,
@@ -5613,14 +5763,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		return 1;
 	}
 
-	if (!sp_log_path(path, sizeof path)) {
-		MessageBoxA(NULL, "Cannot construct the wroutput log path", "WRENCH",
-			    MB_OK | MB_ICONSTOP);
+	why = sp_log_path(path, sizeof path);
+	if (why) {
+		MessageBoxA(NULL, why, "WRENCH", MB_OK | MB_ICONSTOP);
 		return 1;
 	}
 	g_log = fopen(path, "w");
 	if (!g_log) {
-		MessageBoxA(NULL, "Cannot create the log file in wroutput", "WRENCH",
+		MessageBoxA(NULL, "Cannot create the log file in wresults", "WRENCH",
 			    MB_OK | MB_ICONSTOP);
 		return 1;
 	}

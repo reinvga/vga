@@ -11,6 +11,8 @@
 ;   starts with the ID, the half that tells one board of the maker from another:
 ;     RESULTS\775_06\89_01_06\10B41234\1234_001.ZIP
 ;   The Trio64 and the Trio64V+ have no such register and read 0 (T64-ID-1).
+;   WRENCH.EXE names its logs the same way below wresults (sp_next_log in src/tools/wrench/bench.c): change
+;   the two together.
 ;   It makes the folders that are not there. When no chip is found there is nothing to read and
 ;   the folder is RESULTS\NONE. Archives of the older forms, RESULTS\<code>_<nnn>.ZIP and
 ;   RESULTS\<code>\<CR2F>\<nnn>.ZIP (both until 31 December 2026), do not count.
