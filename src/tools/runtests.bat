@@ -22,7 +22,8 @@
 @rem At the end they are packed with ZIP.EXE (Info-ZIP) into a new archive in RESULTS, one file to
 @rem copy back, named by NEXTNAME.COM before the tests: a folder for the chip code and the PCI
 @rem revision read from the card, in it one for its CR2D, CR2E and CR2F, and one more than the highest
-@rem number already there (RESULTS\765_54\88_11_54\001.ZIP, then 002.ZIP); NEXTNAME makes the folders,
+@rem number already there (RESULTS\765_54\88_11_54\001.ZIP, then 002.ZIP); NEXTNAME makes the folders
+@rem (a card whose PCI subsystem ID names its maker gets one more, tools.md, "NEXTNAME"),
 @rem so an earlier run's archive is never overwritten. NEXTNAME writes the name to ZIPNAME.BAT.
 @rem The names go to ZIPLIST.TXT first and one ZIP call packs them all (-@ reads the names from
 @rem its input): Info-ZIP Zip 3.0 (FreeDOS's ZIP package) stops with "Zip file structure invalid"

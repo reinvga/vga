@@ -126,7 +126,8 @@ New results from running tests on physical graphics cards are in /srv/dosshare/r
 - The card results are on the share: each RUNTESTS.BAT run on the test machine is a zip in
   `/srv/dosshare/rein/results/`, named `<chip>_<PCI revision>/<CR2D>_<CR2E>_<CR2F>/<counter>.zip` in hex
   ([tools.md](tools.md), "NEXTNAME"): `764p_00/88_11_02/` the VI-940 and the VI-941B, `764x_00/88_11_20/` the
-  DSP-3364P, `765_40/88_11_41/` the STB, `765_54/88_11_54/` the Hercules. The highest counter in a folder is its
+  DSP-3364P, `765_40/88_11_41/` the STB, `765_54/88_11_54/` the Hercules. A card whose PCI subsystem ID names its maker has one folder more
+  (`775_06/89_01_06/10B41234/1234_001.zip`; none of ours has). The highest counter in a folder is its
   latest run, and the one below it is the previous log to compare with. The VI-940 and the VI-941B read the
   same in all of these registers: tell their runs apart by the memory size (`mem.kb` in `profile.txt`; 1024 is
   the VI-940, 2048 the VI-941B). Runs up to 31 December 2026 were named `<chip>_<counter>.zip`, one
