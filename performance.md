@@ -495,6 +495,19 @@ in the four score modes (640x480x8, 800x600x8, 800x600x16, 1024x768x8), raw fram
 baseline; higher is faster. The logs, with the rate of every step, are in
 [bench/results/wrench](bench/results/wrench/), each with its board, ROM and run.
 
+The desktop the runs were started from was not the same for all. WRENCH sets its own modes for the timed steps, so
+it should matter little: the DSP-3364P from 1024x768x8 and the VI-941B from 800x600x16 were equally fast at the same
+memory clock (median ratio 1.00, below). Our logs give the mode, and for the refresh rate only "the driver's default":
+
+| Runs | Desktop at the start |
+| --- | --- |
+| The boards' own BIOSes (dirty side): STB, VI-940, VI-941B, DSP-3364P | 800x600x16 at 60 Hz (owner, 31 December 2026) |
+| The Hercules' own BIOS (dirty side) | 800x600x8 (STOCK.txt) |
+| Ours, 21 December 2026: `765_1` to `765_3` | 800x600x16 |
+| Ours, 21 December 2026: `765_4` to `765_13`, `764_1`, `764_2` | 640x480x16 |
+| Ours, 31 December 2026: STB, Hercules, VI-941B | 800x600x16 |
+| Ours, 31 December 2026: VI-940, DSP-3364P | 1024x768x8 |
+
 Runs of 21 December 2026, WRENCH 1.3.0 with no switches (GDI and DirectDraw, 3 passes), on the test
 machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
 
@@ -525,6 +538,51 @@ Run of 31 December 2026 on the ECS VI-941B, ROM 1.0.29 at 51.90 MHz, WRENCH 1.4.
 | --- | --- | --- | --- |
 | [764p_00/88_11_02/001](bench/results/wrench/764p_00/88_11_02/001.log) | 265.73 | 210.54 | 0 |
 
+Run of 31 December 2026 on the ExpertColor DSP-3364P with the VI-941B's image of ROM 1.0.25, so at 51.90 MHz and not
+the board's 69.80 MHz ([README](bench/results/wrench/README.md)), WRENCH 1.4.1, no switches, same machine:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764x_00/88_11_20/001](bench/results/wrench/764x_00/88_11_20/001.log) | 272.26 | 194.23 | 0 |
+
+Run of 31 December 2026 on the DSP-3364P with its own image, ROM 1.0.31 at 69.80 MHz, WRENCH 1.4.1, no switches, same
+machine:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764x_00/88_11_20/002](bench/results/wrench/764x_00/88_11_20/002.log) | 309.38 | 245.49 | 0 |
+
+- 1.0.31 is as fast as 1.0.13 on the DSP-3364P: over the 207 timed steps it shares with `764_2`, it is 0.8 % slower at
+  the median (GDI 1.0 %, DirectDraw 0.1 %). The scores are 6 % (GDI) and 3 % (DirectDraw) higher, from a few outlying
+  steps.
+
+Run of 31 December 2026 on the ECS VI-940 (1 MB), its first with our ROM: 1.0.31 with the display FIFO M of PR #616, at
+55.48 MHz, WRENCH 1.4.1, no switches, same machine:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764p_00/88_11_02/002](bench/results/wrench/764p_00/88_11_02/002.log) | 211.84 | 194.68 | 0 |
+
+- The VI-940 is the slowest of the test boards. Over the 184 timed steps it shares with the VI-941B
+  (`764p_00/88_11_02/001`) they take 19 % longer at the median: 6 % at 640x480x8, 16 % at 800x600x8, 30 % at
+  1024x768x8 and 78 % at 800x600x16, more the more bandwidth the picture takes. Expected with 1 MB: the
+  Trio64's memory data bus is then 32 bits, not 64 (T32/64, the PD pins). The scores of a 1 MB board also cover fewer
+  DirectDraw steps, so they do not compare directly with those of a 2 MB board.
+- Whether the lower FIFO M of PR #616 costs the VI-940 drawing speed is not known: there is no WRENCH run of the board with
+  the M of 1.0.30. Its own BIOS scored 241.07 and 226.23 on WRENCH 0.9.0 (below); the scores here are 12 % and 14 % lower,
+  but the WRENCH versions differ.
+- Possible tuning: the anti-streak fix of PR #616, the choice of the FIFO M values, can maybe be tuned for more speed on
+  the VI-940 and the VI-941B. M is how many memory cycles the CPU and the graphics engine get before the display
+  FIFO takes the memory back ([bios.md](bios.md), "The display FIFO M"), so the highest M that does not streak
+  should be the fastest. The values come from one formula (12.3 MCLKs for a memory cycle), not from a search
+  for the highest clean M in each mode, so some modes may have room. Not measured: a higher M needs a WRENCH run for the
+  gain and MPEG playback under Windows 98 in that mode for the streaks. In 111h and 114h the VI-940 has no
+  room: M one higher streaked (#254, #284, #305).
+- At the same memory clock the DSP-3364P is as fast as the VI-941B: over the 207 timed steps the median ratio
+  to `764p_00/88_11_02/001` is 1.00. Against its own run at 69.80 MHz (`764_2`) the steps take 9 % longer at the
+  median (GDI 6 %, DirectDraw 17 %), and large screen-to-screen copies and fills 1.4 to 1.9 times as long.
+  This is the memory clock, not a regression of the ROM. The desktop differed too (1024x768x8, 640x480x16 on
+  21 December).
 - 1.0.29 is as fast as 1.0.13 on the VI-941B: over the 207 timed steps it shares with `764_1`, it is 0.5 % slower
   at the median (GDI 0.4 %, DirectDraw 0.6 %). The scores are 6 % (GDI) and 5 % (DirectDraw) higher, from a
   few outlying steps; the desktop differed too (800x600x16, 640x480x16 on 21 December).
