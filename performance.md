@@ -492,8 +492,8 @@ The other modes: 16- and 32-bit writes in 04h-06h, 0Dh-12h, 102h and 104h 15 % t
 WRENCH ([tools.md](tools.md), "WRENCH") times GDI and DirectDraw drawing under Windows 98 SE
 through the display driver. Its score is the geometric mean of the median rates of its timed steps
 in the four score modes (640x480x8, 800x600x8, 800x600x16, 1024x768x8), raw frames/s with no
-baseline; higher is faster. The logs, with the rate of every step, are in
-[bench/wrench](bench/wrench/), each with its board, ROM and run.
+baseline; higher is faster. The logs, with the rate of every step, are not in the
+repository any more: git history has them in `bench/wrench/`, up to commit e9d61f9.
 
 Runs of 21 December 2026, WRENCH 1.3.0 with no switches (GDI and DirectDraw, 3 passes), on the test
 machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
@@ -510,7 +510,7 @@ machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE, its S3 driver):
 | ExpertColor DSP-3364P (86C764-X, 2 MB fast page) | 1.0.13 | 69.80 MHz | `764_2` | 291.81 | 237.76 | 0 |
 
 Runs of 31 December 2026 on the STB Powergraph 64, ROM 1.0.30 at 50.51 MHz, WRENCH 1.3.5 (`765_1`) and 1.4.0,
-no switches, same machine (logs in [bench/wrench/2026-12-31](bench/wrench/2026-12-31/)):
+no switches, same machine (logs on the share too, `/srv/dosshare/rein/wresults/765_40/88_11_41/001.log` to `003.log`):
 
 | Log | GDI | DirectDraw | ERRORS |
 | --- | --- | --- | --- |

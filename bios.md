@@ -34,20 +34,14 @@ the card runs and the full history. A name such as `bios.vbe.modes` is an emulat
 
 ### How to build
 
-| Command | What it does |
+| Command | Builds |
 | --- | --- |
-| `make` or `make all` | The ROM images, the DOS tools and `build/TOOLS.ZIP` |
+| `make` | Everything: the ROM images, the DOS tools and `build/TOOLS.ZIP` |
 | `make vbios` | The ROM images alone, in `build/video/rein/` |
-| `make profile-rom PROFILE=<file>` | A ROM for one card, from its PROFILER profile ("A ROM for one card", below) |
+| `make profile-rom PROFILE=<file>` | A ROM for one card ("A ROM for one card", below) |
 | `make bench-roms` | A ROM for each of our test cards ("Bench boards", below) |
-| `make fonts` | The fonts alone, in `build/fonts/` |
-| `make vbios-test` | Quick emulator tests of both chips' images |
-| `make check` | The whole emulator suite, as CI runs it |
-| `make coverage` | How much of the ROM's code the suite executes (at least 90 % is required) |
-| `make rom-compare BASE=<ref>` | Checks that a refactor kept the ROM's behaviour |
-| `make rom-bump` | Raises the ROM version, once in each pull request that changes `src/rom` |
-| `make clean` | Empties `build/` |
 
+The top of the [Makefile](Makefile) lists every target and option, the tests included.
 `make vbios VENDOR=0x.... DEVICE=0x....` writes another card's PCI IDs into the images.
 [src/rom/build.py](src/rom/build.py) builds one image and has more options (`--mclk`, `--pad`);
 its header describes them.
