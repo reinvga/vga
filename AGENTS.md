@@ -100,7 +100,14 @@ Builds require NASM.
 The NASM 3.0.2 version we use is available from ../nasm/ from the repo, and from the ci_tools build artefact on Github.
 
 ## Bench results
-New results from running tests on physical graphics cards are in /srv/dosshare/rein/results
+| Results | New ones, on the share | In the repository |
+| --- | --- | --- |
+| RUNTESTS.BAT | `/srv/dosshare/rein/results/` | not kept |
+| WRENCH | `/srv/dosshare/rein/wresults/` | [bench/results/wrench/](bench/results/wrench/): each board's latest complete run |
+| VIDSPEED | `/srv/dosshare/vidspeed/results/` | [bench/results/vidspeed/](bench/results/vidspeed/): the runs behind [performance.md](performance.md) |
+
+These are runs of our own ROM. The dirty side's runs with the boards' own BIOSes are in
+[fact-base/s3/results/](fact-base/s3/results/).
 
 ## Documentation
 

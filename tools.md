@@ -762,7 +762,8 @@ It runs only with our own ROM (decision WR-3): before any test it looks for our 
 `msvcrt.dll` 6.00.9782.0 or newer (the Visual C++ 6.0 SP6 `vcredist.exe`) and DirectX 5 or later.
 For a run that judges a ROM, start Windows straight after a cold boot with nothing before it that
 uses the graphics engine or sets a VESA mode (#503: one engine command in DOS hides that fault).
-WRENCH logs go back to the dirty side as card logs, as WRENCH writes them.
+WRENCH logs go back to the dirty side as card logs, as WRENCH writes them. Our runs are kept in
+[bench/results/wrench/](bench/results/wrench/).
 
 ### PROFILER
 
