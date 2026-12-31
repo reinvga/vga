@@ -763,12 +763,15 @@ DOS tools cannot look: the desktop fills and blits of the POST-63 fault (#503) s
 (cleanroom export 9e824e4, issue #502); its switches, checks and log are in
 [src/tools/wrench/README.md](src/tools/wrench/README.md).
 
-`WRENCH [/G] [/D] [/V] [/B | /T] [/P 1..10]`: `/G` GDI only, `/D` DirectDraw only, `/V` the owner-guided
+`WRENCH [/G] [/D] [/V] [/B | /T] [/P 1..10] [/S]`: `/G` GDI only, `/D` DirectDraw only, `/V` the owner-guided
 pictures, `/B` record a baseline (`BASE.TXT`), `/P` the passes of each timed step (3 by default),
 `/T` log each GDI call before and after it, to find where a lock-up happens (no score, not with `/B`; issue
-#613). Esc or Alt+F4 stops it with the log kept.
+#613), `/S` log the chip's state before each GDI readback of the screen. Esc or Alt+F4 stops it with the log kept.
 
-`WRENCHR [/R 1..10000] [/T] [/P 1..10]` is a second program from the same source, for the lock-ups of the
+`WRENCH /L [1..9] [/R 1..10000] [/T] [/S]` repeats one short sequence of GDI calls (text and a readback of the screen,
+and eight variations, 300 rounds each by default) to find which calls a lock-up needs (issue #627).
+
+`WRENCHR [/R 1..10000] [/T] [/P 1..10] [/S]` is a second program from the same source, for the lock-ups of the
 Trio64V+ cards under Windows (#532, #627): it repeats only the GDI steps where they came, with the step before
 and after each, `/R` rounds in a row (200 by default). Its log goes to the same folder, with the same numbers.
 
