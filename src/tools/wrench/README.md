@@ -89,8 +89,9 @@ The folders are created when missing, and the number is one plus the highest in 
 with a message before any test. Until 31 December 2026 the logs were `wroutput\<chip>_<counter>.log`; those do
 not count. The PCI revision and subsystem ID come from Windows, CR2D-CR2F (and CR6F bit 0 on the Trio64V2, for
 `775` or `785`) from the card's ports, as VGAREGSW reads them, once at start with CR38, CR39 and the CRTC index
-put back. WRENCH does not run NEXTNAME.COM for this: in a DOS box Windows' virtual display device stands
-between a program and the CRTC ports, and a DOS box can change the display's state just before the test. So
+put back. WRENCH does not run NEXTNAME.COM for this: it would open a DOS box just before
+the display is tested, need a second program beside the EXE, and names only `.ZIP` files in `RESULTS`. In a DOS
+box NEXTNAME finds the same folder (86Box, Windows 98 SE, our ROM on the Trio64V+: both `765_40\88_11_40`). So
 `sp_chip_code` in bench.c repeats the chip codes of [chip.inc](../common/chip.inc); change the two together.
 The score line is also shown in a message box at the
 end, naming the log file; a path longer than 48 characters is cut to its tail at a directory boundary with `...` in front,
