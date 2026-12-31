@@ -14,7 +14,7 @@
 ;   WRENCH.EXE names its logs the same way below wresults (sp_next_log in src/tools/wrench/bench.c): change
 ;   the two together.
 ;   It makes the folders that are not there. When no chip is found there is nothing to read and
-;   the folder is RESULTS\NONE. Archives of the older forms, RESULTS\<code>_<nnn>.ZIP and
+;   the folder is RESULTS\UNKNOWN. Archives of the older forms, RESULTS\<code>_<nnn>.ZIP and
 ;   RESULTS\<code>\<CR2F>\<nnn>.ZIP (both until 31 December 2026), do not count.
 ;   It writes the name to ZIPNAME.BAT as "set ZIPNAME=RESULTS\764P_00\88_11_02\004.ZIP", which
 ;   RUNTESTS runs with CALL (a .COM program cannot set its caller's environment; and the batch file
@@ -26,7 +26,7 @@
 ;   rom.ours). Nothing of any other ROM is printed. Without /R the ROM is not looked at.
 ;
 ; Chip codes: chipcode in chip.inc (764X, 764P, 764, 765, 775, 785, 755, 732, 767, 3D, 3D2X, M65, 325,
-; NONE).
+; and UNKNOWN when there is no chip, where chipcode gives NONE, which PROFILER prints).
 ;
 ; Usage
 ;   NEXTNAME          the tool version, the chip, then the name; writes ZIPNAME.BAT
@@ -97,9 +97,12 @@ run:    mov si,s_title
 .any:   mov ah,0x1A                     ; the DTA here, away from the command tail at 80h
         mov dx,dta
         int 0x21
-        call chipfind                   ; CF=1: [chip] = CHIP_NONE, the code is NONE
+        call chipfind                   ; CF=1: [chip] = CHIP_NONE
         call chipcode
-        mov [codep],si
+        cmp byte [chip],CHIP_NONE       ; UNKNOWN for chipcode's NONE
+        jne .code
+        mov si,s_unknown
+.code:  mov [codep],si
         mov si,s_chip                   ; "chip: <name> (CR2F xxh), code <code>"
         call puts
         call chipname
@@ -127,7 +130,7 @@ run:    mov si,s_title
         stosb
         mov si,[codep]
         call cpy
-        cmp byte [chip],CHIP_NONE       ; no chip: no revision and no ID, RESULTS\NONE
+        cmp byte [chip],CHIP_NONE       ; no chip: no revision and no ID, RESULTS\UNKNOWN
         je .dirs
         mov al,'_'
         stosb
@@ -406,6 +409,7 @@ s_cr2fh db '00h)',0
 s_code  db ', code ',0
 s_crlf  db 13,10,0
 s_dir   db 'RESULTS',0
+s_unknown db 'UNKNOWN',0
 s_wild  db '???.ZIP',0
 s_zip   db '.ZIP',0
 s_bat   db 'ZIPNAME.BAT',0
@@ -425,7 +429,7 @@ s_use   db 'NEXTNAME ',VERSION,' - the name of the next results archive,',13,10
         db '  NEXTNAME /R   the same, only when the video ROM at C000h is ours (RUNTESTS)',13,10
         db '  NEXTNAME /H   this help',13,10
         db 'Codes: 764X (Trio64, CR2F 20h), 764P (CR2F 02h), 764, 765, 775, 785 (V2/GX),',13,10
-        db '       755 (PCI 8900h), 732, 767, 3D, 3D2X, M65, 325, NONE (no chip).',13,10
+        db '       755 (PCI 8900h), 732, 767, 3D, 3D2X, M65, 325, UNKNOWN (no chip).',13,10
         db 'Exit 0 when ZIPNAME.BAT was written, 1 otherwise (999 reached, no folder, a write error),',13,10
         db '2 with /R when the ROM is not ours.',13,10,0
 

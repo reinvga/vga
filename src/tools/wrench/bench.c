@@ -1538,11 +1538,11 @@ static void sp_read_chip_ids(SPCard *c)
 
 /* The chip code of NEXTNAME's folders: chipfind and chipcode of
  * src/tools/common/chip.inc, which gives the sources; keep the two alike.
- * "NONE" when chipfind would find no chip. */
+ * "UNKNOWN", as NEXTNAME, when chipfind would find no chip. */
 static const char *sp_chip_code(const SPCard *c)
 {
 	if (!sp_known_dev(c->ven, c->dev))
-		return "NONE";
+		return "UNKNOWN";
 	switch (c->dev) {
 	case 0x8901: return (c->cr6f & 1) ? "785" : "775";
 	case 0x8900: return "755";
@@ -1560,11 +1560,11 @@ static const char *sp_chip_code(const SPCard *c)
 	default: return "765"; /* 8905h-890Fh */
 	}
 	if (c->cr2f & 0xC0)
-		return "NONE";
+		return "UNKNOWN";
 	if (c->cr2e == 0x10)
 		return "732";
 	if (c->cr2e != 0x11)
-		return "NONE";
+		return "UNKNOWN";
 	return c->cr2f == 0x20 ? "764X" : c->cr2f == 0x02 ? "764P" : "764";
 }
 
@@ -1675,7 +1675,7 @@ static int sp_log_number(const char *name, const char *prefix)
  * wresults for RESULTS and .log for .ZIP:
  *   wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log
  * and, when the PCI subsystem vendor is a board maker's (not 0, FFFFh or S3's
- * 5333h), wresults\...\<vendor><ID>\<ID>_<nnn>.log; wresults\NONE\<nnn>.log
+ * 5333h), wresults\...\<vendor><ID>\<ID>_<nnn>.log; wresults\UNKNOWN\<nnn>.log
  * when no chip is found. Hex in upper case. <nnn> is one more than the highest
  * number in the folder, 001 when there is none. The folders are made. Returns
  * NULL, or what went wrong. */
@@ -1692,7 +1692,7 @@ static const char *sp_next_log(char *path, size_t size, const char *base, const 
 	n = snprintf(dir, sizeof dir, "%s", base);
 	if (n < 0 || (size_t)n >= sizeof dir || !sp_subdir(dir, sizeof dir, "wresults"))
 		return nodir;
-	if (strcmp(code, "NONE") == 0) {
+	if (strcmp(code, "UNKNOWN") == 0) {
 		if (!sp_subdir(dir, sizeof dir, code))
 			return nodir;
 	} else {
