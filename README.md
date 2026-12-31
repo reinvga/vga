@@ -72,8 +72,8 @@ including video BIOSes of their own, for these chips or others.
 - Cirrus Logic GD5446
 
 Also planned: VBE 2.0 and VL-Bus (VLB) cards with a Trio64 or Trio64V+
-([milestones.md](milestones.md), "Planned"). The Trio64 chips have no ISA interface
-([features.md](features.md), "Buses").
+([milestones.md](milestones.md)). ISA cards are a milestone too, but need another chip: the Trio64 chips
+have no ISA interface ([features.md](features.md), "Buses").
 
 # How it is checked
 

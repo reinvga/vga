@@ -30,7 +30,7 @@ chip are noted below.
 | --- | --- | --- |
 | PCI | Supported | Every test card is a PCI card |
 | VL-Bus (VLB) | Planned | The Trio64 and the Trio64V+ have a VL-Bus interface; the Trio64UV+ and the Trio64V2 do not. We have no VL-Bus card to test on |
-| ISA | Not possible with these chips | They connect to PCI or VL-Bus only (T32/64 section 6, V+ section 6). An ISA card carries another chip, which needs its own rules and chip layer; the S3 86C928, whose data book we have, is a candidate |
+| ISA | Not possible with these chips | They connect to PCI or VL-Bus only (T32/64 section 6, V+ section 6). An ISA card carries another chip, which needs its own rules and chip layer; the S3 86C928, whose data book we have, is a candidate (milestone 17) |
 
 ISA still matters on a VL-Bus card: its video BIOS chip is read over the ISA part of the slot, 8 bits
 at a time (T32/64 10.1.2 and 10.1.3), so the ROM has to work as a plain ISA option ROM there. How one
@@ -63,10 +63,10 @@ image could serve both buses is in [ideas.md](ideas.md), "One ROM for PCI and VL
   stays on there too ([bios.md](bios.md), "POST"; issue #387).
 
 
-Planned, not in the ROM yet ([milestones.md](milestones.md), "Planned"): 
+Planned, not in the ROM yet ([milestones.md](milestones.md)): 
 
 - VBE 2.0 with a linear frame buffer
-- VL-Bus (VLB) cards with a Trio64 or Trio64V+
+- VL-Bus (VLB) cards with a Trio64 or Trio64V+ (milestone 16)
 
 No support for: 
 

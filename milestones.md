@@ -28,17 +28,19 @@ names, and 7c on a Trio64 (added by the owner; cleanroom export 9e824e4).
 | 13 | The Aurora64V+ (86CM65) | not started | opened 18 December 2026 (M13-AURORA): milestones 1 to 4 on its CRT output; the flat panel is not judged ([#517](https://github.com/reinvga/vga/issues/517)) |
 | 14 | The Vision864 (86C864) | not started | opened 24 December 2026 (M14-VISION864): milestones 1 to 4 on a PCI card with a socketed video ROM, after milestones 11 to 13 ([#561](https://github.com/reinvga/vga/issues/561)) |
 | 15 | The ViRGE (86C325) | not started | opened 24 December 2026 (M15-VIRGE): milestones 1 to 4 on a card with a socketed video ROM; may be taken before 11 to 14 ([#562](https://github.com/reinvga/vga/issues/562)) |
+| 16 | VL-Bus (VLB) cards with a Trio64 or Trio64V+ | not started | opened by the owner, 31 December 2026; pass condition not set yet. The chip tells the bus in CR36 bits 1-0 ([ideas.md](ideas.md), "One ROM for PCI and VL-Bus"). Needs the rules (VL-Bus is deferred in S3 specification A: POST-7, open question 2), a VL-Bus card to test on, and tools that find the chip without a PCI BIOS ([#623](https://github.com/reinvga/vga/issues/623)) |
+| 17 | ISA cards | not started | opened by the owner, 31 December 2026; pass condition not set yet. No chip of the project has an ISA interface ([features.md](features.md), "Buses"), so it needs another chip: the S3 86C928 is a candidate ([DB02-C](datasheets/s3/pdf/DB02-C_S3_86C928_GUI_Accelerator_Sep92.pdf)). Then a card, the rules and a chip family in the ROM ([#623](https://github.com/reinvga/vga/issues/623)) |
+
+Milestones 16 and 17 are not in [clean-room.md](fact-base/common/clean-room.md) yet: it comes from the
+dirty side, which adds them with their pass conditions in a later export.
 
 ## Planned
 
-Wanted by the owner (31 December 2026), not started. They have no milestone number or pass condition yet;
-those are set in [clean-room.md](fact-base/common/clean-room.md), which comes from the dirty side.
+Wanted by the owner (31 December 2026), not started, and without a milestone number.
 
 | Feature | What exists | What is missing |
 |---|---|---|
 | VBE 2.0 with a linear frame buffer | The rules: specification E, V2E-1 to V2E-81 ([general](fact-base/common/cleanroom/spec-e-vbe2.md), [S3](fact-base/s3/cleanroom/spec-e-vbe2.md)). Programs that need it: Quake, Heaven Seven and others ([#224](https://github.com/reinvga/vga/issues/224)) | The ROM code and its tests. The emulator has no linear frame buffer, so the picture is judged in 86Box and on the cards |
-| VL-Bus cards (Trio64, Trio64V+) | The chip tells the bus by itself, in CR36 bits 1-0 ([ideas.md](ideas.md), "One ROM for PCI and VL-Bus") | The rules: VL-Bus is deferred in S3 specification A (POST-7, open question 2). A VL-Bus card to test on. The tools, which find the chip through the PCI BIOS ([#623](https://github.com/reinvga/vga/issues/623)) |
-| ISA cards | No chip of the project has an ISA interface ([features.md](features.md), "Buses"). The data book of one that has, the S3 86C928 ([DB02-C](datasheets/s3/pdf/DB02-C_S3_86C928_GUI_Accelerator_Sep92.pdf)) | The choice of chip, a card, the rules, and a chip family in the ROM ([#623](https://github.com/reinvga/vga/issues/623)) |
 
 VBE 2.0 does not depend on the bus, but its linear frame buffer does: on PCI the system BIOS assigns the
 base address, on VL-Bus nobody does. Under the present rules (V2E-23) a VL-Bus card would report VBE 2.0
