@@ -13,8 +13,9 @@
 ;   What a vendor BIOS left is observed, never copied (fact-base/common/clean-room.md, open-
 ;   source rules: facts may be taken, a vendor's strings and sets of choices may not; owner, 17
 ;   December 2026). Format 2 and 3 print only what a build or a board decision uses (owner, 17
-;   December 2026): no PCI IDs or chip ID registers beyond the chip code, no CR36, CR37, SR10 or SR11, and
-;   nothing of the video ROM but whether it is ours:
+;   December 2026): no CR36, CR37, SR10 or SR11, and nothing of the video ROM but whether it is ours:
+;   - the PCI ID and revision and CR2D-CR2F name the chip and its revision (owner, 31 December 2026): they
+;     are fixed in the chip, not left by a BIOS, and give the folder NEXTNAME files the card's runs in;
 ;   - the chip, the memory type (CR36 bits 3-2) and size are facts of the board;
 ;   - CR68 is read whatever ROM ran, but a vendor BIOS may write it: its value is used only for a
 ;     board known to leave its straps floating (build.s3.trio64.hardcode_cr68, issues #435, #505);
@@ -57,6 +58,13 @@
 ;     chip=765                the chip code (chipcode, chip.inc; NEXTNAME's archive code), NONE
 ;                             when no Trio64-family chip is found: then the lines up to mclk.khz
 ;                             are left out
+;     info.pci.id=5333:8811   PCI vendor and device ID, configuration register 00h
+;     info.pci.rev=00         PCI revision, configuration byte 08h (00 on every Trio64)
+;     info.s3.trio64.cr2d=88  the chip's ID registers: the device ID,
+;     info.s3.trio64.cr2e=11  its low byte,
+;     info.s3.trio64.cr2f=02  and the chip's revision. An info. key tells a person which card this is; no build
+;                             reads it. These five came with PROFILER 1.4.0 (builds from 31 December 2026); a
+;                             format 3 profile made before has none of them
 ;     s3.trio64.cr68=8D       CR68 as found: the strapping unless the BIOS wrote it; bits 3-0 the
 ;                             DRAM timing (POST-18: our POST writes no part of it; a board build
 ;                             may write bits 3-2, issue #435). With our standard ROM (no board
@@ -168,6 +176,7 @@ run:    mov di,obuf
         call nl
         cmp byte [chip],CHIP_NONE
         je .rom
+        call idlines
         call vbemem                     ; before s3open: a BIOS call may lock the S3 registers again
         call s3open
         call reglines
@@ -198,6 +207,29 @@ quit:   mov bx,1
 
 ; ---------------------------------------------------------------------------
 ; the lines; each appends at DI
+
+; The info. keys: the PCI ID and revision and CR2D-CR2F, all as chipfind read them.
+idlines:
+        KEY 'info.pci.id'
+        mov ax,0x5333                   ; the vendor chipfind looks for
+        call hex4
+        mov al,':'
+        stosb
+        mov ax,[chipdev]
+        call hex4
+        call nl
+        KEY 'info.pci.rev'
+        mov al,[chiprev]
+        call hexnl
+        KEY 'info.s3.trio64.cr2d'
+        mov al,[chipcr2d]
+        call hexnl
+        KEY 'info.s3.trio64.cr2e'
+        mov al,[chipcr2e]
+        call hexnl
+        KEY 'info.s3.trio64.cr2f'
+        mov al,[chipcr2f]
+        jmp hexnl
 
 ; cr68 (the registers open, s3open); [cr36] for memlines.
 reglines:
@@ -610,7 +642,7 @@ echo    db 0,0
 s_ver   db VERSION,0
 s_use   db 'PROFILER ',VERSION,' - the board profile as key=value lines',13,10
         db '  PROFILER > CARD.TXT   asks for the card name and DRAM part number, then writes them',13,10
-        db '                        with the chip, CR68, memory and MCLK',13,10
+        db '                        with the chip, its IDs, CR68, memory and MCLK',13,10
         db '  PROFILER /N [name] > PROFILE.TXT   no questions: the card name as given, no DRAM part',13,10
         db '  PROFILER /H           this help',13,10
         db 'Reads only. Exit 0, 1 when no Trio64-family chip is found.',13,10,'$'

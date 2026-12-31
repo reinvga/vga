@@ -160,8 +160,8 @@ build/S3MCLK.COM: src/tools/s3mclk/s3mclk.asm $(INCS) build/toolsha.txt | build
 build/S3ALIAS.COM: src/tools/s3alias/s3alias.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
-# PROFILER, the board profile as key=value lines (chip, PCI IDs, CR36/CR37/CR68, memory, MCLK, video
-# ROM; issue #413): PROFILER > CARD.TXT; RUNTESTS.BAT runs PROFILER /N <label> > PROFILE.TXT (#431)
+# PROFILER, the board profile as key=value lines (chip, PCI ID and revision, CR2D-CR2F, CR68, memory, MCLK,
+# whose ROM; issue #413): PROFILER > CARD.TXT; RUNTESTS.BAT runs PROFILER /N <label> > PROFILE.TXT (#431)
 build/PROFILER.COM: src/tools/profiler/profiler.asm $(INCS) build/toolsha.txt | build
 	"$(NASMBIN)" -f bin $(TOOLDEFS) -i$(COMMON)/ -o $@ $<
 
