@@ -479,7 +479,7 @@ def t_nextname(c: Ctx) -> str:
     at C000:0000 it ends with exit 2, no ZIPNAME.BAT and no folder, where NEXTNAME without /R names the archive."""
     com = c.tool('NEXTNAME.COM')
     code, ids = chip_code(), '%02X_%02X_%02X' % chip_ids()[:3]
-    rev = '%02X' % (chip_ids()[2] if Machine.pci_rev is None else Machine.pci_rev)
+    rev = '%02X' % (CHIPS[Machine.chip]['ids'][2] if Machine.pci_rev is None else Machine.pci_rev)  # _pci_cfg
     other = '775' if code != '775' else '765'
     chipdir = 'RESULTS\\%s_%s' % (code, rev)
     rdir = chipdir + '\\' + ids
