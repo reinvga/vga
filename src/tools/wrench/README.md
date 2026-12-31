@@ -15,7 +15,7 @@ the dirty side (the WR-2 summaries, `fact-base/s3/results/490-WRENCH/765-HERC-ST
 
 | File | Purpose |
 | --- | --- |
-| [bench.c](bench.c) | WRENCH.EXE, the GDI and DirectDraw test runner |
+| [bench.c](bench.c) | WRENCH.EXE, the GDI and DirectDraw test runner, and WRENCHR.EXE, its build with `-DWRENCH_REPEAT` |
 | [gates.sh](gates.sh) | The CPU and import build gates |
 | [wrench.ico](wrench.ico) | WRENCH.EXE's icon: an original wrench in the Windows 9x style, drawn for this project, 32x32 and 16x16 in 16 colours (the uncompressed 4-bit format Windows 98 reads) |
 | [wrench.rc](wrench.rc) | The resource script that puts the icon into WRENCH.EXE |
@@ -26,7 +26,7 @@ the dirty side (the WR-2 summaries, `fact-base/s3/results/490-WRENCH/765-HERC-ST
 
     make                    # builds WRENCH.EXE and the other tools into build/, all in TOOLS.ZIP
     make tools              # the same without TOOLS.ZIP and the ROM
-    make wrench             # build/WRENCH.EXE alone
+    make wrench             # build/WRENCH.EXE and build/WRENCHR.EXE alone
     make wrench-toolchain   # the toolchain alone
 
 The EXE is built in `build/bench/wrench/` and copied to `build/` once it has passed the gates below.
@@ -67,7 +67,8 @@ gates; WRENCH.EXE is in the tools artifact.
 
 ## WRENCH.EXE
 
-    WRENCH.EXE [/G] [/D] [/V] [/B | /T] [/P 1..10]
+    WRENCH.EXE [/G] [/D] [/V] [/B | /T] [/P 1..10] [/S]
+    WRENCH.EXE /L [1..9] [/R 1..10000] [/T] [/S]
 
 - `/G` runs the GDI group only; `/D` runs the DirectDraw group only; no switch runs both. DG7 still
   needs GDI `ChangeDisplaySettings` to select its windowed modes, even in a `/D` run.
@@ -81,6 +82,9 @@ gates; WRENCH.EXE is in the tools artifact.
   another card. The baseline header records its `/P` value; use the same pass count for recording and
   comparison. A baseline recorded with the old single-pass build is not comparable.
 - `/T` traces the GDI calls, to find where a lock-up happens (below). No score, and not with `/B`.
+- `/S` logs the chip's state before each GDI readback of the screen (below).
+- `/L <n>` repeats one short sequence of GDI calls, arm `n` or all nine, to find which calls a lock-up needs
+  (below). `/R <n>` is the number of rounds of each arm, 300 by default; it needs `/L`.
 
 The results go to `wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log` next to the EXE, for example
 `wresults\765_54\88_11_54\001.log`: the folders and the numbering of RUNTESTS' archives in `RESULTS`
@@ -117,13 +121,22 @@ comparable.
 
 **Finding a lock-up (`/T`, issue #613):** without it the log gets a line only when a step has finished, so
 after a lock-up it names the last finished step. With `/T` each GDI call that draws on, reads or sets up the
-screen logs a line before it is made, and one after the call and a `GdiFlush` have returned:
+screen logs a line before it is made, one straight after it, and one after a `GdiFlush` (issue #627):
 
       TRACE: GG5 TextOut screen
+      TRACE: GG5 TextOut screen returned
       TRACE: GG5 TextOut screen done
 
-After a lock-up, a last line without its `done` names the call where the CPU stopped. After a `done` it
-stopped in WRENCH's own code between two calls, or in a call that is not traced.
+After a lock-up the last line tells where the CPU stopped, as far as a log can:
+
+| Last line | The stop is in |
+| --- | --- |
+| the call alone | the call, or the write of the `returned` line |
+| `returned` | the `GdiFlush`, or the write of the `done` line |
+| `done` | WRENCH's own code between two calls, a call that is not traced, or the write of the next line |
+
+The writes go over the network when WRENCH runs from a share; run it from the local disk to leave the network out.
+Logs from before issue #627 have no `returned` line: there a missing `done` covers the first two rows.
 
 - Traced: the mode set, the progress title, the GDI function checks, GG1-GG5, the timing sync, each call
   of the readbacks and the details G1-G7, with the same calls on the reference bitmap (`reference`), which come
@@ -138,6 +151,77 @@ stopped in WRENCH's own code between two calls, or in a call that is not traced.
   `/T` is refused with a message before any test. The log's header has a `Trace` line. The run also takes
   longer, so the fifteen-minute budget can end it with SKIP lines; `/P1` makes it shorter.
 - Without `/T` the calls and the log are as they were.
+
+**The chip's state (`CHIP:` lines):** at the start and after each GDI mode set the log has a line with the registers
+a lock-up may depend on, as the display driver left them:
+
+      CHIP: after the mode set: CR36 92, CR40 21, CR66 88, SRD 03, SR10 42, SR11 37 (MCLK 51.01 MHz), 9AE8h 0400 (engine idle, queue empty)
+
+- CR36 is the memory type and size, CR66 the PCI disconnects (bits 7 and 3), SRD the feature connector (bits 1-0),
+  SR10 and SR11 the memory clock, and 9AE8h the engine's status (GP_STAT).
+- Only on the Trio64 family. On another chip there is no line.
+- With `/S` the line also comes before each GDI readback of the screen, except G7's, which is timed. After a hang of the
+  graphics engine alone, the last line would show it busy or its queue not empty.
+- The line is read through the ports. CR38, CR39 and SR8 are opened, SR9 bit 7 (MMIO only, set by the driver) is
+  cleared for the one read of 9AE8h, and all are put back. Those writes and the log line come between the drawing and
+  the readback, right where the lock-ups are, so `/S` is not part of `/T` or `/L`: find the lock without it first.
+
+**Finding which calls a lock-up needs (`/L`, issue #627):** a full run makes the suspected calls only a few times.
+`/L` repeats them in one display mode, `/R` rounds per arm. A round of arm 1 is GG5's text on the screen, `GdiFlush`,
+`GetPixel` and the `BitBlt` of the window into a DIB. The other arms change one thing:
+
+| Arm | Calls in each round | What it tells |
+| --- | --- | --- |
+| 1 | text + readback | the suspected pair |
+| 2 | fill + readback | a lock here: the text is not needed |
+| 3 | text only | a lock here: the readback is not needed |
+| 4 | text + small fill + readback | clean where 1 locks: the state that text leaves in the engine matters, or the time the fill takes (arm 5) |
+| 5 | text + the same delay + readback | clean where 1 locks: the time alone matters |
+| 6 | text + readback in bands of 16 lines | with `/T`, which band it stops at |
+| 7, 8, 9 | text + 480000 bytes read, at 8, 16 and 32 bpp | whether the colour depth matters, with the same amount of data |
+
+- Arms 1 to 6 run in 800x600x16, arms 7 to 9 in 800x600. An arm whose mode the driver does not list is a SKIP (32 bpp on
+  a 1 MB card).
+- The fill of arm 4 is 32x32 pixels. Arm 5 waits for the time that this fill adds: the median of arm 4's drawing with
+  its `GdiFlush` and `GetPixel` less that of arm 5's with an empty wait, both measured at the start of the arm and logged.
+  An empty wait still reads the clock twice, which can take as long as the fill: then the delay is 0. Both arms have one more `GdiFlush` than arm 1. Compare the two without `/T`, whose
+  log lines come between the calls of arm 4 but not into the delay of arm 5.
+- The arms leave out what GG5 has besides: the fill of the window before the text and the `SetPixel` after it. When all
+  arms stay clean on a card where WRENCHR locks, the lock needs one of those.
+- A round of arm 3 takes well under a millisecond, so give it more rounds (`/R 10000`).
+- Without `/T` and `/S` nothing is written to the log inside a round. A line every 10 rounds tells how far the arm
+  came, so after a lock-up the count is known to 10 rounds. It also ends at Esc or Alt+F4, with the count.
+- Each arm but 3 starts with two frames, one per colour of the drawing, each drawn on a black screen until two drawings in
+  a row read the same. The rounds draw in the two colours by turns and are compared with their frame. Wrong pixels are logged (the first five of a round, 20 rounds
+  per arm), read a second time to tell a bad read from bad video memory, and counted as one ERROR per arm. Arm 3 reads
+  nothing and checks nothing.
+- `/L` alone runs all arms in order and stops at the first that locks, so run them one by one, each after a cold boot,
+  to compare their rates.
+- 300 clean rounds put the rate below 1 % per round (95 % confidence). A clean arm says little until another arm has
+  locked on the same card and the same boot conditions.
+- No score and no fifteen-minute budget; refused with `/B`, `/D` and `/V`. `/P` has no effect.
+
+**Repeating the steps that lock up (WRENCHR.EXE):**
+
+    WRENCHR.EXE [/R 1..10000] [/T] [/P 1..10] [/S]
+
+The lock-ups of the Trio64V+ cards (issues #532 and #627) all came at 16 bpp, in the text steps of the function
+check or in GG5, on the Hercules in 5 of 10 runs of 31 December 2026. WRENCHR is the same source built with `-DWRENCH_REPEAT`. It
+runs those steps with the step before and the step after, through the functions of the full run and with their
+log lines, progress titles and pixel checks:
+
+| Mode | Steps of one round |
+| --- | --- |
+| 640x480x16 | mode set; Rectangle, Ellipse, TextOut, ExtTextOut, StretchBlt |
+| 800x600x16 | mode set; the same five; GG3 and GG5, `/P` passes each |
+
+- After GG5 comes the mode set of the next round, as in the full run, where GG4 is a SKIP at 16 bpp.
+- `/R <n>` is the number of rounds, 200 by default. There is no fifteen-minute budget and no score, and `/D`,
+  `/V`, `/B` and `/L` are refused. `/T` and `/S` work as in WRENCH. Esc or Alt+F4 stops it.
+- A round reads the screen back 7 times after text; a full run on a 2 MB card does that 9 times at 16 bpp.
+- Each round starts with a `REPEAT round <n> of <m>` line, so after a lock-up the log tells how many rounds were
+  clean, and its last lines are those of the step that locked. ERRORS counts a failing step once per round.
+- The log goes where WRENCH's go, with the next number; its first line says WRENCHR.
 
 **Quitting:** Esc or Alt+F4 stops WRENCH at any point of a run, also in `/V` (where Esc used to end
 the visual run) and while the glitch note dialog is open. The log keeps every finished test and ends
@@ -229,7 +313,9 @@ lines.
   a GDI readback, a lock/unlock cycle before a DirectDraw read): a mismatch that vanishes on the
   re-read is an unstable readback, logged as REPORT and summarized before the score line, not
   counted in ERRORS and not excluding a workload rate; only a persistent mismatch counts as an
-  ERROR. G1 screen->screen copies what G1 mem->screen left on the screen, so after a mem->screen
+  ERROR. A report-only GDI step (ellipse, line, text, non-integer stretch) that differs from the reference is read a
+  second time too, and the two reads are compared with each other: the same difference is on the screen, another one is
+  an unstable readback and is logged with its pixels. G1 screen->screen copies what G1 mem->screen left on the screen, so after a mem->screen
   ERROR WRENCH restores the screen from the reference and reads it back before the screen->screen
   step (logged as REPORT, not counted); when that restore does not match, screen->screen is a
   SKIP for that pass. After a confirmed G1 screen->screen pixel mismatch, WRENCH reports the

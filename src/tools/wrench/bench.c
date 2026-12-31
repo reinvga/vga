@@ -2,7 +2,8 @@
  * WRENCH.EXE: GDI and DirectDraw function, pixel, workload and
  * score tests for Windows 98 and 98 SE (dirty-side issue 455, VIDTEST).
  *
- * Usage: WRENCH.EXE [/G] [/D] [/V] [/B | /T] [/P 1..10]
+ * Usage: WRENCH.EXE [/G] [/D] [/V] [/B | /T] [/P 1..10] [/S]
+ *        WRENCH.EXE /L [1..9] [/R 1..10000] [/T] [/S]
  * Output: wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log beside the EXE,
  * as wresults\765_54\88_11_54\001.log: the folders and the numbering of
  * NEXTNAME's RESULTS archives (src/tools/nextname/nextname.asm), so a card's
@@ -18,6 +19,14 @@
  *   /P n   set repeatable steps to n passes, 1..10 (default 3)
  *   /T     trace: log each GDI call before it is made and after it, to find
  *          where a lock-up happens; no score, not with /B (see "Trace" below)
+ *   /S     log the chip's state before each GDI readback of the screen (see
+ *          "Chip state" below)
+ *   /L [n] loop: repeat one short sequence of calls, arm n or all nine, to
+ *          find which calls a lock-up needs; not with /D, /V, /B ("Loop" below)
+ *   /R n   rounds of each /L arm, 1..10000 (default 300)
+ * WRENCHR.EXE is the same source built with -DWRENCH_REPEAT: it repeats the
+ * GDI steps where the Trio64V+ locked up (see "WRENCHR" below).
+ *   WRENCHR.EXE [/R 1..10000] [/T] [/P 1..10] [/S]
  * No switches runs both groups. Without /B, BASE.TXT is loaded when present
  * and scores are geometric means of speed / baseline * 100. Without a
  * baseline the log says that raw median frames/s are reported. Copy a
@@ -109,16 +118,64 @@
  * a /V run.
  *
  * Trace (/T, issue #613): each GDI call that draws on, reads or sets up the
- * screen logs "TRACE: <call>" before it is made and "TRACE: <call> done"
- * after it returned and GdiFlush did. The same calls on the reference bitmap
+ * screen logs "TRACE: <call>" before it is made, "TRACE: <call> returned"
+ * straight after it and "TRACE: <call> done" after a GdiFlush. The same calls on the reference bitmap
  * are traced too, as they come between the screen's. Covered: the mode set,
  * the progress title, the GDI function checks, GG1-GG5, the timing sync, the
  * readbacks and the details G1-G7; not DirectDraw and the /V pictures. After
- * a lock-up the last line without its "done" is where the CPU stopped, which
- * can be later than the call that hung the graphics engine. The disk writes
+ * a lock-up a last line without "returned" means that the CPU stopped in the
+ * call or in writing the "returned" line; "returned" without "done", in the
+ * flush or in writing the "done" line (issue #627). That can be later than the
+ * call that hung the graphics engine. The disk writes
  * put pauses between the calls and can hide a lock that needs them in quick
  * succession. They spoil the timings too, so a /T run has no score, loads no
  * BASE.TXT and refuses /B. Without /T no call and no log line changes.
+ *
+ * Chip state: on a Trio64-family card a "CHIP:" line gives CR36, CR40, CR66,
+ * SRD, SR10 and SR11 with the memory clock, and the graphics engine's status
+ * (9AE8h), read through the ports: at the start, after each GDI mode set and,
+ * with /S, before each full or partial GDI readback of the screen outside the
+ * timed steps. The locks, SR9 bit 7 (MMIO only) and the indexes are written
+ * for it and put back. That and the log line come between the drawing and the
+ * readback, so /S is a switch of its own and not part of /T or /L.
+ *
+ * Report-only differences (ellipses, lines, text, non-integer stretches) are
+ * read a second time and the two reads compared: the same difference is on the
+ * screen, another one is an unstable readback.
+ *
+ * Loop (/L, issue #627): each arm sets its mode and repeats a few calls /R
+ * times. A round of arm 1 is the text of GG5 on the screen, GdiFlush, GetPixel
+ * and the window's BitBlt into a DIB; the others leave out or add one thing:
+ *   1 text + readback              the suspected pair
+ *   2 fill + readback              a lock here: the text is not needed
+ *   3 text only                    a lock here: the readback is not needed
+ *   4 text + small fill + readback no lock here: the engine state after text
+ *                                  matters, or the time (see 5)
+ *   5 text + the same delay + readback   no lock here: the time matters
+ *                                  (compare 4 and 5 without /T, whose log
+ *                                  lines come between the calls of 4 alone)
+ *   6 text + readback in bands of 16 lines   with /T the last band is in the log
+ *   7, 8, 9 text + 480000 bytes read at 8, 16 and 32 bpp   the colour depth
+ *                                  alone, with the same amount of data
+ * Arms 1 to 6 run in 800x600x16, 7 to 9 in 800x600. The drawing changes colour
+ * from round to round, and each readback is compared with one of two frames
+ * made at the start of the arm; wrong pixels are logged, read a second
+ * time and counted as one ERROR per arm. The log gets a line every 10 rounds.
+ * No score, no fifteen-minute budget. An arm whose mode the card lacks is a
+ * SKIP. A clean arm says little until another arm has locked on the same card.
+ * The arms leave out what GG5 has besides: the fill of the window before the
+ * text and the SetPixel after it. WRENCHR repeats GG5 itself.
+ *
+ * WRENCHR (the build with WRENCH_REPEAT): the lock-ups on the Trio64V+ cards
+ * (issues #532 and #627) all came at 16 bpp, in the text steps of the function
+ * check or in GG5. WRENCHR runs those steps with the step before and the step
+ * after, by the functions of the full run, /R rounds in a row (default 200):
+ *   640x480x16: mode set; Rectangle, Ellipse, TextOut, ExtTextOut, StretchBlt
+ *   800x600x16: mode set; the same five; GG3 and GG5, /P passes each
+ * and the next round's mode set comes after GG5, as in the full run. A line
+ * "REPEAT round n of m" starts each round, so the log of a run that locked
+ * says how many rounds were clean. No fifteen-minute budget, no score, no
+ * BASE.TXT; /D, /V and /B are refused. ERRORS counts per step and round.
  *
  * Every log line is committed with FlushFileBuffers. The header retains the
  * Windows, msvcrt.dll and ddraw.dll versions, generic option-ROM size,
@@ -150,6 +207,26 @@
 #define WIN_H 480
 #define SP_PROGRESS_HOLD_MS 750
 
+/* The repeat build, WRENCHR.EXE (see "WRENCHR" above). A constant and not
+ * #ifdef blocks, so both builds compile all of the code. */
+#ifdef WRENCH_REPEAT
+#define SP_REPEAT_BUILD 1
+#define WRENCH_NAME "WRENCHR"
+#else
+#define SP_REPEAT_BUILD 0
+#define WRENCH_NAME "WRENCH"
+#endif
+/* project choice: 300 clean rounds put a lock's rate below 1 % per round with
+ * 95 % confidence (3 / 300); on the Hercules 3 of the 32 readbacks after text
+ * at 16 bpp in the traced runs 007 to 012 of 31 December 2026 locked */
+#define SP_LOOP_ROUNDS 300
+#define SP_LOOP_LOG_ROUNDS 10
+/* project choice: a round reads the screen back 7 times after text at three
+ * passes (TextOut and ExtTextOut in both modes, GG5 three times), and a full
+ * run 9 times at 16 bpp on a 2 MB card, so 200 rounds are about 150 full runs */
+#define SP_DEFAULT_ROUNDS 200
+#define SP_MAX_ROUNDS 10000
+
 static HWND g_wnd;
 static FILE *g_log;
 static int g_errors;
@@ -177,6 +254,11 @@ static LARGE_INTEGER g_freq;
  * the pass count, /T traces the GDI calls. */
 static int g_do_gdi = 1, g_do_dd = 1, g_visual = 0, g_baseline = 0;
 static int g_trace; /* /T: log each GDI call before and after it (issue #613) */
+static int g_state; /* /S: the chip's state before each readback of the screen */
+static int g_loop;  /* /L: 1..SP_LOOP_ARMS one arm, SP_LOOP_ALL all of them */
+#define SP_LOOP_ALL -1
+static int g_rounds; /* /R: of WRENCHR or of each /L arm, 0 = the default */
+static int g_rounds_done;
 
 static void pump(void); /* defined below */
 static void sp_quit_check(void); /* defined below */
@@ -201,9 +283,9 @@ static void out(const char *fmt, ...)
 
 /*
  * The /T trace (issue #613). SP_TRACED(call, format, ...) logs what comes,
- * makes the call and hands its result on; after the call it flushes GDI's
- * batch before it logs "done", so a lock in the call or its flush leaves the
- * line without a "done". Both keep the call's GetLastError for the caller.
+ * makes the call and hands its result on; after the call it logs "returned",
+ * flushes GDI's batch and logs "done", so the last line tells a lock in the
+ * call from one in the flush (issue #627). Both keep the call's GetLastError for the caller.
  * Without /T they do nothing.
  */
 static char g_trace_what[160];
@@ -228,6 +310,7 @@ static DWORD sp_traced(DWORD result)
 	if (!g_trace)
 		return result;
 	error = GetLastError();
+	out("  TRACE: %s returned\n", g_trace_what);
 	GdiFlush();
 	out("  TRACE: %s done\n", g_trace_what);
 	SetLastError(error);
@@ -1120,6 +1203,8 @@ static void sp_quit_now(void)
 	out("\nQUIT: %s pressed %.1f s into the run; WRENCH stopped there and the "
 	    "remaining tests did not run\n", how, (now_ms() - g_sp_start) / 1000.0);
 	out("No score line and no baseline for a quit run; ERRORS so far %d\n", g_errors);
+	if (g_loop || SP_REPEAT_BUILD)
+		out("Complete rounds%s: %d\n", g_loop ? " of this loop arm" : "", g_rounds_done);
 	/* An exclusive DirectDraw object gives its mode back when the process
 	 * ends; a GDI test mode needs the registry mode set again. */
 	if (!g_sp_dd_exclusive) {
@@ -1157,6 +1242,8 @@ static void sp_skip(const char *name, const char *why)
 static int sp_budget(const char *name, double estimate_ms)
 {
 	sp_quit_check();
+	if (SP_REPEAT_BUILD || g_loop)
+		return 1; /* /R sets the length of the run */
 	if (g_sp_repeat)
 		estimate_ms *= (double)(g_sp_passes - g_sp_pass);
 	if (g_sp_stop) {
@@ -1208,7 +1295,7 @@ static void sp_score_add(const char *group, int mode, const char *id, double rat
 	}
 	s = &g_sp_scores[g_sp_nscores++];
 	memset(s, 0, sizeof *s);
-	snprintf(s->group, sizeof s->group, "%s", group);
+	snprintf(s->group, sizeof s->group, "%.3s", group);
 	s->mode = mode;
 	snprintf(s->id, sizeof s->id, "%s", id);
 	s->rate = rate;
@@ -1567,10 +1654,11 @@ static void sp_outw(unsigned port, unsigned v)
 	__asm__ __volatile__("outw %w0, %w1" : : "a"(v), "Nd"(port));
 }
 
-/* One CRTC register. The display driver uses the same index port, so the
+/* One register behind an index port, the CRTC's or 3C4h. The display driver
+ * uses the same index ports, so the
  * index is read back after the data and the read made again, at most 8 times,
  * while the driver has moved it (as VGAREGSW's rdreg, issue #344). */
-static unsigned sp_crtc_read(unsigned port, unsigned index)
+static unsigned sp_indexed_read(unsigned port, unsigned index)
 {
 	unsigned v = 0;
 	int i;
@@ -1605,15 +1693,15 @@ static void sp_read_chip_ids(SPCard *c)
 	unsigned port = (sp_inb(0x3CC) & 1) ? 0x3D4 : 0x3B4;
 	unsigned index = sp_inb(port), cr38, cr39;
 
-	cr38 = sp_crtc_read(port, 0x38);
+	cr38 = sp_indexed_read(port, 0x38);
 	sp_outw(port, 0x4838);
-	cr39 = sp_crtc_read(port, 0x39);
+	cr39 = sp_indexed_read(port, 0x39);
 	sp_outw(port, 0xA539);
-	c->cr2d = sp_crtc_read(port, 0x2D);
-	c->cr2e = sp_crtc_read(port, 0x2E);
-	c->cr2f = sp_crtc_read(port, 0x2F);
+	c->cr2d = sp_indexed_read(port, 0x2D);
+	c->cr2e = sp_indexed_read(port, 0x2E);
+	c->cr2f = sp_indexed_read(port, 0x2F);
 	if (c->dev == 0x8901 || c->dev == 0x8900)
-		c->cr6f = sp_crtc_read(port, 0x6F);
+		c->cr6f = sp_indexed_read(port, 0x6F);
 	sp_outw(port, cr39 << 8 | 0x39);
 	sp_outw(port, cr38 << 8 | 0x38);
 	sp_outb(port, index);
@@ -1649,6 +1737,84 @@ static const char *sp_chip_code(const SPCard *c)
 	if (c->cr2e != 0x11)
 		return "UNKNOWN";
 	return c->cr2f == 0x20 ? "764X" : c->cr2f == 0x02 ? "764P" : "764";
+}
+
+/* The card's identity once sp_log_path has read it, for sp_chip_state. */
+static SPCard g_card;
+
+static unsigned sp_inw(unsigned port)
+{
+	WORD v;
+	__asm__ __volatile__("inw %w1, %w0" : "=a"(v) : "Nd"(port));
+	return v;
+}
+
+/* One "CHIP:" line: the registers a lock-up may depend on, as the display
+ * driver left them, and the engine's status. Only on the Trio64 family (the
+ * codes that start with 7), whose registers these are. The status is read
+ * first, before the other reads give the engine time to finish. The driver sets
+ * SR9 bit 7 (MMIO only, V+ SR9), which closes the port 9AE8h: it is cleared for
+ * the one read and put back, as VGAREGSW /E does (issue #342); the driver's
+ * MMIO works either way. With CR40 bit 0 = 0 the engine's ports are closed and
+ * not read. GP_STAT bits 10-9 (ENG-5): bit 9 = 1 busy, bit 10 = 1 queue empty.
+ * CR38, CR39, SR8, SR9 and the indexes are put back. */
+static void sp_chip_state(const char *when)
+{
+	unsigned port, crti, seqi, cr36, cr38, cr39, cr40, cr66, sr8, sr9, srd, n, m, gp = 0;
+	char engine[64];
+	double mhz;
+
+	if (!sp_known_dev(g_card.ven, g_card.dev) || sp_chip_code(&g_card)[0] != '7')
+		return;
+	port = (sp_inb(0x3CC) & 1) ? 0x3D4 : 0x3B4;
+	crti = sp_inb(port);
+	seqi = sp_inb(0x3C4);
+	cr38 = sp_indexed_read(port, 0x38);
+	sp_outw(port, 0x4838);
+	cr39 = sp_indexed_read(port, 0x39);
+	sp_outw(port, 0xA539);
+	sr8 = sp_indexed_read(0x3C4, 0x08);
+	sp_outw(0x3C4, 0x0608);
+	cr40 = sp_indexed_read(port, 0x40);
+	if (cr40 & 1) {
+		sr9 = sp_indexed_read(0x3C4, 0x09);
+		if (sr9 & 0x80)
+			sp_outw(0x3C4, (sr9 & 0x7F) << 8 | 0x09);
+		gp = sp_inw(0x9AE8);
+		if (sr9 & 0x80)
+			sp_outw(0x3C4, sr9 << 8 | 0x09);
+	}
+	cr36 = sp_indexed_read(port, 0x36);
+	cr66 = sp_indexed_read(port, 0x66);
+	srd = sp_indexed_read(0x3C4, 0x0D);
+	n = sp_indexed_read(0x3C4, 0x10);
+	m = sp_indexed_read(0x3C4, 0x11);
+	sp_outw(0x3C4, sr8 << 8 | 0x08);
+	sp_outb(0x3C4, seqi);
+	sp_outw(port, cr39 << 8 | 0x39);
+	sp_outw(port, cr38 << 8 | 0x38);
+	sp_outb(port, crti);
+	if (cr40 & 1)
+		snprintf(engine, sizeof engine, "9AE8h %04X (engine %s, queue %s)", gp,
+			 gp & 0x200 ? "busy" : "idle", gp & 0x400 ? "empty" : "not empty");
+	else
+		snprintf(engine, sizeof engine, "engine registers closed");
+	/* MCLK = 14.318 MHz * (M + 2) / ((N + 2) * 2^R): N SR10 bits 4-0, R bits
+	 * 6-5, M SR11 bits 6-0 (V+ SR10, SR11). */
+	mhz = 14.31818 * ((m & 0x7F) + 2) / (((n & 0x1F) + 2) << (n >> 5 & 3));
+	out("  CHIP: %s: CR36 %02X, CR40 %02X, CR66 %02X, SRD %02X, SR10 %02X, SR11 %02X (MCLK %.2f MHz), %s\n",
+	    when, cr36, cr40, cr66, srd, n, m, mhz, engine);
+}
+
+/* /S: called right before each readback of the screen. */
+static void sp_state_before_readback(void)
+{
+	DWORD error;
+	if (!g_state)
+		return;
+	error = GetLastError();
+	sp_chip_state("before the readback");
+	SetLastError(error);
 }
 
 /* Ground truth for the video-memory size check (dirty-side issue 488, fixing the exact
@@ -1821,6 +1987,7 @@ static const char *sp_log_path(char *path, size_t size)
 		return "Cannot construct the log path";
 	if (sp_pci_ids(&c.ven, &c.dev, &c.subsys, &c.rev, NULL, 0) && sp_known_dev(c.ven, c.dev))
 		sp_read_chip_ids(&c);
+	g_card = c;
 	return sp_next_log(path, size, base, &c);
 }
 
@@ -1932,6 +2099,17 @@ static void sp_score_message(char *buf, size_t n)
 {
 	double gdi, dd;
 	int normalized = g_sp_baseline_file && g_sp_nbaselines > 0;
+	if (SP_REPEAT_BUILD) {
+		snprintf(buf, n, "Repeat run, %d of %d rounds, no score  ERRORS %d",
+			 g_rounds_done, g_rounds, g_errors);
+		out("\n%s\n", buf);
+		return;
+	}
+	if (g_loop) {
+		snprintf(buf, n, "Loop run (/L), no score  ERRORS %d", g_errors);
+		out("\n%s\n", buf);
+		return;
+	}
 	if (g_trace) {
 		if (g_visual)
 			snprintf(buf, n, "Trace run (/T), no score  ERRORS %d  GLITCHES %d",
@@ -2053,7 +2231,8 @@ static int sp_dib_bytes(const SPDib *d)
  * bytes, tagged with the current mode.  Screen readback and DirectDraw
  * surface comparisons are confirmed with one synced re-read: a mismatch
  * that vanishes on the re-read is an unstable readback (REPORT, not
- * counted in ERRORS); only a persistent mismatch is an ERROR.  The
+ * counted in ERRORS); only a persistent mismatch is an ERROR.  A
+ * report-only step whose two reads differ is unstable too.  The
  * g_sp_mm_* arrays hold the details of the last scan for the probes. */
 #define SP_MM_MAX 5
 static char g_sp_mode_tag[40] = "";
@@ -2307,6 +2486,40 @@ static int sp_gdi_fill(SPGdi *g, COLORREF color)
 
 static int g_sp_last_gdi_readback_call_ok;
 
+/* A report-only step differs from the reference, which may be the way the
+ * driver draws or a bad read. Read the screen again without drawing and
+ * compare the two reads: the reference has no say in it. Nothing is counted
+ * in ERRORS; two reads that differ count as an unstable readback. */
+static void sp_gdi_second_read(SPGdi *g, const char *name)
+{
+	size_t bytes = (size_t)g->read.stride * g->h;
+	BYTE *first = (BYTE *)malloc(bytes);
+	int n;
+	if (!first) {
+		sp_skip(name, "no memory for the second read");
+		return;
+	}
+	memcpy(first, g->read.bits, bytes);
+	if (SP_DRAW(GdiFlush(), "GdiFlush second readback")) {
+		SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel second readback");
+		sp_state_before_readback();
+		if (SP_DRAW(BitBlt(g->read.dc, 0, 0, g->w, g->h,
+				   g->screen, 0, 0, SRCCOPY), "BitBlt second readback")) {
+			n = sp_scan_pixels(g->read.bits, g->read.stride, first, g->read.stride,
+					   g->w, g->h, sp_dib_bytes(&g->read));
+			if (n == 0) {
+				out("  REPORT: %s: a second read gives the same: the difference is on the screen\n",
+				    name);
+			} else {
+				g_sp_unstable++;
+				sp_log_mm("REPORT", name, n,
+					  " between two reads of the same screen: an unstable readback, not counted (got = second read, want = first)");
+			}
+		}
+	}
+	free(first);
+}
+
 /* Read back the window and compare it with ref.  GdiFlush plus a
  * GetPixel sync precede every readback so pending drawing has reached
  * the screen.  An exact comparison that finds mismatches is confirmed
@@ -2328,6 +2541,7 @@ static int sp_gdi_readback_vs(SPGdi *g, const char *name, int exact,
 	if (!SP_DRAW(GdiFlush(), "GdiFlush screen readback"))
 		return 0;
 	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel screen readback");
+	sp_state_before_readback();
 	if (!SP_DRAW(BitBlt(g->read.dc, 0, 0, g->w, g->h,
 			    g->screen, 0, 0, SRCCOPY), "BitBlt screen readback"))
 		return 0;
@@ -2341,6 +2555,7 @@ static int sp_gdi_readback_vs(SPGdi *g, const char *name, int exact,
 	}
 	if (!exact) {
 		sp_log_mm("REPORT", name, n1, " (not counted)");
+		sp_gdi_second_read(g, name);
 		return 0;
 	}
 	sp_log_mm("REPORT", name, n1, " (first read, unconfirmed)");
@@ -2348,6 +2563,7 @@ static int sp_gdi_readback_vs(SPGdi *g, const char *name, int exact,
 	if (!SP_DRAW(GdiFlush(), "GdiFlush confirm readback"))
 		return 0;
 	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel confirm readback");
+	sp_state_before_readback();
 	if (!SP_DRAW(BitBlt(g->read.dc, 0, 0, g->w, g->h,
 			    g->screen, 0, 0, SRCCOPY), "BitBlt confirm readback"))
 		return 0;
@@ -2385,6 +2601,7 @@ static int sp_gdi_restore_screen(SPGdi *g)
 	    !SP_TRACED(GdiFlush(), "GdiFlush restore screen"))
 		return 0;
 	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel restore screen readback");
+	sp_state_before_readback();
 	if (!SP_TRACED(BitBlt(g->read.dc, 0, 0, g->w, g->h, g->screen, 0, 0, SRCCOPY),
 		       "BitBlt restore screen readback"))
 		return 0;
@@ -2565,6 +2782,62 @@ done:
 
 /* ---------------------------------------------------- GDI function check */
 
+/* The shapes and text step of the function check: Rectangle, Ellipse, TextOut
+ * and ExtTextOut, each read back. Also one of WRENCHR's repeated steps. */
+static void sp_gdi_shapes_text(SPGdi *g)
+{
+	HBRUSH brush, oldbrush;
+	HPEN pen, oldpen;
+	RECT r;
+
+	/* Rectangle exact; Ellipse and text report only. */
+	brush = CreateSolidBrush(sp_gdi_color(g, 10, 180, 30, 44));
+	pen = CreatePen(PS_SOLID, 1, sp_gdi_color(g, 250, 240, 20, 45));
+	oldbrush = SelectObject(g->screen, brush); SelectObject(g->ref.dc, brush);
+	oldpen = SelectObject(g->screen, pen); SelectObject(g->ref.dc, pen);
+	/* The preceding line checks are REPORT only and may legitimately leave
+	 * different endpoint pixels.  Start Rectangle from a clean shared frame
+	 * so those known differences are not charged to this exact test. */
+	sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
+	SP_DRAW(Rectangle(g->screen, 70, 70, 220, 180), "Rectangle screen");
+	SP_DRAW(Rectangle(g->ref.dc, 70, 70, 220, 180), "Rectangle reference");
+	sp_gdi_readback(g, "Rectangle", 1);
+	SP_DRAW(Ellipse(g->screen, 240, 70, 390, 180), "Ellipse screen");
+	SP_DRAW(Ellipse(g->ref.dc, 240, 70, 390, 180), "Ellipse reference");
+	sp_gdi_readback(g, "Ellipse", 0);
+	SetBkMode(g->screen, TRANSPARENT); SetBkMode(g->ref.dc, TRANSPARENT);
+	SetTextColor(g->screen, sp_gdi_color(g, 255, 255, 255, 210));
+	SetTextColor(g->ref.dc, sp_gdi_color(g, 255, 255, 255, 210));
+	SP_DRAW(TextOutA(g->screen, 20, 220, "GDI TextOut 0123456789",
+			 (int)strlen("GDI TextOut 0123456789")), "TextOut screen");
+	SP_DRAW(TextOutA(g->ref.dc, 20, 220, "GDI TextOut 0123456789",
+			 (int)strlen("GDI TextOut 0123456789")), "TextOut reference");
+	sp_gdi_readback(g, "TextOut", 0);
+	r.left = 20; r.top = 250; r.right = 400; r.bottom = 280;
+	SP_DRAW(ExtTextOutA(g->screen, 20, 250, ETO_CLIPPED, &r,
+			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
+		"ExtTextOut screen");
+	SP_DRAW(ExtTextOutA(g->ref.dc, 20, 250, ETO_CLIPPED, &r,
+			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
+		"ExtTextOut reference");
+	sp_gdi_readback(g, "ExtTextOut", 0);
+	SelectObject(g->screen, oldbrush); SelectObject(g->ref.dc, oldbrush);
+	SelectObject(g->screen, oldpen); SelectObject(g->ref.dc, oldpen);
+	DeleteObject(brush); DeleteObject(pen);
+}
+
+/* The first transfer after the text: a 2:1 StretchBlt of the whole window. */
+static void sp_gdi_stretchblt(SPGdi *g, const SPMode *m)
+{
+	sp_dib_pattern(&g->src, 91);
+	sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
+	SP_DRAW(StretchBlt(g->screen, 0, 0, m->w, m->h, g->src.dc,
+			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt screen");
+	SP_DRAW(StretchBlt(g->ref.dc, 0, 0, m->w, m->h, g->src.dc,
+			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt reference");
+	sp_gdi_readback(g, "StretchBlt", 1);
+}
+
 static void sp_gdi_functions(const SPMode *m, int mode_index)
 {
 	SPGdi g;
@@ -2677,52 +2950,13 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 	SelectObject(g.ref.dc, oldpen);
 	DeleteObject(pen);
 
-	/* Rectangle exact; Ellipse and text report only. */
 	SP_GDI_STEP("GDI shapes and text", 1000);
-	brush = CreateSolidBrush(sp_gdi_color(&g, 10, 180, 30, 44));
-	pen = CreatePen(PS_SOLID, 1, sp_gdi_color(&g, 250, 240, 20, 45));
-	oldbrush = SelectObject(g.screen, brush); SelectObject(g.ref.dc, brush);
-	oldpen = SelectObject(g.screen, pen); SelectObject(g.ref.dc, pen);
-	/* The preceding line checks are REPORT only and may legitimately leave
-	 * different endpoint pixels.  Start Rectangle from a clean shared frame
-	 * so those known differences are not charged to this exact test. */
-	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-	SP_DRAW(Rectangle(g.screen, 70, 70, 220, 180), "Rectangle screen");
-	SP_DRAW(Rectangle(g.ref.dc, 70, 70, 220, 180), "Rectangle reference");
-	sp_gdi_readback(&g, "Rectangle", 1);
-	SP_DRAW(Ellipse(g.screen, 240, 70, 390, 180), "Ellipse screen");
-	SP_DRAW(Ellipse(g.ref.dc, 240, 70, 390, 180), "Ellipse reference");
-	sp_gdi_readback(&g, "Ellipse", 0);
-	SetBkMode(g.screen, TRANSPARENT); SetBkMode(g.ref.dc, TRANSPARENT);
-	SetTextColor(g.screen, sp_gdi_color(&g, 255, 255, 255, 210));
-	SetTextColor(g.ref.dc, sp_gdi_color(&g, 255, 255, 255, 210));
-	SP_DRAW(TextOutA(g.screen, 20, 220, "GDI TextOut 0123456789",
-			 (int)strlen("GDI TextOut 0123456789")), "TextOut screen");
-	SP_DRAW(TextOutA(g.ref.dc, 20, 220, "GDI TextOut 0123456789",
-			 (int)strlen("GDI TextOut 0123456789")), "TextOut reference");
-	sp_gdi_readback(&g, "TextOut", 0);
-	r.left = 20; r.top = 250; r.right = 400; r.bottom = 280;
-	SP_DRAW(ExtTextOutA(g.screen, 20, 250, ETO_CLIPPED, &r,
-			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
-		"ExtTextOut screen");
-	SP_DRAW(ExtTextOutA(g.ref.dc, 20, 250, ETO_CLIPPED, &r,
-			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
-		"ExtTextOut reference");
-	sp_gdi_readback(&g, "ExtTextOut", 0);
-	SelectObject(g.screen, oldbrush); SelectObject(g.ref.dc, oldbrush);
-	SelectObject(g.screen, oldpen); SelectObject(g.ref.dc, oldpen);
-	DeleteObject(brush); DeleteObject(pen);
+	sp_gdi_shapes_text(&g);
 
 	/* Host-to-screen transfers and GetDIBits. The same source and
 	 * parameters go to the screen and the independent DIB reference. */
 	SP_GDI_STEP("GDI DIB transfers", 1800);
-	sp_dib_pattern(&g.src, 91);
-	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-	SP_DRAW(StretchBlt(g.screen, 0, 0, m->w, m->h, g.src.dc,
-			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt screen");
-	SP_DRAW(StretchBlt(g.ref.dc, 0, 0, m->w, m->h, g.src.dc,
-			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt reference");
-	sp_gdi_readback(&g, "StretchBlt", 1);
+	sp_gdi_stretchblt(&g, m);
 	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
 	{
 		BITMAPINFO *bi;
@@ -3983,7 +4217,7 @@ static void sp_gg4(SPGdi *g, const SPMode *m, int mode_index, int scored)
 		out("  REPORT: GG4 was not timed because animation setup failed\n");
 }
 
-static int sp_gg5_text(SPGdi *g, HDC dc)
+static int sp_gg5_text(SPGdi *g, HDC dc, COLORREF color)
 {
 	RECT r = {20, 200, 500, 260};
 	const char *where = dc == g->screen ? "screen" : "reference";
@@ -3991,7 +4225,7 @@ static int sp_gg5_text(SPGdi *g, HDC dc)
 	if (!SetBkMode(dc, TRANSPARENT)) {
 		err("GG5 SetBkMode", (long)GetLastError()); ok = 0;
 	}
-	if (SetTextColor(dc, sp_gdi_color(g, 255, 255, 255, 221)) == (COLORREF)-1) {
+	if (SetTextColor(dc, color) == (COLORREF)-1) {
 		err("GG5 SetTextColor", (long)GetLastError()); ok = 0;
 	}
 	if (!SP_DRAW_ON(TextOutA(dc, 20, 180, "GG5 heads-up display: 0123456789",
@@ -4007,12 +4241,13 @@ static void sp_gg5(SPGdi *g, const SPMode *m, int mode_index, int scored)
 {
 	double t0, ms;
 	int prep, refok, scrok, syncok;
+	COLORREF color = sp_gdi_color(g, 255, 255, 255, 221);
 	if (!sp_budget("GG5", 800)) return;
 	progress("GG5 HUD text...");
 	prep = sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
-	refok = sp_gg5_text(g, g->ref.dc);
+	refok = sp_gg5_text(g, g->ref.dc, color);
 	t0 = now_ms();
-	scrok = sp_gg5_text(g, g->screen);
+	scrok = sp_gg5_text(g, g->screen, color);
 	syncok = sp_gdi_sync_pair(g);
 	ms = now_ms() - t0;
 	sp_gdi_readback(g, "GG5 last frame (text report-only)", 0);
@@ -4080,6 +4315,7 @@ static int sp_gdi_copy_readback(SPGdi *g, int w, int h)
 	if (!SP_TRACED(GdiFlush(), "GdiFlush copy readback"))
 		return 0;
 	SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel screen copy readback");
+	sp_state_before_readback();
 	return SP_TRACED(BitBlt(g->read.dc, 0, 0, w, h, g->screen, 0, 0, SRCCOPY),
 			 "BitBlt screen copy readback") &&
 	       SP_TRACED(GdiFlush(), "GdiFlush after copy readback");
@@ -5520,6 +5756,7 @@ static int sp_gdi_set_mode(const SPMode *m)
 		}
 	}
 	ReleaseDC(g_wnd, dc);
+	sp_chip_state("after the mode set");
 	return 1;
 }
 
@@ -5757,11 +5994,397 @@ static void sp_run_all(void)
 	sp_restore_desktop();
 	out("\nRun time: %.1f s charged to the budget, %.1f s owner visual time excluded\n",
 	    sp_budget_elapsed() / 1000.0, g_sp_visual_ms / 1000.0);
-	out("Unstable readbacks (clean on re-read, not counted in ERRORS): %d\n",
+	out("Unstable readbacks (two reads of one screen differed, not counted in ERRORS): %d\n",
 		g_sp_unstable);
 }
 
+/* ------------------------------------------------------------ WRENCHR */
+
+/* The text steps of the function check, with the shapes before and the
+ * StretchBlt after them. */
+static void sp_repeat_text(const SPMode *m)
+{
+	SPGdi g;
+	char name[64], mtext[32];
+	sp_mode_text(m, mtext, sizeof mtext);
+	snprintf(name, sizeof name, "GDI function check %s", mtext);
+	progress(name);
+	out("\nGDI function check %s, shapes, text and StretchBlt only\n", mtext);
+	if (sp_gdi_begin(&g, m)) {
+		sp_gdi_shapes_text(&g);
+		sp_gdi_stretchblt(&g, m);
+	}
+	sp_gdi_end(&g);
+}
+
+/* GG5 with GG3 before it, as in sp_gdi_workloads. At 16 bpp GG4 is a SKIP
+ * there, so what follows GG5 is the next mode set, as here. */
+static void sp_repeat_gg5(const SPMode *m)
+{
+	SPGdi g;
+	out("\nGDI game workloads %dx%dx%d, GG3 and GG5 only (median of %d)\n",
+	    m->w, m->h, m->bpp, g_sp_passes);
+	if (sp_gdi_begin(&g, m)) {
+		SP_REPEAT(sp_gg3(&g, m, -1, 0));
+		SP_REPEAT(sp_gg5(&g, m, -1, 0));
+	}
+	sp_gdi_end(&g);
+}
+
+static void sp_run_repeat(void)
+{
+	static const SPMode small = {640, 480, 16, 0, 0}, large = {800, 600, 16, 0, 0};
+	memset(&g_sp_desktop, 0, sizeof g_sp_desktop);
+	g_sp_desktop.dmSize = sizeof g_sp_desktop;
+	g_sp_have_desktop = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &g_sp_desktop);
+	if (!g_sp_have_desktop)
+		out("  WARNING: current desktop mode could not be saved\n");
+	while (g_rounds_done < g_rounds) {
+		out("\nREPEAT round %d of %d, %.1f s into the run, ERRORS so far %d\n",
+		    g_rounds_done + 1, g_rounds, (now_ms() - g_sp_start) / 1000.0, g_errors);
+		if (!sp_gdi_set_mode(&small))
+			break;
+		sp_repeat_text(&small);
+		if (!sp_gdi_set_mode(&large))
+			break;
+		sp_repeat_text(&large);
+		sp_repeat_gg5(&large);
+		g_rounds_done++;
+	}
+	sp_restore_desktop();
+	out("\nRun time: %.1f s\n", (now_ms() - g_sp_start) / 1000.0);
+	out("Unstable readbacks (two reads of one screen differed, not counted in ERRORS): %d\n",
+	    g_sp_unstable);
+}
+
+/* --------------------------------------------------------------- /L loop */
+/*
+ * Issue #627. One arm repeats a few calls in one display mode, so that the
+ * lock-up rates of the arms can be compared. Nothing is written to the log
+ * inside a round (without /T and /S); a line every SP_LOOP_LOG_ROUNDS rounds
+ * says how far the arm came.
+ */
+#define SP_LOOP_W 800
+#define SP_LOOP_H 600
+#define SP_LOOP_BAND 16	   /* lines per BitBlt of arm 6 */
+#define SP_LOOP_SHOWN 20   /* rounds with wrong pixels logged per arm */
+#define SP_LOOP_SAMPLES 9  /* of the fill's time for arm 5; sp_median takes 10 */
+
+enum { SP_LOOP_NOTHING, SP_LOOP_SMALL_FILL, SP_LOOP_DELAY };
+
+typedef struct {
+	const char *name;
+	int bpp;
+	int text;      /* 1: the text of GG5; 0: a PatBlt of the same area */
+	int extra;     /* what comes between the drawing and the readback */
+	int top, rows; /* the lines read back; rows 0: no readback */
+	int band;      /* lines per BitBlt, 0: all in one */
+} SPLoopArm;
+
+/* Arms 7-9 read 480000 bytes: 600, 300 and 150 lines of 800 pixels. Lines 150
+ * to 299 hold all of GG5's text (y 180 to 260). */
+static const SPLoopArm sp_loop_arms[] = {
+	{"text + readback", 16, 1, SP_LOOP_NOTHING, 0, SP_LOOP_H, 0},
+	{"fill + readback", 16, 0, SP_LOOP_NOTHING, 0, SP_LOOP_H, 0},
+	{"text only", 16, 1, SP_LOOP_NOTHING, 0, 0, 0},
+	{"text + small fill + readback", 16, 1, SP_LOOP_SMALL_FILL, 0, SP_LOOP_H, 0},
+	{"text + the same delay + readback", 16, 1, SP_LOOP_DELAY, 0, SP_LOOP_H, 0},
+	{"text + readback in bands of 16 lines", 16, 1, SP_LOOP_NOTHING, 0, SP_LOOP_H, SP_LOOP_BAND},
+	{"text + 480000 bytes read, 8 bpp", 8, 1, SP_LOOP_NOTHING, 0, 600, 0},
+	{"text + 480000 bytes read, 16 bpp", 16, 1, SP_LOOP_NOTHING, 150, 300, 0},
+	{"text + 480000 bytes read, 32 bpp", 32, 1, SP_LOOP_NOTHING, 150, 150, 0}
+};
+#define SP_LOOP_ARMS ((int)(sizeof sp_loop_arms / sizeof sp_loop_arms[0]))
+
+/* A PatBlt in one of two colours; the fill of arm 2 and the small one of arm 4. */
+static int sp_loop_fill(SPGdi *g, HDC dc, const RECT *r, COLORREF color)
+{
+	const char *where = dc == g->screen ? "screen" : "reference";
+	HBRUSH br = CreateSolidBrush(color);
+	HGDIOBJ old;
+	int ok;
+	if (!sp_bool(br != NULL, "CreateSolidBrush loop"))
+		return 0;
+	old = SelectObject(dc, br);
+	ok = SP_DRAW_ON(PatBlt(dc, r->left, r->top, r->right - r->left, r->bottom - r->top,
+			       PATCOPY), "loop PatBlt", where);
+	SelectObject(dc, old);
+	DeleteObject(br);
+	return ok;
+}
+
+/* What arm a draws in a round. odd selects the colour, so that a round whose
+ * drawing went missing shows the other round's frame. */
+static int sp_loop_draw(SPGdi *g, HDC dc, const SPLoopArm *a, int odd, double delay_ms)
+{
+	static const RECT area = {20, 180, 500, 260}, small = {600, 200, 632, 232};
+	COLORREF color = odd ? sp_gdi_color(g, 255, 255, 255, 221) : sp_gdi_color(g, 80, 240, 0, 90);
+	int ok = a->text ? sp_gg5_text(g, dc, color) : sp_loop_fill(g, dc, &area, color);
+	if (a->extra == SP_LOOP_NOTHING)
+		return ok;
+	/* The text must have left GDI before the time of arm 5 runs; arm 4 does the
+	 * same, so that the two differ in the fill alone. */
+	ok &= SP_DRAW(GdiFlush(), "GdiFlush loop after text");
+	if (a->extra == SP_LOOP_SMALL_FILL) {
+		ok &= sp_loop_fill(g, dc, &small, color);
+	} else {
+		double until = now_ms() + delay_ms;
+		while (now_ms() < until)
+			;
+	}
+	return ok;
+}
+
+/* Read the arm's lines back into g->read. */
+static int sp_loop_read(SPGdi *g, const SPLoopArm *a)
+{
+	int y, h, end = a->top + a->rows;
+	int step = a->band ? a->band : a->rows;
+	for (y = a->top; y < end; y += step) {
+		h = end - y < step ? end - y : step;
+		if (!sp_bool((BOOL)SP_TRACED(BitBlt(g->read.dc, 0, y, g->w, h, g->screen, 0, y,
+						    SRCCOPY),
+					     "loop BitBlt readback lines %d-%d", y, y + h - 1),
+			     "loop BitBlt readback"))
+			return 0;
+	}
+	return 1;
+}
+
+/* The flush, the GetPixel sync and the readback, as sp_gdi_readback_vs. */
+static int sp_loop_sync_read(SPGdi *g, const SPLoopArm *a)
+{
+	if (!SP_DRAW(GdiFlush(), "GdiFlush loop"))
+		return 0;
+	if ((COLORREF)SP_TRACED(GetPixel(g->screen, 0, 0), "GetPixel loop") == CLR_INVALID) {
+		err("GetPixel loop", (long)GetLastError());
+		return 0;
+	}
+	if (!a->rows)
+		return 1;
+	sp_state_before_readback();
+	return sp_loop_read(g, a);
+}
+
+/* The number of wrong pixels in the lines read; the g_sp_mm_* arrays get the
+ * first ones with their screen coordinates. */
+static int sp_loop_wrong(const SPGdi *g, const SPLoopArm *a, const BYTE *want)
+{
+	size_t offset = (size_t)a->top * g->read.stride;
+	int i, n;
+	if (memcmp(g->read.bits + offset, want + offset, (size_t)a->rows * g->read.stride) == 0)
+		return 0;
+	n = sp_scan_pixels(g->read.bits + offset, g->read.stride, want + offset, g->read.stride,
+			   g->w, a->rows, sp_dib_bytes(&g->read));
+	for (i = 0; i < n && i < SP_MM_MAX; i++)
+		g_sp_mm_py[i] += a->top;
+	return n;
+}
+
+/* Draw arm a's picture on a black screen and read it. The pause is a project
+ * choice: it keeps this readback away from the pair that the rounds test. */
+static int sp_loop_picture(SPGdi *g, const SPLoopArm *a, int odd)
+{
+	if (!sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0)) ||
+	    !sp_loop_draw(g, g->ref.dc, a, odd, 0) || !sp_loop_draw(g, g->screen, a, odd, 0))
+		return 0;
+	Sleep(50);
+	return sp_loop_sync_read(g, a);
+}
+
+/* The two frames the rounds are compared with. Each is drawn and read until two
+ * drawings in a row, each on a black screen, read the same, at most five: so
+ * neither a bad read nor a stray pixel on the screen gets into a frame. GDI's
+ * own drawing into the reference bitmap is only reported, since a driver may
+ * draw text differently. */
+static int sp_loop_baseline(SPGdi *g, const SPLoopArm *a, BYTE *frame[2])
+{
+	size_t bytes = (size_t)g->read.stride * g->h;
+	int odd, i, n;
+	for (odd = 0; odd < 2; odd++) {
+		if (!sp_loop_picture(g, a, odd))
+			return 0;
+		n = 1;
+		for (i = 0; i < 4 && n; i++) {
+			memcpy(frame[odd], g->read.bits, bytes);
+			if (!sp_loop_picture(g, a, odd))
+				return 0;
+			n = sp_loop_wrong(g, a, frame[odd]);
+			if (n) {
+				g_sp_unstable++;
+				sp_log_mm("REPORT", "loop frame", n,
+					  " between two drawings: drawn again");
+			}
+		}
+		if (n) {
+			err("loop frame, no two drawings agree", 0);
+			return 0;
+		}
+		n = sp_loop_wrong(g, a, g->ref.bits);
+		if (n)
+			sp_log_mm("REPORT", "loop frame", n,
+				  " against GDI's reference (not counted)");
+	}
+	return sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
+}
+
+/* How much later the readback of arm 4 starts for its small fill: the median
+ * time of arm 4's drawing with its GdiFlush and GetPixel, less that of arm 5's
+ * without a delay. So the brush calls of the fill are in it, and what the fill
+ * waits for behind the text. Arm 5 without a delay still reads the clock twice,
+ * which can take as long as the fill: then the delay is 0. Not traced: /T would measure its own log writes. */
+static double sp_loop_fill_ms(SPGdi *g, const SPLoopArm *arm5)
+{
+	const SPLoopArm *arm4 = arm5 - 1;
+	double ms[2][SP_LOOP_SAMPLES], t0, fill, wait;
+	int i, k, trace = g_trace;
+	g_trace = 0;
+	for (i = 0; i < SP_LOOP_SAMPLES; i++)
+		for (k = 0; k < 2; k++) {
+			t0 = now_ms();
+			sp_loop_draw(g, g->screen, k ? arm4 : arm5, i & 1, 0);
+			GdiFlush();
+			GetPixel(g->screen, 0, 0);
+			ms[k][i] = now_ms() - t0;
+		}
+	g_trace = trace;
+	wait = sp_median(ms[0], SP_LOOP_SAMPLES);
+	fill = sp_median(ms[1], SP_LOOP_SAMPLES);
+	out("  LOOP: text to GetPixel takes %.1f us with the small fill of arm 4, %.1f us with an empty wait\n",
+	    fill * 1000.0, wait * 1000.0);
+	sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
+	return fill > wait ? fill - wait : 0;
+}
+
+/* One round that read wrong pixels: log it, read the same screen once more to
+ * tell a bad read from bad video memory, and start from a clean screen. */
+static int sp_loop_bad_round(SPGdi *g, const SPLoopArm *a, const BYTE *want, int n, int logged)
+{
+	char name[48];
+	int again;
+	snprintf(name, sizeof name, "loop round %d", g_rounds_done + 1);
+	if (logged)
+		sp_log_mm("ERROR", name, n, "");
+	if (!sp_loop_sync_read(g, a))
+		return -1;
+	again = sp_loop_wrong(g, a, want);
+	if (logged && again)
+		sp_log_mm("REPORT", name, again, " on the second read: wrong on the screen");
+	else if (logged)
+		out("  REPORT: %s: the second read is right: a bad read\n", name);
+	return sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0)) ? again != 0 : -1;
+}
+
+static void sp_loop_rounds(SPGdi *g, const SPLoopArm *a, int number, BYTE *frame[2])
+{
+	double delay_ms = 0, started;
+	int n, screen, bad = 0, bad_screen = 0;
+	if (a->extra == SP_LOOP_DELAY) {
+		delay_ms = sp_loop_fill_ms(g, a);
+		out("  LOOP arm %d: delay %.1f us added to the empty wait\n", number, delay_ms * 1000.0);
+	}
+	out("  LOOP arm %d: the rounds start\n", number);
+	started = now_ms();
+	while (g_rounds_done < g_rounds) {
+		int odd = g_rounds_done & 1;
+		if (!sp_loop_draw(g, g->screen, a, odd, delay_ms) || !sp_loop_sync_read(g, a)) {
+			out("  LOOP arm %d: stopped, a call failed\n", number);
+			return;
+		}
+		n = a->rows ? sp_loop_wrong(g, a, frame[odd]) : 0;
+		if (n) {
+			if (bad++ == 0)
+				g_errors++; /* one per arm */
+			screen = sp_loop_bad_round(g, a, frame[odd], n, bad <= SP_LOOP_SHOWN);
+			if (screen < 0) {
+				out("  LOOP arm %d: stopped, a call failed\n", number);
+				return;
+			}
+			bad_screen += screen;
+		}
+		g_rounds_done++;
+		if (g_rounds_done % SP_LOOP_LOG_ROUNDS == 0 || g_rounds_done == g_rounds)
+			out("  LOOP arm %d: %d of %d rounds, %.1f s, wrong pixels in %d (%d on the screen, %d bad reads)\n",
+			    number, g_rounds_done, g_rounds, (now_ms() - started) / 1000.0, bad,
+			    bad_screen, bad - bad_screen);
+		pump(); /* Esc, between the rounds */
+	}
+}
+
+static void sp_loop_arm(int number)
+{
+	const SPLoopArm *a = &sp_loop_arms[number - 1];
+	const SPMode m = {SP_LOOP_W, SP_LOOP_H, a->bpp, 0, 0};
+	SPGdi g;
+	BYTE *frame[2] = {NULL, NULL};
+	size_t bytes;
+	int i, listed = 0;
+
+	g_rounds_done = 0;
+	out("\nLOOP arm %d of %d: %s, %dx%dx%d, %d rounds\n", number, SP_LOOP_ARMS, a->name,
+	    m.w, m.h, m.bpp, g_rounds);
+	for (i = 0; i < g_sp_ngdi; i++)
+		if (sp_same_mode(&g_sp_gdi_modes[i], m.w, m.h, m.bpp))
+			listed = 1;
+	if (!listed) {
+		sp_skip(a->name, "the driver does not list this mode");
+		return;
+	}
+	if (!sp_gdi_set_mode(&m))
+		return;
+	if (sp_gdi_begin(&g, &m) && sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0))) {
+		bytes = (size_t)g.read.stride * g.h;
+		frame[0] = (BYTE *)malloc(bytes);
+		frame[1] = (BYTE *)malloc(bytes);
+		if (!frame[0] || !frame[1])
+			err("allocate the loop's frames", 0);
+		else if (!a->rows || sp_loop_baseline(&g, a, frame))
+			sp_loop_rounds(&g, a, number, frame);
+	}
+	free(frame[0]);
+	free(frame[1]);
+	sp_gdi_end(&g);
+}
+
+static void sp_run_loop(void)
+{
+	int i;
+	memset(&g_sp_desktop, 0, sizeof g_sp_desktop);
+	g_sp_desktop.dmSize = sizeof g_sp_desktop;
+	g_sp_have_desktop = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &g_sp_desktop);
+	if (!g_sp_have_desktop)
+		out("  WARNING: current desktop mode could not be saved\n");
+	sp_collect_gdi_modes();
+	for (i = 1; i <= SP_LOOP_ARMS; i++)
+		if (g_loop == SP_LOOP_ALL || g_loop == i)
+			sp_loop_arm(i);
+	sp_restore_desktop();
+	out("\nRun time: %.1f s\n", (now_ms() - g_sp_start) / 1000.0);
+	out("Unstable frames at the start of an arm (not counted in ERRORS): %d\n",
+	    g_sp_unstable);
+}
+
 /* ----------------------------------------------------------------- main */
+
+/* The number of a switch at p ("/P 5", "/P5", "/P=5"), from lo to hi, in
+ * *value. Returns its end, or NULL when it is missing or out of range. */
+static char *switch_number(char *p, long lo, long hi, int *value)
+{
+	char *arg = p + 2, *end;
+	long v;
+	while (*arg == ' ' || *arg == '\t')
+		arg++;
+	if (*arg == '=') {
+		arg++;
+		while (*arg == ' ' || *arg == '\t')
+			arg++;
+	}
+	v = strtol(arg, &end, 10);
+	if (end == arg || v < lo || v > hi || (*end && *end != ' ' && *end != '\t'))
+		return NULL;
+	*value = (int)v;
+	return end;
+}
 
 static LRESULT CALLBACK wndproc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -5828,13 +6451,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		.lpszClassName = "W9XBENCH",
 	};
 	OSVERSIONINFOA os = {.dwOSVersionInfoSize = sizeof os};
-	char *p;
+	char *p, *end;
 	int group_seen = 0;
 	(void)prev;
 	(void)show;
 
 	/* Command-line switches: /G GDI only, /D DirectDraw only, /V visual,
-	 * /B baseline, /P pass count (1..10, default 3), /T trace. */
+	 * /B baseline, /P pass count (1..10, default 3), /T trace, /S chip state,
+	 * /L loop, /R rounds of the loop and of WRENCHR. */
 	for (p = cmd; *p; p++) {
 		if ((*p == '/' || *p == '-') && p[1]) {
 			switch (p[1] | 0x20) {
@@ -5847,33 +6471,70 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 			case 'v': g_visual = 1; p++; break;
 			case 'b': g_baseline = 1; p++; break;
 			case 't': g_trace = 1; p++; break;
-			case 'p': {
-				char *arg = p + 2, *end;
-				long value;
-				while (*arg == ' ' || *arg == '\t')
-					arg++;
-				if (*arg == '=') {
-					arg++;
-					while (*arg == ' ' || *arg == '\t')
-						arg++;
+			case 's': g_state = 1; p++; break;
+			case 'l':
+				/* The arm's number may be left out: "/L /T", "/L". */
+				for (end = p + 2; *end == ' ' || *end == '\t'; end++)
+					;
+				if (!*end || *end == '/' || *end == '-') {
+					g_loop = SP_LOOP_ALL;
+					p++;
+					break;
 				}
-				value = strtol(arg, &end, 10);
-				if (end == arg || value < 1 || value > SP_MAX_PASSES ||
-				    (*end && *end != ' ' && *end != '\t')) {
-					MessageBoxA(NULL, "Invalid /P pass count. Use /P 1..10 (default 3).\n"
-							  "Examples: /P 1, /P5, /P=10.",
-						    "WRENCH", MB_OK | MB_ICONSTOP);
+				end = switch_number(p, 1, SP_LOOP_ARMS, &g_loop);
+				if (!end) {
+					MessageBoxA(NULL, "Invalid /L loop arm. Use /L 1..9, or /L alone for all.\n"
+							  "Examples: /L, /L 1, /L3 /R 1000.",
+						    WRENCH_NAME, MB_OK | MB_ICONSTOP);
 					return 1;
 				}
-				g_sp_passes = (int)value;
 				p = end - 1;
 				break;
-			}
+			case 'p':
+				end = switch_number(p, 1, SP_MAX_PASSES, &g_sp_passes);
+				if (!end) {
+					MessageBoxA(NULL, "Invalid /P pass count. Use /P 1..10 (default 3).\n"
+							  "Examples: /P 1, /P5, /P=10.",
+						    WRENCH_NAME, MB_OK | MB_ICONSTOP);
+					return 1;
+				}
+				p = end - 1;
+				break;
+			case 'r':
+				end = switch_number(p, 1, SP_MAX_ROUNDS, &g_rounds);
+				if (!end) {
+					MessageBoxA(NULL, "Invalid /R round count. Use /R 1..10000.\n"
+							  "Examples: /R 50, /R500, /R=1000.",
+						    WRENCH_NAME, MB_OK | MB_ICONSTOP);
+					return 1;
+				}
+				p = end - 1;
+				break;
 			}
 		}
 	}
 	if (!g_do_gdi && !g_do_dd)
 		g_do_gdi = g_do_dd = 1;
+	if (SP_REPEAT_BUILD && ((group_seen && g_do_dd) || g_visual || g_baseline || g_loop)) {
+		MessageBoxA(NULL, "WRENCHR repeats GDI steps only: /D, /V, /B and /L cannot be used.\n"
+				  "No test was run.",
+			    WRENCH_NAME, MB_OK | MB_ICONSTOP);
+		return 1;
+	}
+	if (g_loop && ((group_seen && g_do_dd) || g_visual || g_baseline)) {
+		MessageBoxA(NULL, "/L repeats GDI calls only and has no score: /D, /V and /B cannot\n"
+				  "be used with it. No test was run.",
+			    WRENCH_NAME, MB_OK | MB_ICONSTOP);
+		return 1;
+	}
+	if (g_rounds && !g_loop && !SP_REPEAT_BUILD) {
+		MessageBoxA(NULL, "/R is the number of rounds of the /L loop and needs /L.\n"
+				  "No test was run.",
+			    WRENCH_NAME, MB_OK | MB_ICONSTOP);
+		return 1;
+	}
+	if (!g_rounds)
+		g_rounds = g_loop ? SP_LOOP_ROUNDS : SP_DEFAULT_ROUNDS;
 	if (g_trace && g_baseline) {
 		MessageBoxA(NULL, "/T cannot be used with /B: the trace's disk writes spoil the timings\n"
 				  "a baseline is made of. No test was run.",
@@ -5918,18 +6579,31 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	g_sp_visual_ms = 0;
 
 	GetVersionExA(&os);
-	out("WRENCH, GDI and DirectDraw function, workload and score tests\n");
+	if (SP_REPEAT_BUILD)
+		out("WRENCHR, the GDI text and readback steps of WRENCH, repeated\n");
+	else
+		out("WRENCH, GDI and DirectDraw function, workload and score tests\n");
 	out("Log         %s\n", path);
 	log_exe_identity();
 	out("Repeat rule: median of %d pass%s per repeatable timed step "
 	    "(default 3, /P 1..10); spread (max-min)/median logged\n",
 	    g_sp_passes, g_sp_passes == 1 ? "" : "es");
-	out("Switches    GDI %s, DirectDraw %s, visual %s, baseline %s, passes %d\n",
-	    g_do_gdi ? "on" : "off", g_do_dd ? "on" : "off",
-	    g_visual ? "on" : "off", g_baseline ? "on" : "off", g_sp_passes);
+	if (SP_REPEAT_BUILD)
+		out("Switches    rounds %d (/R), passes %d (/P), no score and no time budget\n",
+		    g_rounds, g_sp_passes);
+	else if (g_loop)
+		out("Switches    loop arm %.0d%s (/L), rounds %d (/R), no score and no time budget\n",
+		    g_loop > 0 ? g_loop : 0, g_loop > 0 ? "" : "1 to 9", g_rounds);
+	else
+		out("Switches    GDI %s, DirectDraw %s, visual %s, baseline %s, passes %d\n",
+		    g_do_gdi ? "on" : "off", g_do_dd ? "on" : "off",
+		    g_visual ? "on" : "off", g_baseline ? "on" : "off", g_sp_passes);
 	if (g_trace)
 		out("Trace       /T on: each GDI call is logged before it is made and after it, with a "
 		    "flush; the times and rates below are not valid and there is no score\n");
+	if (g_state)
+		out("Chip state  /S on: a CHIP line before each GDI readback of the screen, which "
+		    "puts a pause between the drawing and the readback\n");
 	out("Windows     %lu.%lu.%lu %s\n", (unsigned long)os.dwMajorVersion,
 	    (unsigned long)os.dwMinorVersion, (unsigned long)LOWORD(os.dwBuildNumber),
 	    os.szCSDVersion);
@@ -5948,6 +6622,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	log_rom();
 	log_driver();
 	out("Timer       %lu Hz\n", (unsigned long)g_freq.LowPart);
+	sp_chip_state("at the start");
 
 	RegisterClassA(&wc);
 	g_wnd = CreateWindowExA(WS_EX_TOPMOST, "W9XBENCH", "WRENCH", WS_POPUP | WS_VISIBLE,
@@ -5972,10 +6647,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	pump();
 	Sleep(500);
 
-	if (!g_baseline && !g_trace)
+	if (!g_baseline && !g_trace && !SP_REPEAT_BUILD && !g_loop)
 		sp_baseline_load();
-	progress("Benchmark suite...");
-	sp_run_all();
+	progress(SP_REPEAT_BUILD ? "Repeated GDI steps..." :
+		 g_loop ? "Loop of GDI calls..." : "Benchmark suite...");
+	if (SP_REPEAT_BUILD)
+		sp_run_repeat();
+	else if (g_loop)
+		sp_run_loop();
+	else
+		sp_run_all();
 	/* The run is complete: the baseline, score and dialog are not cut short. */
 	InterlockedExchange((LONG *)&g_sp_quit_armed, 0);
 	sp_quit_watch_stop();
