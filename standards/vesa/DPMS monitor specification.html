@@ -1,0 +1,164 @@
+<html style="--wm-toolbar-height: 67px;"><head><script src="DPMS%20monitor%20specification_files/athena_Ku7l.js" type="text/javascript"></script>
+<script type="text/javascript">window.addEventListener('DOMContentLoaded',function(){var v=archive_analytics.values;v.service='wb';v.server_name='wwwb-app222.us.archive.org';v.server_ms=950;archive_analytics.send_pageview({});});</script>
+<script type="text/javascript" src="DPMS%20monitor%20specification_files/bundle-playback_Ku7l.js" charset="utf-8"></script>
+<script type="text/javascript" src="DPMS%20monitor%20specification_files/wombat_Ku7l.js" charset="utf-8"></script>
+<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config={"autoplay":"on","unmuteOverlay":"hidden","showSwfDownload":true};</script>
+<script type="text/javascript" src="DPMS%20monitor%20specification_files/ruffle_Ku7l.js"></script>
+<script type="text/javascript">
+    __wm.init("https://web.archive.org/web");
+  __wm.wombat("http://webpages.charter.net:80/dperr/dpms.htm","20180622034319","https://web.archive.org/","web","https://web-static.archive.org/_static/",
+	      "1529638999");
+</script>
+<link rel="stylesheet" type="text/css" href="DPMS%20monitor%20specification_files/banner-styles_Ku7l.css">
+<link rel="stylesheet" type="text/css" href="DPMS%20monitor%20specification_files/iconochive_Ku7l.css">
+<!-- End Wayback Rewrite JS Include -->
+
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="Generator" content="Microsoft Word 97">
+<title>DPMS monitor specification</title>
+<meta name="Template" content="C:\PROGRAM FILES\MICROSOFT OFFICE\OFFICE\html.dot">
+</head>
+<body link="#0000ff" vlink="#800080" bgcolor="#e9bfaf"><!-- BEGIN WAYBACK TOOLBAR INSERT -->
+<script>__wm.rw(0);</script>
+<div id="wm-ipp-base" lang="en" style="display: block; direction: ltr; height: 67px;" toolbar-mode="auto">
+</div><div id="wm-ipp-print">The Wayback Machine - https://web.archive.org/web/20180622034319/http://webpages.charter.net:80/dperr/dpms.htm</div>
+<script type="text/javascript">//<![CDATA[
+__wm.bt(775,27,25,2,"web","http://webpages.charter.net/dperr/dpms.htm","20180622034319",1996,"https://web-static.archive.org/_static/",["https://web-static.archive.org/_static/css/banner-styles.css?v=1utQkbB3","https://web-static.archive.org/_static/css/iconochive.css?v=3PDvdIFv"], false);
+  __wm.rw(1);
+//]]></script>
+<!-- END WAYBACK TOOLBAR INSERT -->
+ 
+
+<h2 align="CENTER">PC Monitor DPMS specification explanation</h2>
+<p>The DPMS standard (Display Power Management Signaling) was developed to extend the useful life of PC monitors as well as to conserve the relatively high amount of energy used by monitors when not required. </p>
+<p>In brief terms it works as follows.</p>
+<p>The DPMS compliant video controller and the DPMS compliant monitor use the Horizontal sync and Vertical sync signals to control the power mode of the monitor. Because there are 2 signal lines, it allows 4 modes of operation. Normal, Standby, Suspend and Off. The DPMS compliant video card will toggle the sync lines on or off to select the power mode and the monitor will react as follows: </p>
+<p align="CENTER"></p><center><table border="" cellspacing="1" width="768">
+<tbody><tr><td width="13%" valign="MIDDLE">
+<p align="CENTER"><b>Horiz</b></p></td>
+<td width="13%" valign="MIDDLE">
+<b></b><p align="CENTER"><b>Vert</b></p></td>
+<td width="75%" valign="MIDDLE">
+<b></b><p><b>Mode</b></p></td>
+</tr>
+<tr><td width="13%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="13%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="75%" valign="MIDDLE">
+<p>Normal</p></td>
+</tr>
+<tr><td width="13%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="13%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="75%" valign="MIDDLE">
+<p>Standby---RGB guns off, power supply on, tube filaments energized, (screen saver mode) </p></td>
+</tr>
+<tr><td width="13%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="13%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="75%" valign="MIDDLE">
+<p>Suspend---RGB guns off, power supply off, tube filaments energized. </p></td>
+</tr>
+<tr><td width="13%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="13%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="75%" valign="MIDDLE">
+<p>Pwr off----Small auxiliary circuit stays on to monitor the HS/VS signals to enable power on when data needs to be displayed on the screen. </p></td>
+</tr>
+</tbody></table>
+</center><p></p>
+
+<p align="CENTER"><br>
+<b>Typical recovery times. (Picture on screen)</b></p>
+<p align="CENTER"></p><center><table border="" cellspacing="1" width="763">
+<tbody><tr><td width="11%" valign="MIDDLE">
+<p align="CENTER"><b>H-sync</b></p></td>
+<td width="21%" valign="MIDDLE">
+<b></b><p align="CENTER"><b>V-sync</b></p></td>
+<td width="21%" valign="MIDDLE">
+<b></b><p align="CENTER"><b>Power used</b></p></td>
+<td width="46%" valign="MIDDLE">
+<b></b><p align="CENTER"><b>Recovery time</b></p></td>
+</tr>
+<tr><td width="11%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">&lt;120 watts*</p></td>
+<td width="46%" valign="MIDDLE">
+<p align="CENTER">None</p></td>
+</tr>
+<tr><td width="11%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">&lt;110 watts</p></td>
+<td width="46%" valign="MIDDLE">
+<p align="CENTER">2-3 secs</p></td>
+</tr>
+<tr><td width="11%" valign="MIDDLE">
+<p align="CENTER">ON</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">&lt;15 watts</p></td>
+<td width="46%" valign="MIDDLE">
+<p align="CENTER">2-3 secs</p></td>
+</tr>
+<tr><td width="11%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">OFF</p></td>
+<td width="21%" valign="MIDDLE">
+<p align="CENTER">&lt;5 watts</p></td>
+<td width="46%" valign="MIDDLE">
+<p align="CENTER">8-10 secs</p></td>
+</tr>
+<tr><td valign="MIDDLE" colspan="4">
+<b><p align="CENTER">* The actual wattage will vary with the screen size of the monitor.</p>
+</b><p align="CENTER"><b>(14/15" = 85-100W----16/17" = 95-120W----20/21" = 110-140W )</b></p></td>
+</tr>
+</tbody></table>
+</center><p></p>
+
+<p></p><hr><p></p>
+<p align="CENTER">Description of the <a href="https://web.archive.org/web/20180622034319/http://www.epa.gov/appdstar/esoe/monitorlist.html">Energy Star</a> power management standard.</p>
+<p>One monitor manufacturer <b>(CTX)</b> includes an RGB mode into their monitors for use with non DPMS compliant PC's. It works as follows: </p>
+
+<ul>
+<li>The monitor is put into the RGB mode from the front panel digital switches and a timer selected for 15mins, 30 mins or 60 mins. </li>
+<li>Set your system (Windows, Win95, DOS) to display a BLANK (black) screen for a screen saver. A blank screen has the RGB guns turned off all the time. When the monitor logic sees no RGB gun activity for the time selected, it powers the monitor off. Power returns when you hit any key on the keyboard and the guns are energized again to display the screen. </li></ul>
+
+<p>NOTE! A DOS prompt will not enable the RGB mode as the C&gt; prompt energizes the guns on each sweep.<br>
+<br>
+</p>
+
+
+</body></html>
+<!--
+     FILE ARCHIVED ON 03:43:19 Jun 22, 2018 AND RETRIEVED FROM THE
+     INTERNET ARCHIVE ON 11:17:44 Nov 06, 2026.
+     JAVASCRIPT APPENDED BY WAYBACK MACHINE, COPYRIGHT INTERNET ARCHIVE.
+
+     ALL OTHER CONTENT MAY ALSO BE PROTECTED BY COPYRIGHT (17 U.S.C.
+     SECTION 108(a)(3)).
+-->
+<!--
+playback timings (ms):
+  captures_list: 0.916
+  exclusion.robots: 0.071
+  exclusion.robots.policy: 0.054
+  esindex: 0.045
+  cdx.remote: 13.585
+  LoadShardBlock: 751.408 (3)
+  PetaboxLoader3.datanode: 609.796 (4)
+  load_resource: 163.698
+  PetaboxLoader3.resolve: 84.421
+  nav: 0.173 (6)
+-->
