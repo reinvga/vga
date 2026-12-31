@@ -54,7 +54,8 @@ Tests
       the lowest pair (40.025 MHz) with a note; /S 70 /Y above the data book maximum, confirmed
       by /Y; /T /I 71 /Y steps up to the cap with every step PASS on the model, across pll.inc's
       gaps over 0.5 MHz (71039 to 71590 to 72186 kHz, #437) to the highest pair at or below the
-      cap as its last step, names a recommended maximum and puts the clock found at the start back. SR08, CR38 and CR39 as found after each
+      cap as its last step, names a recommended maximum and puts the clock found at the start back. After /S and /T the card runs
+      the pair in SR10/SR11, loaded at once by SR15 bit 5 (issue #617). SR08, CR38 and CR39 as found after each
   tool.s3alias.run
       S3ALIAS.COM (issue #502, from the cleanroom export 9e824e4): AH=00h AL=49h and 4Bh become VBE
       4F02h 101h and 103h (4F03h names them), AL bit 7 becomes BX bit 15 (the first byte of video
@@ -664,7 +665,8 @@ def pll_khz() -> list[int]:
 
 def mclk_run(c: Ctx, com: bytes, args: str) -> tuple[str, tuple[int, int], tuple[int, int]]:
     """S3MCLK with args on a fresh machine: (its output, SR10/SR11 before, after). Checks the exit
-    code 0 and that SR08, CR38 and CR39 are as found."""
+    code 0, that SR08, CR38 and CR39 are as found, and after /S and /T that the card runs the pair in
+    SR10/SR11, loaded with SR15 bit 5 (issue #617)."""
     m = c.machine()
     seq, crtc = m.r['seq'], m.r['crtc']
     locks = (seq.get(8, 0) & 0x0F, crtc.get(0x38, 0), crtc.get(0x39, 0))
@@ -675,6 +677,10 @@ def mclk_run(c: Ctx, com: bytes, args: str) -> tuple[str, tuple[int, int], tuple
     check(r.exit == ('exit', 0), 'S3MCLK %s: exit %s, output %r' % (args, r.exit, out[-200:]))
     check((seq.get(8, 0) & 0x0F, crtc.get(0x38, 0), crtc.get(0x39, 0)) == locks,
           'S3MCLK %s: the S3 locks not as found' % args)
+    if '/' in args:
+        check(m.r['mclk'] == (seq.get(0x10, 0), seq.get(0x11, 0)) and not seq.get(0x15, 0) & 0x21,
+              'S3MCLK %s: the card runs the pair %s, SR10/SR11 hold %02Xh/%02Xh, SR15 %02Xh (#617)'
+              % (args, m.r['mclk'], seq.get(0x10, 0), seq.get(0x11, 0), seq.get(0x15, 0)))
     return out, before, (seq.get(0x10, 0), seq.get(0x11, 0))
 
 

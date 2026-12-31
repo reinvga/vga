@@ -568,9 +568,10 @@ The memory clock decides (issue #571): at 49.72 MHz every start of DACSOAK found
 some starts and not others. Runs of 600 starts of 200 rounds on 31 December 2026 (ROM 1.0.29) found 289 bad
 starts and then 0 at 50.11 MHz, 33 and 17 at 50.51 MHz, and none at 51.01, 51.31 and 52.50 MHz. One clean
 start, or even one clean run at 50.11 MHz, therefore shows nothing: start it many times, and at 49.72 MHz
-(`S3MCLK /S 49.72`) as the control. After `S3MCLK /S` set a VESA mode, which loads the clock again
-(`S3TESTS /S /G core` does, and its engine fill time shows the clock the card runs at): a control run without
-that found no wrong round, probably because the card had not taken the new clock.
+(`S3MCLK /S 49.72`) as the control. With an S3MCLK from before the fix of issue #617 set a VESA mode after
+`S3MCLK /S`, which loads the clock again (`S3TESTS /S /G core` does, and its engine fill time shows the clock
+the card runs at): a control run without that found no wrong round, probably because the card had not taken
+the new clock.
 
 The mode changes follow each other in milliseconds: run tests 4 and 11 to 16 with a CRT monitor switched
 off (the results do not need it).
@@ -716,6 +717,11 @@ at; never `/S` or `/T` (they change the clock, and `/T` is slow on purpose).
 On the Aurora64V+ the clock is the PLL's divided by SR27 bits 3-2 plus 1 (AV-CLK-1): the report applies the
 divider, `/S` and `/T` load the PLL at twice the clock with a divider of 2, and refuse with a divider of 3 or
 4 or another clock source.
+
+The clock is loaded with SR15 bit 5, which acts at once (T32/64 9.2). Until issue #617 (31 December 2026)
+it was bit 0, cleared again before its delayed load had surely come: `/S` could say OK while the card went
+on at the old clock, and a `/T` step may have tested an earlier clock than it names, so repeat an older `/T`
+run before relying on it.
 
 Example: `S3MCLK /T > MCLKT.LOG`, then `S3MCLK /S 59.96` and the card run at that clock.
 

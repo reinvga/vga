@@ -137,7 +137,8 @@ Tests
       POST waits 2 to 5 ms of machine time before its first access to the chip (the 46E8h
       wake-up), with PIT channel 0 in mode 3 and in mode 2 (POST-41)
   rom.post.mclk_pause
-      POST waits at least 250 us after the MCLK load (SR15 bit 0 back to 0) before its
+      POST loads the MCLK of SR10/SR11 with SR15 bit 5, at once (POST-24; issue #617), and
+      waits at least 250 us after it (bit 5 back to 0) before its
       next OUT that is not to the PIT, with PIT channel 0 in mode 3 and in mode 2
       (POST-29; project choice, issue #182: open question 6 found no wait needed, so the
       pause is our margin)
@@ -1294,7 +1295,9 @@ def t_post_screen_off(c: RomCtx) -> None:
 
 
 def t_mclk_pause(c: RomCtx) -> None:
-    """After the MCLK load (SR15 bit 0 written 1, then 0) POST waits at least 250 us of machine time
+    """POST loads the MCLK with SR15 bit 5 written 1, then 0, which acts at once; bit 0 acts after a
+    variable time and must not be cleared before (POST-24, T32/64 9.2; issue #617): after POST the card
+    runs the SR10/SR11 pair. After the load POST waits at least 250 us of machine time
     before its next OUT that is not to the PIT (POST-29; MCLK_PAUSE, 600 counts of channel 0: 300 PIT
     clocks in mode 3, 600 in mode 2; project choice, issue #182), and not more than 1 ms."""
     for mode in (3, 2):
@@ -1303,9 +1306,12 @@ def t_mclk_pause(c: RomCtx) -> None:
         m.tlog = []
         m.post()
         sw = seq_writes(m.tlog)
-        k = next((k for k in range(1, len(sw)) if sw[k][1] == 0x15 and not sw[k][2] & 1
-                  and sw[k - 1][1] == 0x15 and sw[k - 1][2] & 1), None)
-        assert k is not None, 'PIT mode %d: no MCLK load (SR15 bit 0 = 1, then 0) in POST' % mode
+        k = next((k for k in range(1, len(sw)) if sw[k][1] == 0x15 and not sw[k][2] & 0x21
+                  and sw[k - 1][1] == 0x15 and sw[k - 1][2] & 0x20), None)
+        assert k is not None, 'PIT mode %d: no MCLK load (SR15 bit 5 = 1, then 0) in POST' % mode
+        pair = (m.r['seq'].get(0x10, 0), m.r['seq'].get(0x11, 0))
+        check(m.r['mclk'] == pair, 'PIT mode %d: the card runs the MCLK pair %s after POST, SR10/SR11 hold %s'
+              % (mode, m.r['mclk'], pair))
         t_load = sw[k][0]
         t_next = next((t for t, port, _s, _v in m.tlog if t > t_load and not 0x40 <= port <= 0x43), None)
         assert t_next is not None, 'PIT mode %d: no OUT after the MCLK load' % mode
@@ -1319,7 +1325,7 @@ def t_dclk_pll(c: RomCtx) -> None:
     """On a board whose DCLK PLL does not run after power-on (Machine.dclk_dead: 3DAh stands, AR00-AR0F
     and the DAC take no write, the Hercules Terminator 64 at some power-ons, issue #182), POST powers
     the PLL down (SR14 bit 0 = 1) for at least 10 ms of machine time and up again, waits at least 10 ms
-    before its next OUT that is not to the PIT, and does it before the MCLK load (SR15 bit 0), the
+    before its next OUT that is not to the PIT, and does it before the MCLK load (SR15 bit 5), the
     first of the clock steps. After POST the display runs and mode 03h's attribute palette (AR00-AR0F,
     IBM VGA) and DAC (entry 07h 2Ah 2Ah 2Ah, 3Fh 3Fh 3Fh 3Fh) are loaded (post_dclk_pll, project
     choice)."""
@@ -1339,7 +1345,7 @@ def t_dclk_pll(c: RomCtx) -> None:
     assert t_next is not None, 'no OUT after the DCLK PLL power-up'
     up = (t_next - dp[1][0]) * 1000 / 1193182
     check(up >= 10, 'the next OUT %.2f ms after the DCLK PLL power-up, expected at least 10 ms' % up)
-    t_mclk = next((t for t, i, v in seq_writes(m.tlog) if i == 0x15 and v & 1), None)
+    t_mclk = next((t for t, i, v in seq_writes(m.tlog) if i == 0x15 and v & 0x20), None)
     check(t_mclk is not None and t_mclk > dp[1][0], 'the MCLK load does not come after the DCLK PLL restart')
     check(not m._dclk_stopped(), 'the pixel clock is still stopped after POST')
     ar = [m.r['atc'].get(i, 0) for i in range(16)]

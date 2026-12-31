@@ -17,7 +17,7 @@
 ;   which the video memory still works.
 ;
 ;   The clocks are pairs of the MCLK PLL (SR10, SR11) from src/tools/common/pll.inc, in rising order. A clock is
-;   loaded by writing SR11, SR10, then setting and clearing SR15 bit 0, with the screen off (scroff.inc):
+;   loaded by writing SR11, SR10, then setting and clearing SR15 bit 5 (loadp), with the screen off (scroff.inc):
 ;   /S blanks it for the load and the settling time, /T for the whole sweep. The lowest pair is
 ;   SR10=49h SR11=79h (40025 kHz by the same integer formula as VALIDATE): the tool's choice, a
 ;   little under the chips' 45 MHz power-on clock (T64-CLK-1); the data books' timing tables give
@@ -1179,7 +1179,11 @@ run_step:
         ret
 
 ; ---------------------------------------------------------------------------
-; PLL load. BL = SR10, BH = SR11. SR15 bit 0 is pulsed and left clear; bits 5 and 7 stay clear.
+; PLL load. BL = SR10, BH = SR11. SR15 bit 5 is pulsed, which loads the MCLK at once, and left clear
+; (T64-PLL-1, REG-1); bits 0 and 7 stay clear. Up to 1.4.1 bit 0 was pulsed instead: that load comes
+; "a short but variable period of time" later (T32/64 9.2), and the bit was clear again before it, so the
+; card could go on at the old clock with SR10 and SR11 reading the new one (issue #617). Bit 5 loads
+; the DCLK too when MISC bits 3-2 = 11b: from SR12 and SR13, the clock it runs at already.
 
 unlocksr:
         mov dx,0x3C4
@@ -1209,7 +1213,7 @@ loadp:  call unlocksr
         inc dx
         in al,dx
         and al,0x5E                     ; drop bit 0, bit 5 and bit 7
-        or al,0x01
+        or al,0x20                      ; bit 5: load at once
         out dx,al
         and al,0x5E
         out dx,al

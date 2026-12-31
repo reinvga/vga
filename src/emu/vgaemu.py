@@ -413,7 +413,7 @@ class Machine:
         self.r: dict[str, Any] = {'seq': {}, 'crtc': {}, 'gc': {}, 'atc': {}, 'misc': 0x67, 'feat': 0, 'si': 0, 'ci': 0,
                   'gi': 0, 'ai': 0, 'aff': 0, 'dac_w': 0, 'dac_c': 0, 'dac_r': 0, 'dac_rc': 0, 'pci': 0,
                   'st': 0, 'p61': 0, 'asleep': Machine.setup_3c3, 'setup_3c3': Machine.setup_3c3,
-                  'dclk_dead': Machine.dclk_dead, 'dpll': [], 'pci_cmd': Machine.pci_cmd, 'pci_w': []}
+                  'dclk_dead': Machine.dclk_dead, 'dpll': [], 'mclk': None, 'pci_cmd': Machine.pci_cmd, 'pci_w': []}
         if Machine.setup_3c3:
             self.r['crtc'][0x65] = 0x04                 # CR65 bit 2 = 1: the setup register is 3C3h
         # PIT channels: reload value, mode, time it was loaded, latched value, byte flip-flop
@@ -911,8 +911,13 @@ class Machine:
 
     def _sr15(self, v: int) -> None:
         """An SR15 write: bit 5 going to 1 loads the DCLK PLL from SR12/SR13 at once, bit 1 going to 1
-        after a while, both only with MISC clock select 11b (T64-PLL-1, MODE-121)."""
+        after a while, both only with MISC clock select 11b (T64-PLL-1, MODE-121). Bit 5 also loads the
+        MCLK PLL from SR10/SR11, into r['mclk'], the pair the card runs at (None before the first load).
+        Bit 0 loads it only after "a short but variable period of time" (T32/64 9.2): the model never
+        counts on it, so code that relies on a pulse of bit 0 fails here (issue #617)."""
         old = self.r['seq'].get(0x15, 0)
+        if v & ~old & 0x20:
+            self.r['mclk'] = (self.r['seq'].get(0x10, 0), self.r['seq'].get(0x11, 0))
         if self.r['misc'] & 0x0C == 0x0C and v & ~old & 0x22:
             self._dclk_load('SR15 %02Xh' % v)
 
