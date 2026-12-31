@@ -71,6 +71,10 @@ including video BIOSes of their own, for these chips or others.
 - Virge family
 - Cirrus Logic GD5446
 
+Also planned: VBE 2.0 and VL-Bus (VLB) cards with a Trio64 or Trio64V+
+([milestones.md](milestones.md), "Planned"). The Trio64 chips have no ISA interface
+([features.md](features.md), "Buses").
+
 # How it is checked
 
 - Emulator: every ROM feature above has a test in [src/emu/](src/emu/). The tests run on a model
