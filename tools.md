@@ -745,7 +745,9 @@ VALIDATE without it: VALIDATE checks the BIOS's own AH=00h modes. Not run by RUN
 
 The GDI and DirectDraw test for Windows 98 SE: function checks with exact pixel comparisons, timed
 workloads with the median of several passes, scores against a baseline, and a log in
-`wroutput\<chip>_<nnn>.log` next to the EXE. It tests the ROM through the display driver, where our
+`wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log` next to the EXE, the folders and numbers of
+[NEXTNAME](#nextname) (`wresults\765_54\88_11_54\001.log`; `wroutput\<chip>_<nnn>.log` until 31 December
+2026). It tests the ROM through the display driver, where our
 DOS tools cannot look: the desktop fills and blits of the POST-63 fault (#503) showed there
 ([fact-base/s3/results/490-WRENCH](fact-base/s3/results/490-WRENCH/)). From the dirty side
 (cleanroom export 9e824e4, issue #502); its switches, checks and log are in

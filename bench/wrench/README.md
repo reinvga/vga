@@ -5,7 +5,8 @@ them into `wroutput\` on the test machine (on the share, `/srv/dosshare/wrench/w
 for their step rates and scores. The scores and what they show are in
 [performance.md](../../performance.md), "Windows: WRENCH".
 
-The file name is WRENCH's own, `<chip>_<counter>.log`. WRENCH names every 8811 revision 00h board
+The file name is WRENCH's own of that time, `<chip>_<counter>.log` (since 31 December 2026 WRENCH writes
+`wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log`, as NEXTNAME). It named every 8811 revision 00h board
 `764`, so the board is told by the ROM's CRC-32 on the `Video ROM` line, against the `CRC=` of the
 RUNTESTS zip of the same ROM. The PC is the test machine (AMD K6-2 400 MHz, VIA MVP3, Windows 98 SE
 4.10.2222 A, the Windows 98 S3 driver).

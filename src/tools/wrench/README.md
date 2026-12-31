@@ -81,10 +81,18 @@ gates; WRENCH.EXE is in the tools artifact.
   another card. The baseline header records its `/P` value; use the same pass count for recording and
   comparison. A baseline recorded with the old single-pass build is not comparable.
 
-The results go to `wroutput/<chip>_<counter>.log` next to the EXE: the folder is created when
-missing, the chip comes from the PCI id (8901 = 775, 8814 = 767, 8811 with revision bit 6 set = 765,
-any other 8811 = 764 (the 764X/764P/732 lump, whose CR2F/CR2E are not readable from Win32)), and the counter is one
-plus the highest existing counter for that chip, so runs accumulate. The score line is also shown in a message box at the
+The results go to `wresults\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.log` next to the EXE, for example
+`wresults\765_54\88_11_54\001.log`: the folders and the numbering of RUNTESTS' archives in `RESULTS`
+([tools.md](../../../tools.md), "NEXTNAME"), with the extra folder and prefix for a card whose PCI subsystem ID
+names its maker (`wresults\775_06\89_01_06\10B41234\1234_001.log`) and `wresults\NONE` when no chip is found.
+The folders are created when missing, and the number is one plus the highest in the folder; at 999 WRENCH stops
+with a message before any test. Until 31 December 2026 the logs were `wroutput\<chip>_<counter>.log`; those do
+not count. The PCI revision and subsystem ID come from Windows, CR2D-CR2F (and CR6F bit 0 on the Trio64V2, for
+`775` or `785`) from the card's ports, as VGAREGSW reads them, once at start with CR38, CR39 and the CRTC index
+put back. WRENCH does not run NEXTNAME.COM for this: in a DOS box Windows' virtual display device stands
+between a program and the CRTC ports, and a DOS box can change the display's state just before the test. So
+`sp_chip_code` in bench.c repeats the chip codes of [chip.inc](../common/chip.inc); change the two together.
+The score line is also shown in a message box at the
 end, naming the log file; a path longer than 48 characters is cut to its tail at a directory boundary with `...` in front,
 so the dialog stays narrow on 640x480 (the full path always stays in the log header). The process exit status is 1 when ERRORS is nonzero and 0 otherwise.
 

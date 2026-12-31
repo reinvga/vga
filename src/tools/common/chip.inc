@@ -48,6 +48,7 @@
 ;                     8A13h)
 ;              M65    Aurora64V+        325   ViRGE
 ;              NONE   no chip that chipfind classifies (no S3 card, or an 8811h or 8813h it does not name)
+;            WRENCH.EXE repeats these codes in C (sp_chip_code, src/tools/wrench/bench.c): change both.
 ;            CR2F 20h and 02h are card observations, as in S3TESTS's mclkbrd and the emulator's
 ;            CHIP_CR2F. Keeps every other register.
 ; The S3 part numbers and the variant names of the CR2F code are not in the clean tools
