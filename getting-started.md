@@ -134,7 +134,9 @@ you need", above) and the profile:
 
 **The memory clock.** A higher clock gives the display more memory bandwidth (fewer streaks in video
 playback at high resolutions), but your memory has to take it: its data sheet and `S3MCLK /T` on
-the card ([tools.md](tools.md), "S3MCLK") tell you how far it goes. 50.51 MHz, the clock of the `m50` images, is the safe choice.
+the card ([tools.md](tools.md), "S3MCLK") tell you how far it goes. 50.51 MHz, the clock of the `m50` images, is the safe choice
+for the memory. If a Trio64V+ card shows wrong palette colours at it, as the Hercules Terminator 64 rarely
+does, build it with `MCLK=51.01` ([bios.md](bios.md), "Memory clock").
 
 **The 2-MCLK writes.** The ROM sets SRA bit 7 at every boot: the CPU writes to video memory in 2
 memory clocks instead of 3, a performance boost (16- and 32-bit writes about a third faster in the
@@ -244,14 +246,14 @@ as the board sets them. Leave it out on a card whose timing holds from boot to b
 the board maker's choice.
 
 **Example: the STB Powergraph 64** (Trio64V+, 1 MB 1-cycle EDO). Its straps hold, and with 1 MB it
-stays near the default clock (`build.mclk=50.51` in its profile, [bios.md](bios.md), "Bench boards"), so the profile alone is enough:
+stays near the default clock (`build.mclk=51.01` in its profile, [bios.md](bios.md), "Bench boards"), so the profile alone is enough:
 
 ```
 make profile-rom PROFILE=bench/boards/stb.prf
 ```
 
-This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ image at 50.51 MHz with no CR68 write; the
-sign-on shows `1MB 1-cycle EDO at 50.5MHz`.
+This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ image at 51.01 MHz with no CR68 write; the
+sign-on shows `1MB 1-cycle EDO at 51.0MHz`.
 
 **Example: the ECS VI-941B** (Trio64, 2 MB fast page). Its CR68 timing straps float (they read Dh,
 4h, 2h or 0h from boot to boot), so its profile has `build.s3.trio64.hardcode_cr68=0000`. Its

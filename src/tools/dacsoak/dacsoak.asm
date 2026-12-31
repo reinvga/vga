@@ -90,9 +90,10 @@
 ;   Tests 13 to 16 there (2000 rounds): 13h set in 13h is no better than after 12h, the wrong reads (about
 ;   one in seven) do not stop with time or with another mode set, and more go wrong with the screen off.
 ;   The memory clock decides (issue #571, the same day): at 49.72 MHz every start of the tool found wrong
-;   rounds, at 50.11 MHz (that ROM's clock) some starts and not others, at 50.51 MHz 2 of 72 starts,
-;   with 2 of 14400 rounds wrong, at 52.50 MHz none of 4000 rounds. So one clean start at 50.11 MHz
-;   shows nothing: start the tool many times, and at 49.72 MHz (S3MCLK /S 49.72) as the control.
+;   rounds, at 50.11 MHz (that ROM's clock) some starts and not others. Runs of 600 starts on 31 December
+;   2026: 33 and 17 bad at 50.51 MHz, none at 51.01, 51.31 and 52.50 MHz. So one clean start at 50.11 MHz
+;   shows nothing: start the tool many times, and at 49.72 MHz (S3MCLK /S 49.72, then a VESA mode set, which
+;   loads the clock again; tools.md) as the control.
 ;
 bits 16
 org 0x100

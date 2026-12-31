@@ -105,8 +105,9 @@ the tPC of its data sheet (T32/64 7.4).
   video playback (#254, #284, #305, #378).
 - **Why `m50` is 50.51 MHz and not 50.11:** 50.11 MHz is exactly twice the 25.06 MHz pixel clock of
   the 640-pixel modes, and there the Hercules Terminator 64 often slips a DAC entry in a palette
-  transfer. At 49.72 MHz it is worse; at 50.51 MHz it is rare, but not gone. The cause is not
-  proven (decision MCLK-NOT-2X, #571).
+  transfer. At 49.72 MHz it is worse; at 50.51 MHz it is rare, but not gone; from
+  51.01 MHz on it was not seen, so the two Trio64V+ bench boards run that ("Bench boards", below). The
+  cause is not proven (decision MCLK-NOT-2X, #571).
 - **CPU writes in 2 MCLKs** (SRA bit 7) are on at every clock (decision SRA7-ALL). They are faster,
   and on the ECS VI-941B at 59.96 MHz they cured pixel errors under Windows (#463, #467).
 
@@ -174,8 +175,8 @@ profile's `build.mclk`: work them out again when you change it.
 | ECS VI-940 | 86C764-P, 1 MB fast page | 55.48 MHz | Its own BIOS's clock. It is in the refused range; `build.s3.trio64.mclk_skip=allow` permits it for this bench image only, never for a release |
 | ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
-| STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 50.51 MHz | As the Hercules, as a precaution: no palette error seen on it |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 50.51 MHz | The palette fault at 50.11 MHz ("Memory clock", above) |
+| STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 51.01 MHz | As the Hercules, as a precaution: no palette error seen on it |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571) |
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 

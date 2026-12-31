@@ -565,9 +565,12 @@ In tests 13 to 16 (2000 rounds) 13h set in 13h was no better than after 12h, the
 seven) did not stop with time or with another mode set, and more went wrong with the screen off.
 
 The memory clock decides (issue #571): at 49.72 MHz every start of DACSOAK found wrong rounds, at 50.11 MHz
-some starts and not others, at 50.51 MHz 2 of 72 starts (2 of 14400 rounds), at 52.50 MHz none of 4000
-rounds. One clean start at 50.11 MHz therefore shows nothing: start it many times, and at 49.72 MHz
-(`S3MCLK /S 49.72`) as the control.
+some starts and not others. Runs of 600 starts of 200 rounds on 31 December 2026 (ROM 1.0.29) found 289 bad
+starts and then 0 at 50.11 MHz, 33 and 17 at 50.51 MHz, and none at 51.01, 51.31 and 52.50 MHz. One clean
+start, or even one clean run at 50.11 MHz, therefore shows nothing: start it many times, and at 49.72 MHz
+(`S3MCLK /S 49.72`) as the control. After `S3MCLK /S` set a VESA mode, which loads the clock again
+(`S3TESTS /S /G core` does, and its engine fill time shows the clock the card runs at): a control run without
+that found no wrong round, probably because the card had not taken the new clock.
 
 The mode changes follow each other in milliseconds: run tests 4 and 11 to 16 with a CRT monitor switched
 off (the results do not need it).

@@ -209,7 +209,7 @@ is used.
 Both ROMs run the card's memory clock at 50.11 MHz: the stock ROM does so itself (spec A open
 question 4), and ours was built for the board's own clock (`build.mclk=50.11` in
 [bench/boards/stb.prf](bench/boards/stb.prf), #422). At that clock the ROM sets SRA bit 7.
-Since 29 December 2026 the profile asks for 50.51 MHz (#571), which these tables do not have. Same
+Since 31 December 2026 the profile asks for 51.01 MHz (#571), which these tables do not have. Same
 card, same machine (AMD K6-2, plain DOS after a cold boot), issue #423.
 
 - Stock: the card with its own BIOS, the dirty side's baseline of Q-2026-12-15-3
@@ -278,7 +278,7 @@ Modes in one list only: stock 1280x1024x16 (S-VGA), 640x480x24bit (S-VGA); ours 
 Both ROMs run the card's memory clock at 50.11 MHz: the stock ROM does so itself (spec A open
 question 4), and ours was built for the board's own clock (`build.mclk=50.11` in
 [bench/boards/hercules.prf](bench/boards/hercules.prf), #422). At that clock the ROM sets SRA
-bit 7. Since 29 December 2026 the profile asks for 50.51 MHz (#571), which these tables do not have. Same card, same machine (AMD K6-2, plain DOS after a cold boot), issue #423.
+bit 7. Since 31 December 2026 the profile asks for 51.01 MHz (#571), which these tables do not have. Same card, same machine (AMD K6-2, plain DOS after a cold boot), issue #423.
 
 - Stock: the card with its own BIOS, the dirty side's baseline of Q-2026-12-15-3
   ([fact-base/s3/results/456-M1-STOCK/765-HERC/](fact-base/s3/results/456-M1-STOCK/765-HERC/),
