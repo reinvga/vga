@@ -47,6 +47,11 @@ Tests
       50.11 and 69.8 MHz, --sra7 auto and no option keep the default (on), --sra7 replaces
       the profile's key, and build.py says the bit is not the default; build.s3.trio64.sra7=yes is
       refused. Needs NASM and build/fonts (make fonts): without them a SKIP
+  rom.image.fifo_m_build
+      a --board profile's build.s3.trio64.fifo_m.<mode>h=M lines: 4F02h sets that M (CR54) in
+      those modes with 1 and 2 MB, and MODE-137's in the others; an M over 31, a mode without
+      its own M, a mode given twice and a Trio64V+ profile are refused. Needs NASM and
+      build/fonts (make fonts): without them a SKIP
   rom.image.rom_kb_build
       a --board profile's build.rom.kb=32|64 (make bench-roms) is the file's size in KB: 64, and
       no key, the 32 KB image twice, 32 the same image once; --pad replaces the key;
@@ -183,7 +188,7 @@ from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.x86_const import UC_X86_REG_AX
 from vgaemu import CHIPS, Machine, chip_ids
 from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TestFn, VBE12_MODES, check, rom_has,
-                     fifo_cr54, need_nasm)
+                     fifo_cr54, fifo_m_table, need_nasm)
 
 
 def pcir(rom: bytes) -> int:
@@ -494,6 +499,54 @@ def t_sra7_build(c: Ctx) -> str:
         check(r.returncode != 0 and 'build.s3.trio64.sra7=yes' in r.stderr,
               'build.s3.trio64.sra7=yes: not refused (exit %d, %r)' % (r.returncode, r.stderr))
     return '%d builds: SRA bit 7 as --sra7 or build.s3.trio64.sra7 asks, else on; build.s3.trio64.sra7=yes refused' % len(SRA7_BUILDS)
+
+
+# t_fifo_m_build: lines build.py must refuse, with the chip of the profile
+FIFO_M_REFUSED = (('764P', '114h=32'), ('764P', '114h=-1'), ('764P', '114h=x'), ('764P', '114=3'), ('764P', '102h=3'),
+                  ('764P', '108h=3'), ('764P', '1FFh=3'), ('764P', '10fh=3\nbuild.s3.trio64.fifo_m.10Fh=4'),
+                  ('765', '114h=3'))
+
+
+def t_fifo_m_build(c: Ctx) -> str:
+    """A --board profile's build.s3.trio64.fifo_m.<mode>h=M is the display FIFO M (CR54 bits 7-3) 4F02h
+    sets in that mode, with 1 and 2 MB; every other mode keeps MODE-137's M for the MCLK, as in the build
+    without the lines. Refused: an M not 0 to 31, a mode without its own M (planar, text, unknown), a mode
+    given twice, and a Trio64V+ image (one M in all modes, MODE-153)."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+             '--sha', '00000000']
+    given = {0x101: 0, 0x10F: 31, 0x114: 3}
+    lines = '\n'.join('build.s3.trio64.fifo_m.%s=%d' % n for n in (('101h', 0), ('10fh', 31), ('114h', 3)))
+    saved = Machine.chip, Machine.vram, Machine.fast_page
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            for chip, line in FIFO_M_REFUSED:
+                r = _cr68_build(tmp, build, chip, 'build.s3.trio64.fifo_m.' + line)
+                check(r.returncode != 0 and b'fifo_m' in r.stderr, '%s, fifo_m.%s: not refused' % (chip, line))
+            Machine.chip, Machine.fast_page = 'trio64', True
+            table = fifo_m_table(14.31818 * 42 / 12)       # the profile's mclk.khz=50113: SR10/SR11 = 41h/28h
+            for how, own in (('', {}), (lines, given)):
+                r = _cr68_build(tmp, build, '764P', how)
+                check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
+                rom = open(os.path.join(tmp, 'card.vbi'), 'rb').read()
+                for col, mb in enumerate((1, 2)):
+                    Machine.vram = mb
+                    m = Recorder(rom)
+                    m.post()
+                    for mode, ms in table.items():
+                        want = ms[col] if ms[col] is None else own.get(mode, ms[col])
+                        if want is None:
+                            continue                        # the mode needs more than 1 MB
+                        m.int10(0x4F02, bx=mode)
+                        got = m.r['crtc'].get(0x54, 0)
+                        check(got == fifo_cr54(want), '%d MB, %s: %03Xh CR54 = %02Xh, expected %02Xh'
+                              % (mb, 'own M' if own else 'no key', mode, got, fifo_cr54(want)))
+    finally:
+        Machine.chip, Machine.vram, Machine.fast_page = saved
+    return '3 modes take the M of the profile with 1 and 2 MB, the others MODE-137\'s; %d lines refused' % len(FIFO_M_REFUSED)
 
 
 # t_rom_kb_build: (build.rom.kb or None, --pad or None, the file's size in KB expected)
@@ -1574,6 +1627,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.pll_limits', t_pll_limits, 'rom s3 emu cleanroom clean'),
     ('rom.image.cr68_build', t_cr68_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.sra7_build', t_sra7_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.fifo_m_build', t_fifo_m_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.rom_kb_build', t_rom_kb_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),
     ('rom.image.listing', t_listing, 'rom emu cleanroom clean'),

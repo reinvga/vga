@@ -269,6 +269,7 @@ class Mode:
                  timing: Timing, extra: dict[str, int], mclk: float = MCLK_DEFAULT, fifo_m_mclk: bool = False) -> None:
         self.number, self.ah00, self.kind, self.x, self.y = number, ah00, kind, x, y
         self.fifo_m_mclk = fifo_m_mclk                     # the profile's HAS_FIFO_M_MCLK
+        self.fifo_rule = 'MODE-153' if fifo_m_mclk else 'MODE-137; issue #156'  # the M's source, for the comments
         pclk, (ha, hfp, hs, hbp), hpol, (va, vfp, vs, vbp), vpol = timing
         self.text = kind == 'text'
         self.cell = depth if self.text else None
@@ -439,7 +440,7 @@ class Mode:
                      else 'CR3B: FIFO fetch start, CR02 + 4, not CR00 - 5 (issue #165)'),
                     (0x3A, 0xBF, 0x14 | self.refresh, 'CR3A: 8-bit path, %d refreshes a line (MODE-130)' % self.refresh),
                     (0x54, 0xFF, cr54(self.fifo_m), 'CR54: FIFO M = %d with 2 or 4 MB (%s)'
-                     % (self.fifo_m, 'MODE-153' if self.fifo_m_mclk else 'MODE-137; issue #156'))]
+                     % (self.fifo_m, self.fifo_rule))]
         rows = []
         if self.kind == 'planar':
             rows.append((0x31, 0xFF, 0x05, 'CR31: the bank in CR6A, IBM mapping, 16-bit path (#99, #186)'))
@@ -543,15 +544,26 @@ class Mode:
 HELD: tuple[int, ...] = ()
 
 
-def generate(vgaref: str, mclk: float = MCLK_DEFAULT, fifo_m_mclk: bool = False) -> tuple[str, str]:
+def fifo_modes(vgaref: str) -> list[int]:
+    """The modes whose FIFO M a board profile may give: packed and direct colour (MODE-137's modes)."""
+    return [row[0] for row in modes(vgaparm.Sources(vgaref)) if row[2] in ('packed', 'direct') and row[0] not in HELD]
+
+
+def generate(vgaref: str, mclk: float = MCLK_DEFAULT, fifo_m_mclk: bool = False,
+             fifo_m: dict[int, int] | None = None) -> tuple[str, str]:
     """The text of vga/vbe/vesamodes.inc and of s3-trio64/vbe/vesaregs.inc (write_out), the display FIFO M for an MCLK of mclk MHz: by MODE-137's bound in each
-    mode, or with fifo_m_mclk (a profile's HAS_FIFO_M_MCLK, the Trio64V+) one M in MCLKs in all."""
+    mode, or with fifo_m_mclk (a profile's HAS_FIFO_M_MCLK, the Trio64V+) one M in MCLKs in all.
+    fifo_m: a board profile's own M by mode number (build.py, build.s3.trio64.fifo_m.<mode>h), in place of
+    the bound with every memory size."""
     s = vgaparm.Sources(vgaref)
     ms = []
     for row in modes(s):
         if row[0] in HELD:
             continue
         m = Mode(s, *row, mclk=mclk, fifo_m_mclk=fifo_m_mclk)
+        if fifo_m and m.number in fifo_m:
+            m.fifo_m = m.fifo_m1 = fifo_m[m.number]
+            m.fifo_rule = 'the board profile, not MODE-137'
         t = row[6]
         m.source = ('DMT' if t in (DMT_640_480, DMT_800_600, DMT_1024_768, DMT_1280_1024) else
                     'TEXT80' if t == TEXT80 else 'TEXT132' if m.text and m.x == 132 else 'IBM 400 lines / 2' if m.double else 'IBM')
@@ -635,8 +647,7 @@ def write_out(s: vgaparm.Sources, ms: list[Mode], mclk: float, fifo_m_mclk: bool
         out.append('        dd %d' % (0 if m.text else m.image))
         regs.append('        dw %s, %s                 ; %03Xh' % (names[2], names[3], m.number))
         regs.append('        db 0x%02X                 ; CR54 with 1 MB: FIFO M = %d (%s)'
-                    % (cr54(m.fifo_m1), m.fifo_m1, 'MODE-153' if fifo_m_mclk
-                       else 'MODE-137; issue #156' if m.enhanced else 'MODE-148'))
+                    % (cr54(m.fifo_m1), m.fifo_m1, m.fifo_rule if m.enhanced or fifo_m_mclk else 'MODE-148'))
         blocks.append((names, (info, parms, cr, sr), m))
     out += ['VESA_MODES equ ($ - vesa_modes) / VM_ROW', '%if ($ - vesa_modes) % VM_ROW', '%error "vesa_modes: rows of VM_ROW bytes"', '%endif']
     regs += ['%if $ - ext_modes != VESA_MODES * EXT_ROW', '%error "ext_modes: one row of EXT_ROW bytes for each row of vesa_modes"', '%endif']
