@@ -18,6 +18,9 @@
  *   /P n   set repeatable steps to n passes, 1..10 (default 3)
  *   /T     trace: log each GDI call before it is made and after it, to find
  *          where a lock-up happens; no score, not with /B (see "Trace" below)
+ * WRENCHR.EXE is the same source built with -DWRENCH_REPEAT: it repeats the
+ * GDI steps where the Trio64V+ locked up (see "WRENCHR" below).
+ *   WRENCHR.EXE [/R 1..10000] [/T] [/P 1..10]
  * No switches runs both groups. Without /B, BASE.TXT is loaded when present
  * and scores are geometric means of speed / baseline * 100. Without a
  * baseline the log says that raw median frames/s are reported. Copy a
@@ -120,6 +123,17 @@
  * succession. They spoil the timings too, so a /T run has no score, loads no
  * BASE.TXT and refuses /B. Without /T no call and no log line changes.
  *
+ * WRENCHR (the build with WRENCH_REPEAT): the lock-ups on the Trio64V+ cards
+ * (issues #532 and #627) all came at 16 bpp, in the text steps of the function
+ * check or in GG5. WRENCHR runs those steps with the step before and the step
+ * after, by the functions of the full run, /R rounds in a row (default 200):
+ *   640x480x16: mode set; Rectangle, Ellipse, TextOut, ExtTextOut, StretchBlt
+ *   800x600x16: mode set; the same five; GG3 and GG5, /P passes each
+ * and the next round's mode set comes after GG5, as in the full run. A line
+ * "REPEAT round n of m" starts each round, so the log of a run that locked
+ * says how many rounds were clean. No fifteen-minute budget, no score, no
+ * BASE.TXT; /D, /V and /B are refused. ERRORS counts per step and round.
+ *
  * Every log line is committed with FlushFileBuffers. The header retains the
  * Windows, msvcrt.dll and ddraw.dll versions, generic option-ROM size,
  * checksum, CRC-32 and printable sign-on runs, display devices, driver
@@ -150,6 +164,21 @@
 #define WIN_H 480
 #define SP_PROGRESS_HOLD_MS 750
 
+/* The repeat build, WRENCHR.EXE (see "WRENCHR" above). A constant and not
+ * #ifdef blocks, so both builds compile all of the code. */
+#ifdef WRENCH_REPEAT
+#define SP_REPEAT_BUILD 1
+#define WRENCH_NAME "WRENCHR"
+#else
+#define SP_REPEAT_BUILD 0
+#define WRENCH_NAME "WRENCH"
+#endif
+/* project choice: a round reads the screen back 7 times after text at three
+ * passes (TextOut and ExtTextOut in both modes, GG5 three times), and a full
+ * run 9 times at 16 bpp on a 2 MB card, so 200 rounds are about 150 full runs */
+#define SP_DEFAULT_ROUNDS 200
+#define SP_MAX_ROUNDS 10000
+
 static HWND g_wnd;
 static FILE *g_log;
 static int g_errors;
@@ -177,6 +206,8 @@ static LARGE_INTEGER g_freq;
  * the pass count, /T traces the GDI calls. */
 static int g_do_gdi = 1, g_do_dd = 1, g_visual = 0, g_baseline = 0;
 static int g_trace; /* /T: log each GDI call before and after it (issue #613) */
+static int g_rounds = SP_DEFAULT_ROUNDS; /* WRENCHR's /R */
+static int g_rounds_done;
 
 static void pump(void); /* defined below */
 static void sp_quit_check(void); /* defined below */
@@ -1157,6 +1188,8 @@ static void sp_skip(const char *name, const char *why)
 static int sp_budget(const char *name, double estimate_ms)
 {
 	sp_quit_check();
+	if (SP_REPEAT_BUILD)
+		return 1; /* /R sets the length of the run */
 	if (g_sp_repeat)
 		estimate_ms *= (double)(g_sp_passes - g_sp_pass);
 	if (g_sp_stop) {
@@ -1208,7 +1241,7 @@ static void sp_score_add(const char *group, int mode, const char *id, double rat
 	}
 	s = &g_sp_scores[g_sp_nscores++];
 	memset(s, 0, sizeof *s);
-	snprintf(s->group, sizeof s->group, "%s", group);
+	snprintf(s->group, sizeof s->group, "%.3s", group);
 	s->mode = mode;
 	snprintf(s->id, sizeof s->id, "%s", id);
 	s->rate = rate;
@@ -1932,6 +1965,12 @@ static void sp_score_message(char *buf, size_t n)
 {
 	double gdi, dd;
 	int normalized = g_sp_baseline_file && g_sp_nbaselines > 0;
+	if (SP_REPEAT_BUILD) {
+		snprintf(buf, n, "Repeat run, %d of %d rounds, no score  ERRORS %d",
+			 g_rounds_done, g_rounds, g_errors);
+		out("\n%s\n", buf);
+		return;
+	}
 	if (g_trace) {
 		if (g_visual)
 			snprintf(buf, n, "Trace run (/T), no score  ERRORS %d  GLITCHES %d",
@@ -2565,6 +2604,62 @@ done:
 
 /* ---------------------------------------------------- GDI function check */
 
+/* The shapes and text step of the function check: Rectangle, Ellipse, TextOut
+ * and ExtTextOut, each read back. Also one of WRENCHR's repeated steps. */
+static void sp_gdi_shapes_text(SPGdi *g)
+{
+	HBRUSH brush, oldbrush;
+	HPEN pen, oldpen;
+	RECT r;
+
+	/* Rectangle exact; Ellipse and text report only. */
+	brush = CreateSolidBrush(sp_gdi_color(g, 10, 180, 30, 44));
+	pen = CreatePen(PS_SOLID, 1, sp_gdi_color(g, 250, 240, 20, 45));
+	oldbrush = SelectObject(g->screen, brush); SelectObject(g->ref.dc, brush);
+	oldpen = SelectObject(g->screen, pen); SelectObject(g->ref.dc, pen);
+	/* The preceding line checks are REPORT only and may legitimately leave
+	 * different endpoint pixels.  Start Rectangle from a clean shared frame
+	 * so those known differences are not charged to this exact test. */
+	sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
+	SP_DRAW(Rectangle(g->screen, 70, 70, 220, 180), "Rectangle screen");
+	SP_DRAW(Rectangle(g->ref.dc, 70, 70, 220, 180), "Rectangle reference");
+	sp_gdi_readback(g, "Rectangle", 1);
+	SP_DRAW(Ellipse(g->screen, 240, 70, 390, 180), "Ellipse screen");
+	SP_DRAW(Ellipse(g->ref.dc, 240, 70, 390, 180), "Ellipse reference");
+	sp_gdi_readback(g, "Ellipse", 0);
+	SetBkMode(g->screen, TRANSPARENT); SetBkMode(g->ref.dc, TRANSPARENT);
+	SetTextColor(g->screen, sp_gdi_color(g, 255, 255, 255, 210));
+	SetTextColor(g->ref.dc, sp_gdi_color(g, 255, 255, 255, 210));
+	SP_DRAW(TextOutA(g->screen, 20, 220, "GDI TextOut 0123456789",
+			 (int)strlen("GDI TextOut 0123456789")), "TextOut screen");
+	SP_DRAW(TextOutA(g->ref.dc, 20, 220, "GDI TextOut 0123456789",
+			 (int)strlen("GDI TextOut 0123456789")), "TextOut reference");
+	sp_gdi_readback(g, "TextOut", 0);
+	r.left = 20; r.top = 250; r.right = 400; r.bottom = 280;
+	SP_DRAW(ExtTextOutA(g->screen, 20, 250, ETO_CLIPPED, &r,
+			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
+		"ExtTextOut screen");
+	SP_DRAW(ExtTextOutA(g->ref.dc, 20, 250, ETO_CLIPPED, &r,
+			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
+		"ExtTextOut reference");
+	sp_gdi_readback(g, "ExtTextOut", 0);
+	SelectObject(g->screen, oldbrush); SelectObject(g->ref.dc, oldbrush);
+	SelectObject(g->screen, oldpen); SelectObject(g->ref.dc, oldpen);
+	DeleteObject(brush); DeleteObject(pen);
+}
+
+/* The first transfer after the text: a 2:1 StretchBlt of the whole window. */
+static void sp_gdi_stretchblt(SPGdi *g, const SPMode *m)
+{
+	sp_dib_pattern(&g->src, 91);
+	sp_gdi_fill(g, sp_gdi_color(g, 0, 0, 0, 0));
+	SP_DRAW(StretchBlt(g->screen, 0, 0, m->w, m->h, g->src.dc,
+			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt screen");
+	SP_DRAW(StretchBlt(g->ref.dc, 0, 0, m->w, m->h, g->src.dc,
+			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt reference");
+	sp_gdi_readback(g, "StretchBlt", 1);
+}
+
 static void sp_gdi_functions(const SPMode *m, int mode_index)
 {
 	SPGdi g;
@@ -2677,52 +2772,13 @@ static void sp_gdi_functions(const SPMode *m, int mode_index)
 	SelectObject(g.ref.dc, oldpen);
 	DeleteObject(pen);
 
-	/* Rectangle exact; Ellipse and text report only. */
 	SP_GDI_STEP("GDI shapes and text", 1000);
-	brush = CreateSolidBrush(sp_gdi_color(&g, 10, 180, 30, 44));
-	pen = CreatePen(PS_SOLID, 1, sp_gdi_color(&g, 250, 240, 20, 45));
-	oldbrush = SelectObject(g.screen, brush); SelectObject(g.ref.dc, brush);
-	oldpen = SelectObject(g.screen, pen); SelectObject(g.ref.dc, pen);
-	/* The preceding line checks are REPORT only and may legitimately leave
-	 * different endpoint pixels.  Start Rectangle from a clean shared frame
-	 * so those known differences are not charged to this exact test. */
-	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-	SP_DRAW(Rectangle(g.screen, 70, 70, 220, 180), "Rectangle screen");
-	SP_DRAW(Rectangle(g.ref.dc, 70, 70, 220, 180), "Rectangle reference");
-	sp_gdi_readback(&g, "Rectangle", 1);
-	SP_DRAW(Ellipse(g.screen, 240, 70, 390, 180), "Ellipse screen");
-	SP_DRAW(Ellipse(g.ref.dc, 240, 70, 390, 180), "Ellipse reference");
-	sp_gdi_readback(&g, "Ellipse", 0);
-	SetBkMode(g.screen, TRANSPARENT); SetBkMode(g.ref.dc, TRANSPARENT);
-	SetTextColor(g.screen, sp_gdi_color(&g, 255, 255, 255, 210));
-	SetTextColor(g.ref.dc, sp_gdi_color(&g, 255, 255, 255, 210));
-	SP_DRAW(TextOutA(g.screen, 20, 220, "GDI TextOut 0123456789",
-			 (int)strlen("GDI TextOut 0123456789")), "TextOut screen");
-	SP_DRAW(TextOutA(g.ref.dc, 20, 220, "GDI TextOut 0123456789",
-			 (int)strlen("GDI TextOut 0123456789")), "TextOut reference");
-	sp_gdi_readback(&g, "TextOut", 0);
-	r.left = 20; r.top = 250; r.right = 400; r.bottom = 280;
-	SP_DRAW(ExtTextOutA(g.screen, 20, 250, ETO_CLIPPED, &r,
-			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
-		"ExtTextOut screen");
-	SP_DRAW(ExtTextOutA(g.ref.dc, 20, 250, ETO_CLIPPED, &r,
-			    "ExtTextOut ABCDEFG", (int)strlen("ExtTextOut ABCDEFG"), NULL),
-		"ExtTextOut reference");
-	sp_gdi_readback(&g, "ExtTextOut", 0);
-	SelectObject(g.screen, oldbrush); SelectObject(g.ref.dc, oldbrush);
-	SelectObject(g.screen, oldpen); SelectObject(g.ref.dc, oldpen);
-	DeleteObject(brush); DeleteObject(pen);
+	sp_gdi_shapes_text(&g);
 
 	/* Host-to-screen transfers and GetDIBits. The same source and
 	 * parameters go to the screen and the independent DIB reference. */
 	SP_GDI_STEP("GDI DIB transfers", 1800);
-	sp_dib_pattern(&g.src, 91);
-	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
-	SP_DRAW(StretchBlt(g.screen, 0, 0, m->w, m->h, g.src.dc,
-			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt screen");
-	SP_DRAW(StretchBlt(g.ref.dc, 0, 0, m->w, m->h, g.src.dc,
-			   0, 0, m->w / 2, m->h / 2, SRCCOPY), "StretchBlt reference");
-	sp_gdi_readback(&g, "StretchBlt", 1);
+	sp_gdi_stretchblt(&g, m);
 	sp_gdi_fill(&g, sp_gdi_color(&g, 0, 0, 0, 0));
 	{
 		BITMAPINFO *bi;
@@ -5761,7 +5817,86 @@ static void sp_run_all(void)
 		g_sp_unstable);
 }
 
+/* ------------------------------------------------------------ WRENCHR */
+
+/* The text steps of the function check, with the shapes before and the
+ * StretchBlt after them. */
+static void sp_repeat_text(const SPMode *m)
+{
+	SPGdi g;
+	char name[64], mtext[32];
+	sp_mode_text(m, mtext, sizeof mtext);
+	snprintf(name, sizeof name, "GDI function check %s", mtext);
+	progress(name);
+	out("\nGDI function check %s, shapes, text and StretchBlt only\n", mtext);
+	if (sp_gdi_begin(&g, m)) {
+		sp_gdi_shapes_text(&g);
+		sp_gdi_stretchblt(&g, m);
+	}
+	sp_gdi_end(&g);
+}
+
+/* GG5 with GG3 before it, as in sp_gdi_workloads. At 16 bpp GG4 is a SKIP
+ * there, so what follows GG5 is the next mode set, as here. */
+static void sp_repeat_gg5(const SPMode *m)
+{
+	SPGdi g;
+	out("\nGDI game workloads %dx%dx%d, GG3 and GG5 only (median of %d)\n",
+	    m->w, m->h, m->bpp, g_sp_passes);
+	if (sp_gdi_begin(&g, m)) {
+		SP_REPEAT(sp_gg3(&g, m, -1, 0));
+		SP_REPEAT(sp_gg5(&g, m, -1, 0));
+	}
+	sp_gdi_end(&g);
+}
+
+static void sp_run_repeat(void)
+{
+	static const SPMode small = {640, 480, 16, 0, 0}, large = {800, 600, 16, 0, 0};
+	memset(&g_sp_desktop, 0, sizeof g_sp_desktop);
+	g_sp_desktop.dmSize = sizeof g_sp_desktop;
+	g_sp_have_desktop = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &g_sp_desktop);
+	if (!g_sp_have_desktop)
+		out("  WARNING: current desktop mode could not be saved\n");
+	while (g_rounds_done < g_rounds) {
+		out("\nREPEAT round %d of %d, %.1f s into the run, ERRORS so far %d\n",
+		    g_rounds_done + 1, g_rounds, (now_ms() - g_sp_start) / 1000.0, g_errors);
+		if (!sp_gdi_set_mode(&small))
+			break;
+		sp_repeat_text(&small);
+		if (!sp_gdi_set_mode(&large))
+			break;
+		sp_repeat_text(&large);
+		sp_repeat_gg5(&large);
+		g_rounds_done++;
+	}
+	sp_restore_desktop();
+	out("\nRun time: %.1f s\n", (now_ms() - g_sp_start) / 1000.0);
+	out("Unstable readbacks (clean on re-read, not counted in ERRORS): %d\n",
+	    g_sp_unstable);
+}
+
 /* ----------------------------------------------------------------- main */
+
+/* The number of a switch at p ("/P 5", "/P5", "/P=5"), from lo to hi, in
+ * *value. Returns its end, or NULL when it is missing or out of range. */
+static char *switch_number(char *p, long lo, long hi, int *value)
+{
+	char *arg = p + 2, *end;
+	long v;
+	while (*arg == ' ' || *arg == '\t')
+		arg++;
+	if (*arg == '=') {
+		arg++;
+		while (*arg == ' ' || *arg == '\t')
+			arg++;
+	}
+	v = strtol(arg, &end, 10);
+	if (end == arg || v < lo || v > hi || (*end && *end != ' ' && *end != '\t'))
+		return NULL;
+	*value = (int)v;
+	return end;
+}
 
 static LRESULT CALLBACK wndproc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -5828,13 +5963,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 		.lpszClassName = "W9XBENCH",
 	};
 	OSVERSIONINFOA os = {.dwOSVersionInfoSize = sizeof os};
-	char *p;
+	char *p, *end;
 	int group_seen = 0;
 	(void)prev;
 	(void)show;
 
 	/* Command-line switches: /G GDI only, /D DirectDraw only, /V visual,
-	 * /B baseline, /P pass count (1..10, default 3), /T trace. */
+	 * /B baseline, /P pass count (1..10, default 3), /T trace; WRENCHR's /R rounds. */
 	for (p = cmd; *p; p++) {
 		if ((*p == '/' || *p == '-') && p[1]) {
 			switch (p[1] | 0x20) {
@@ -5847,33 +5982,39 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 			case 'v': g_visual = 1; p++; break;
 			case 'b': g_baseline = 1; p++; break;
 			case 't': g_trace = 1; p++; break;
-			case 'p': {
-				char *arg = p + 2, *end;
-				long value;
-				while (*arg == ' ' || *arg == '\t')
-					arg++;
-				if (*arg == '=') {
-					arg++;
-					while (*arg == ' ' || *arg == '\t')
-						arg++;
-				}
-				value = strtol(arg, &end, 10);
-				if (end == arg || value < 1 || value > SP_MAX_PASSES ||
-				    (*end && *end != ' ' && *end != '\t')) {
+			case 'p':
+				end = switch_number(p, 1, SP_MAX_PASSES, &g_sp_passes);
+				if (!end) {
 					MessageBoxA(NULL, "Invalid /P pass count. Use /P 1..10 (default 3).\n"
 							  "Examples: /P 1, /P5, /P=10.",
-						    "WRENCH", MB_OK | MB_ICONSTOP);
+						    WRENCH_NAME, MB_OK | MB_ICONSTOP);
 					return 1;
 				}
-				g_sp_passes = (int)value;
 				p = end - 1;
 				break;
-			}
+			case 'r':
+				if (!SP_REPEAT_BUILD)
+					break;
+				end = switch_number(p, 1, SP_MAX_ROUNDS, &g_rounds);
+				if (!end) {
+					MessageBoxA(NULL, "Invalid /R round count. Use /R 1..10000 (default 200).\n"
+							  "Examples: /R 50, /R500, /R=1000.",
+						    WRENCH_NAME, MB_OK | MB_ICONSTOP);
+					return 1;
+				}
+				p = end - 1;
+				break;
 			}
 		}
 	}
 	if (!g_do_gdi && !g_do_dd)
 		g_do_gdi = g_do_dd = 1;
+	if (SP_REPEAT_BUILD && ((group_seen && g_do_dd) || g_visual || g_baseline)) {
+		MessageBoxA(NULL, "WRENCHR repeats GDI steps only: /D, /V and /B cannot be used.\n"
+				  "No test was run.",
+			    WRENCH_NAME, MB_OK | MB_ICONSTOP);
+		return 1;
+	}
 	if (g_trace && g_baseline) {
 		MessageBoxA(NULL, "/T cannot be used with /B: the trace's disk writes spoil the timings\n"
 				  "a baseline is made of. No test was run.",
@@ -5918,15 +6059,22 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	g_sp_visual_ms = 0;
 
 	GetVersionExA(&os);
-	out("WRENCH, GDI and DirectDraw function, workload and score tests\n");
+	if (SP_REPEAT_BUILD)
+		out("WRENCHR, the GDI text and readback steps of WRENCH, repeated\n");
+	else
+		out("WRENCH, GDI and DirectDraw function, workload and score tests\n");
 	out("Log         %s\n", path);
 	log_exe_identity();
 	out("Repeat rule: median of %d pass%s per repeatable timed step "
 	    "(default 3, /P 1..10); spread (max-min)/median logged\n",
 	    g_sp_passes, g_sp_passes == 1 ? "" : "es");
-	out("Switches    GDI %s, DirectDraw %s, visual %s, baseline %s, passes %d\n",
-	    g_do_gdi ? "on" : "off", g_do_dd ? "on" : "off",
-	    g_visual ? "on" : "off", g_baseline ? "on" : "off", g_sp_passes);
+	if (SP_REPEAT_BUILD)
+		out("Switches    rounds %d (/R), passes %d (/P), no score and no time budget\n",
+		    g_rounds, g_sp_passes);
+	else
+		out("Switches    GDI %s, DirectDraw %s, visual %s, baseline %s, passes %d\n",
+		    g_do_gdi ? "on" : "off", g_do_dd ? "on" : "off",
+		    g_visual ? "on" : "off", g_baseline ? "on" : "off", g_sp_passes);
 	if (g_trace)
 		out("Trace       /T on: each GDI call is logged before it is made and after it, with a "
 		    "flush; the times and rates below are not valid and there is no score\n");
@@ -5972,10 +6120,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	pump();
 	Sleep(500);
 
-	if (!g_baseline && !g_trace)
+	if (!g_baseline && !g_trace && !SP_REPEAT_BUILD)
 		sp_baseline_load();
-	progress("Benchmark suite...");
-	sp_run_all();
+	progress(SP_REPEAT_BUILD ? "Repeated GDI steps..." : "Benchmark suite...");
+	if (SP_REPEAT_BUILD)
+		sp_run_repeat();
+	else
+		sp_run_all();
 	/* The run is complete: the baseline, score and dialog are not cut short. */
 	InterlockedExchange((LONG *)&g_sp_quit_armed, 0);
 	sp_quit_watch_stop();

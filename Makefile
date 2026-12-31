@@ -194,7 +194,8 @@ build/ZIP.EXE: src/tools/ZIP.EXE | build
 # gates of gates.sh, or it is not kept. It is built in $(WRENCH_DIR) and copied next to the tools, as
 # build/WRENCH.EXE, by make tools. Not in TOOLS: make check and make coverage build $(TOOLS) alone and
 # need no toolchain. Its version is the tools' (version.inc) with the same SHA.
-#   make wrench           build/WRENCH.EXE alone
+# WRENCHR.EXE is the same source with -DWRENCH_REPEAT: the GDI steps where the Trio64V+ locked up, repeated.
+#   make wrench           build/WRENCH.EXE and build/WRENCHR.EXE alone
 #   make wrench-toolchain only the toolchain
 WRENCH_SRC = src/tools/wrench
 WRENCH_TC ?= cache/mingw-lite-16.2.0-r1
@@ -205,6 +206,7 @@ WRENCH_CFLAGS = -std=c11 -O2 -Wall -Wextra -pedantic -mwindows -DBENCH_VERSION=\
 WRENCH_LDLIBS = -lm -ladvapi32 -lversion
 WRENCH_DIR = build/bench/wrench
 WRENCH = $(WRENCH_DIR)/WRENCH.EXE
+WRENCHR = $(WRENCH_DIR)/WRENCHR.EXE
 
 $(WRENCH_GCC): $(WRENCH_SRC)/toolchain.sh
 	@if [ -x "$@" ]; then touch "$@"; else bash $(WRENCH_SRC)/toolchain.sh "$(WRENCH_TC)" cache; fi
@@ -217,20 +219,21 @@ $(WRENCH_DIR):
 $(WRENCH_DIR)/wrench-rc.o: $(WRENCH_SRC)/wrench.rc $(WRENCH_SRC)/wrench.ico | $(WRENCH_GCC) $(WRENCH_DIR)
 	"$(WRENCH_CROSS)windres" -I $(WRENCH_SRC) -O coff -o $@ $<
 
-$(WRENCH): $(WRENCH_SRC)/bench.c $(WRENCH_DIR)/wrench-rc.o $(WRENCH_SRC)/gates.sh $(wildcard $(WRENCH_SRC)/exports/*.txt) build/toolsha.txt | $(WRENCH_GCC) $(WRENCH_DIR)
-	"$(WRENCH_CROSS)gcc" $(WRENCH_CFLAGS) -o $@.part $< $(WRENCH_DIR)/wrench-rc.o $(WRENCH_LDLIBS)
+$(WRENCHR): WRENCH_DEFS = -DWRENCH_REPEAT
+$(WRENCH) $(WRENCHR): $(WRENCH_SRC)/bench.c $(WRENCH_DIR)/wrench-rc.o $(WRENCH_SRC)/gates.sh $(wildcard $(WRENCH_SRC)/exports/*.txt) build/toolsha.txt | $(WRENCH_GCC) $(WRENCH_DIR)
+	"$(WRENCH_CROSS)gcc" $(WRENCH_CFLAGS) $(WRENCH_DEFS) -o $@.part $< $(WRENCH_DIR)/wrench-rc.o $(WRENCH_LDLIBS)
 	bash $(WRENCH_SRC)/gates.sh "$(WRENCH_CROSS)objdump" $@.part $(WRENCH_SRC)/exports
 	mv $@.part $@
 
-build/WRENCH.EXE: $(WRENCH) | build
+build/WRENCH.EXE build/WRENCHR.EXE: build/%: $(WRENCH_DIR)/% | build
 	cp $< $@
 
-wrench: build/WRENCH.EXE
+wrench: build/WRENCH.EXE build/WRENCHR.EXE
 
-tools: $(TOOLS) build/WRENCH.EXE
+tools: $(TOOLS) build/WRENCH.EXE build/WRENCHR.EXE
 
 # the tools in one flat archive, to copy to the DOS machine
-build/TOOLS.ZIP: $(TOOLS) build/WRENCH.EXE
+build/TOOLS.ZIP: $(TOOLS) build/WRENCH.EXE build/WRENCHR.EXE
 	rm -f $@
 	zip -j -q $@ $^
 

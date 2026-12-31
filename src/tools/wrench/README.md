@@ -15,7 +15,7 @@ the dirty side (the WR-2 summaries, `fact-base/s3/results/490-WRENCH/765-HERC-ST
 
 | File | Purpose |
 | --- | --- |
-| [bench.c](bench.c) | WRENCH.EXE, the GDI and DirectDraw test runner |
+| [bench.c](bench.c) | WRENCH.EXE, the GDI and DirectDraw test runner, and WRENCHR.EXE, its build with `-DWRENCH_REPEAT` |
 | [gates.sh](gates.sh) | The CPU and import build gates |
 | [wrench.ico](wrench.ico) | WRENCH.EXE's icon: an original wrench in the Windows 9x style, drawn for this project, 32x32 and 16x16 in 16 colours (the uncompressed 4-bit format Windows 98 reads) |
 | [wrench.rc](wrench.rc) | The resource script that puts the icon into WRENCH.EXE |
@@ -26,7 +26,7 @@ the dirty side (the WR-2 summaries, `fact-base/s3/results/490-WRENCH/765-HERC-ST
 
     make                    # builds WRENCH.EXE and the other tools into build/, all in TOOLS.ZIP
     make tools              # the same without TOOLS.ZIP and the ROM
-    make wrench             # build/WRENCH.EXE alone
+    make wrench             # build/WRENCH.EXE and build/WRENCHR.EXE alone
     make wrench-toolchain   # the toolchain alone
 
 The EXE is built in `build/bench/wrench/` and copied to `build/` once it has passed the gates below.
@@ -138,6 +138,28 @@ stopped in WRENCH's own code between two calls, or in a call that is not traced.
   `/T` is refused with a message before any test. The log's header has a `Trace` line. The run also takes
   longer, so the fifteen-minute budget can end it with SKIP lines; `/P1` makes it shorter.
 - Without `/T` the calls and the log are as they were.
+
+**Repeating the steps that lock up (WRENCHR.EXE):**
+
+    WRENCHR.EXE [/R 1..10000] [/T] [/P 1..10]
+
+The lock-ups of the Trio64V+ cards (issues #532 and #627) all came at 16 bpp, in the text steps of the function
+check or in GG5, on the Hercules in 5 of 10 runs of 31 December 2026. WRENCHR is the same source built with `-DWRENCH_REPEAT`. It
+runs those steps with the step before and the step after, through the functions of the full run and with their
+log lines, progress titles and pixel checks:
+
+| Mode | Steps of one round |
+| --- | --- |
+| 640x480x16 | mode set; Rectangle, Ellipse, TextOut, ExtTextOut, StretchBlt |
+| 800x600x16 | mode set; the same five; GG3 and GG5, `/P` passes each |
+
+- After GG5 comes the mode set of the next round, as in the full run, where GG4 is a SKIP at 16 bpp.
+- `/R <n>` is the number of rounds, 200 by default. There is no fifteen-minute budget and no score, and `/D`,
+  `/V` and `/B` are refused. `/T` works as in WRENCH. Esc or Alt+F4 stops it.
+- A round reads the screen back 7 times after text; a full run on a 2 MB card does that 9 times at 16 bpp.
+- Each round starts with a `REPEAT round <n> of <m>` line, so after a lock-up the log tells how many rounds were
+  clean, and its last lines are those of the step that locked. ERRORS counts a failing step once per round.
+- The log goes where WRENCH's go, with the next number; its first line says WRENCHR.
 
 **Quitting:** Esc or Alt+F4 stops WRENCH at any point of a run, also in `/V` (where Esc used to end
 the visual run) and while the glitch note dialog is open. The log keeps every finished test and ends

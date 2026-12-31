@@ -38,12 +38,13 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
   CGASHOW /R under VGALOG, with VGAREGS snapshots, then DDCREAD, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
 - `WRENCH.EXE`: the GDI and DirectDraw test for Windows 98 SE (a Win32 program, C11, cross-compiled;
   runs only with our own ROM);
+- `WRENCHR.EXE`: WRENCH's GDI text and readback steps alone, repeated many times, to bring out a lock-up;
 - `ZIP.EXE`: Info-ZIP Zip 3.0 for DOS (the 32-bit `BIN/ZIP.EXE` of FreeDOS's ZIP package), which
   `RUNTESTS.BAT` packs the results with;
 - `TOOLS.ZIP`: all of the above in one flat archive, to copy to the DOS machine.
 
 The .COM programs are 16-bit DOS programs for a 386 or later. `make tools` builds the DOS programs
-and WRENCH without `TOOLS.ZIP`; `make wrench` builds WRENCH alone; `make clean` removes `build/`.
+and WRENCH without `TOOLS.ZIP`; `make wrench` builds WRENCH and WRENCHR alone; `make clean` removes `build/`.
 The first WRENCH build installs its cross toolchain into `cache/` (103 MB, see
 [src/tools/wrench/README.md](src/tools/wrench/README.md)). `cache/` is the download cache, ignored
 by git and left alone by `make clean`: a download there with its pinned SHA-256 (the toolchain, Gil's
@@ -766,6 +767,10 @@ DOS tools cannot look: the desktop fills and blits of the POST-63 fault (#503) s
 pictures, `/B` record a baseline (`BASE.TXT`), `/P` the passes of each timed step (3 by default),
 `/T` log each GDI call before and after it, to find where a lock-up happens (no score, not with `/B`; issue
 #613). Esc or Alt+F4 stops it with the log kept.
+
+`WRENCHR [/R 1..10000] [/T] [/P 1..10]` is a second program from the same source, for the lock-ups of the
+Trio64V+ cards under Windows (#532, #627): it repeats only the GDI steps where they came, with the step before
+and after each, `/R` rounds in a row (200 by default). Its log goes to the same folder, with the same numbers.
 
 It runs only with our own ROM (decision WR-3): before any test it looks for our sign-on's build line,
 `Build reinVGA-`, in the ROM at C0000h, and refuses any other ROM with no log written. Needs
