@@ -251,7 +251,7 @@ FFFFh sees no change. Checked by `rom.image.driver_reads`.
 | 104h | 1024x768 | 16, planar | DMT 60 Hz | 1 MB | 43h |
 | 105h | 1024x768 | 256 | DMT 60 Hz | 1 MB | 44h |
 | 107h | 1280x1024 | 256, clock doubled | DMT 60 Hz | 2 MB | 45h |
-| 108h | 80x60 text | 16 | DMT 640x480, 60 Hz | 1 MB | 46h |
+| 108h | 80x60 text | 16 | DMT 640x480, 60 Hz, the sync of 03h | 1 MB | 46h |
 | 109h | 132x25 text, 8x16 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 47h |
 | 10Ah | 132x43 text, 8x8 | 16 | 132-column line, 344 of 432 lines, 73.5 Hz | 1 MB | 48h |
 | 10Bh | 132x50 text, 8x8 | 16 | 132-column line, 400 of 432 lines, 73.5 Hz | 1 MB | 56h |
@@ -375,6 +375,11 @@ Choices the specification settled, or left to the project, through the questions
   takes every picture of 449 lines for the VGA's text mode, whatever the sync polarities, and shows 80 %
   of its line: 124 of the 132 columns, whatever auto-adjust does. With 432 lines it shows them all, as
   does a Hansol 720E (seen 29 December 2026). 109h and 10Bh had 449 lines before ROM 1.0.21, 10Ah before 1.0.22.
+- 108h has the DMT 640x480 line with the sync 3 character clocks later, where 03h has it (CR04 = 55h,
+  CR05 = 81h; MODE-173 leaves the place of HSYNC to the BIOS). At DMT's place (52h, 9Eh), up to ROM 1.0.29, a
+  Dell 2001FP showed the picture 3 columns too far right, and its auto-adjust moved it 21 columns, where it
+  placed the 640x480 graphics modes right; with the sync of 03h it is in place before and after auto-adjust
+  and a Hansol 720E shows it well too (Hercules Terminator 64, 31 December 2026).
 - 10Ah shows its 344 lines in the middle of the 400 of 109h and 10Bh, with the same signal, so one setting
   of the monitor suits all three; 28 lines above and 28 below stay black. ROM 1.0.19 to 1.0.21 had the
   350-line frame of 03h with 43 rows, which fills the screen of a monitor that tells 350 lines by the sync

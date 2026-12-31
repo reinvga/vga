@@ -1195,7 +1195,8 @@ def t_vbe_text_modes(c: Ctx) -> str:
     AH=02h, 03h, 06h-0Ah, 0Eh and 13h work to the last row and column and touch no other cell of the 32 KB
     (VBE-155, B0E-10, B0E-15). 4F06h and 4F07h refuse and change nothing (VBE-162). 03h, 07h and
     101h set after it have the registers and BIOS data they have after 03h (MODE-176). 10Ah has the
-    signal of 109h, so one setting of a monitor suits both, and its lines in the middle of 109h's."""
+    signal of 109h, so one setting of a monitor suits both, and its lines in the middle of 109h's. 108h has
+    the horizontal timing of 03h, CR00-CR05: a Dell 2001FP misplaced it with the sync of the graphics modes."""
     ref = c.machine()
     after = {}
     for ax, bx in ((0x0003, 0), (0x0007, 0), (0x4F02, 0x101)):
@@ -1212,9 +1213,15 @@ def t_vbe_text_modes(c: Ctx) -> str:
         width = (cr[0x11] - sync) & 0x0F
         frames.append((ref.r['misc'] >> 6, shown, total - sync - width, width, total))
     want = (frames[0][0], 344, frames[0][2] + (400 - 344) // 2) + frames[0][3:]
+    lines = []                          # CR00-CR05 of 03h and 108h
+    for ax, bx in ((0x0003, 0), (0x4F02, 0x108)):
+        ref.int10(ax, bx=bx)
+        lines.append([ref.r['crtc'][i] for i in range(6)])
     modes = [v for v in VBE12_LISTED if VBE12_MODES[v][2] == 0]
     for mode in modes:
         err: list[str] = []
+        if mode == 0x108 and lines[1] != lines[0]:
+            err.append('CR00-CR05 %s, those of 03h are %s' % tuple(' '.join('%02X' % v for v in l) for l in lines[::-1]))
         if mode == 0x10A and frames[1] != want:
             err.append('MISC bits 7-6, lines shown, above, in VSYNC, in all %s, expected %s' % (frames[1], want))
         text_mode_check(c, mode, after, lambda cond, msg: None if cond else err.append(msg))
