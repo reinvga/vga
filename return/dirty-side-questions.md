@@ -1614,11 +1614,12 @@ an answer; the Trio32/Trio64 data book 7.4 and the CR54 description.
 milestone 15. Will clean-room.md, "Milestones", record them as follows?
 1. Milestone 15, the ViRGE: besides milestones 1 to 4, milestone 10 (Windows 98 SE at 800x600 in 256 colours)
    must pass on the ViRGE card, with the display driver for the ViRGE in place of the Trio32/64 one.
-2. Milestone 16, new: VL-Bus cards with a Trio64 or a Trio64V+. It passes when milestones 1 to 4
-   and milestone 10 pass on such a card.
+2. Milestone 16, new: VL-Bus cards with a Trio64 or a Trio64V+. It passes when, on such a card,
+   milestones 1 to 4 pass, and the checks of milestone 10 (800x600 in 256 colours) pass under Windows 95 OSR2.1 in
+   place of Windows 98 SE.
 3. Milestone 17, new: ISA cards. No chip of the project has an ISA interface, so it needs another chip. The S3
-   86C928 is a candidate, not a decision. It passes when milestones 1 to 4 and milestone 10 pass on such a card,
-   with the display driver for its chip.
+   86C928 is a candidate, not a decision. It passes as milestone 16 does, Windows 95 OSR2.1
+   included, on such a card with the display driver for its chip.
 4. Milestone 18, new: VBE 2.0 with a linear frame buffer, the rules of part E. It passes when, on a card with a ROM
    that reports VBE 2.0, Quake (DOS) runs in its 640x480 VESA mode with a correct picture, and VBESHOW shows
    every mode the ROM supports, those with a linear frame buffer through it too. Milestones 1 to 4 and 10 are
