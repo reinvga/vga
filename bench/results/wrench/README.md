@@ -14,12 +14,15 @@ The latest complete run of a board, in the folder WRENCH gives it,
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [764p_00/88_11_02/001](764p_00/88_11_02/001.log) | ECS VI-941B (2 MB) | 1.0.29-00966006 (4b9df88f) | 51.90 MHz | 1.4.1-28f62c6f | 265.73 | 210.54 | 0 |
 | [764p_00/88_11_02/002](764p_00/88_11_02/002.log) | ECS VI-940 (1 MB) | 1.0.31-cac8a5f9+ (3076c28f) | 55.48 MHz | 1.4.1-28f62c6f | 211.84 | 194.68 | 0 |
+| [764p_00/88_11_02/003](764p_00/88_11_02/003.log) | ECS VI-941B (2 MB) | 1.0.32-4dc47b49 (40818f0e) | 51.90 MHz | 1.4.1-0b4702af | 258.31 | 192.90 | 0 |
 | [764x_00/88_11_20/001](764x_00/88_11_20/001.log) | ExpertColor DSP-3364P (2 MB), with the VI-941B's ROM | 1.0.25-f363d87c (6084a154) | 51.90 MHz, not its 69.80 | 1.4.1-28f62c6f | 272.26 | 194.23 | 0 |
 | [764x_00/88_11_20/003](764x_00/88_11_20/003.log) | ExpertColor DSP-3364P (2 MB) | 1.0.31-448e4cc1 (f6576a33) | 69.80 MHz | 1.4.1-28f62c6f | 308.89 | 238.82 | 0 |
 | [765_40/88_11_41/003](765_40/88_11_41/003.log) | STB Powergraph 64 (1 MB) | 1.0.30-cac8a5f9 (596d7fb1) | 50.51 MHz | 1.4.0-4a34d3ae | 295.55 | 243.74 | 0 |
 | [765_54/88_11_54/005](765_54/88_11_54/005.log) | Hercules Terminator 64 (2 MB) | 1.0.29-00966006 (2e29c1ad) | 50.51 MHz | 1.4.1-28f62c6f | 323.33 | 261.55 | 1 (#539) |
 
 The VI-940 and the VI-941B share the folder `764p_00/88_11_02`: the ROM's CRC-32 tells them apart here too.
+The VI-941B's `001` is kept as the comparison with `003`: the display FIFO M of MODE-137 against the lower one of PR
+#616. The memory clock of `003` is the profile's `build.mclk`; no RUNTESTS run has this image.
 
 The VI-940's image is `vi940m2`, the test build of PR #616 (display FIFO M from the board profile): the merged
 1.0.31 image of the board (7ec59c53) differs from it only in the build ID and checksum. No RUNTESTS run has this image, so

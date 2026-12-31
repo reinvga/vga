@@ -538,6 +538,28 @@ Run of 31 December 2026 on the ECS VI-941B, ROM 1.0.29 at 51.90 MHz, WRENCH 1.4.
 | --- | --- | --- | --- |
 | [764p_00/88_11_02/001](bench/results/wrench/764p_00/88_11_02/001.log) | 265.73 | 210.54 | 0 |
 
+Run of 31 December 2026 on the ECS VI-941B, ROM 1.0.32 with the lower display FIFO M of PR #616, otherwise as above:
+
+| Log | GDI | DirectDraw | ERRORS |
+| --- | --- | --- | --- |
+| [764p_00/88_11_02/003](bench/results/wrench/764p_00/88_11_02/003.log) | 258.31 | 192.90 | 0 |
+
+What the anti-streak fix costs on the VI-941B, `003` against `001`, the time of the same step (median ratio). The last
+column is the scatter: `001` against `764_1`, two ROMs with the same M. The steps of 1 ms or more are the ones that move much
+memory; those that wait for the vertical retrace (D3, Flip) and DG4 are left out of them.
+
+| Mode | M, 1.0.29 -> 1.0.32 | All steps | Steps of 1 ms or more | The same, scatter |
+| --- | --- | --- | --- | --- |
+| 640x480x8 | 28 -> 20 | 0 % | 0 % | +1 % |
+| 800x600x8 | 17 -> 12 | +2 % | +3 % | +1 % |
+| 1024x768x8 | 10 -> 7 | +2 % | +4 % | 0 % |
+| 800x600x16 | 8 -> 5 | +8 % | +12 % | 0 % |
+
+- The fix costs the VI-941B drawing speed, most in 800x600x16: full-screen copies, fills and transfers from memory take 11 %
+  to 14 % longer. Over all 207 steps it is 1.7 % at the median (GDI 1.3 %, DirectDraw 2.4 %).
+- The cause is M and not the memory clock, which 1.0.32 loads another way (#617): a changed clock would show in
+  640x480x8 too, and there the times are equal.
+
 Run of 31 December 2026 on the ExpertColor DSP-3364P with the VI-941B's image of ROM 1.0.25, so at 51.90 MHz and not
 the board's 69.80 MHz ([README](bench/results/wrench/README.md)), WRENCH 1.4.1, no switches, same machine:
 
@@ -571,8 +593,8 @@ Run of 31 December 2026 on the ECS VI-940 (1 MB), its first with our ROM: 1.0.31
   1024x768x8 and 78 % at 800x600x16, more the more bandwidth the picture takes. Expected with 1 MB: the
   Trio64's memory data bus is then 32 bits, not 64 (T32/64, the PD pins). The scores of a 1 MB board also cover fewer
   DirectDraw steps, so they do not compare directly with those of a 2 MB board.
-- Whether the lower FIFO M of PR #616 costs the VI-940 drawing speed is not known: there is no WRENCH run of the board with
-  the M of 1.0.30. Its own BIOS scored 241.07 and 226.23 on WRENCH 0.9.0 (below); the scores here are 12 % and 14 % lower,
+- How much the lower FIFO M of PR #616 costs the VI-940 is not measured (it does cost the VI-941B speed, above): there is
+  no WRENCH run of the board with the M of 1.0.30. Its own BIOS scored 241.07 and 226.23 on WRENCH 0.9.0 (below); the scores here are 12 % and 14 % lower,
   but the WRENCH versions differ.
 - Possible tuning: the anti-streak fix of PR #616, the choice of the FIFO M values, can maybe be tuned for more speed on
   the VI-940 and the VI-941B. M is how many memory cycles the CPU and the graphics engine get before the display
