@@ -474,6 +474,8 @@ def t_nextname(c: Ctx) -> str:
     older RESULTS\\<code>_<nnn>.ZIP and RESULTS\\<code>\\<CR2F>\\<nnn>.ZIP and the folders of another board do not count. The three folders are
     made when they are not there. With 999 there, or a file where a folder must be, it ends with exit 1 and leaves
     no ZIPNAME.BAT, not even a stale one. The file is committed before the exit.
+    A PCI subsystem ID (register 2Ch) whose vendor is not 0, FFFFh or 5333h adds the folder <vendor><ID> and
+    starts the name with <ID>_, with its own numbers; the other runs here read it as 0.
     On the Trio64V2 model with PCI device 8900h (the 86C755) chipfind names the Trio64V2/DX and the code
     is 755. /R, RUNTESTS' gate (#502), names the same with our ROM; with our build line gone or no AA55
     at C000:0000 it ends with exit 2, no ZIPNAME.BAT and no folder, where NEXTNAME without /R names the archive."""
@@ -484,11 +486,13 @@ def t_nextname(c: Ctx) -> str:
     chipdir = 'RESULTS\\%s_%s' % (code, rev)
     rdir = chipdir + '\\' + ids
     def run(names: list[str], stale: bool = False, args: str = '',
-            patch: tuple[int, bytes] | None = None) -> tuple[ComResult, str | None]:
+            patch: tuple[int, bytes] | None = None, sub: int = 0) -> tuple[ComResult, str | None]:
         files = {n: b'PK' for n in names}
         if stale:
             files['ZIPNAME.BAT'] = b'set ZIPNAME=RESULTS\\OLD.ZIP\r\n'
         m = c.machine()
+        cfg = m._pci_cfg
+        setattr(m, '_pci_cfg', lambda reg: sub if reg == 0x2C else cfg(reg))
         if patch is not None:
             m.mu.mem_write(0xC0000 + patch[0], patch[1])
         r = m.run_com(com, args, name='NEXTNAME.COM', files=files)
@@ -508,7 +512,7 @@ def t_nextname(c: Ctx) -> str:
                     'RESULTS\\%s\\%s\\900.ZIP' % (code, ids[6:])], stale=True)
     want = 'set ZIPNAME=%s\\100.ZIP\r\n' % rdir
     check(r.exit == ('exit', 0) and bat == want, 'after 099: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
-    for what, names, text in (('999', [rdir + '\\999.ZIP'], rdir + ' already holds 999.ZIP'),
+    for what, names, text in (('999', [rdir + '\\999.ZIP'], rdir + ' already holds number 999'),
                               ('a file as the CR2D-CR2F folder', [rdir], rdir + ' is not a folder'),
                               ('a file as RESULTS', ['RESULTS'], rdir + ' is not a folder')):
         r, bat = run(names, stale=True)
@@ -518,6 +522,20 @@ def t_nextname(c: Ctx) -> str:
     r, bat = run([rdir + '\\003.ZIP'], args='/R')
     want = 'set ZIPNAME=%s\\004.ZIP\r\n' % rdir
     check(r.exit == ('exit', 0) and bat == want, '/R, our ROM: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
+    for sub in (0x89015333, 0x1234FFFF, 0x12340000):    # S3's own ID and no ID: no folder of a maker
+        r, bat = run([], sub=sub)
+        check(r.exit == ('exit', 0) and bat == 'set ZIPNAME=%s\\001.ZIP\r\n' % rdir, 'subsystem %08X: ZIPNAME.BAT %r' % (sub, bat))
+    sdir = rdir + '\\10B41234'
+    for names, nnn in (([], '001'), ([sdir + '\\' + n for n in ('1234_007.ZIP', '1235_050.ZIP', '060.ZIP', '1234_08.ZIP')]
+                                     + [rdir + '\\070.ZIP', rdir + '\\10B41235\\1234_080.ZIP'], '008')):
+        r, bat = run(names, args='/R', sub=0x123410B4)
+        want = 'set ZIPNAME=%s\\1234_%s.ZIP\r\n' % (sdir, nnn)
+        check(r.exit == ('exit', 0) and bat == want, 'subsystem 10B4:1234: exit %s, ZIPNAME.BAT %r, expected %r' % (r.exit, bat, want))
+        check(bool(names) or r.dirs == {'RESULTS', chipdir, rdir, sdir}, 'subsystem 10B4:1234: folders %s' % sorted(r.dirs))
+    r, bat = run([sdir + '\\1234_999.ZIP'], stale=True, sub=0x123410B4)
+    out = bytes(r.stdout).decode('latin1')
+    check(r.exit == ('exit', 1) and bat is None and sdir + ' already holds number 999' in out,
+          'subsystem 10B4:1234 with 999: exit %s, ZIPNAME.BAT %r, stdout %r' % (r.exit, bat, out))
     for what, patch in (('no build line', (c.rom.find(b'Build reinVGA-'), b'Built')), ('no AA55', (0, b'\0\0'))):
         r, bat = run([], stale=True, args='/R', patch=patch)
         out = bytes(r.stdout).decode('latin1')
@@ -538,7 +556,7 @@ def t_nextname(c: Ctx) -> str:
         out = bytes(r.stdout).decode('latin1')
         check('chip: Trio64V2/DX' in out, 'device 8900h: stdout %r does not name the Trio64V2/DX' % out)
         code += ', 755 on 8900h'
-    return '%s, PCI revision %s, CR2D-CR2F %s: 001, 100 after 099, 999 and no folder refused, /R gate' % (code, rev, ids)
+    return '%s, PCI revision %s, CR2D-CR2F %s: 001, 100 after 099, 999 and no folder refused, subsystem ID, /R gate' % (code, rev, ids)
 
 
 def ddcread_board(c: Ctx, com: bytes, name: str, mon: bool, gate: bool, edids: tuple[int, ...]) -> str:

@@ -1036,7 +1036,15 @@ The name is `RESULTS\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.ZIP`, every value r
 | `<CR2D>_<CR2E>_<CR2F>` | the chip's ID registers: the device ID (CR2D 88h, CR2E 11h on the Trio64 and the Trio64V+) and the chip's own revision | 2 each, hex, with `_` between: 8 characters, the most a DOS name has |
 | `<nnn>` | one more than the highest number already in that folder, 001 when there is none | 3, decimal |
 
-Our cards:
+When the PCI subsystem ID (configuration register 2Ch) names the board's maker, there is one more folder and the
+number gets a prefix: `RESULTS\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<vendor><ID>\<ID>_<nnn>.ZIP`, for example
+`RESULTS\775_06\89_01_06\10B41234\1234_001.ZIP` for a card with the subsystem ID `10B4:1234`. `<vendor>` and `<ID>` are
+four hex digits each, together the eight characters a DOS name can have, and `<ID>` is the half that tells one board of
+the maker from another. A vendor of 0, FFFFh or S3's own 5333h names no maker, so those cards keep the shorter
+name. The Trio64 and the Trio64V+ have no such register and read 0. On the Trio64V2 the video BIOS that runs fills it
+in, and RUNTESTS runs with our ROM only, so there the ID is the one our ROM gives.
+
+Our cards, none with a maker's subsystem ID:
 
 | Folder | Card |
 | --- | --- |
@@ -1052,7 +1060,7 @@ CR2F tells one kind of chip from another. When no chip is found there is nothing
 
 Only names of exactly three digits and `.ZIP` count. The older forms do not: `RESULTS\764P_004.ZIP` and
 `RESULTS\764P\02\004.ZIP`, both until 31 December 2026, are `RESULTS\764P_00\88_11_02\004.ZIP` in the form of
-now. NEXTNAME makes the folders that are not there. An old `ZIPNAME.BAT` is deleted first. When the folder already holds `999.ZIP` or cannot be made, NEXTNAME writes no `ZIPNAME.BAT` and ends with exit code 1, as it
+now. NEXTNAME makes the folders that are not there. An old `ZIPNAME.BAT` is deleted first. When the folder already holds number 999 or cannot be made, NEXTNAME writes no `ZIPNAME.BAT` and ends with exit code 1, as it
 does when the file cannot be written; else exit code 0.
 
 `/R` is RUNTESTS' gate (issue #502), as WRENCH's: the test run is only for our ROM, so with `/R`

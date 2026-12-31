@@ -1532,7 +1532,9 @@ class Machine:
         return name in self.com.dirs or any(f.startswith(name + '\\') for f in self.com.files)
 
     def _dtafill(self, uc: Any, name: str, size: int) -> None:
-        """One find result into the current DTA (attribute at +15h, size at +1Ah, name at +1Eh)."""
+        """One find result into the current DTA (attribute at +15h, size at +1Ah, name at +1Eh:
+        the 8.3 name alone, without the folder, as DOS gives it)."""
+        name = name.rsplit('\\', 1)[-1]
         dta = bytearray(43)
         dta[0x15] = 0x20                                # attribute: archive
         struct.pack_into('<H', dta, 0x16, 0)            # time 00:00:00

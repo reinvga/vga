@@ -6,7 +6,12 @@
 ;   NEXTNAME finds that name. <code> is the chip code from the card (chipfind, chip.inc), <rev> the PCI
 ;   revision (configuration byte 08h), then the chip's ID registers CR2D, CR2E and CR2F, all in two hex
 ;   digits, and <nnn> is one more than the highest number already in that folder (001 when there is
-;   none). It makes the folders that are not there. When no chip is found there is nothing to read and
+;   none). When the PCI subsystem ID (configuration register 2Ch) names a board maker, that is when its
+;   vendor half is not 0, FFFFh or S3's own 5333h, there is one more folder, <vendor><ID>, and the name
+;   starts with the ID, the half that tells one board of the maker from another:
+;     RESULTS\775_06\89_01_06\10B41234\1234_001.ZIP
+;   The Trio64 and the Trio64V+ have no such register and read 0 (T64-ID-1).
+;   It makes the folders that are not there. When no chip is found there is nothing to read and
 ;   the folder is RESULTS\NONE. Archives of the older forms, RESULTS\<code>_<nnn>.ZIP and
 ;   RESULTS\<code>\<CR2F>\<nnn>.ZIP (both until 31 December 2026), do not count.
 ;   It writes the name to ZIPNAME.BAT as "set ZIPNAME=RESULTS\764P_00\88_11_02\004.ZIP", which
@@ -139,6 +144,16 @@ run:    mov si,s_title
         stosb
         mov al,[chipcr2f]
         call phex
+        call subsys                     ; [subid] = the PCI subsystem ID when it names a maker, else 0
+        cmp dword [subid],0
+        je .dirs
+        call mkd
+        mov al,'\'
+        stosb
+        mov ax,[subid]                  ; <vendor><ID>: eight characters, no room for a '_'
+        call phex4
+        mov ax,[subid+2]
+        call phex4
 .dirs:  call mkd
         mov ax,0x4300                   ; the folder must be there now: ZIP packs into it after the whole run
         mov dx,pattern
@@ -149,6 +164,13 @@ run:    mov si,s_title
         mov al,'\'
         stosb
         mov [nameat],di                 ; the name part, nnn.ZIP
+        cmp dword [subid],0
+        je .plain
+        mov ax,[subid+2]                ; the name starts with <ID>_
+        call phex4
+        mov al,'_'
+        stosb
+.plain: mov [numat],di                  ; the number, nnn.ZIP
         mov si,s_wild
         call cpy
         mov byte [di],0
@@ -170,7 +192,7 @@ run:    mov si,s_title
 .found: inc bp
         cmp bp,999
         ja full
-        mov di,[nameat]                 ; pattern -> the folder's nnn.ZIP
+        mov di,[numat]                  ; pattern -> the folder's nnn.ZIP
         mov ax,bp
         mov bl,100
         div bl                          ; AL = hundreds, AH = tens and units
@@ -266,6 +288,27 @@ romours:
         cmp bl,1                        ; CF=1 when BL = 0
         ret
 
+; subsys: [subid] = the PCI subsystem ID of the card (configuration register 2Ch: the vendor in CX, the ID in
+; the high word) when the vendor is a board maker's; left 0 when it is 0, FFFFh or S3's own 5333h or cannot be
+; read. Keeps DI. Changes EAX, BX, ECX.
+subsys: push di
+        mov bx,[chipbx]
+        mov di,0x2C
+        mov ax,0xB10A                   ; read configuration dword -> ECX
+        int 0x1A
+        pop di
+        jc .no
+        or ah,ah
+        jnz .no
+        or cx,cx
+        jz .no
+        cmp cx,0xFFFF
+        je .no
+        cmp cx,0x5333
+        je .no
+        mov [subid],ecx
+.no:    ret
+
 ; mkd: makes the folder named at pattern, which ends at DI; one that is there stays as it is (the error is
 ; dropped: the caller checks the last folder). Keeps DI. Changes AX, DX.
 mkd:    mov byte [di],0
@@ -275,8 +318,8 @@ mkd:    mov byte [di],0
         ret
 
 ; numof: the find result in the DTA -> AX = its number and CF=0 when the name is exactly nnn.ZIP
-; (three digits); CF=1 otherwise. The name may carry a path (only the part after the last backslash
-; counts). Changes BX, CX, DX, SI.
+; (three digits), after the <ID>_ the search asked for when there is one; CF=1 otherwise. The name may
+; carry a path (only the part after the last backslash counts). Changes BX, CX, DX, SI.
 numof:  mov si,dta+0x1E
         mov bx,si                       ; the start of the name
 .s:     lodsb
@@ -286,6 +329,10 @@ numof:  mov si,dta+0x1E
 .n:     or al,al
         jnz .s
         sub si,bx
+        add bx,[numat]                  ; past the <ID>_
+        sub bx,[nameat]
+        add si,[nameat]
+        sub si,[numat]
         cmp si,8                        ; "nnn.ZIP" and its 0
         jne .bad
         mov si,bx                       ; the first digit
@@ -329,6 +376,11 @@ cpy:    lodsb
         jmp cpy
 .e:     ret
 
+; phex4: AX -> four upper-case hex digits at [DI], DI += 4.
+phex4:  push ax
+        mov al,ah
+        call phex
+        pop ax
 ; phex: AL -> two upper-case hex digits at [DI], DI += 2.
 phex:   push ax
         shr al,4
@@ -359,12 +411,13 @@ s_next  db 'next: ',0
 s_inbat db ', in ZIPNAME.BAT',13,10,0
 s_nowr  db 'NEXTNAME: ZIPNAME.BAT could not be written',13,10,0
 s_err   db 'NEXTNAME: ',0
-s_full  db ' already holds 999.ZIP; move the archives out first',13,10,0
+s_full  db ' already holds number 999; move the archives out first',13,10,0
 s_nodir db ' is not a folder and could not be made',13,10,0
 s_notours db 'NEXTNAME: the video ROM at C000h is not the reinVGA ROM (no "Build reinVGA-" line);',13,10
         db 'the test run is only for it',13,10,0
 s_use   db 'NEXTNAME ',VERSION,' - the name of the next results archive,',13,10
         db '  RESULTS\<code>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.ZIP, as RESULTS\765_54\88_11_54\001.ZIP',13,10
+        db '  (when the PCI subsystem ID names a maker: ...\<vendor><ID>\<ID>_<nnn>.ZIP)',13,10
         db '  NEXTNAME      finds the chip and the highest <nnn> in its folder (made if needed), then',13,10
         db '                writes ZIPNAME.BAT: set ZIPNAME=<folder>\<nnn+1>.ZIP (001 when none)',13,10
         db '  NEXTNAME /R   the same, only when the video ROM at C000h is ours (RUNTESTS)',13,10
@@ -377,7 +430,9 @@ s_use   db 'NEXTNAME ',VERSION,' - the name of the next results archive,',13,10
 needrom db 0
 codep   dw 0
 nameat  dw 0
+numat   dw 0
+subid   dd 0                            ; the PCI subsystem ID, 0 = none that names a maker
 lineend dw 0
 dta     times 64 db 0
 s_set   db 'set ZIPNAME='
-pattern times 40 db 0
+pattern times 64 db 0
