@@ -547,6 +547,13 @@ Run of 31 December 2026 on the ECS VI-940 (1 MB), its first with our ROM: 1.0.31
 - Whether the lower FIFO M of PR #616 costs the VI-940 drawing speed is not known: there is no WRENCH run of the board with
   the M of 1.0.30. Its own BIOS scored 241.07 and 226.23 on WRENCH 0.9.0 (below); the scores here are 12 % and 14 % lower,
   but the WRENCH versions differ.
+- Possible tuning: the anti-streak fix of PR #616, the choice of the FIFO M values, can maybe be tuned for more speed on
+  the VI-940 and the VI-941B. M is how many memory cycles the CPU and the graphics engine get before the display
+  FIFO takes the memory back ([bios.md](bios.md), "The display FIFO M"), so the highest M that does not streak
+  should be the fastest. The values come from one formula (12.3 MCLKs for a memory cycle), not from a search
+  for the highest clean M in each mode, so some modes may have room. Not measured: a higher M needs a WRENCH run for the
+  gain and MPEG playback under Windows 98 in that mode for the streaks. In 111h and 114h the VI-940 has no
+  room: M one higher streaked (#254, #284, #305).
 - At the same memory clock the DSP-3364P is as fast as the VI-941B: over the 207 timed steps the median ratio
   to `764p_00/88_11_02/001` is 1.00. Against its own run at 69.80 MHz (`764_2`) the steps take 9 % longer at the
   median (GDI 6 %, DirectDraw 17 %), and large screen-to-screen copies and fills 1.4 to 1.9 times as long.
