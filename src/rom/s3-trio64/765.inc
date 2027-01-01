@@ -37,8 +37,8 @@
 %define HAS_CR66_ENH     1      ; a VGA mode set clears CR66 bit 0 as well as 4AE8h bit 0
                                 ;   (MODE-163, VP-REG-1; issue #500)
 %define HAS_PCI_DISC     1      ; CR66 bit 3, a PCI disconnect on a full or busy Command FIFO, with
-                                ;   PCI_DISCONNECT 1 (the default here, MQ-20, issue #501), on a
-                                ;   Trio64V+ alone (ext_chip_match; VP-REG-2)
+                                ;   PCI_DISCONNECT 1 (a profile's line), on a Trio64V+ alone
+                                ;   (ext_chip_match; VP-REG-2)
 
 ; CR54 in the VGA modes (s3-trio64/mode/s3regs.inc): 30h, M = 6 MCLKs, the value of every mode on the
 ; Trio64V+ (CR54 bit 2 the sixth bit, V+ CR54, 7.5; MODE-153, decision VP-FIFO-2; issue #364), as

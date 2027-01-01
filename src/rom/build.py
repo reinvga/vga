@@ -90,7 +90,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.41"
+VERSION = "1.0.42"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -140,11 +140,9 @@ SRA7_CHOICES = ("auto", "on", "off")                # build.py --sra7, a profile
 # the measurements below 57 MHz (issue #186)
 SRA7_DEFAULT = 0x80
 # The PCI bus in the packed and direct colour modes, unless a board profile's build.s3.trio64.pci.burst and
-# .disconnect say otherwise (owner, 1 January 2027; s3-trio64/hw/pcibus.inc). Read bursts: on, on every chip.
-# Disconnects: on in the images whose chip profile has this capability, the Trio64V+'s, which can disconnect on a
-# full or busy Command FIFO (CR66 bit 3, VP-REG-2); off on the Trio64, which has CR66 bit 7 alone
-PCI_BURST_DEFAULT = True
-PCI_DISCONNECT_DEFAULT = "HAS_PCI_DISC"
+# .disconnect say otherwise (owner, 1 January 2027; s3-trio64/hw/pcibus.inc): (read bursts, disconnects), on every
+# chip. The disconnects lost video memory writes on the STB Powergraph 64 (issue #646)
+PCI_DEFAULTS = (True, False)
 FREF = 14.31818                                 # MHz, the PLL reference (PLL-3)
 
 
@@ -362,7 +360,7 @@ def main() -> None:
 
     ver = version(args.sha)
     profile = chips.load(args.chip)
-    burst, disconnect = args.pci if args.board else pci_defaults(args.chip)
+    burst, disconnect = args.pci if args.board else PCI_DEFAULTS
     with tempfile.TemporaryDirectory() as td:
         binfile = os.path.join(td, "hello.bin")
         mapfile = os.path.join(td, "hello.map")
@@ -441,7 +439,7 @@ def main() -> None:
 def print_board_inputs(args: argparse.Namespace, burst: bool, disconnect: bool, mhz: float) -> None:
     """The lines on the board inputs that are not the default."""
     cr68: int | None = args.hardcode_cr68
-    if (burst, disconnect) != pci_defaults(args.chip):
+    if (burst, disconnect) != PCI_DEFAULTS:
         print("build.py: PCI read bursts %s, PCI disconnects %s in the packed and direct colour modes, from the"
               " profile" % ("on" if burst else "off", "on" if disconnect else "off"))
     if cr68 is not None:
@@ -527,16 +525,11 @@ def fifo_m_keys(path: str, chip: str, values: dict[str, str]) -> dict[int, int]:
     return out
 
 
-def pci_defaults(chip: str) -> tuple[bool, bool]:
-    """The PCI read bursts and disconnects of the chip's image without the profile's lines."""
-    return PCI_BURST_DEFAULT, chips.load(chip).has(PCI_DISCONNECT_DEFAULT)
-
-
-def pci_keys(path: str, chip: str, values: dict[str, str]) -> tuple[bool, bool]:
-    """The profile's build.s3.trio64.pci.burst=0|1 and .disconnect=0|1, pci_defaults without the lines. Bursts off
+def pci_keys(path: str, values: dict[str, str]) -> tuple[bool, bool]:
+    """The profile's build.s3.trio64.pci.burst=0|1 and .disconnect=0|1, PCI_DEFAULTS without the lines. Bursts off
     turn the disconnects on: CR66 bit 7 must be 1 before CR3A bit 7 is set (T64-PCI-1)."""
     got = []
-    for name, default in zip(("burst", "disconnect"), pci_defaults(chip)):
+    for name, default in zip(("burst", "disconnect"), PCI_DEFAULTS):
         value = values.get("build.s3.trio64.pci." + name, str(int(default)))
         if value not in ("0", "1"):
             die("%s: build.s3.trio64.pci.%s=%s, expected 0 (off) or 1 (on)" % (path, name, value))
@@ -639,7 +632,7 @@ class Board(NamedTuple):
     sra7: str | None        # build.s3.trio64.sra7=on|off: SRA bit 7 on or off in place of SRA7_DEFAULT (issue #467)
     rom_kb: int             # build.rom.kb=32|64: the board's ROM chip, the file size in KB; PAD_KB without it
     fifo_m: dict[int, int]  # build.s3.trio64.fifo_m.<mode>h=M: the display FIFO M by VESA mode, else MODE-137's
-    pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else pci_defaults
+    pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else PCI_DEFAULTS
     ras: tuple[bool, bool]  # build.s3.trio64v.ras.short_low, build.s3.trio64.ras.short_precharge: MM81EC bit 15, CR58 bit 7 (ras_keys)
     cr68: int | None        # info.s3.trio64.strapped.cr68 with bios=ours, the strapping: for the RAS times build.py prints alone
     edo_cycles: int         # build.s3.trio64v.hardcode_edo_cycles=1|2, 0 as strapped (edo_key)
@@ -690,7 +683,7 @@ def board(path: str) -> Board:
     if kb not in ROM_KB:
         die("%s: build.rom.kb=%s, expected one of %s" % (path, kb, ", ".join(ROM_KB)))
     fifo_m = fifo_m_keys(path, chip, values)
-    pci = pci_keys(path, chip, values)
+    pci = pci_keys(path, values)
     ras = ras_keys(path, chip, values)
     edo = edo_key(path, chip, values)
     strap = values.get("info.s3.trio64.strapped.cr68", "") if values.get("bios") == "ours" else ""    # else its BIOS may have written it
