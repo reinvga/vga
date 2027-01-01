@@ -212,17 +212,18 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
   | Card | 1-cycle EDO | 2-cycle EDO |
   | --- | --- | --- |
   | STB, 1 MB, 50.51 MHz | locked up at the first linear read of one pattern (dwords FFFFFFFFh and 00000000h in turn), every time; the other five patterns clean | 280 passes clean, that pattern too |
-  | Hercules, 51.01 MHz | 2 lock-ups in about 183 passes with 2 MB; none in 100 with 1 MB | none in 770 passes: 656 with 2 MB, 114 with 1 MB |
-  | Hercules, 45 MHz | not run | none in 200 passes with 2 MB; then, after the card was taken out and its two added memory chips moved, 2 lock-ups in three runs (about 136 passes): one with the two chips swapped, one with both out (1 MB) |
+  | Hercules, 51.01 MHz | 2 lock-ups in about 183 passes with 2 MB; none in 100 with 1 MB | none in 1270 passes: 656 with 2 MB, 614 with 1 MB |
+  | Hercules, 45 MHz | not run | none in 200 passes with 2 MB; then, after the card was taken out and its two added memory chips moved, 4 lock-ups in five runs (about 136 passes): one with the two chips swapped, three with both out (1 MB) |
 
   Under Windows 98, with PCI read bursts on, the Hercules locked up in WRENCHR by round 4 in five runs out of five with 1-cycle EDO at 50.51 and
   51.01 MHz. At 45 MHz with 1-cycle EDO one run did all 200 rounds clean. With 2-cycle EDO at 51.01 MHz one run, with the PCI disconnects on, did
   200 rounds without a lock-up, and 12 screen reads in it differed when repeated.
 - **The memory chips:** both cards have V53C16258H50, whose data sheet gives a page cycle of at least 19 ns. 1-cycle EDO is
   shorter than that at 54.89 MHz (18.2 ns) and at 59.96 MHz (16.7 ns); 2-cycle EDO never is.
-- **It is no full cure for the Hercules.** In DOS it locked up twice with 2-cycle EDO, both times at 45 MHz and after the card had been taken out
-  and its added chips moved. The added chips are not needed for it: the second time they were out. The cause is not known. The runs at 45 MHz also
-  differ from those at 51.01 MHz in other ways (no graphics engine, the clock loaded by S3MCLK), so the clock is not shown to matter.
+- **It is no full cure for the Hercules, at 45 MHz.** There it locked up with 2-cycle EDO in four runs of five after the card had been taken out and
+  its added chips moved, also with those chips out. In one session, 2-cycle EDO and the CPU alone: 500 passes at 45 MHz without the linear window
+  clean, 500 at 51.01 MHz with it no lock-up, then at 45 MHz with it a lock-up in the first pass. So it needs reads through the linear window and the
+  slower clock; why is not known. No ROM is built below 50 MHz ("Memory clock", above), and a slower clock is no cure for a lock-up.
 - **Not tested:** this default with the disconnects off has not run under Windows on either card yet.
 - **What it does not cure:** wrong reads on the Hercules, right when repeated, so the memory holds the right data. There are two kinds:
   - One byte, read as FFh or with some bits 1 that should be 0: with 2-cycle EDO about two in three passes with 2 MB and one a pass with 1 MB, at

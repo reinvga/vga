@@ -209,8 +209,8 @@ post_pci:
 ; 1 January 2027): it sets 2-cycle EDO, 10b, or what a profile's build.s3.trio64v.hardcode_edo_cycles asks, 00b for
 ; 1-cycle (EDO_CYCLES; VP-MEM-3). Why: with 1-cycle EDO our STB locks the machine up when the CPU reads video
 ; memory through the linear window, an access V+ 7.4 does not support with 1-cycle EDO (VP-MEM-1), and with 2-cycle
-; EDO it does not. The Hercules locked up in DOS with 2-cycle EDO too, twice, so that is no full
-; cure for it (bios.md, "1-cycle or 2-cycle EDO"). CR39 = A5h lets POST write the bits (V+ CR36, CR39). Bit 3 alone tells the two
+; EDO it does not. The Hercules locks up with 2-cycle EDO too, but only at 45 MHz, a clock
+; no ROM is built for (bios.md, "1-cycle or 2-cycle EDO"). CR39 = A5h lets POST write the bits (V+ CR36, CR39). Bit 3 alone tells the two
 ; apart, so a fast page strap (11b) and the reserved 01b stay as they are: bit 2 = 1. Not on a Trio64, which reserves 00b
 ; (T64-MEM-5; ext_chip_match). It comes before post_mclk and mem_size, as CR68 does, and no mode set writes
 ; CR36 (MODE-177). Clobbers: AX, BL.
