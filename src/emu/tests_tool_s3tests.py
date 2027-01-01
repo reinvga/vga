@@ -1,4 +1,4 @@
-"""tests_tool_s3tests.py - tool.s3tests: S3TESTS itself.
+"""tests_tool_s3tests.py - tool.s3tests: S3TESTS itself, and tool.memsoak: MEMSOAK.
 
 The tool, not the ROM: its chip identification, options, debug log, and its lines
 under faults put into the model.
@@ -863,6 +863,13 @@ def _load_line(c: Ctx, name: str, want: str, opts: str = '1', fault: Callable[[M
     dbg = check_dbg(r.files.get(tool + '.DBG'), tool + '.DBG')
     steps = [l for l in dbg if l.startswith('D:MSP')]
     check(steps[0] == 'D:MSP round=0 pat=0 step=O', '%s: the first step record: %s' % (name, steps[0]))
+    if name == 'ROUNDS':
+        got = ''.join(l[-1] for l in steps if ' round=1 pat=0 ' in l)
+        check(got == 'WRL', 'the steps of pattern 0 after the first round: %s' % got)
+    if '/O CR36' in opts:
+        regs = [l for l in dbg if l.startswith('D:MSC ')]
+        mm = re.search(r' CR36=([0-9A-F]{2})', regs[0]) if len(regs) == 1 else None
+        check(mm is not None and bool(int(mm.group(1), 16) & 8) == ('+08' in opts), '%s: %s: %s' % (name, opts, regs))
     if name in LOAD_STEPS:
         got = ''.join(l[-1] for l in steps[1:] if ' round=0 pat=0 ' in l)
         check(got == LOAD_STEPS[name], '%s: the steps of pattern 0: %s' % (name, got))
@@ -971,7 +978,7 @@ def t_memsoak(c: Ctx) -> str:
     check('the engine did not finish' in line, line)
     _load_line(c, 'NOINT15', 'PASS', linear=False)
     _load_line(c, 'W', 'PASS', '1 /W', _no_linear)
-    for name, opts, passes in (('ROUNDS', '/O CR36+08 3', 36), ('C', '/C 1', 12), ('CW', '1/C/W', 12), ('ONE', '1 /P 3', 2),
+    for name, opts, passes in (('ROUNDS', '/O CR36+08 3', 36), ('O', '/O CR36-08 1 /P 0', 2), ('C', '/C 1', 12), ('CW', '1/C/W', 12), ('ONE', '1 /P 3', 2),
                                ('BUT', '/P -3 2', 20)):
         _, rec = _load_line(c, name, 'PASS', opts)
         check(rec[0].startswith('D:MSS passes=%d ' % passes), '%s: %s' % (opts, rec))

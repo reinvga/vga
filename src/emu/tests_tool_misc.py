@@ -1326,6 +1326,7 @@ def t_tool_screen_off(c: Ctx) -> str:
     group = '764' if Machine.chip == 'trio64' else '765'
     runs = [('S3TESTS', '/S /G core', {'CR40', '4AE8h'}, 0),
             ('S3TESTS', '/S /G %s /O CR54+01 /O SR15-80' % group, {'CR54', 'SR15'}, 0),
+            ('MEMSOAK', '/S 1 /P 0', {'CR40', '4AE8h'}, 0),
             ('S3MCLK', '/S 52', {'SR10', 'SR11', 'SR15'}, 0),
             ('S3MCLK', '/T /I 74 /Y', {'SR10', 'SR11', 'SR15'}, 0x20)]
     pits = [(mode, div) for mode in (3, 2) for div in PIT_DIVISORS]

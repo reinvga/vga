@@ -1,6 +1,6 @@
 ; streams.inc - the Trio64V+ Streams Processor registers MM8180-MM81FC and the LPB mode register
 ; MMFF00, read through the new MMIO by INT 15h AH=87h (issues #314, #424): VGAREGS /M and S3TESTS
-; group 765.
+; group 765; MEMSOAK's linear reads use its copy by INT 15h (mmsxfer).
 ;
 ; The data book lists 22 of the 32 dwords from MM8180 to MM81FC (V+ table A-6, section 21); the
 ; other 10 are not registers and are not read. The new MMIO puts them at BAR0 + 01000000h + offset

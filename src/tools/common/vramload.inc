@@ -36,7 +36,7 @@
 ; /V: D:MSP before each step, in the file before the step starts, so that the log of a card that locks up ends
 ; near the step that did it (msstep); D:MSR for the first 16 errors, D:MSS a summary (vdebug.inc). The banks go through CR6A and not
 ; 4F05h, so that a resident VGALOG or /V does not log a thousand calls.
-; Needs toolbox.inc, vdebug.inc, chip.inc and s3regs.inc; [banks] = the memory in 64 KB (4F00h), 0 without a VESA BIOS.
+; Needs toolbox.inc, vdebug.inc, chip.inc, scroff.inc and s3regs.inc; [banks] = the memory in 64 KB (4F00h), 0 without a VESA BIOS.
 
 MS_BLOCK  equ 0x8000                    ; bytes of a block: 16 engine lines of 2048 bytes
 MS_MONO   equ MS_BLOCK/2/8              ; its pixels as one bit each
@@ -187,6 +187,7 @@ mselaps:                                ; EAX = the ticks since [msstart]
 .r:     ret
 
 ; msopen: the engine for 1024 pixels of 2 bytes a line, as t_efill opens it; [msfail] = 1 when it is not idle.
+; The engine's mode is written with the screen off, here and in msclose (V2-REG-6, scroff.inc; issue #590).
 msopen: mov al,0x31
         call rdcr
         mov [mscr31],ah
@@ -196,6 +197,8 @@ msopen: mov al,0x31
         mov al,0x50
         call rdcr
         mov [mscr50],ah
+        call scr_off                    ; AH = SR01 bit 5 as found
+        mov [mssr01],ah
         mov dx,0x3D4
         mov al,0x40                     ; the engine registers open (CR40 bit 0)
         mov ah,[mscr40]
@@ -224,10 +227,13 @@ msopen: mov al,0x31
 .w:     call mswait
         jnc .r
 .f:     mov byte [msfail],1
-.r:     ret
+.r:     mov ah,[mssr01]
+        jmp scr_on
 
 ; msclose: the engine reset when it hung (POST-30), and its registers as found.
 msclose:
+        call scr_off                    ; AH = SR01 bit 5 as found
+        mov [mssr01],ah
         cmp byte [msfail],0
         je .b
         mov dx,0x42E8
@@ -245,7 +251,8 @@ msclose:
         mov al,0x40
         mov ah,[mscr40]
         out dx,ax
-        ret
+        mov ah,[mssr01]
+        jmp scr_on
 
 ; mswait: until the engine is idle with every FIFO slot empty (GP_STAT bits 10-9 = 10b, ENG-5). CF = 1 after 1 s.
 ; Clobbers AX, BX, DX.
@@ -712,6 +719,7 @@ msbg    dw 0
 msfail  db 0                            ; 1: the engine did not get idle
 mslin   db 0                            ; 1: [msgetb] reads through the linear window (MEMSOAK), for D:MSR
 mscr31  db 0                            ; the registers msopen changes, as found
+mssr01  db 0                            ; SR01 bit 5 as found (scr_off)
 mscr40  db 0
 mscr50  db 0
 align 2

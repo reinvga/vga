@@ -1,4 +1,4 @@
-; vdebug.inc - /V debug log shared by VBESHOW, VGASHOW, EGASHOW, CGASHOW, VALIDATE and S3TESTS (386+, NASM)
+; vdebug.inc - /V debug log shared by VBESHOW, VGASHOW, EGASHOW, CGASHOW, VALIDATE, S3TESTS and MEMSOAK (386+, NASM)
 ;
 ; Purpose
 ;   With /V a tool writes a second file, <TOOL>.DBG in the current directory, with raw information
