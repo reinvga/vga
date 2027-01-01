@@ -874,8 +874,7 @@ results archive named by `source=` (a key PROFILER does not write; a reader skip
 (`bios=ours`) or, on the 775 boards, the card's own (`bios=vendor`); a value no run shows is
 `unknown`. CR68 is as read. Any profile builds with `make profile-rom
 PROFILE=<file>`. The keys PROFILER never writes are the build's, `build.`:
-[getting-started.md](getting-started.md), "Every profile key", lists them all, and [bios.md](bios.md), "A ROM for one
-card", has the registers and decisions behind them.
+[bios.md](bios.md), "Every profile key", lists them all.
 
 ### VGALOG
 

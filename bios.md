@@ -110,7 +110,8 @@ the tPC of its data sheet (T32/64 7.4).
   51.01 MHz on it was not seen, so the two Trio64V+ bench boards run that ("Bench boards", below). The
   cause is not proven (decision MCLK-NOT-2X, #571).
 - **CPU writes in 2 MCLKs** (SRA bit 7) are on at every clock (decision SRA7-ALL). They are faster,
-  and on the ECS VI-941B at 59.96 MHz they cured pixel errors under Windows (#463, #467).
+  and on the ECS VI-941B at 59.96 MHz they cured pixel errors under Windows (#463, #467). The DSP-3364P passed
+  an hour of WRSOAK with them at 69.80 MHz.
 
 ### A ROM for one card
 
@@ -118,21 +119,55 @@ the tPC of its data sheet (T32/64 7.4).
 make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]
 ```
 
-builds `build/profile/rom/<file>_64kb.vbi` and `_32kb.vbi`. [getting-started.md](getting-started.md), "Every profile
-key", is the list of all keys for the user who builds a ROM; a new key goes into it (`rom.image.profile_keys_doc` checks
-that). This section has the registers and the decisions behind them. The profile gives the chip. An option on
-the command line wins over the same key in the profile:
+builds `build/profile/rom/<file>_64kb.vbi` and `_32kb.vbi` from a PROFILER profile. The steps for a card's owner are in
+[getting-started.md](getting-started.md), "A ROM for your card". PROFILER writes the lines about the card
+([tools.md](tools.md), "PROFILER"). You add the `build.` lines, the choices for the ROM, anywhere before `end=1`:
 
-| Option | Profile key | Meaning |
-| --- | --- | --- |
-| `MCLK=` | `build.mclk=` | The memory clock in MHz. Without either, `mclk.khz` is used, but only from a profile taken with our ROM: a clock a vendor BIOS chose is not copied |
-| `OVERCLOCK=1` | `build.overclock=1` | Allows a clock above 60 MHz |
-| `HARDCODE_CR68=` | `build.s3.trio64.hardcode_cr68=` | POST writes the DRAM timing, CR68 bits 3-0 (below). Off by default |
-| `SRA7=` | `build.s3.trio64.sra7=` | `off` turns the 2-MCLK CPU writes off, for a card that shows glitches with them |
+```
+format=4
+bios=ours
+chip=765
+mclk.khz=50515
+build.mclk=51.01
+build.s3.trio64.hardcode_cr68=0000
+end=1
+```
 
-**CR68** is for a board whose strapping pins float, so that its DRAM timing changes from boot to
-boot, or give a timing its memory does not meet (POST-18, decision CR68-BOARD; #435, #505). The value
-is four binary digits, always written out:
+#### Every profile key
+
+An option on the command line wins over the same key in the profile. A key with `s3.trio64v.` in its name is for the
+Trio64V+ alone; the others are for both chips unless the table says so.
+
+| Key | Values | Without the line | Option | What it does |
+| --- | --- | --- | --- | --- |
+| `build.mclk` | MHz: 50 to 60 but not 55 to 57; up to 70 with `build.overclock=1` | `mclk.khz`, if `bios=ours`; else the build stops | `MCLK=` | The memory clock; the nearest one the chip can make is used ("Memory clock", above) |
+| `build.overclock` | `1` | off | `OVERCLOCK=1` | Allows a clock above 60 MHz, beyond the data book, at your own risk |
+| `build.rom.kb` | `32`, `64` | `64` | | The file's size in `make bench-roms`; `make profile-rom` always builds both |
+| `build.s3.trio64.hardcode_cr68` | four binary digits | off: the card's straps set it | `HARDCODE_CR68=` | The memory timing; `0000` is the slowest and the safe value ("The memory timing", below) |
+| `build.s3.trio64.sra7` | `on`, `off` | `on` | `SRA7=` | CPU writes in 2 memory clocks instead of 3 ("Memory clock", above); `off` is for a card that shows glitches |
+| `build.s3.trio64.pci.burst` | `0`, `1` | `1` | | PCI read bursts ("The PCI bus", below) |
+| `build.s3.trio64.pci.disconnect` | `0`, `1` | `1` on the Trio64V+, `0` on the Trio64 | | PCI disconnects ("The PCI bus", below) |
+| `build.s3.trio64.fifo_m.<mode>h` | `0` to `31` | worked out from the memory clock | | Trio64 only: the display FIFO M of one VESA mode, against streaks ("The display FIFO M", below) |
+| `build.s3.trio64v.ras.short_low` | `0`, `1` | `0` | | A RAS low time of 2.5 memory clocks ("Shorter RAS times", below) |
+| `build.s3.trio64.ras.short_precharge` | `0`, `1` | `0` | | Half a memory clock moved from the RAS precharge to the RAS low time ("Shorter RAS times", below) |
+| `build.s3.trio64.mclk_skip` | `allow` | off | | Allows 55 to 57 MHz, for our test bench only ("Memory clock", above) |
+| `build.monitor.lcd` | `0`, `1` | `1` | | Modes tuned for LCD monitors. Always on for now: `0` changes nothing, and the build says so |
+| `build.vbe2_instead_of_font14` | `0`, `1` | `0` (a Trio64V2 image will have `1`) | | Reserved, for VBE 2.0 in the space of the 8x14 font: `1` changes nothing yet, and the build says so |
+
+- **Of PROFILER's lines the build uses** `format`, `chip`, `bios`, `end` and, only with `bios=ours`, `mclk.khz` and
+  `s3.trio64.strapped.cr68` (for the RAS times it prints, never for the ROM). A clock the card's own BIOS chose is not copied.
+- **Write the whole name.** A name the build does not know is ignored with a warning (`unknown key pci.burst, ignored`).
+- **A wrong value stops the build.** Only `build.overclock` and `build.s3.trio64.mclk_skip` are not checked: anything but the
+  value in the table counts as off.
+- **The last line counts** when a key is there twice. A line that starts with `#` is a comment.
+
+#### The memory timing
+
+`build.s3.trio64.hardcode_cr68` has POST write CR68 bits 3-0, the memory timing as the data book describes it (T32/64 7.3,
+table 5-2): a card sets it by its straps, or its BIOS by programming. It is for a board whose straps float, are missing or
+give a timing its memory does not meet (POST-18, decision CR68-BOARD; #435, #505). How to tell is in
+[getting-started.md](getting-started.md), "Workaround for a rare hardware issue"; a build without the key prints an info
+line that points there. The value is always written out:
 
 | Bits | Meaning |
 | --- | --- |
@@ -140,46 +175,32 @@ is four binary digits, always written out:
 | 2 | RAS low time: 0 = 4.5, 1 = 3.5 MCLKs |
 | 1-0 | CAS/OE stretch and WE delay: 00 = 6.5, 01 = 5, 10 = 3.5, 11 = 0 ns |
 
-Choose it from the DRAM's data sheet (tRP, tRAS, tRC) at the clock you build, or use `0000`, the
-slowest. This is the memory timing the data book describes in
-CR68 (T32/64 7.3, table 5-2): a card sets it by its straps, or its BIOS by programming. The profile's
-`s3.trio64.strapped.cr68` line is only the strap as read; it never turns this on. Without the key the ROM
-leaves the straps' timing, and the build prints an info line that a few cards need it hardcoded
-([getting-started.md](getting-started.md), "Workaround for a rare hardware issue").
+Choose it from the DRAM's data sheet (tRP, tRAS, tRC) at the clock you build, or use `0000`.
 
-**LCD monitors.** `build.monitor.lcd=0` or `1`, default 1, tunes the modes for LCD monitors. It is always on for now: `0` is
-accepted but changes nothing, and the build says so.
+#### The PCI bus
 
-**Reserved: `build.vbe2_instead_of_font14=0` or `1`**, VBE 2.0 in the image in place of the 8x14 font. Not in use yet: `1` is
-accepted but changes nothing, and the build says so. The default is 0 on the Trio64 and the Trio64V+, and 1 on the
-Trio64V2, which has no image yet.
+Two keys for a card that locks up or reads wrong on its motherboard. They are for finding a fault, not a known cure.
 
-**The PCI bus.** Two profile keys, with no make option, for a card that locks up or reads wrong on its
-motherboard. They work with both images and hold in the 256-colour and direct colour VESA modes, which
-Windows 98 sets its desktop through:
+- **`pci.burst`:** in a read burst the card sends several pieces of data in a row for one request. `0` makes it send one at
+  a time (CR3A bit 7 = 1). Reading the screen may get slower; writing to it does not use read bursts.
+- **`pci.disconnect`:** `1` lets the card end a transfer it is not ready for, so that the CPU tries again later, instead of
+  holding the bus (CR66 bit 7) and, on the Trio64V+, do so when its Command FIFO is full or busy (bit 3).
+- **Bursts off need the disconnects on** (T64-PCI-1): `pci.burst=0` turns `pci.disconnect=1` on, whatever the profile has,
+  and the build prints an info line about it.
+- **Where they hold:** in the 256-colour and direct colour VESA modes, which Windows 98 sets its desktop through. In every
+  other mode and after POST bursts are on and disconnects off.
+- **To check a running card,** see the `CHIP: memory:` line of WRENCH's log. S3TESTS and VALIDATE pass with either setting; they
+  do not test it.
 
-| Profile key | Default | Meaning |
-| --- | --- | --- |
-| `build.s3.trio64.pci.burst=0` or `1` | 1, on | 0 disables the chip's PCI read bursts (CR3A bit 7 = 1) |
-| `build.s3.trio64.pci.disconnect=0` or `1` | 1, on, on the Trio64V+; 0, off, on the Trio64 | 1 lets the chip end a PCI cycle with a disconnect instead of holding the bus (CR66 bit 7) and, on the Trio64V+, do so when its Command FIFO is full or busy (bit 3) |
+#### Shorter RAS times
 
-Bursts off need the disconnects on (T64-PCI-1), so `burst=0` enables `disconnect=1` too, whatever the profile has
-for it, and the build prints an info line about it. In every other mode and
-after POST bursts are on and disconnects off. S3TESTS and VALIDATE pass with either setting; they do not test it.
+Two keys for a custom ROM (owner, 1 January 2027), for someone who can read the data sheet of the card's memory. The
+release images and a profile without the keys leave both bits 0 (POST-13, POST-18, POST-49, decision MM81EC-OBS).
 
-**The RAS low time.** `build.s3.trio64v.ras.short_low=1` (default 0, Trio64V+ only, no make option) has POST write
-MM81EC = 0000B000h in place of 00003000h: bit 15 = 1 makes the DRAM's RAS low time 2.5 MCLKs, whatever CR68 bit 2
-says (3.5 or 4.5; VP-MEM-6), so a single memory access takes one MCLK less, or two. The release images and a profile
-without the key leave the bit 0 (POST-49, decision MM81EC-OBS). It is offered for a custom ROM (owner, 1 January 2027):
-check tRAS and tRC in the DRAM's data sheet at the clock you build. The build prints the times in ns, from the
-profile's `hardcode_cr68` or, with `bios=ours`, its `s3.trio64.strapped.cr68` (another BIOS may have written CR68); the sign-on shows `2.5` as the low time. At 51.01 MHz 2.5 MCLKs are
-49.0 ns, just too short for a 50 ns part: add the key below.
-
-**The RAS precharge.** `build.s3.trio64.ras.short_precharge=1` (default 0, both images, no make option) has POST set
-CR58 bit 7: the precharge is 0.5 MCLK shorter and the RAS low time 0.5 MCLK longer, the cycle the same (MEM-2). The
-release images and a profile without the key keep the bit 0, as POST-13 and POST-18 ask; this key departs from them for
-a custom ROM (owner, 1 January 2027). Check tRP too. The sign-on then shows both times ending in `.0`. No mode set of
-ours writes the bit, but a display driver may write CR58: WRENCH's `CHIP: RAS:` line shows the times under Windows.
+- **`short_low`** has POST write MM81EC = 0000B000h in place of 00003000h: bit 15 = 1 makes the RAS low time 2.5 MCLKs,
+  whatever CR68 bit 2 says (3.5 or 4.5; VP-MEM-6), so a single memory access takes one MCLK less, or two.
+- **`short_precharge`** has POST set CR58 bit 7: the precharge is 0.5 MCLK shorter and the RAS low time 0.5 MCLK longer, the
+  cycle the same (MEM-2). It is no faster alone: it is for a card where `short_low` makes RAS low a little too short.
 
 With both keys and CR68 bits 3-2 = 11b, at 51.01 MHz (the Hercules, whose V53C16258H50 asks for tRAS 50, tRP 30 and tRC
 90 ns):
@@ -190,22 +211,39 @@ With both keys and CR68 bits 3-2 = 11b, at 51.01 MHz (the Hercules, whose V53C16
 | `short_low` | 2.5 MCLKs, 49.0 ns, too short | 2.5 MCLKs, 49.0 ns | 98.0 ns |
 | both | 3.0 MCLKs, 58.8 ns | 2.0 MCLKs, 39.2 ns | 98.0 ns |
 
-**The display FIFO M** (CR54 bits 7-3) is how many memory cycles the CPU and the graphics engine get
-before the display FIFO is filled again: too high and the picture streaks under load, lower and drawing
-is slower. The ROM computes it for each mode from the memory clock (MODE-137). A profile can give its own,
-one line a mode, with no make option:
+- **The build prints the times in ns.** Compare RAS low with tRAS, the precharge with tRP and the two together with tRC; the
+  build cannot, because it does not know your memory. It knows the times only from `hardcode_cr68` or from a profile made
+  with our ROM, so build a first ROM without these keys and run PROFILER with it in the card.
+- **Too short a time gives wrong pixels or a machine that locks up.** Remove the keys, or lower the memory clock.
+- **The sign-on shows the times.** A display driver may write CR58 later: WRENCH's `CHIP: RAS:` line shows them under Windows.
+
+#### The display FIFO M
+
+M (CR54 bits 7-3) is how many memory cycles the CPU and the graphics engine get before the display FIFO is filled again:
+too high and the picture streaks under load, lower and drawing is slower. The ROM computes it for each mode from the memory
+clock (MODE-137). A profile for the Trio64 can give its own, one line a mode, with every memory size:
 
 ```
 build.s3.trio64.fifo_m.113h=3
 build.s3.trio64.fifo_m.114h=3
 ```
 
-The number is the VESA mode in hex with an `h`, the value M in decimal, 0 to 31, used with every memory
-size. The other modes keep the computed M. It works in the packed and direct colour modes of the Trio64
-image (100h, 101h, 103h, 105h, 107h, 10Dh-117h); the Trio64V+ has one M for all modes (MODE-153), so its
-build refuses the key. Windows 98 sets 800x600 in 16 bits through one of these modes and keeps the M. This
-is a project choice, below MODE-137's M, for a board that streaks at the computed one. It is not the M of
-the memory clock's PLL (SR11).
+The name ends in the VESA mode in hex with an `h`; the value is M in decimal. The other modes keep the computed M.
+
+| Size | 256 colours | 32K colours | 64K colours | 16M colours |
+| --- | --- | --- | --- | --- |
+| 320x200 | | `10Dh` | `10Eh` | `10Fh` |
+| 640x400 | `100h` | | | |
+| 640x480 | `101h` | `110h` | `111h` | `112h` |
+| 800x600 | `103h` | `113h` | `114h` | `115h` |
+| 1024x768 | `105h` | `116h` | `117h` | |
+| 1280x1024 | `107h` | | | |
+
+Windows 98 sets its desktop through these modes and keeps the M. To see the present one, run WRENCH at that size and depth:
+`CR54` in its `CHIP: memory:` line is hex, and M is that number divided by 8, without the fraction (`CR54 30` is 48, so M is
+6). Go down by one or two at a time, and choose M again when you change `build.mclk`. The Trio64V+ has one M for all modes
+(MODE-153), so its build refuses the key. This is a project choice, below MODE-137's M, for a board that streaks at the
+computed one. It is not the M of the memory clock's PLL (SR11).
 
 **Project decision (owner, 31 December 2026):** the ECS VI-940 and VI-941B profiles take their M from
 12.3 MCLKs for a memory cycle, in place of the 9 of MODE-137: M = floor(F x MCLK / (12.3 x P x B)) - 1. 9 is

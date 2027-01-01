@@ -73,8 +73,8 @@ Tests
       that is not the default with an info line; another value is refused. Needs NASM and build/fonts (make
       fonts): without them a SKIP
   rom.image.profile_keys_doc
-      getting-started.md, "Every profile key": its table of keys to add has every build. key that build.py
-      knows and no other, and the other keys it names are ones build.py knows. Reads source and text only
+      bios.md, "Every profile key": its table of keys to add has every build. key that build.py
+      knows and no other, and its example profile only keys build.py knows. Reads source and text only
   rom.image.unknown_keys_build
       build.py --board warns of each key of a profile it does not know and builds the same image as without it;
       no warning for a known key, a comment, an info. key or the profiles of bench/boards. Needs NASM and
@@ -808,26 +808,25 @@ def t_reserved_keys_build(c: Ctx) -> str:
 
 
 def t_profile_keys_doc(c: Ctx) -> str:
-    """The user's reference of profile keys, "Every profile key" in getting-started.md, against build.py's
+    """The user's reference of profile keys, "Every profile key" in bios.md, against build.py's
     PROFILE_KEYS (owner, 1 January 2027): the table of keys to add lists each build. key and fifo_m once and no
-    other, the table of PROFILER's lines only known keys, and the example profile only known keys."""
+    other, and the example profile has only known keys."""
     sys.path.insert(0, os.path.join(REPO, 'src', 'rom'))
     import build
-    with open(os.path.join(REPO, 'getting-started.md'), encoding='utf-8') as f:
+    with open(os.path.join(REPO, 'bios.md'), encoding='utf-8') as f:
         text = f.read()
-    part = re.search(r'^### Every profile key\n(.*?)^### ', text, re.M | re.S)
-    check(part is not None, 'getting-started.md has no "Every profile key" section')
+    part = re.search(r'^### A ROM for one card\n(.*?)^#### Every profile key\n(.*?)^#### ', text, re.M | re.S)
+    check(part is not None, 'bios.md has no "Every profile key" section')
     assert part is not None
     known = set(build.PROFILE_KEYS)
     want = {k for k in known if k.startswith('build.')} | {build.FIFO_M_KEY + '<mode>h'}
-    rows = re.findall(r'^\| `([a-z0-9_.<>]+)` \|', part[1], re.M)
+    rows = re.findall(r'^\| `([a-z0-9_.<>]+)` \|', part[2], re.M)
     listed = [k for k in rows if k.startswith('build.')]
     check(sorted(listed) == sorted(want), 'build. keys missing from the table: %s, unknown or twice: %s' % (
         sorted(want - set(listed)), sorted(k for k in set(listed) if k not in want or listed.count(k) > 1)))
     example = re.findall(r'^([a-z0-9_.]+)=', part[1], re.M)
-    others = {k for k in rows + example if not k.startswith('build.')} | {k for k in example if k.startswith('build.')}
-    check(bool(example) and others <= known, 'keys build.py does not know: %s' % sorted(others - known))
-    return '%d build. keys, each in the table once; %d other lines and the example known' % (len(want), len(rows) - len(listed))
+    check(bool(example) and set(example) <= known, 'the example has keys build.py does not know: %s' % sorted(set(example) - known))
+    return '%d build. keys, each in the table once; the %d of the example known' % (len(want), len(example))
 
 
 def t_unknown_keys_build(c: Ctx) -> str:

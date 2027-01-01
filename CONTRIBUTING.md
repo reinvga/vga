@@ -103,7 +103,7 @@ attach the text files. A photo of the card, with the memory chips' markings read
 the DRAM part. Also say whether the card works normally with its own BIOS (any picture faults, in
 which modes). The profile itself records which ROM ran (`bios=ours` or `bios=vendor`).
 If you built a ROM of your own, leave the `build.` lines you added in the profile and say why you needed them
-([getting-started.md](getting-started.md), "Every profile key").
+([bios.md](bios.md), "Every profile key").
 A RUNTESTS.BAT results archive already holds a profile of the run, `PROFILE.TXT`.
 
 ### What PROFILER reads, and what it doesn't
