@@ -65,6 +65,10 @@ Tests
       build.vbe2_instead_of_font14=0|1 (default 0): 0, 1 and no key give the same image, the value
       that is not the default with an info line; another value is refused. Needs NASM and build/fonts (make
       fonts): without them a SKIP
+  rom.image.unknown_keys_build
+      build.py --board warns of each key of a profile it does not know and builds the same image as without it;
+      no warning for a known key, a comment, an info. key or the profiles of bench/boards. Needs NASM and
+      build/fonts (make fonts): without them a SKIP
   rom.image.rom_kb_build
       a --board profile's build.rom.kb=32|64 (make bench-roms) is the file's size in KB: 64, and
       no key, the 32 KB image twice, 32 the same image once; --pad replaces the key;
@@ -194,7 +198,7 @@ Tests
       (INT 10h the system BIOS's again) the init runs as a first call
 """
 from __future__ import annotations
-import os, re, struct, subprocess, sys, tempfile
+import glob, os, re, struct, subprocess, sys, tempfile
 from typing import Any, Callable
 
 from dmt113 import DMT
@@ -693,6 +697,34 @@ def t_reserved_keys_build(c: Ctx) -> str:
             r = _cr68_build(tmp, build, '765', line)
             check(r.returncode != 0 and line.encode() in r.stderr, '%s: not refused' % line)
     return 'the same image with 0, 1 and no key, for 2 keys; 2 lines refused'
+
+
+def t_unknown_keys_build(c: Ctx) -> str:
+    """build.py --board warns on stderr of each key of a profile it does not know, a mistyped build input say, and
+    builds the same image as without it. No warning for a known key, a comment or any info. key, nor for the
+    profiles of bench/boards."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+             '--sha', '00000000']
+    images = set()
+    with tempfile.TemporaryDirectory() as tmp:
+        for lines, unknown in (('', []), ('build.s3.trio64.pci.burst=1\ninfo.pci.nothing=1\n# a=b', []),
+                               ('build.pci.burst=0\ncolour=red', ['build.pci.burst', 'colour'])):
+            r = _cr68_build(tmp, build, '764X', 'build.rom.kb=64\n' + lines)
+            check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
+            got = re.findall(r'unknown key (\S+), ignored', r.stderr.decode())
+            check(got == unknown, '%r: warnings for %s, expected %s' % (lines, got, unknown))
+            with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
+                images.add(f.read())
+        check(len(images) == 1, 'an unknown key changes the image')
+        boards = sorted(glob.glob(os.path.join(REPO, 'bench', 'boards', '*.prf')))
+        for prf in boards:
+            r = subprocess.run(build + ['-o', os.path.join(tmp, 'card.vbi'), '--board', prf], capture_output=True)
+            check(b'unknown key' not in r.stderr, '%s: %s' % (prf, r.stderr.decode(errors='replace').strip()))
+    return '2 unknown keys named, the image unchanged; none in %d board profiles' % len(boards)
 
 
 # t_rom_kb_build: (build.rom.kb or None, --pad or None, the file's size in KB expected)
@@ -1781,6 +1813,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.fifo_m_build', t_fifo_m_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.pci_build', t_pci_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.reserved_keys_build', t_reserved_keys_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.unknown_keys_build', t_unknown_keys_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.rom_kb_build', t_rom_kb_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),
     ('rom.image.listing', t_listing, 'rom emu cleanroom clean'),

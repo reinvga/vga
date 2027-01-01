@@ -176,7 +176,8 @@ and build the ROM again (`make profile-rom PROFILE=MYCARD.TXT`). There is no com
   even if the profile says `0`. The build prints an info line when it does this.
 - **You can have disconnects alone:** `pci.disconnect=1` without the other line leaves bursts on. That is the
   default on the Trio64V+.
-- **Use the whole name.** A line with only `pci.burst=0` is ignored without a message. When a setting is not the
+- **Use the whole name.** A line with only `pci.burst=0` is ignored, and the build prints a warning with the unknown
+  key. When a setting is not the
   default, the build prints a line such as `PCI read bursts off, PCI disconnects on`; look for it.
 - **They work on the Trio64 and the Trio64V+,** in the 256-colour, 15/16-bit and 24/32-bit VESA modes, which
   Windows uses. Text, the standard VGA modes and the 16-colour modes always run with the defaults.

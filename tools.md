@@ -827,7 +827,8 @@ vendor's strings and sets of choices may not):
 Format 3: one `key=value` per line, keys in lower case with dots or `_`, register values in hex (two
 digits per byte, no suffix), counts and clocks in decimal, `none` where a value is not available. The
 first line is `profiler=<version>`, the second `format=3`, the last `end=1` (a file without it was cut
-short). A reader skips keys it does not know; a change an old reader would misread gets a new format
+short). A reader skips keys it does not know (`build.py --board`
+prints a warning for each, `info.` keys apart); a change an old reader would misread gets a new format
 number. A key of one chip family is named for it, `<maker>.<family>.<name>`: `s3.trio64.cr68`, and
 `build.s3.trio64.` for such a build key, so a profile of another family's card can hold its own keys
 next to the shared ones (`cirrus.gd5446.` for example; owner, 18 December 2026). A key that starts with `info.` tells a
@@ -836,7 +837,7 @@ person which card this is, and no build reads it (owner, 31 December 2026). Form
 `build.py --board` reads a format 2 profile's `cr68` and `build.mclk_skip` as
 the format 3 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, the `pci.` keys, `cr2d`-`cr30`,
 `cr6f`, `cr36`, `cr37`, `mem.cr36.kb`, `sr10`, `sr11`, `mclk.n`/`.r`/`.m` and `rom.sig`, `rom.size`,
-`rom.sum`, `rom.crc` and `rom.id`; a format 1 profile still builds (`build.py --board` skips them).
+`rom.sum`, `rom.crc` and `rom.id`; a format 1 profile still builds (`build.py --board` skips them, each with a warning).
 
 | Key | Value |
 | --- | --- |

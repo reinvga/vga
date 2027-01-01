@@ -374,7 +374,6 @@ def main() -> None:
         ap.error("-o/--out is required")
     skip_ok = board_args(args) if args.board else False
     fifo_m: dict[int, int] = args.fifo_m if args.board else {}
-    burst, disconnect = args.pci if args.board else pci_defaults(args.chip)
     if args.pad is None:
         args.pad = PAD_KB
     if args.pad < IMAGE_SIZE // 1024 or args.pad % (IMAGE_SIZE // 1024):
@@ -407,6 +406,7 @@ def main() -> None:
 
     ver = version(args.sha)
     profile = chips.load(args.chip)
+    burst, disconnect = args.pci if args.board else pci_defaults(args.chip)
     with tempfile.TemporaryDirectory() as td:
         binfile = os.path.join(td, "hello.bin")
         mapfile = os.path.join(td, "hello.map")
@@ -616,9 +616,24 @@ class Board(NamedTuple):
 PROFILE_V2 = {"cr68": "s3.trio64.cr68", "build.mclk_skip": "build.s3.trio64.mclk_skip"}
 
 
+# the keys of a format 3 profile: PROFILER's lines, source= of bench/boards, and the build inputs; also every
+# build.s3.trio64.fifo_m.<mode>h (fifo_m_keys checks the mode) and info.*, which no build reads
+PROFILE_KEYS = {"profiler", "format", "bios", "date", "card_name", "dram", "chip", "s3.trio64.cr68", "mem.kb",
+                "mem.type", "mclk.khz", "rom.ours", "source", "end", "build.mclk", "build.overclock", "build.rom.kb",
+                "build.s3.trio64.mclk_skip", "build.s3.trio64.hardcode_cr68", "build.s3.trio64.sra7",
+                "build.s3.trio64.pci.burst", "build.s3.trio64.pci.disconnect", *RESERVED_KEYS}
+
+
+def warn_unknown_keys(path: str, values: dict[str, str]) -> None:
+    """A warning for each key of the profile that no build knows, a mistyped build input say. # starts a comment."""
+    for key in values:
+        if key not in PROFILE_KEYS and not key.startswith((FIFO_M_KEY, "info.", "#")):
+            print("build.py: warning: %s: unknown key %s, ignored" % (path, key), file=sys.stderr)
+
+
 def board(path: str) -> Board:
-    """The build inputs of the board profile at path (PROFILER's key=value lines; unknown keys are
-    skipped; a format 2 profile's keys by their format 3 names, PROFILE_V2)."""
+    """The build inputs of the board profile at path (PROFILER's key=value lines; an unknown key is
+    skipped with a warning; a format 2 profile's keys by their format 3 names, PROFILE_V2)."""
     values: dict[str, str] = {}
     with open(path) as f:
         for line in f:
@@ -629,6 +644,7 @@ def board(path: str) -> Board:
         die("%s: no end=1 line, the profile is cut short" % path)
     if values.get("format", "2") in ("1", "2"):
         values = {PROFILE_V2.get(k, k): v for k, v in values.items()}
+    warn_unknown_keys(path, values)
     chip = re.sub(r"\D.*", "", values.get("chip", ""))      # 764P, 764X: 764
     if chip not in chips.codes():
         die("%s: chip=%s has no image (%s)" % (path, values.get("chip"), ", ".join(chips.codes())))
