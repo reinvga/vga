@@ -834,8 +834,8 @@ prints a warning for each, `info.` keys apart); a change an old reader would mis
 number. A key of one chip family is named for it, `<maker>.<family>.<name>`: `s3.trio64.strapped.cr68`, and
 `build.s3.trio64.` for such a build key, so a profile of another family's card can hold its own keys
 next to the shared ones (`cirrus.gd5446.` for example; owner, 18 December 2026). A key that starts with `info.` tells a
-person which card this is, and no build reads it (owner, 31 December 2026). Format 3 (until
-1 January 2027) had `s3.trio64.cr68` whatever ROM ran. Format 2 (PROFILER
+person which card this is, and no build reads it (owner, 31 December 2026). Format 3 (up to
+PROFILER 1.4.1) had `s3.trio64.cr68` whatever ROM ran. Format 2 (PROFILER
 1.2.3 builds before 18 December 2026) had `cr68` for it;
 `build.py --board` reads these, and a format 2 profile's `build.mclk_skip`, as
 the format 4 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, the `pci.` keys, `cr2d`-`cr30`,

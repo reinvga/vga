@@ -13,7 +13,7 @@ knows a repeated call by the INT 10h vector (vga/rom.asm init).
 64 KB (--pad 64, the default) or 128 KB (--pad 128, four copies) parts are the usual sockets;
 --pad 32 is a 32 KB part, one copy. make names a release image for its size: _64kb.vbi, built here,
 and _32kb.vbi, its first half (the same file --pad 32 gives). A --board profile gives the size of its
-board's part, `build.rom.kb=32` or 64 (below), so make bench-roms names the file for the board alone.
+board's part, `build.rom.kb=32` or 64, so make bench-roms names the file for the board alone.
 
 --mclk MHz is the memory clock POST loads, 50 to 60 MHz (default 50, both images), never 55 to 57 MHz
 (POST-23, MCLK-SKIP); above 60 MHz, up to 70, only with --overclock (POST-22, T64-MEM-7): the PLL setting nearest to it is computed here (mclk_pll, POST-23) and passed to
@@ -43,75 +43,20 @@ gilfonts.py, and the ROM8X16.BIN font and ALT9X14.BIN/ALT9X16.BIN alternate
 tables it builds)
 are read from the --fonts folder, build/fonts by default.
 
---board FILE builds a board's image from its profile, PROFILER's key=value output (tools.md
-"PROFILER"; a bench board's bench/boards/<board>.prf, make bench-roms, or any profile, make
-profile-rom PROFILE=FILE): the chip from `chip` (764P and 764X take the 764 image), the MCLK from
-`build.mclk` (MHz, a key PROFILER never writes: the builder's own choice, such as S3MCLK /T's
-recommended maximum) or else `mclk.khz`, and `build.overclock=1` for a clock above 60 MHz (POST-22,
-T64-MEM-7). --mclk (and --overclock) given as well replace both. A profile taken with the card's own
-BIOS (bios= not ours) needs build.mclk or --mclk: its mclk.khz is that BIOS's choice, observed, never
-copied into a build (AGENTS.md, the PROFILER exception). --chip or --speed as well as --board is an
-error. `build.s3.trio64.mclk_skip=allow` lets a board build load a clock from 55 to 57 MHz, which every other
-build refuses (MCLK_SKIP): a project decision for the bench (owner, 17 December 2026), so the ECS
-VI-940 runs its own BIOS's 55.48 MHz in our bench tests; the release images never do. POST still
-leaves SR15 bit 7 = 0 there, which the data book asks to be set with SRA bit 7 when linear
-addressing is used (T64-MEM-4).
-
---hardcode-cr68 BITS, or `build.s3.trio64.hardcode_cr68=BITS` in the --board profile, makes POST write
-CR68 bits 3-0 = BITS, four binary digits for bit 3 (RAS precharge), bit 2 (RAS low time) and bits 1-0
-(CAS/OE stretch and WE delay), as T32/64 CR68 and table 5-2 define them, by read-modify-write, bits 7-4
-as strapped: the per-board build input of POST-18 (decision CR68-BOARD, the answer to Q-2026-12-17-2;
-issues #435, #505), for a board whose strapping pins float or give a timing its memory does not meet at
-the MCLK POST loads. BITS is chosen within the DRAM's data sheet at that MCLK; with no value from the
-dirty side for the board, 0000, the slowest timing (3.5 + 4.5 MCLKs, the longest stretch; the ECS
-VI-941B). The value is always written out, never implied. NASM gets BOARD_CR68 (post_linear in
-s3-trio64/post/chip.inc). Without it nothing writes CR68; a profile's `s3.trio64.strapped.cr68` line is the
-strap as read and never turns it on. A --board build without it prints an info line: a few cards need it
-(print_board_inputs; owner, 1 January 2027).
-
-A key of one chip family is named for it, <maker>.<family>.<name> (profile format 4, PROFILER):
-`s3.trio64.strapped.cr68`, and `build.s3.trio64.` for such a build key; `build.s3.trio64v.` for one that only the
-Trio64V+ has (ras.short_low). A format 2 profile (`format=2`, or
-none) names them without it, `cr68` and `build.mclk_skip`: board() reads
-those names, and format 3's `s3.trio64.cr68`, as the format 4 ones (PROFILE_OLD).
-
-POST sets SRA bit 7 (2-MCLK CPU writes) at every MCLK (SRA7_DEFAULT). --sra7 on|off, or
-`build.s3.trio64.sra7=on|off` in the --board profile, sets it on or off in its place: off for a card
-that shows graphical glitches above 55 MHz (getting-started.md, "The 2-MCLK writes"), or to measure
-the bit on the bench (issue #467); off departs from POST-20. The release images keep the default. --sra7 given as well replaces the profile's key;
---sra7 auto is the default.
-
-`build.s3.trio64.fifo_m.<mode>h=M` in the --board profile, one line a mode (`build.s3.trio64.fifo_m.114h=3`),
-gives that VESA mode's display FIFO M (CR54 bits 7-3, 0 to 31) in place of MODE-137's bound, with every
-memory size: a project choice for a board that streaks at the bound, or a bench test. It is not the M of
-the MCLK PLL. The other modes keep the bound. Packed and direct colour modes of the Trio64 image only: the
-Trio64V+ has one M in all modes (MODE-153). A value above the bound departs from MODE-137, and S3TESTS
-reports it.
-
-`build.s3.trio64.pci.burst=0|1` and `build.s3.trio64.pci.disconnect=0|1` in the --board profile turn the chip's PCI
-read bursts (CR3A bit 7 = 0) and PCI disconnects (CR66 bit 7 and, on the Trio64V+, bit 3) on or off in the packed
-and direct colour modes, for a card that is not stable on its motherboard. The defaults, and every release image:
-bursts 1; disconnects 1 on the Trio64V+, 0 on the Trio64. Bursts off need the disconnects on (CR66 bit 7 before CR3A bit 7, T64-PCI-1), so
-pci.burst=0 turns pci.disconnect=1 on, whatever the profile has for it, and build.py says so.
-s3-trio64/hw/pcibus.inc has the details.
-
-`build.s3.trio64v.ras.short_low=0|1` in the --board profile of a Trio64V+, default 0, has POST set MM81EC bit 15: the
-DRAM's RAS low time is 2.5 MCLKs in place of CR68 bit 2's 3.5 or 4.5 (VP-MEM-6), which makes single memory accesses
-faster. Every release image leaves the bit 0 (POST-49, decision MM81EC-OBS). The time must stay within the DRAM's data
-sheet (tRAS, tRC) at the MCLK, which only the profile's maker knows: build.py prints the RAS times in ns (ras_line).
-`build.s3.trio64.ras.short_precharge=0|1`, for either image, default 0, has POST set CR58 bit 7: the RAS precharge is
-0.5 MCLK shorter and the RAS low time 0.5 MCLK longer, the cycle the same (MEM-2), so with short_low=1 the low time is
-3.0 MCLKs. It departs from POST-13 and POST-18, which every release image follows; tRP is the limit to check.
-
-`build.monitor.lcd=0|1` in the --board profile, default 1, tunes the modes for LCD monitors. It is always on for now:
-0 is accepted, changes nothing in the image, and build.py says so (reserved_keys).
-
-`build.vbe2_instead_of_font14=0|1` in the --board profile is reserved and not in use yet: VBE 2.0 in the image in place
-of the 8x14 font. Its default is 0 on the Trio64 and the Trio64V+, and 1 on the Trio64V2, which has no image yet. 1 is
-accepted, changes nothing, and build.py says so (reserved_keys).
-
-`build.rom.kb=32|64` in the --board profile is the size in KB of the board's ROM chip, and so of the
-file: 64 (the default) the image twice, 32 once. --pad given as well replaces it.
+--board FILE builds a board's image from its profile, PROFILER's key=value output and the `build.` keys a person adds
+(make bench-roms, make profile-rom PROFILE=FILE). bios.md, "A ROM for one card", is the one place that explains the keys,
+their values, defaults and rules; rom.image.profile_keys_doc checks that its table has every key of PROFILE_KEYS. What
+only this script's reader needs:
+- --mclk (with --overclock), --hardcode-cr68, --sra7 and --pad replace the profile's keys; --sra7 auto is the default.
+  --chip or --speed as well as --board is an error.
+- a clock a vendor BIOS chose (bios= not ours) is observed, never copied into a build (AGENTS.md, the PROFILER
+  exception): board_args asks for build.mclk or --mclk.
+- a key of one chip family is named for it, <maker>.<family>.<name>; the names of older profile formats are read as the
+  present ones (PROFILE_OLD).
+- with build.s3.trio64.mclk_skip=allow (the ECS VI-940's bench image, owner, 17 December 2026) POST still leaves SR15
+  bit 7 = 0, which the data book asks to be set with SRA bit 7 when linear addressing is used (T64-MEM-4).
+- the DRAM timing keys reach NASM through dram_defines; s3-trio64/post/chip.inc (post_linear) and post_streams write the
+  registers. s3-trio64/hw/pcibus.inc has the PCI keys' registers.
 
 Usage: build.py --nasm PATH -o OUT [--chip 764|765] [--vendor 0x8086] [--device 0x1229]
                 [--pad 64] [--fonts build/fonts] [--mclk 50] [--symbols FILE]
@@ -145,7 +90,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.38"
+VERSION = "1.0.39"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
