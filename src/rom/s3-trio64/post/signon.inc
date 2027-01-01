@@ -86,7 +86,7 @@ chip_signon:
         jmp puts
 
 ; signon_memory: the size POST found, CR36 bits 7-5 (110b 1 MB, 100b 2 MB, 000b 4 MB; POST-15) and the
-; strapped type, CR36 bits 3-2 (10b EDO, 11b fast page; POST-14, T64-MEM-5). 00b is 1-cycle EDO
+; type, CR36 bits 3-2, the strap or what EDO_CYCLES set (post_linear) (10b EDO, 11b fast page; POST-14, T64-MEM-5). 00b is 1-cycle EDO
 ; on a Trio64V+ (the 86c765.vbi image, HAS_EDO1; POST-47, VP-MEM-3), whose 10b is 2-cycle EDO,
 ; shown as "EDO" as POST-47 names it. The reserved codes show no type: 01b, and 00b without
 ; HAS_EDO1 (86c764.vbi).

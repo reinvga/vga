@@ -67,6 +67,12 @@ Tests
       00003000h; another value, and 1 for the Trio64 image, are refused. And .short_precharge=0|1 (both images): with
       1 CR58 bit 7 = 1 from POST on, before MM81EC is written, kept by the mode sets, 0 without. Needs NASM and build/fonts (make
       fonts): without them a SKIP
+  rom.image.edo_build
+      a --board profile's build.s3.trio64v.hardcode_edo_cycles=1|2: POST sets CR36 bits 3-2 = 00b or 10b on a Trio64V+
+      strapped for either EDO type, with CR39 = A5h, and the sign-on names the type; a fast page or reserved
+      strap, and a Trio64, keep theirs; no mode set writes CR36; build.py prints the page cycle in ns; no key leaves
+      the strap; another value, and the key for the Trio64 image, are refused. Needs NASM and build/fonts (make
+      fonts): without them a SKIP
   rom.image.reserved_keys_build
       a --board profile's keys without an effect yet, build.monitor.lcd=0|1 (default 1) and
       build.vbe2_instead_of_font14=0|1 (default 0): 0, 1 and no key give the same image, the value
@@ -781,6 +787,78 @@ def t_ras_build(c: Ctx) -> str:
     return 'MM81EC 0000B000h with short_low=1, 00003000h without; CR58 bit 7 = short_precharge; the sign-on follows; 6 lines refused'
 
 
+EDO_KEY = 'build.s3.trio64v.hardcode_edo_cycles='
+EDO_SHOWN = {0x00: 'MB 1-cycle EDO at ', 0x08: 'MB EDO at ', 0x0C: 'MB FPM at ', 0x04: 'MB at '}     # CR36 bits 3-2
+
+
+def _edo_post(rom: bytes, what: str, strap: int, want: int) -> None:
+    """POST on a 2 MB card with CR36 bits 3-2 = strap: they are want in every write from the first that changes them,
+    with CR39 = A5h (V+ CR39), bits 4, 1 and 0 as strapped, the size 2 MB; the sign-on names the type, on a
+    Trio64V+; no mode set after it writes CR36 (MODE-177)."""
+    what = '%s, strap %02Xh' % (what, strap)
+    m = Recorder(rom)
+    m.cr36 = 0x92 | strap
+    m.wlog = []
+    m.post()
+    cr39, writes = 0, []
+    for w in m.wlog:
+        if w[:2] == ('CR', 0x39):
+            cr39 = w[2]
+        elif w[:2] == ('CR', 0x36):
+            check(cr39 == 0xA5, '%s: CR36 written with CR39 = %02Xh' % (what, cr39))
+            writes.append(w[2])
+    check(writes and all(v & 0x1F == 0x12 | want for v in writes), '%s: CR36 writes %s, expected bits 3-2 = %02Xh'
+          % (what, ['%02X' % v for v in writes], want))
+    check(m.r['crtc'][0x36] == 0x92 | want, '%s: CR36 = %02Xh after POST, expected %02Xh' % (what, m.r['crtc'][0x36], 0x92 | want))
+    if Machine.chip == 'vplus':
+        shown = ', 2' + EDO_SHOWN[want]
+        check(shown.encode() in m.tty, '%s: sign-on %r, expected %r' % (what, bytes(m.tty), shown))
+    m.wlog = []
+    for ax, bx in ((0x0003, 0), (0x0013, 0), (0x4F02, 0x101), (0x4F02, 0x8114)):
+        m.int10(ax, bx=bx)
+    check(not [w for w in m.wlog if w[:2] == ('CR', 0x36)], '%s: a mode set wrote CR36 (MODE-177)' % what)
+
+
+def t_edo_build(c: Ctx) -> str:
+    """A --board profile's build.s3.trio64v.hardcode_edo_cycles=1|2 (owner, 1 January 2027; a departure from POST-47): POST sets
+    1-cycle or 2-cycle EDO, CR36 bits 3-2 = 00b or 10b (VP-MEM-3), on a Trio64V+ strapped for EDO; a fast page (11b) or
+    reserved (01b) strap and a Trio64 keep theirs, as every strap does without the key (POST-47). build.py prints the
+    page cycle, and with 1-cycle EDO how far the clock is above the chip's 50 MHz (MEM-1). Refused: another value, and
+    the key for the Trio64 image."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+             '--sha', '00000000']
+    saved = Machine.chip, Machine.cr2f
+    posts = 0
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            for chip, value in (('765', '0'), ('765', '3'), ('765', 'on'), ('765', ''), ('764P', '1'), ('764P', '2')):
+                r = _cr68_build(tmp, build, chip, EDO_KEY + value)
+                check(r.returncode != 0 and (EDO_KEY + value).encode() in r.stderr, '%s, %s%s: not refused' % (chip, EDO_KEY, value))
+            for line, edo, printed in (('', None, None), (EDO_KEY + '1', 0x00, 'POST sets 1-cycle EDO'),
+                                       (EDO_KEY + '2', 0x08, 'POST sets 2-cycle EDO')):
+                r = _cr68_build(tmp, build, '765', line)                # 50.11 MHz
+                check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
+                out = r.stdout.decode(errors='replace')
+                check(printed in out if printed else '-cycle EDO' not in out, '%r: build.py prints %r' % (line, out))
+                check(edo is None or 'a page cycle is %s ns' % ('39.9' if edo else '20.0') in out, '%r: page cycle: %r' % (line, out))
+                check(('above the 50 MHz' in out) == (edo == 0), '%r: the 50 MHz line: %r' % (line, out))
+                with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
+                    rom = f.read()
+                for strap in EDO_SHOWN:
+                    Machine.chip, Machine.cr2f = 'vplus', None
+                    _edo_post(rom, line or 'no key', strap, strap if edo is None or strap & 0x04 else edo)
+                    Machine.chip = 'trio64'
+                    _edo_post(rom, (line or 'no key') + ' on a Trio64', strap, strap)
+                    posts += 2
+    finally:
+        Machine.chip, Machine.cr2f = saved
+    return '%d POSTs: CR36 bits 3-2 as the key asks on an EDO card, else as strapped; 6 lines refused' % posts
+
+
 def t_reserved_keys_build(c: Ctx) -> str:
     """A --board profile's keys that change nothing yet: build.monitor.lcd=0|1 (default 1, the modes tuned for LCD
     monitors) and build.vbe2_instead_of_font14=0|1 (default 0, reserved). The image is the same with 0, 1 and no
@@ -1354,6 +1432,8 @@ def t_post_state(c: RomCtx) -> None:
     m.r['seq'].update(DIRTY_SR)
     m.r['crtc'].update(DIRTY_CR)
     m.r['misc'] = 0x6F
+    m.r['ci'] = 0x36
+    strap = m._in(m.mu, 0x3D5, 1, None) & 0x1F   # CR36 bits 4-0, the board's strapping, before POST writes CR36
     m.advfunc = 0x0031
     bios10 = struct.pack('<HH', 0xF065, 0xF000)  # the system BIOS's video entry (Machine: an IRET there)
     m.mu.mem_write(0x40, bios10)
@@ -1383,10 +1463,6 @@ def t_post_state(c: RomCtx) -> None:
         if (port == 0x3C4 and size == 2 or port == 0x3C5) and idx in (0x10, 0x11, 0x15) and misc & 0x08:
             late.append('SR%02X with MISC %02Xh' % (idx, misc))
     check(not late, 'the MCLK load with MISC bit 3 = 1, the programmable pixel clock (POST-26): ' + ', '.join(late))
-    ci = m.r['ci']
-    m.r['ci'] = 0x36
-    strap = m._in(m.mu, 0x3D5, 1, None) & 0x1F   # CR36 bits 4-0, the board's strapping
-    m.r['ci'] = ci
     wrong = sorted({'CR%02X' % w[1] for w in m.wlog if w[0] == 'CR' and (w[1] in (0x37, 0x68) or w[1] >= 0x6D
                     or w[1] == 0x36 and w[2] & 0x1F != strap)})
     check(not wrong, 'POST wrote %s (POST-36z, POST-14, POST-18, CONV-11)' % ', '.join(wrong))
@@ -1943,6 +2019,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.fifo_m_build', t_fifo_m_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.pci_build', t_pci_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.ras_build', t_ras_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.edo_build', t_edo_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.reserved_keys_build', t_reserved_keys_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.profile_keys_doc', t_profile_keys_doc, 'rom s3 emu cleanroom clean'),
     ('rom.image.unknown_keys_build', t_unknown_keys_build, 'rom s3 emu cleanroom clean'),

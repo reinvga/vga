@@ -856,7 +856,7 @@ the format 4 names. Format 1 (PROFILER 1.2.2 and before) also had `chip.name`, t
 | `s3.trio64.strapped.cr68` | with our ROM (`bios=ours`): CR68, the card's strapping as read at power-on (issue #436); bits 3-0 are the DRAM timing. Our ROM writes none of it, except one built with `hardcode_cr68`: then bits 3-0 are that value, not the strapping |
 | `info.s3.trio64.found.cr68` | in its place with any other BIOS: CR68 as found. It is the strapping or what that BIOS wrote; a reading cannot tell them apart |
 | `mem.kb` | video memory by VBE 4F00h, in KB; `none` when 4F00h fails |
-| `mem.type` | CR36 bits 3-2 by chip: `fpm` (fast page), `edo` (Trio32/64), `edo1` (1-cycle EDO), `edo2` (2-cycle EDO), `sgram`, `reserved` |
+| `mem.type` | CR36 bits 3-2 by chip: `fpm` (fast page), `edo` (Trio32/64), `edo1` (1-cycle EDO), `edo2` (2-cycle EDO), `sgram`, `reserved`. The strap, unless our ROM was built with `build.s3.trio64v.hardcode_edo_cycles` |
 | `mclk.khz` | the memory clock from the PLL as the BIOS loaded it (SR10/SR11), (14318 x (M + 2) / (N + 2)) >> R, as S3MCLK and VALIDATE compute it |
 | `rom.ours` | `1` when the video ROM (`AA55` at C000:0000) holds our build line, else `0` |
 | `end` | `1` |

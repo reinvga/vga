@@ -29,6 +29,8 @@
 ;                    (POST-49, decision MM81EC-OBS); needs HAS_STREAMS (post_streams)
 ;   RAS_SHORT_PRECHARGE  POST sets CR58 bit 7, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5
 ;                    longer (MEM-2), default 0 (POST-13, POST-18; post_linear)
+;   EDO_CYCLES       1 or 2: POST sets 1-cycle or 2-cycle EDO on a Trio64V+, CR36 bits 3-2 = 00b or 10b
+;                    (VP-MEM-3); default 0, the strapped type (POST-47); needs HAS_EDO1 (post_linear)
 
 CAPABILITY HAS_DDC_SERIAL
 CAPABILITY HAS_3C3_WAKE
@@ -61,4 +63,10 @@ VALUE VGA_CR54
 %endif
 %if RAS_SHORT_LOW && HAS_STREAMS == 0
 %error "RAS_SHORT_LOW 1 needs HAS_STREAMS 1 (MM81EC, VP-MEM-6)"
+%endif
+%ifndef EDO_CYCLES
+%define EDO_CYCLES       0
+%endif
+%if EDO_CYCLES && HAS_EDO1 == 0
+%error "EDO_CYCLES needs HAS_EDO1 1 (CR36 bits 3-2 = 00b, VP-MEM-3)"
 %endif

@@ -132,7 +132,8 @@ post_wake:
 ; a Trio64V+, the two boards read 41h and 54h). The image may boot on another chip of the family,
 ; which shares its PCI IDs (POST-43), so a chip-only feature asks first and acts as if its
 ; capability were 0 when the chip is not the profile's (src/rom/CLAUDE.md, "Layers"): 4F15h
-; (vga/vbe/ddc.inc), post_streams and post_fc_lpb (s3-trio64/post/s3state.inc). CR38 = 48h is enough. POST does not ask: the
+; (vga/vbe/ddc.inc), post_streams and post_fc_lpb (s3-trio64/post/s3state.inc), post_linear's EDO type. CR38 = 48h is
+; enough. POST does not ask: the
 ; Trio64V+ rows of spec A are built into the 86c765.vbi image (its profile's HAS_x), which never
 ; reads CR6F for LPB mode either (on both of our V+ boards a CR6F read leaves CR38 = CR39 = 10h
 ; until the next POST, issue #267). Only in an image with a capability that asks (HAS_DDC_SERIAL,
@@ -203,7 +204,13 @@ post_pci:
 ; (RAS_SHORT_PRECHARGE; owner, 1 January 2027): a departure from POST-13 and POST-18 for a DRAM whose data
 ; sheet allows it, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5 longer (MEM-2). It is on before
 ; post_streams shortens the low time (RAS_SHORT_LOW), so the low time is never 2.5 MCLKs in a build with both;
-; no mode set writes the bit. Clobbers: AX, BL.
+; no mode set writes the bit.
+; The EDO type, CR36 bits 3-2, is the board's strap, and no chip image writes it (POST-47). Only a board build whose
+; profile has build.s3.trio64v.hardcode_edo_cycles=1 or 2 (EDO_CYCLES; owner, 1 January 2027) sets it, a departure from POST-47:
+; 00b 1-cycle or 10b 2-cycle EDO (VP-MEM-3), which CR39 = A5h lets it write (V+ CR36, CR39). Bit 3 alone tells the two
+; apart, so a fast page strap (11b) and the reserved 01b stay as they are: bit 2 = 1. Not on a Trio64, which reserves 00b
+; (T64-MEM-5; ext_chip_match). It comes before post_mclk and mem_size, as CR68 does, and no mode set writes
+; CR36 (MODE-177). Clobbers: AX, BL.
 ; ---------------------------------------------------------------------------
 post_linear:
         jc .cr58
@@ -211,6 +218,16 @@ post_linear:
 .cr58:  MOD_CR 0x58, 0x98, RAS_SHORT_PRECHARGE << 7
 %ifdef BOARD_CR68
         MOD_CR 0x68, 0x0F, BOARD_CR68   ; POST-18, CR68-BOARD: bits 3-0 a board input
+%endif
+%if EDO_CYCLES
+        call ext_chip_match
+        jne .done
+        mov al, 0x36
+        call cr_get
+        test ah, 0x04           ; fast page or reserved: as strapped
+        jnz .done
+        MOD_CR 0x36, 0x08, (EDO_CYCLES - 1) << 3
+.done:
 %endif
         ret
 

@@ -66,7 +66,7 @@ its header describes them.
 | `HAS_DDC` | 4F15h answers as a board without DDC lines | 4F15h reads the monitor's EDID |
 | `HAS_3C3_WAKE` | Wakes the chip through 3C3h only when it does not answer 46E8h | Always writes 3C3h = 01h too (POST-46) |
 | `HAS_4MB_EDO` | Tries 4 MB on fast page memory only | Tries 4 MB on EDO memory too (POST-48) |
-| `HAS_EDO1` | CR36 bits 3-2 = 00b is reserved | 00b is 1-cycle EDO (POST-47) |
+| `HAS_EDO1` | CR36 bits 3-2 = 00b is reserved | 00b is 1-cycle EDO (POST-47); a profile may choose the EDO type |
 | `HAS_STREAMS` | No streams processor | POST writes the streams FIFO register (POST-49) |
 | `HAS_FIFO_M_MCLK` | Display FIFO M set per mode | One FIFO M in every mode (MODE-153) |
 | `HAS_FC_LPB` | Feature connector off | Feature connector on (POST-36e) |
@@ -148,6 +148,7 @@ Trio64V+ alone; the others are for both chips unless the table says so.
 | `build.s3.trio64.pci.burst` | `0`, `1` | `1` | | PCI read bursts ("The PCI bus", below) |
 | `build.s3.trio64.pci.disconnect` | `0`, `1` | `1` on the Trio64V+, `0` on the Trio64 | | PCI disconnects ("The PCI bus", below) |
 | `build.s3.trio64.fifo_m.<mode>h` | `0` to `31` | worked out from the memory clock | | Trio64 only: the display FIFO M of one VESA mode, against streaks ("The display FIFO M", below) |
+| `build.s3.trio64v.hardcode_edo_cycles` | `1`, `2` | the card's straps choose | | The memory type: 1-cycle or 2-cycle EDO ("1-cycle or 2-cycle EDO", below) |
 | `build.s3.trio64v.ras.short_low` | `0`, `1` | `0` | | A RAS low time of 2.5 memory clocks ("Shorter RAS times", below) |
 | `build.s3.trio64.ras.short_precharge` | `0`, `1` | `0` | | Half a memory clock moved from the RAS precharge to the RAS low time ("Shorter RAS times", below) |
 | `build.s3.trio64.mclk_skip` | `allow` | off | | Allows 55 to 57 MHz, for our test bench only ("Memory clock", above) |
@@ -191,6 +192,29 @@ Two keys for a card that locks up or reads wrong on its motherboard. They are fo
   other mode and after POST bursts are on and disconnects off.
 - **To check a running card,** see the `CHIP: memory:` line of WRENCH's log. S3TESTS and VALIDATE pass with either setting; they
   do not test it.
+
+#### 1-cycle or 2-cycle EDO
+
+A Trio64V+ reads and writes EDO memory in one MCLK a page cycle or in two (CR36 bits 3-2; VP-MEM-3). The board straps
+which, and without the key POST leaves it (POST-47). `build.s3.trio64v.hardcode_edo_cycles` has POST set it (owner, 1 January 2027):
+
+| Value | CR36 bits 3-2 | The chip's limit (MEM-1) | Page cycle at 51.01 MHz | The sign-on says |
+| --- | --- | --- | --- | --- |
+| `1` | 00b | 50 MHz, by the feature list | 19.6 ns | `1-cycle EDO` |
+| `2` | 10b | 60 MHz | 39.2 ns | `EDO` |
+
+- **What `2` is for:** a card strapped for 1-cycle EDO that locks up or reads wrong above 50 MHz. Our Hercules (2 MB, PCI
+  read bursts on, 51.01 MHz) ran 200 rounds of WRENCHR under Windows 98 clean with it, 1 January 2027. With 1-cycle EDO and
+  bursts on it locked up by round 3 at 50.51 and 51.01 MHz, four times out of four. There is only the one run with `2` so far, and the cause is not proven.
+- **What `2` costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window,
+  which use 2-cycle EDO anyway (VP-MEM-1). The two drawing tests we compared, WRENCH's GG3 and GG5, took 3 %
+  and 7 % longer. Video playback and the modes that need the most bandwidth are not tested with it: look for streaks there.
+- **What `1` is for:** a card strapped for 2-cycle EDO whose memory can do 1-cycle. Check first that its data sheet gives a
+  page cycle (tPC, also called tHPC) no longer than the one the build prints. Otherwise you get wrong pixels or a lock-up.
+  The build also says how far the clock is above 50 MHz, and does not refuse it (decision MCLK-RANGE).
+- **A fast page card keeps its type** with either value, and so does a Trio64, which has one EDO type (T64-MEM-5). The build
+  refuses the key for the 764 image.
+- **PROFILER on such a ROM** shows the type the ROM set as `mem.type`, not the strap.
 
 #### Shorter RAS times
 
