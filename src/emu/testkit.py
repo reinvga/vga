@@ -458,7 +458,7 @@ def build_validate_cut(tmp: str, name: str, cuts: list[tuple[str, str]], tool: s
     src = os.path.join(tmp, name + '.asm')
     open(src, 'w').write(t)
     out = os.path.join(tmp, name.upper() + '.COM')
-    inc = [os.path.join(TOOLS, d) + os.sep for d in ('common', 'validate')]
+    inc = [os.path.join(TOOLS, d) + os.sep for d in ('common', 'validate', 's3tests')]
     subprocess.run([nasm, '-f', 'bin'] + ['-i' + i for i in inc] + ['-o', out, src], check=True, cwd=tmp)
     return open(out, 'rb').read()
 

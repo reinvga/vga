@@ -1363,6 +1363,8 @@ class Machine:
                 uc.emu_stop()
                 return
             if n == 0x16:
+                if self.on_key is not None:
+                    self.on_key()
                 if ah in (0x01, 0x11) and not self.keys:    # a look at the buffer: ZF = 1, no key waits
                     uc.reg_write(UC_X86_REG_EFLAGS, self._reg(UC_X86_REG_EFLAGS) | 0x40)
                     return
@@ -1370,8 +1372,6 @@ class Machine:
                     uc.reg_write(UC_X86_REG_EFLAGS, self._reg(UC_X86_REG_EFLAGS) & ~0x40)
                     uc.reg_write(UC_X86_REG_AX, self.keys[0])
                     return
-                if self.on_key is not None:
-                    self.on_key()
                 uc.reg_write(UC_X86_REG_AX, self.keys.pop(0) if self.keys else 0x1C0D)
                 return
             if n == 0x15 and ah == 0x87:
