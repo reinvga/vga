@@ -227,8 +227,8 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
 - **What it does not cure:** wrong reads on the Hercules, right when repeated, so the memory holds the right data. There are two kinds:
   - One byte, read as FFh or with some bits 1 that should be 0: with 2-cycle EDO about two in three passes with 2 MB and one a pass with 1 MB, at
     51.01 MHz. None was seen at 45 MHz. Longer RAS and CAS times (CR68) did not help.
-  - One to four bytes with bits wrong both ways, some dwords with the value of the one before: 11, only through the linear window and only after the card had been handled, at 45 MHz with
-    2-cycle EDO and at 51.01 MHz with 1-cycle.
+  - One to four bytes with bits wrong both ways, some dwords with the value of the one before: 11, only through the
+    linear window and only after the card had been handled, at 45 MHz with 2-cycle EDO and at 51.01 MHz with 1-cycle.
 - **What it costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window. On the
   Hercules the two drawing tests we compared, WRENCH's GG3 and GG5, took about 3 % and 7 % longer than with 1-cycle EDO and PCI read bursts off; on the STB, whose memory is 32 bits wide, a memory test took 16 %
   longer. Video playback and the modes that need the

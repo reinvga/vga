@@ -1686,8 +1686,8 @@ with the engine and reads it back:
 - STB Powergraph 64 (CR2F 41h, 1 MB, 50.51 MHz): with 00b the machine stops for good at the first read of one pattern (dwords FFFFFFFFh
   and 00000000h in turn) through the linear window, every time. With 10b, 280 passes clean.
 - Hercules Terminator 64 (CR2F 54h): at 51.01 MHz two stops in about 183 passes with 00b and 2 MB, none in 100 with 00b and 1 MB, none in 770
-  with 10b. At 45 MHz, with 10b, none in 200 passes, then, after the card had been taken out and its two added memory chips moved, two stops in about 136: one with
-  2 MB, one with those chips out (1 MB). So 10b does not end every stop of this board.
+  with 10b. At 45 MHz, with 10b, none in 200 passes, then, after the card had been taken out and its two added
+  memory chips moved, two stops in about 136: one with 2 MB, one with those chips out (1 MB). So 10b does not end every stop of this board.
 
 **Tried:** V+ 7.4: CPU accesses through the linear window are not supported with 1-cycle EDO, 2-cycle EDO is used for them
 automatically. V+ section 1: 50 MHz for 1-cycle EDO, 60 MHz for EDO. V+ CR36 and CR39: the bits can be written with CR39 = A5h.
