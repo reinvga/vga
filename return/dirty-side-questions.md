@@ -1635,3 +1635,35 @@ calls VBE 2.0 a later milestone and gives it no number. The Trio32/Trio64 and Tr
 or VL-Bus, no ISA. The 86C928 data book (DB02-C), section 1 and table 12-1: ISA, EISA or 386DX/486 local bus.
 
 **Wanted:** the four entries in clean-room.md with their decision IDs, or other numbers if 16 to 18 are taken.
+
+## Q-2027-01-01-1
+
+**Milestone:** later
+
+**Rules:** T64-PCI-1, POST-36m, POST-36x, VP-REG-2, MQ-20
+
+**Question:** Are the PCI read bursts of a Trio64 or Trio64V+ board on or off with the board's own BIOS? CR3A bit 7 = 1
+disables them, and needs CR66 bit 7 = 1 first. On each project board with one of these chips:
+1. What does a program read in CR3A and CR66 after POST in mode 03h, after mode 13h, and after 4F02h 101h, 111h and
+   114h?
+2. What does it read in both on the Windows 98 SE desktop with the S3 display driver, at 800x600 in 256 colours and in
+   16 bits?
+3. If CR3A bit 7 is 1 anywhere, does it follow the board, the chip revision (CR2F), the memory clock or the mode, and
+   is it the same when the card is in another motherboard?
+4. Should a BIOS disable the read bursts on any of these chips or revisions, and in which modes?
+
+**Observed:** The clean ROM leaves CR3A bit 7 = 0, read bursts on, after POST and in every mode (POST-36m). On the
+Hercules Terminator 64 (CR2F = 54h) in a VIA MVP3 motherboard with an AMD K6-2, Windows 98 SE at 800x600 in 16 bits
+sometimes stops for good while the CPU reads the whole screen back after text was drawn (the keyboard is dead too), and some
+aligned dwords of the screen read wrong once and right the next time. This came at memory clocks of 50.51 and 51.01 MHz, in
+the second to fifth round of a repeated test, and not in 200 rounds at 45.00 MHz. With CR3A bit 7 = 1 and CR66 bits 7 and 3 = 1
+in the packed modes, at 50.51 MHz, the test ran all 200 rounds with no stop and no wrong read; the two runs before it, at
+the same clock with the bursts on, stopped in the second round. It is one run, not yet repeated with the bursts on again.
+CR66 bits 7 and 3 = 1 alone did not help.
+
+**Tried:** the Trio32/Trio64 and Trio64V+ data books, CR3A and CR66: what the bits do and their order, but not when a
+BIOS should disable the bursts. VP-REG-2: CR66 = 89h in the packed modes and 00h in the VGA modes on a Trio64V+ board
+reading CR2F = 54h; it does not give CR3A. Open question 8 of spec A covers CR3A bits 2-0 only.
+
+**Wanted:** the values of CR3A and CR66 for each board, mode and desktop asked for, and a rule for CR3A bit 7 in the packed and
+direct colour modes, or the statement that the boards' own BIOSes leave the bursts on.
