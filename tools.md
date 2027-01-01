@@ -546,7 +546,7 @@ card you suspect of wrong reads or writes. Run it in plain DOS: `MEMSOAK > MEMSO
 | `/C` | the CPU alone, without the graphics engine |
 | `/W` | every read through the window at A0000h, none through the linear window |
 | `/P p`, `/P -p` | pattern `p` alone (0 to 5), or all but that one |
-| `/O CR36+08` | a register change after the mode set, as S3TESTS `/O`; this one is 2-cycle EDO on a Trio64V+ that runs 1-cycle |
+| `/O CR36+08` | a register change after the mode set, as S3TESTS `/O`. On a Trio64V+ with EDO memory `CR36+08` is 2-cycle EDO and `CR36-0C` 1-cycle |
 | `/S` | no start notice and no key press |
 
 - **The result** is one line with the fail bits of the S3TESTS line: 01 wrong writes, 02 wrong reads, 04 the engine did not
@@ -569,7 +569,8 @@ disconnects off):
 - **Hercules Terminator 64, 2 MB:** with 1-cycle EDO two lock-ups in about 183 passes at 51.01 MHz. With 2-cycle EDO none in 543
   passes, then one at 45 MHz within 20 passes, right after its two added memory chips were swapped.
 - **Wrong reads on the Hercules:** at 51.01 MHz about two in three passes (0.4 to 1.0 by run) with either EDO type, most on byte lane 4,
-  also after the swap. At 45 MHz none in 200 passes before the swap, and four within 20 passes after it.
+  also after the swap. At 45 MHz none in 200 passes before the swap, and four within 20 passes after it. With the added chips out (1 MB) still
+  about one a pass at 51.01 MHz, five in 100 passes at 45 MHz, and no lock-up in one run.
 
 The emulator test `tool.memsoak.run` puts in each fault, among them the lost writes of issue #646, and checks the options.
 
