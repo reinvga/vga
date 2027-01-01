@@ -46,6 +46,10 @@ Tests
       (emulator only) the shortcut through the sign-on's hold (Machine.hold_step) changes nothing but
       the time: POST with it and with every poll leaves the same memory, registers, DAC, video
       memory, engine and sign-on, and the virtual clock within 5 ms
+  model.hook_purge
+      (emulator only) a program's run that stops to let Unicorn free its deleted hooks
+      (Machine.hooks_kept) ends as one that does not: a program of 40 mode sets leaves the same
+      memory, registers, DAC, video memory, engine and time
 """
 from __future__ import annotations
 from typing import Any
@@ -597,6 +601,38 @@ def t_hold_step(c: Ctx) -> str:
     return 'the same state and sign-on, POST %.1f ms longer' % ms
 
 
+def t_hook_purge(c: Ctx) -> str:
+    """A program that sets modes 12h and 03h 20 times and writes a plane in between, its run stopped every
+    hooks_kept deleted hooks (Machine._run_legs) against never: the same state, clock and CPU registers."""
+    com = (b'\xBE\x14\x00'                                       # mov si,20
+           b'\xB8\x12\x00\xCD\x10'                               # again: mov ax,12h / int 10h
+           b'\xB8\x00\xA0\x8E\xC0\x31\xFF\xB9\x40\x00\x89\xF0'   # mov ax,0A000h / mov es,ax / xor di,di / mov cx,64 / mov ax,si
+           b'\xF3\xAA'                                           # rep stosb
+           b'\xB8\x03\x00\xCD\x10'                               # mov ax,3 / int 10h
+           b'\x4E\x75\xE1'                                       # dec si / jnz again
+           b'\xB8\x07\x4C\xCD\x21')                              # mov ax,4C07h / int 21h
+    kept = Machine.hooks_kept
+
+    def run(hooks: int) -> tuple[dict[str, Any], int]:
+        m = c.machine()
+        Machine.hooks_kept = hooks
+        try:
+            r = m.run_com(com)
+        finally:
+            Machine.hooks_kept = kept
+        check(r.exit == ('exit', 7), 'the program ended with %s' % (r.exit,))
+        snap = m.post_snapshot()
+        snap['engine'] = vars(snap['engine'])
+        return snap, m.stops
+
+    c.machine()                     # the first runs POST itself, the ones after it start from its snapshot
+    (one, n0), (legs, n1) = run(1 << 30), run(kept)
+    check(n0 == 0 and n1 > 0, 'runs with %d and %d stops, expected none and some' % (n0, n1))
+    differ = [k for k in one if one[k] != legs[k]]
+    check(not differ, 'a run with %d stops leaves another state: %s' % (n1, differ))
+    return 'the same state without a stop and with %d' % n1
+
+
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('model.engine', t_engine_model, 's3 emu vram cleanroom clean'),
@@ -608,4 +644,5 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('model.sr8_readback', t_sr8_readback, '764 emu'),
     ('model.sr8_lock', t_sr8_lock, 's3 emu'),
     ('model.hold_step', t_hold_step, 'vga emu'),
+    ('model.hook_purge', t_hook_purge, 'vga emu'),
 ]

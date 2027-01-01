@@ -1169,14 +1169,25 @@ class Machine:
             self.h_vw = self.mu.hook_add(UC_HOOK_MEM_WRITE, self._vwrite, None, 0xA0000, 0xBFFFF)
             self._rephooks(True)
         elif not on and self.h_vw is not None:
-            self.mu.hook_del(self.h_vw)
+            self._unhook(self.h_vw)
             self.h_vw = None
             self._rephooks(False)
         if kind != 'packed' and self.h_vr is None:
             self.h_vr = self.mu.hook_add(UC_HOOK_MEM_READ, self._vread, None, 0xA0000, 0xAFFFF)
         elif kind == 'packed' and self.h_vr is not None:
-            self.mu.hook_del(self.h_vr)
+            self._unhook(self.h_vr)
             self.h_vr = None
+
+    def _unhook(self, h: int) -> None:
+        """Delete a hook. Unicorn frees a deleted hook only when a run starts and until then walks past it at
+        every hooked access: in one run of VALIDATE, some 1700 deletions, a planar write took 5 us at
+        the end against 3 us. So a program's run (_go) stops after hooks_kept
+        deletions and goes on where it was."""
+        self.mu.hook_del(h)
+        self.unhooked += 1
+        if self.legs and self.unhooked >= Machine.hooks_kept:
+            self.purge = True
+            self.mu.emu_stop()
 
     def _repscan(self) -> dict[int, tuple[bytes, int]]:
         """The ROM image's rep stos instructions for _rep: offset in the image mapped to
@@ -1213,7 +1224,7 @@ class Machine:
             self.mu.ctl_remove_cache(0xC0000, 0xD0000)
         elif not on and self.h_reps:
             for h in self.h_reps:
-                self.mu.hook_del(h)
+                self._unhook(h)
             self.h_reps = []
             self.mu.ctl_remove_cache(0xC0000, 0xD0000)
 
@@ -1978,6 +1989,12 @@ class Machine:
     hold_step = 2000                                    # PIT counts a latch of channel 2 adds during post(): the
                                                         # sign-on's hold in few polls (0: poll it all)
     in_post = False                                     # post() is running
+    hooks_kept = 100                                    # deleted hooks a program's run carries along at most (_unhook)
+    run_legs = 1000                                     # the stops a program's run makes for that at most
+    legs = 0                                            # the stops left; 0 outside a program's run
+    stops = 0                                           # the stops the last program's run made
+    unhooked = 0                                        # hooks deleted since the run started or stopped
+    purge = False                                       # _unhook stopped the run
     calls: set[tuple[int, int, int]] | None = None                                        # a set: (AX, BX, DL) of every INT 10h call after POST
     call_limit = 50_000_000                             # instructions an INT 10h call of a test may take
     vram: Any = 2                                            # MB the CR36 bits 7-5 report: 1, 2 (the card) or 4
@@ -2117,11 +2134,28 @@ class Machine:
         self._mcb(seg - 0x11, b'M', seg, 0x0F)
         self._mcb(seg - 1, b'Z', seg, MEM_TOP - seg, name.split('.')[0].encode())
 
+    def _run_legs(self, start: int, max_insn: int) -> None:
+        """Run the program from linear address start, stopping where _unhook asks for it and going on from there
+        at once: starting frees the deleted hooks. Nothing else changes (model.hook_purge). Each leg has
+        the budget max_insn; the legs are bounded (run_legs), so a program that sets modes for ever still
+        ends on its budget."""
+        self.legs, self.stops = Machine.run_legs, 0
+        try:
+            while True:
+                self.unhooked, self.purge = 0, False
+                self.mu.emu_start(start, 0, count=max_insn)
+                if not self.purge or self.com is None or self.com.exit is not None:
+                    return
+                self.legs, self.stops = self.legs - 1, self.stops + 1
+                start = self._reg(UC_X86_REG_CS) * 16 + self._reg(UC_X86_REG_IP)
+        finally:
+            self.legs = 0
+
     def _go(self, start: int, max_insn: int) -> ComResult:
         """Run the loaded program from linear address start; its ComResult."""
         c = self.com
         try:
-            self.mu.emu_start(start, 0, count=max_insn)
+            self._run_legs(start, max_insn)
         except UcError as e:
             c.exit = ('error', '%s at %04x:%04x' % (e, self._reg(UC_X86_REG_CS), self._reg(UC_X86_REG_IP)))
         if c.exit is None:              # neither an exit nor an error: the count ran out
