@@ -205,9 +205,12 @@ post_pci:
 ; sheet allows it, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5 longer (MEM-2). It is on before
 ; post_streams shortens the low time (RAS_SHORT_LOW), so the low time is never 2.5 MCLKs in a build with both;
 ; no mode set writes the bit.
-; The EDO type, CR36 bits 3-2, is the board's strap, and no chip image writes it (POST-47). Only a board build whose
-; profile has build.s3.trio64v.hardcode_edo_cycles=1 or 2 (EDO_CYCLES; owner, 1 January 2027) sets it, a departure from POST-47:
-; 00b 1-cycle or 10b 2-cycle EDO (VP-MEM-3), which CR39 = A5h lets it write (V+ CR36, CR39). Bit 3 alone tells the two
+; The EDO type, CR36 bits 3-2, is the board's strap, and POST-47 leaves it. The Trio64V+ image departs from that (owner,
+; 1 January 2027): it sets 2-cycle EDO, 10b, or what a profile's build.s3.trio64v.hardcode_edo_cycles asks, 00b for
+; 1-cycle (EDO_CYCLES; VP-MEM-3). Why: with 1-cycle EDO our STB locks the machine up when the CPU reads video
+; memory through the linear window, an access V+ 7.4 does not support with 1-cycle EDO (VP-MEM-1), and with 2-cycle
+; EDO it does not; the Hercules locks up less (bios.md, "1-cycle or 2-cycle EDO"). CR39 = A5h lets POST write
+; the bits (V+ CR36, CR39). Bit 3 alone tells the two
 ; apart, so a fast page strap (11b) and the reserved 01b stay as they are: bit 2 = 1. Not on a Trio64, which reserves 00b
 ; (T64-MEM-5; ext_chip_match). It comes before post_mclk and mem_size, as CR68 does, and no mode set writes
 ; CR36 (MODE-177). Clobbers: AX, BL.

@@ -90,7 +90,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.42"
+VERSION = "1.0.43"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -309,7 +309,7 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--map", metavar="FILE",
                     help="also write NASM's section and symbol map to FILE, for src/emu/codemap.py (where"
                          " each section of the listing starts)")
-    ap.set_defaults(ras_short_low=False, ras_short_precharge=False, cr68=None, edo_cycles=0)     # a --board profile's (board_args)
+    ap.set_defaults(ras_short_low=False, ras_short_precharge=False, cr68=None, edo_cycles=None)  # a --board profile's (board_args)
     ap.add_argument("--pad", type=int,
                     help="the file size in KB, the image repeated in every 32 KB block"
                          " (ROM-4): 64 for a 64 KB EEPROM (the default), 128 for a"
@@ -450,7 +450,7 @@ def print_board_inputs(args: argparse.Namespace, burst: bool, disconnect: bool, 
               " for a rare hardware issue\"")
     if args.ras_short_low or args.ras_short_precharge:
         print(ras_line(args.cr68 if cr68 is None else cr68, args.ras_short_low, args.ras_short_precharge, mhz))
-    if args.edo_cycles:
+    if args.edo_cycles is not None:
         print(edo_line(args.edo_cycles, mhz))
 
 
@@ -492,11 +492,11 @@ def cr68_bits(text: str) -> int:
 
 def dram_defines(args: argparse.Namespace) -> list[str]:
     """NASM's DRAM inputs for POST: the CR68 write (post_linear), bits 3-0's value, none without the build
-    input (POST-18, decision CR68-BOARD), MM81EC bit 15 (post_streams), CR58 bit 7 and the EDO type, CR36 bit 3
-    (post_linear; 0 as strapped)."""
+    input (POST-18, decision CR68-BOARD), MM81EC bit 15 (post_streams), CR58 bit 7 and, with the profile's key, the
+    EDO type, CR36 bit 3 (post_linear; without the key hooks.inc's default, 2-cycle EDO on a Trio64V+)."""
     cr68 = [] if args.hardcode_cr68 is None else ["-DBOARD_CR68=0x%02X" % args.hardcode_cr68]
-    return cr68 + ["-DRAS_SHORT_LOW=%d" % args.ras_short_low, "-DRAS_SHORT_PRECHARGE=%d" % args.ras_short_precharge,
-                   "-DEDO_CYCLES=%d" % args.edo_cycles]
+    edo = [] if args.edo_cycles is None else ["-DEDO_CYCLES=%d" % args.edo_cycles]
+    return cr68 + edo + ["-DRAS_SHORT_LOW=%d" % args.ras_short_low, "-DRAS_SHORT_PRECHARGE=%d" % args.ras_short_precharge]
 
 
 FIFO_M_KEY = "build.s3.trio64.fifo_m."
@@ -561,14 +561,14 @@ EDO_KEY = "build.s3.trio64v.hardcode_edo_cycles"
 EDO1_MHZ = 50.0         # 1-cycle EDO on a Trio64V+, its feature list (MEM-1, VP-MEM-3); no build is refused for it (MCLK-RANGE)
 
 
-def edo_key(path: str, chip: str, values: dict[str, str]) -> int:
-    """The profile's build.s3.trio64v.hardcode_edo_cycles=1|2, the EDO type POST sets on a Trio64V+ (CR36 bits 3-2 = 00b, 10b); 0
-    without the line, as strapped. The Trio64 has no 1-cycle EDO (T64-MEM-5)."""
+def edo_key(path: str, chip: str, values: dict[str, str]) -> int | None:
+    """The profile's build.s3.trio64v.hardcode_edo_cycles=1|2, the EDO type POST sets on a Trio64V+ (CR36 bits 3-2 = 00b, 10b); None
+    without the line, the default of hooks.inc: 2. The Trio64 has no 1-cycle EDO (T64-MEM-5)."""
     value = values.get(EDO_KEY)
     if value is None:
-        return 0
+        return None
     if value not in ("1", "2"):
-        die("%s: %s=%s, expected 1 (1-cycle EDO) or 2 (2-cycle EDO); leave the line out for the card's straps"
+        die("%s: %s=%s, expected 1 (1-cycle EDO) or 2 (2-cycle EDO, the default)"
             % (path, EDO_KEY, value))
     if not chips.load(chip).has("HAS_EDO1"):
         die("%s: %s=%s is for the Trio64V+ image: the %s has one EDO type (T64-MEM-5)" % (path, EDO_KEY, value, chip))
@@ -635,7 +635,7 @@ class Board(NamedTuple):
     pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else PCI_DEFAULTS
     ras: tuple[bool, bool]  # build.s3.trio64v.ras.short_low, build.s3.trio64.ras.short_precharge: MM81EC bit 15, CR58 bit 7 (ras_keys)
     cr68: int | None        # info.s3.trio64.strapped.cr68 with bios=ours, the strapping: for the RAS times build.py prints alone
-    edo_cycles: int         # build.s3.trio64v.hardcode_edo_cycles=1|2, 0 as strapped (edo_key)
+    edo_cycles: int | None  # build.s3.trio64v.hardcode_edo_cycles=1|2, None the default (edo_key)
 
 
 # the keys of a format 4 profile: PROFILER's lines, source= of bench/boards, and the build inputs; also every

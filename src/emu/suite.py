@@ -79,7 +79,7 @@ REST_PARTS = {
 # the MCLK board policy and the reserved CR54 bits of S3TESTS's group 764 (#311), which SKIP on another chip. 765: chip.engine_init (its first engine
 # commands are a Trio64V+ family rule, it SKIPs on a Trio64) and bios.vbe.ddc_faults (86c765_*.vbi's DDC paths) alone; also the code each tool reports
 # (NEXTNAME), the SR8 lock, the S3 locks a viewer leaves (tool.common.locks_kept) and the CR6F reads of the tools (tool.common.no_cr6f_read), the extra PCI devices (VGAREGS), the Trio64V+ CR66 rules of S3TESTS's
-# VESA modes (VALIDATE's VESA modes, chip-free, as a cross-check), S3MCLK's report of the chip and memory type (tool.s3mclk.run), PROFILER's board profile (tool.profiler.run), the sign-on and the memory sizing (1-cycle EDO, POST-44, POST-47),
+# VESA modes (VALIDATE's VESA modes, chip-free, as a cross-check), S3MCLK's report of the chip and memory type (tool.s3mclk.run), PROFILER's board profile (tool.profiler.run), the sign-on and the memory sizing (the EDO type, POST-44, POST-47),
 # the display FIFO M of the Trio64V+ (bios.vbe.fifo_m, S3TESTS's group 765, issues #293, #364), and the
 # Streams Processor registers after POST and the mode sets (chip.streams_kept, issues #314, #364), and
 # S3TESTS's lines when one of them changes between reads (tool.s3tests.streams_drift, #325) or nothing
