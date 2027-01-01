@@ -810,3 +810,13 @@ asked here; they get a question of their own when work on milestone 16 starts.
 
 **Plan while open:** milestones.md is the record. When the answer is imported, take over its decision IDs, and its
 numbers if they differ, and remove the note under the table.
+
+### Q-2027-01-01-1: the PCI read bursts with the boards' own BIOSes (open, 1 January 2027)
+
+Asked by the owner while looking for the lock-up of WRENCH and WRENCHR on the Hercules Terminator 64 under Windows 98.
+The owner suspects the PCI read bursts on this motherboard, with a higher chance at a higher memory clock. The facts have
+CR66 of that board's own BIOS (VP-REG-2) but nothing on CR3A bit 7 of any board.
+
+**Plan while open:** the bursts become a build input of a board profile (PR #633), on by default and off for the
+Hercules on trial. If its own BIOS has them off, that supports keeping them off there; if it has them on, the cause is
+more likely something our ROM sets differently.
