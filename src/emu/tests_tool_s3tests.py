@@ -72,7 +72,12 @@ Tests
       4F08h BL = 00h: the ROM intact PASS (BH = 0, 5, 7 each 06h), BH = 7 accepted as 7
       FAIL 0001, BH = 0 and 5 refused WARN 01, every BH but 6 refused WARN 01
   tool.s3tests.quick
-      S3TESTS /Q /G vesafn: the VRAM test one SKIP line, every other line as without /Q
+      S3TESTS /Q /G vesafn: the two VRAM tests one SKIP line, every other line as without /Q
+  tool.s3tests.vram_load
+      S3TESTS's line 'VRAM under load, CPU and engine' with reads through A0000h and the linear window:
+      clean PASS; one wrong read through either window FAIL 0002, right at the second read (D:MSR); a wrong
+      bit in every engine copy, and CPU writes lost at the end of a bank, FAIL 0001; a stuck engine FAIL
+      0004; INT 15h refused PASS, 'no linear copy'; /M: the rounds asked for, Esc ends them, a wrong number refused
   tool.s3tests.streams_drift
       S3TESTS group 765 on the Trio64V+ model with a Streams register that changes
       between reads with no write (#325): MM81C0 bit 4 (no power-on value) as on the
@@ -93,11 +98,11 @@ from __future__ import annotations
 import os, re, struct, tempfile
 from typing import Any, Callable
 
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BP, UC_X86_REG_BX, UC_X86_REG_EFLAGS, UC_X86_REG_SP,
                                UC_X86_REG_SS)
 from vgaemu import CHIPS, Machine
-from testkit import (FIFO_M, Ctx, STREAMS_STB_POWER_ON, STREAMS_UNDEF_RE, Skip, TestFn, VLOG_GROUPS, bda,
+from testkit import (FIFO_M, Ctx, STREAMS_STB_POWER_ON, STREAMS_UNDEF_RE, Skip, TestFn, VLOG_GROUPS, bad_copy, bda,
                      build_validate_cut, check, check_dbg, fifo_cr54, no_time, skips_counted, tagged, tool_lines,
                      vbe_fixture, vlog_run)
 
@@ -816,20 +821,130 @@ def t_s3tests_dac(c: Ctx) -> str:
 
 
 def t_s3tests_q(c: Ctx) -> str:
-    """S3TESTS /Q (issue #331: not run anywhere): with /G vesafn the VRAM test is one SKIP line,
-    'VRAM test ... SKIP: option /Q', instead of its PASS line, and every other result line is as in
+    """S3TESTS /Q (issue #331: not run anywhere): with /G vesafn the VRAM tests are one SKIP line,
+    'VRAM tests ... SKIP: option /Q', instead of their PASS lines, and every other result line is as in
     the run without /Q."""
     com = c.tool('S3TESTS.COM')
     without = tool_lines(c, com, 's3tests', '/S /G vesafn', 'S3TESTS-NOQ')
     withq = tool_lines(c, com, 's3tests', '/S /Q /G vesafn', 'S3TESTS-Q')
-    vram = [n for n in without if n.startswith('VRAM all banks')]
-    check(vram and all(without[n] == {'PASS'} for n in vram), 'without /Q: VRAM lines %s' % {n: without[n] for n in vram})
-    check(not any(n in withq for n in vram) and withq.get('VRAM test') == {'SKIP'},
-          'with /Q: VRAM lines %s, VRAM test %s' % ({n: withq.get(n) for n in vram}, withq.get('VRAM test')))
+    vram = [n for n in without if n.startswith(('VRAM all banks', 'VRAM under load'))]
+    check(len(vram) == 2 and all(without[n] == {'PASS'} for n in vram), 'without /Q: VRAM lines %s' % {n: without[n] for n in vram})
+    check(not any(n in withq for n in vram) and withq.get('VRAM tests') == {'SKIP'},
+          'with /Q: VRAM lines %s, VRAM tests %s' % ({n: withq.get(n) for n in vram}, withq.get('VRAM tests')))
     rest = {n: st for n, st in without.items() if n not in vram}
-    diff = sorted(n for n in set(withq) | set(rest) if n not in vram and n != 'VRAM test' and withq.get(n) != rest.get(n))
+    diff = sorted(n for n in set(withq) | set(rest) if n not in vram and n != 'VRAM tests' and withq.get(n) != rest.get(n))
     check(not diff, 'with /Q other lines differ: %s' % diff[:4])
-    return '%d lines, the VRAM test SKIP' % len(withq)
+    return '%d lines, the VRAM tests SKIP' % len(withq)
+
+
+def _load_line(c: Ctx, name: str, want: str, opts: str = '', fault: Callable[[Machine], None] | None = None,
+               linear: bool = True) -> tuple[str, list[str]]:
+    """S3TESTS /V /S /G vesafn with opts on a machine with fault put in: its 'VRAM under load' line, which must
+    end in want, and the D:MSR and D:MSS records."""
+    m = c.machine()
+    m.linear_copy = linear
+    if Machine.chip == 'vplus':
+        m.attach_streams(STREAMS_STB_POWER_ON)
+    if fault is not None:
+        fault(m)
+    r = m.run_com(c.tool('S3TESTS.COM'), '/V /S /G vesafn' + opts, max_insn=12_000_000_000)
+    c.save('S3LOAD-' + name, r)
+    check(r.exit and r.exit[0] == 'exit', '%s: S3TESTS did not end: %s' % (name, r.exit))
+    lines = [l for l in r.stdout.decode('latin1').split('\r\n') if 'VRAM under load' in l]
+    check(len(lines) == 1 and lines[0].endswith('  ' + want), '%s: expected one line ending in %s: %s' % (name, want, lines))
+    check(('no linear copy' in lines[0]) == (not linear), '%s: %s' % (name, lines[0]))
+    dbg = check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG')
+    return lines[0], [l for l in dbg if l.startswith(('D:MSR', 'D:MSS'))]
+
+
+def _load_bad_window(m: Machine) -> None:
+    """One read through A0000h gives a wrong dword in the run's second pattern, and the right one when read again."""
+    n = [0]
+    right = [b'']
+
+    def rd(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+        if m.win[0] != 'packed' or m.r['crtc'].get(0x50) != 0x10 or m.win[1] != 0x20000:
+            return                                      # CR50 = 10h: the engine is set up for the test
+        n[0] += 1
+        if n[0] == 2:                                   # the second pass through the window
+            right[0] = bytes(uc.mem_read(addr, 4))
+            uc.mem_write(addr, bytes(b ^ 0xFF for b in right[0][:2]) + right[0][2:])
+        elif n[0] == 3:
+            uc.mem_write(addr, right[0])
+    m.mu.hook_add(UC_HOOK_MEM_READ, rd, None, 0xA1230, 0xA1233)
+
+
+def _load_bad_linear(m: Machine) -> None:
+    """One copy through the linear window has a wrong byte."""
+    seen: list[int] = []
+
+    def copy(data: bytearray, a: int) -> None:
+        if a == 0x18000:
+            seen.append(a)
+            if len(seen) == 3:
+                data[0x45] ^= 0x10
+    m.linear_on_copy = copy
+
+
+def _load_lost_write(m: Machine) -> None:
+    """The last dword the CPU writes to bank 3 before the bank changes is lost, as on the STB Powergraph 64 with
+    the PCI disconnects on (issue #646): the old one is put back when the window moves (Machine.sync)."""
+    old: list[bytes] = []
+    sync = m.sync
+
+    def wr(uc: Any, acc: int, addr: int, size: int, val: int, ud: Any) -> None:
+        if m.r['crtc'].get(0x50) == 0x10 and m.win == ('packed', 0x30000):
+            old[:] = [bytes(uc.mem_read(0xAFFFC, 4))]
+
+    def synced() -> None:
+        if old:
+            m.mu.mem_write(0xAFFFC, old.pop())
+        sync()
+    m.mu.hook_add(UC_HOOK_MEM_WRITE, wr, None, 0xAFFFC, 0xAFFFF)
+    setattr(m, 'sync', synced)
+
+
+def _load_stuck(m: Machine) -> None:
+    """The engine hangs at the first command of the test (the mode set before it resets a hung engine)."""
+    command = m.engine.command
+
+    def cmd(mm: Machine, val: int) -> None:
+        if mm.r['crtc'].get(0x50) == 0x10:
+            m.engine.stuck = True
+        command(mm, val)
+    setattr(m.engine, 'command', cmd)
+
+
+def t_s3tests_vram_load(c: Ctx) -> str:
+    """S3TESTS's 'VRAM under load, CPU and engine' (src/tools/s3tests/vramload.inc) with the faults it looks for, in
+    both windows, and its /M option."""
+    rounds = 12                                         # passes of a round: six patterns, two each
+    _, rec = _load_line(c, 'CLEAN', 'PASS', ' /M 1')
+    check(len(rec) == 1 and rec[0].startswith('D:MSS passes=%d ' % rounds)
+          and rec[0].endswith(' rd=0 wr=0 or=00000000:00000000 lanes=0 0 0 0 0 0 0 0'), 'clean: %s' % rec)
+    for name, fault, lin in (('WINDOW', _load_bad_window, 0), ('LINEAR', _load_bad_linear, 1)):
+        line, rec = _load_line(c, name, 'FAIL 0002', ' /M 1', fault)
+        check('wrong reads 1,' in line and 'wrong writes' not in line, line)
+        m = re.fullmatch(r'D:MSR a=([0-9A-F]{8}) exp=([0-9A-F]{8}) got=([0-9A-F]{8}) again=([0-9A-F]{8}) pat=\d lin=(\d)', rec[0])
+        check(m is not None and len(rec) == 2, '%s: %s' % (name, rec))
+        assert m is not None
+        check(m.group(2) == m.group(4) != m.group(3) and m.group(5) == str(lin) and 'first at ' + m.group(1) in line, '%s: %s' % (name, rec))
+        check(m.group(1) == ('00021230', '00018044')[lin] and ' rd=1 wr=0 ' in rec[1], '%s: %s' % (name, rec))
+    for name, fault, first in (('COPY', lambda m: bad_copy(m, [0]), '00002344'), ('LOST', _load_lost_write, '0003FFFC')):
+        line, rec = _load_line(c, name, 'FAIL 0001', ' /M 1', fault)
+        check('wrong writes ' in line and 'wrong reads' not in line and line.split('first at ')[1].startswith(first), line)
+        check(all(l.split()[3][4:] == l.split()[4][6:] for l in rec if l.startswith('D:MSR')), '%s: %s' % (name, rec[:3]))
+    line, _ = _load_line(c, 'STUCK', 'FAIL 0004', ' /M 1', _load_stuck)
+    check('the engine did not finish' in line, line)
+    _load_line(c, 'NOINT15', 'PASS', ' /M 1', linear=False)
+    _, rec = _load_line(c, 'ROUNDS', 'PASS', ' /M 3')
+    check(rec[0].startswith('D:MSS passes=%d ' % (3 * rounds)), '/M 3: %s' % rec)
+    line, rec = _load_line(c, 'ESC', 'PASS', ' /M 9999', lambda m: m.keys.append(0x011B))
+    check('(Esc)' in line and rec[0].startswith('D:MSS passes=2 '), 'Esc: %s %s' % (line, rec))
+    for bad in ('/M', '/M 0', '/M 10000', '/M x'):
+        r = c.machine().run_com(c.tool('S3TESTS.COM'), '/S ' + bad)
+        check(r.exit == ('exit', 1) and b'bad argument' in r.stdout, '%s: not refused: %s' % (bad, r.exit))
+    return 'clean PASS, wrong reads 0002, wrong writes 0001, a stuck engine 0004; /M 1, 3, Esc, 4 refused'
 
 
 def t_s3tests_streams_drift(c: Ctx) -> str:
@@ -953,6 +1068,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.s3tests.override', t_s3tests_override, 'vbe s3 tools card cleanroom clean'),
     ('tool.s3tests.dac_width', t_s3tests_dac, 's3 vbe card cleanroom clean'),
     ('tool.s3tests.quick', t_s3tests_q, 's3 vbe tools card cleanroom clean'),
+    ('tool.s3tests.vram_load', t_s3tests_vram_load, 's3 vbe tools card cleanroom clean'),
     ('tool.s3tests.streams_drift', t_s3tests_streams_drift, 's3 tools card cleanroom clean'),
     ('tool.s3tests.streams_none', t_s3tests_streams_none, 's3 tools card cleanroom clean'),
     ('tool.s3tests.streams_ras_low', t_s3tests_streams_ras_low, 's3 tools card cleanroom clean'),

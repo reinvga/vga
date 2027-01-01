@@ -62,7 +62,7 @@ from typing import Callable
 
 from vgaemu import Machine
 from testkit import (Ctx, ENV_OK, GROUP_SKIP, STREAMS_STB_POWER_ON, STREAMS_UNDEF_RE, Skip, TOOL_GROUPS,
-                     TTY_MODES, TestFn, VALIDATE_MB, check, mode_cat, skips_counted, slug, tagged, tool_lines,
+                     TTY_MODES, TestFn, VALIDATE_MB, bad_copy, check, mode_cat, skips_counted, slug, tagged, tool_lines,
                      tty_text_lines, validate_results, validate_subs, vbe_fixture, vendor_checks,
                      vesa_supported)
 
@@ -180,6 +180,7 @@ NEG_CONTROLS: list[tuple[str, str, str, str, str, str]] = [
     ('s3tests', 'vesafn', 'AX=4F08', r'4F08 DAC 6 bit only', r'FAIL.*', ''),
     ('s3tests', 'vesafn', 'AX=4F10 BL=01 ok', r'4F10 DPMS sync control', r'FAIL 0002', ''),
     ('s3tests', 'vesafn', 'AX=4F05', r'VRAM all banks', r'FAIL.*', ''),
+    ('s3tests', 'vesafn', '@blit', r'VRAM under load', r'FAIL 0001', ''),
     ('s3tests', 'bench', 'AX=4F07 ok', r'4F07 start near the end', r'FAIL.*', ''),
     ('s3tests', 'bench', 'AX=4F05', r'Planar 102h pages: CR6A', r'WARN 01', ''),
     # the chip groups (/O CR54, issue #331): on the Trio64 M = 31 is above the bound of every mode; on
@@ -283,7 +284,7 @@ def _neg_modex(m: Machine, hits: list[int]) -> None:
 
 
 NEG_FIXTURES: dict[str, Callable[[Machine, list[int]], None]] = {
-    'romsum': _neg_romsum, 'ah14': _neg_ah14, 'memsmall': _neg_memsmall, 'pel': _neg_pel, 'modex': _neg_modex,
+    'romsum': _neg_romsum, 'ah14': _neg_ah14, 'memsmall': _neg_memsmall, 'blit': bad_copy, 'pel': _neg_pel, 'modex': _neg_modex,
     '4f00past': _neg_past(0x4F00, 600), '4f01past': _neg_past(0x4F01, 256),
     'mclkfast': _neg_seq(0x27, 0x59),       # 72.4 MHz: above every chip's MCLK limit and the 70 MHz board policy
     'mclkvco': _neg_seq(0x63, 0x7F),        # VCO 14.318 * 129 / 5 = 369 MHz, above the PLL range; MCLK 46 MHz

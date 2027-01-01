@@ -112,7 +112,7 @@ build:
 build/VALIDATE.COM: src/tools/validate/validate.asm $(VTINCS) $(INCS) build/toolsha.txt | build
 	cd src/tools/validate && "$(NASMBIN)" -f bin $(TOOLDEFS) -i../common/ -o ../../../$@ validate.asm
 
-build/S3TESTS.COM: src/tools/s3tests/s3tests.asm $(VTINCS) $(INCS) build/toolsha.txt | build
+build/S3TESTS.COM: src/tools/s3tests/s3tests.asm src/tools/s3tests/vramload.inc $(VTINCS) $(INCS) build/toolsha.txt | build
 	cd src/tools/s3tests && "$(NASMBIN)" -f bin $(TOOLDEFS) -i../common/ -i../validate/ -o ../../../$@ s3tests.asm
 
 build/VBESHOW.COM: src/tools/vbeshow/vbeshow.asm $(INCS) build/toolsha.txt | build

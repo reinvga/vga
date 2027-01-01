@@ -59,7 +59,7 @@
 ;                other chips (issue #280); there also 4F02h with BH = 0 and 49h, 4Bh (S3M-4) and the
 ;                S3 VBE numbers 0201h, 0203h (S3M-7). Expected on the current ROM: PASS, 4F03h
 ;                returning 0101h/0103h (S3M-7 amended by decision S3-2XX-2, Q-2026-12-05-1)
-;     vesafn     4F08 6 bits, 4F06 pitch, 4F07 start, 4F04 S3 registers, the VRAM test (unless /Q),
+;     vesafn     4F08 6 bits, 4F06 pitch, 4F07 start, 4F04 S3 registers, the two VRAM tests (unless /Q),
 ;                window B and 4F05h-4F07h in standard modes, DPMS sync, 4F14h, the DCLK VCO
 ;     bench      the 4F07 start near the end of memory in the CRTC, the planar 102h pages in CR6A
 ;     764, 765   the chip groups (issue #293): the display FIFO M (CR54) of every packed and direct
@@ -80,10 +80,13 @@
 ;   Trio64 maximum).
 ;
 ; Usage
-;   S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
+;   S3TESTS [/Q] [/V] [/S] [/M n] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 ;   /H (or /?) prints the parameters and the monitor note.
 ;   /S  silent: no start notice and monitor warning on stderr, no key press (for batch runs).
-;   /Q  skip the 2 MB VRAM test.  /V  debug log in S3TESTS.DBG (records: src/tools/common/vdebug.inc).
+;   /Q  skip the two VRAM tests (VRAM all banks, VRAM under load).
+;   /M n  the length of VRAM under load (vramload.inc): n rounds, 1 to 9999, with no time limit; Esc ends
+;       it. Without /M: 5 rounds, or 8 seconds if that is shorter.
+;   /V  debug log in S3TESTS.DBG (records: src/tools/common/vdebug.inc).
 ;       /V also runs the DDC wiring probe on a Trio32, Trio64 or Trio64V+ (ddcprobe: D:DDC and
 ;       D:DDCGOP records, nothing on stdout; issue #282, from cleanroom export 94d83ea).
 ;   /O  a register override after every VESA mode set (4F02h with a mode number of 100h or more that
@@ -157,10 +160,13 @@ tool_done:
         jmp restore_locks
 
 ; tool_opt: /O CR31+04 (toolbox.inc tk_main passes every letter it does not know): a register
-; override after every VESA and S3 mode set (ovparse, ovi10). Other letters are ignored.
+; override after every VESA and S3 mode set (ovparse, ovi10). /M n: the rounds of VRAM under load (msparse,
+; vramload.inc). Other letters are ignored.
 tool_opt:
         cmp al,'O'
         je ovparse
+        cmp al,'M'
+        je msparse
         clc
         ret
 mset_hook:
@@ -2577,9 +2583,10 @@ s3_vesa_func:
         ; VRAM test
         cmp byte [quick],1
         jne .vt
-        SKIPL C_S3,'VRAM test','option /Q'
+        SKIPL C_S3,'VRAM tests','option /Q'
         jmp .nv
 .vt:    call vram_test
+        call vram_load                  ; vramload.inc
 .nv:    mov ax,3
         int 0x10
         ret
@@ -5835,22 +5842,9 @@ vram_test:
         mov ax,di
         call vmem
         popad
-.v1:    pushad                          ; the wrong bits by dword and byte lane (vrsum)
-        mov ecx,[es:di]
+.v1:    mov ecx,[es:di]                 ; the wrong bits by dword and byte lane (vrsum)
         xor ecx,eax
-        mov bx,di
-        and bx,4                        ; address bit 2: the lower or upper dword
-        or [vrx+bx],ecx
-        shl bx,2                        ; lane counters 0-3 or 4-7
-        mov dx,4
-.lc:    test cl,cl
-        jz .ln
-        inc dword [vrl+bx]
-.ln:    add bx,4
-        shr ecx,8
-        dec dx
-        jnz .lc
-        popad
+        call vrlane
         cmp dword [vrerr],0
         jne .n2
         mov ecx,ebx
@@ -5886,9 +5880,26 @@ vram_test:
 .ok:    call tend
         ret
 
+; vrlane: count the wrong bits ECX of the dword at address DI for vrsum. Keeps every register.
+vrlane: pushad
+        mov bx,di
+        and bx,4                        ; address bit 2: the lower or upper dword
+        or [vrx+bx],ecx
+        shl bx,2                        ; lane counters 0-3 or 4-7
+        mov dx,4
+.lc:    test cl,cl
+        jz .ln
+        inc dword [vrl+bx]
+.ln:    add bx,4
+        shr ecx,8
+        dec dx
+        jnz .lc
+        popad
+        ret
+
 ; /V: D:VRS, the VRAM test's summary of one pattern: its errors, the OR of the wrong bits of the
 ; upper:lower dword (address bit 2) and the errors per byte lane (address mod 8, decimal). Then the
-; sums start again for the next pattern (vrclr).
+; sums start again for the next pattern (vrclr). vrsums: the wrong bits and lanes alone (vramload.inc too).
 
 vrsum:  pushad
         VS 'D:VRS pat='
@@ -5898,6 +5909,8 @@ vrsum:  pushad
         mov eax,[vrerr]
         sub eax,[vre0]
         call vdec
+        popad
+vrsums: pushad
         VS ' or='
         mov eax,[vrx+4]
         call vhex8
@@ -5942,6 +5955,7 @@ vrclr:  push eax                        ; the sums to 0, the next pattern's erro
 %include "streams.inc"
 %include "vtshared.inc"
 %include "vgaref.inc"
+%include "vramload.inc"
 
 ; ---- data ----
 s_chip  db 'S3   Chip ID CR2D 2E 2F 30, PCI rev ...... $'
@@ -5976,8 +5990,11 @@ s_start db 'S3TESTS ',VERSION,': the test takes about 1 minute. The screen will 
         db 'Press any key to continue, Esc to cancel.',13,10
 s_start_len equ $-s_start
 s_help  db 'S3TESTS ',VERSION,' - S3 Trio64-family video BIOS tests against the chip data books',13,10
-        db '  S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG',13,10
-        db '  /Q                  skip the 2 MB VRAM test',13,10
+        db '  S3TESTS [/Q] [/V] [/S] [/M n] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG',13,10
+        db '  /Q                  skip the two video memory tests',13,10
+        db '  /M n                the memory test under load: n rounds (1 to 9999) and no',13,10
+        db '                      time limit, Esc ends it; without /M at most 8 seconds.',13,10
+        db '                      A long test alone: S3TESTS /S /G vesafn /M 200',13,10
         db '  /S                  silent: no start notice and monitor warning, no key press',13,10
         db '  /V                  debug log in S3TESTS.DBG (BIOS calls, registers, timing)',13,10
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10

@@ -38,6 +38,11 @@
 ;   D:VRS pat= err= or= lanes=        S3TESTS VRAM test, one per pattern: errors (decimal), the OR of
 ;                                     every wrong bit as upper:lower dword of the 64-bit memory word
 ;                                     (address bit 2 set: upper), errors per byte lane 0-7 (decimal)
+;   D:MSR a= exp= got= again= pat= lin=   S3TESTS VRAM under load, the first 16 wrong dwords: the
+;                                     second read of it (= exp: a wrong read), the pattern 0-5 (msptab),
+;                                     1 = read through the linear window
+;   D:MSS passes= ticks= rd= wr= or= lanes=   its summary: BIOS ticks, wrong reads, wrong writes, the rest
+;                                     as in D:VRS
 ;   D:PLN p= a= exp= got=             VALIDATE planar check (16-colour VESA modes): a wrong byte, plane
 ;                                     p at offset a in the plane (bank * 10000h + window offset)
 ;   D:PPG bank= exp= got=             VALIDATE planar pages past 256 KB/plane: every bank's dword read

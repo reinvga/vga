@@ -185,15 +185,16 @@ is for these chips: the lines are for a run of S3TESTS on such a card, and in th
 `tool.s3tests.new_chips` checks them.
 
 ```
-S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
+S3TESTS [/Q] [/V] [/S] [/M n] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `/Q` | skip the 2 MB video memory test |
+| `/Q` | skip the two video memory tests |
+| `/M n` | the length of the memory test under load (below): n rounds, 1 to 9999, with no time limit; Esc ends it. Without `/M`: 5 rounds or 8 seconds, whichever comes first |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
-| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, the memory above TotalMemory, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the VRAM test, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; in `765` also the Streams Processor registers after POST and after the mode sets and the LPB (MMFF00), below; one SKIP line on another chip) |
+| `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, the memory above TotalMemory, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the two VRAM tests, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; in `765` also the Streams Processor registers after POST and after the mode sets and the LPB (MMFF00), below; one SKIP line on another chip) |
 | `/O reg` | a bench switch, not a test: a register override after every VESA mode set (4F02h with a mode of 100h or more that returns 004Fh) and every S3 mode set through AH=00h (AL bits 6-0 above 13h), never in the standard modes 00h-13h. `SRxx`, `CRxx`, `GRxx` or `ARxx`, hex; `=` writes the value, `+` sets its bits, `-` clears them (`/O CR31+04`, `/O SR15-80`, `/O CR54=18`; `ARxx` takes `=` only). Up to 8, repeat `/O`; one log line names them. The screen is off while they are written, from at least 3 lines before the first write (about 0.1 to 0.2 ms, issue #590). The tests judge the registers with the override in place. S3TESTS hooks INT 10h for the run and puts the vector back at the end |
 | `/H`, `/?` | the help |
 
@@ -243,6 +244,28 @@ names no value below the lowest width, and 4 of 30 vendor BIOSes refuse every BH
 only (cleanroom export 9e824e4), so a refusal is a WARN, not a FAIL. Refusing BH = 7 or 8 is allowed.
 Expected on the current ROM: PASS. The emulator test `tool.s3tests.dac_width` checks each bit with
 faults on the INT 10h entry; `bios.vbe.functions` checks the ROM's answer for BH = 0 and 4 to 8.
+
+Video memory under load (owner, 1 January 2027): `VRAM under load, CPU and engine` in the `vesafn` group, right after
+`VRAM all banks`. It looks for the wrong screen reads WRENCH shows under Windows 98 on the Trio64V+ cards
+(issue #627), which `VRAM all banks` does not find, so that a RUNTESTS run can show them.
+
+- **What it does:** at 16 bits a pixel with the picture on (800x600 from 2 MB, else 640x480), the CPU writes all memory in
+  blocks, the graphics engine copies half of it over the other half and draws text, and the CPU reads everything back in
+  blocks. It does so with six two-colour patterns, and reads half the time through the window at A0000h and half
+  through the linear window, as a Windows driver does (by INT 15h AH=87h).
+- **FAIL 01, wrong writes:** the dword was still wrong when read a second time.
+- **FAIL 02, wrong reads:** it was right the second time, so the memory holds the right data.
+- **FAIL 04:** the engine did not finish within a second.
+- **The line** has the memory size, the mode, the passes over all memory and the time, and after errors their number and the
+  first address. It stops at 64 errors. `no linear copy` means that every read was through A0000h. `/V` logs the first 16
+  wrong dwords (`D:MSR`) and a summary by byte lane (`D:MSS`).
+- **A long run:** `S3TESTS /V /S /G vesafn /M 200 > S3TESTS.LOG`. A round is 12 passes. Use it after a change of memory
+  clock, memory type or RAS times.
+- **A PASS is no proof** that the card is free of the WRENCH fault: that one came a few times in millions of reads, and no card has
+  failed this test yet. A card that locks up under this load locks up here too, and then RUNTESTS writes no archive;
+  the last line of `S3TESTS.LOG` is then this test's name.
+
+The emulator test `tool.s3tests.vram_load` puts in each fault, among them the lost writes of issue #646.
 
 Memory above TotalMemory (issue #331): the first line of the `post` group's second phase, `Memory
 above TotalMemory (POST sizing)`. The VRAM test stops at 4F00h's TotalMemory, so a ROM that sized a

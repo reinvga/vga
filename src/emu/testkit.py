@@ -516,6 +516,19 @@ def vlog_faults(m: Machine) -> None:
     m.mu.hook_add(UC_HOOK_MEM_READ, md47, None, 0xA0000, 0xAFFFF)
 
 
+def bad_copy(m: Machine, hits: list[int]) -> None:
+    """Every BitBLT of the graphics engine leaves one wrong bit in video memory; hits[0] counts them."""
+    blt = m.engine.bitblt
+
+    def bad(mm: Machine, cmd: int) -> int:
+        n = blt(mm, cmd)
+        mm.vram[0x2345] ^= 0x01
+        mm.reload_window()
+        hits[0] += 1
+        return n
+    setattr(m.engine, 'bitblt', bad)
+
+
 def vlog_lines(out: str, dl: list[str], what: str) -> None:
     """Every result line of stdout is a whole D:RES record (the name, the details and the verdict),
     apart from the timed lines (nothing is logged in timed code) and the SKIP lines (D:SKIP)."""
