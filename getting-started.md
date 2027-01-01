@@ -153,6 +153,50 @@ build.s3.trio64.sra7=off
 and build again (`SRA7=off` on the command line does the same for one build). If the glitches stay,
 the bit is not the cause: turn it back on and lower the memory clock instead.
 
+### PCI bus settings
+
+Two profile lines change how the card behaves on the PCI bus. Leave them out unless you have a reason: the
+defaults are right for a card that works. Try them if the machine locks up, or single pixels read back wrong,
+under Windows, and a lower memory clock helps but you do not want to give up the speed.
+
+| Profile line | Without the line | What it does |
+| --- | --- | --- |
+| `build.s3.trio64.pci.burst=0` | `1`, bursts on | In a read burst the card sends several pieces of data in a row for one request. `0` makes it send one at a time. Reading the screen may get slower; writing to it does not use read bursts |
+| `build.s3.trio64.pci.disconnect=1` | `0`, disconnects off | Lets the card end a transfer it is not ready for, so that the CPU tries again later. With `0` the card holds the PCI bus until it is ready |
+
+To turn read bursts off, add this line to the profile before `end=1`:
+
+```
+build.s3.trio64.pci.burst=0
+```
+
+and build the ROM again (`make profile-rom PROFILE=MYCARD.TXT`). There is no command line option for these two.
+
+- **Bursts off turn disconnects on.** The chip requires it, so `pci.burst=0` gives you `pci.disconnect=1` too,
+  even if the profile says `0`. The build prints an info line when it does this.
+- **You can have disconnects alone:** `pci.disconnect=1` without the other line leaves bursts on.
+- **Use the whole name.** A line with only `pci.burst=0` is ignored without a message. When a setting is not the
+  default, the build prints a line such as `PCI read bursts off, PCI disconnects on`; look for it.
+- **They work on the Trio64 and the Trio64V+,** in the 256-colour, 15/16-bit and 24/32-bit VESA modes, which
+  Windows uses. Text, the standard VGA modes and the 16-colour modes always run with the defaults.
+- **To check a running card,** start WRENCH or WRENCHR under Windows 98: the `CHIP: memory:` line of the log
+  says whether bursts and disconnects are on.
+
+These are for finding a fault, not a known cure. The Hercules Terminator 64 test board has bursts off in its
+profile while we look into a lock-up under Windows. Disconnects alone did not stop it. The registers behind the
+lines are in [bios.md](bios.md), "A ROM for one card".
+
+### LCD monitors
+
+`build.monitor.lcd=1` in the profile tunes the modes for LCD monitors. It is the default, and always on for now: you can
+write `build.monitor.lcd=0`, but it changes nothing yet, and the build prints an info line that says so.
+
+### Reserved: VBE 2.0 instead of the 8x14 font
+
+`build.vbe2_instead_of_font14=0` or `1` is reserved and not in use yet: it changes nothing in the ROM. It is meant for
+putting VBE 2.0 in the ROM in the space of the 8x14 font. The default is `0` for the Trio64 and the Trio64V+, and `1` for the
+Trio64V2, which has no ROM here yet.
+
 ### Find the highest memory clock
 
 S3MCLK, in the tools zip, tests the card's whole video memory at one clock after another and tells

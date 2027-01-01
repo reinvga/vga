@@ -52,6 +52,18 @@ Tests
       those modes with 1 and 2 MB, and MODE-137's in the others; an M over 31, a mode without
       its own M, a mode given twice and a Trio64V+ profile are refused. Needs NASM and
       build/fonts (make fonts): without them a SKIP
+  rom.image.pci_build
+      a --board profile's build.s3.trio64.pci.burst=0|1 and .disconnect=0|1, for both images: the PCI read bursts
+      (CR3A bit 7) and disconnects (CR66 bits 7 and 3) of the packed and direct colour modes, bursts on and
+      disconnects off after POST, in every other mode and after a 4F04h restore of one; no write
+      has CR66 bit 3 = 1 (REG-2) or CR3A bit 7 = 1 (T64-PCI-1) with CR66 bit 7 = 0; burst=0 turns the
+      disconnects on with an info line; no key and both defaults give the same image; another value is refused. Needs NASM and build/fonts
+      (make fonts): without them a SKIP
+  rom.image.reserved_keys_build
+      a --board profile's keys without an effect yet, build.monitor.lcd=0|1 (default 1) and
+      build.vbe2_instead_of_font14=0|1 (default 0): 0, 1 and no key give the same image, the value
+      that is not the default with an info line; another value is refused. Needs NASM and build/fonts (make
+      fonts): without them a SKIP
   rom.image.rom_kb_build
       a --board profile's build.rom.kb=32|64 (make bench-roms) is the file's size in KB: 64, and
       no key, the 32 KB image twice, 32 the same image once; --pad replaces the key;
@@ -549,6 +561,134 @@ def t_fifo_m_build(c: Ctx) -> str:
     finally:
         Machine.chip, Machine.vram, Machine.fast_page = saved
     return '3 modes take the M of the profile with 1 and 2 MB, the others MODE-137\'s; %d lines refused' % len(FIFO_M_REFUSED)
+
+
+# t_pci_build: (build.s3.trio64.pci.burst, .disconnect; None without the line), CR3A bit 7 and CR66 bits 7 and 3
+# in a packed or direct colour mode on a Trio64V+, and on a Trio64, where bit 3 is reserved
+PCI_BUILDS: tuple[tuple[int | None, int | None, int, int, int], ...] = (
+    (None, 1, 0x00, 0x88, 0x80), (0, None, 0x80, 0x88, 0x80), (0, 0, 0x80, 0x88, 0x80), (0, 1, 0x80, 0x88, 0x80))
+PCI_PACKED = (0x101, 0x111, 0x112, 0x114, 0x8114)
+PCI_VGA = ((0x0003, 0), (0x0012, 0), (0x0013, 0), (0x4F02, 0x102), (0x4F02, 0x108))
+
+
+def _pci_run(rom: bytes, what: str, cr3a: int, cr66: int) -> int:
+    """POST, mode sets and 4F04h restores on rom: CR3A bit 7 = cr3a and CR66 bits 7 and 3 = cr66 in the packed and
+    direct colour modes, all 0 elsewhere, whatever a driver left; the order rules of both registers hold at
+    each write. The number of states checked."""
+    m = Recorder(rom)
+    m.wlog = []
+    m.post()
+    crtc = m.r['crtc']
+    done = 0
+
+    def verify(name: str, packed: bool) -> None:
+        nonlocal done
+        now = {0x3A: start[0], 0x66: start[1]}
+        for w in m.wlog or []:
+            if w[0] == 'CR' and w[1] in now:
+                now[w[1]] = w[2]
+                check(now[0x66] & 0x80 or not now[0x66] & 0x08, '%s, %s: CR66 = %02Xh, bit 3 without bit 7 (REG-2)'
+                      % (what, name, now[0x66]))
+                check(now[0x66] & 0x80 or not now[0x3A] & 0x80, '%s, %s: CR3A = %02Xh with CR66 = %02Xh (T64-PCI-1)'
+                      % (what, name, now[0x3A], now[0x66]))
+        got, want = (crtc.get(0x3A, 0) & 0x80, crtc.get(0x66, 0) & 0x88), (cr3a, cr66) if packed else (0, 0)
+        check(got == want, '%s, %s: CR3A bit 7 = %02Xh, CR66 bits 7 and 3 = %02Xh, expected %02Xh, %02Xh'
+              % ((what, name) + got + want))
+        m.wlog = []
+        done += 1
+
+    start = (0, 0)
+    verify('POST', False)
+    for left in ((0x00, 0x00), (0x00, 0x80), (0x00, 0x88), (0x80, 0x88)):      # what a driver left
+        for ax, bx, packed in [(0x4F02, n, True) for n in PCI_PACKED] + [(a, b, False) for a, b in PCI_VGA]:
+            crtc[0x3A], crtc[0x66] = start = (crtc.get(0x3A, 0) & 0x7F | left[0], crtc.get(0x66, 0) & 0x77 | left[1] & cr66)
+            m.int10(ax, bx=bx)
+            verify('%04Xh %04Xh after CR3A bit 7 = %02Xh, CR66 = %02Xh' % ((ax, bx) + left), packed)
+    for saved, other, packed in ((0x114, 0x0003, True), (0x0003, 0x114, False)):
+        for n, mode in enumerate((saved, other)):
+            m.int10(0x4F02, bx=mode)
+            if n == 0:
+                m.int10(0x4F04, cx=0x0F, dx=1, es=0x3000, bx=0)
+        start = crtc.get(0x3A, 0), crtc.get(0x66, 0)
+        m.wlog = []
+        m.int10(0x4F04, cx=0x0F, dx=2, es=0x3000, bx=0)
+        verify('4F04h restore of %03Xh from %03Xh' % (saved, other), packed)
+    return done
+
+
+def t_pci_build(c: Ctx) -> str:
+    """A --board profile's build.s3.trio64.pci.burst=0|1 and build.s3.trio64.pci.disconnect=0|1 (default 1 and 0; owner,
+    1 January 2027): CR3A bit 7 = 1 disables the PCI read bursts and needs CR66 bit 7 = 1 first (T64-PCI-1); CR66 bit 7
+    = 1 enables the disconnects, on a Trio64V+ with bit 3, which hangs the chip without bit 7 (REG-2, VP-REG-2).
+    In the packed and direct colour modes alone, with both images on their own chip and the 765 image on a Trio64
+    too. Bursts off turn the disconnects on, and build.py says so in an info line. Without the keys, or with the defaults written out, the image is the same. Refused: another value."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+             '--sha', '00000000']
+    key = 'build.s3.trio64.pci.'
+
+    def image(tmp: str, chip: str, burst: int | None, disconnect: int | None) -> bytes:
+        lines = ['%s%s=%d' % (key, k, v) for k, v in (('burst', burst), ('disconnect', disconnect)) if v is not None]
+        r = _cr68_build(tmp, build, chip, '\n'.join(lines))
+        check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
+        check((b'PCI read bursts' in r.stdout) == ((burst, disconnect) not in ((None, None), (1, 0))),
+              '%s %s: build.py prints %r' % (chip, lines, r.stdout))
+        check((b'pci.disconnect=1 too' in r.stdout) == (burst == 0 and not disconnect),
+              '%s %s: the info line: build.py prints %r' % (chip, lines, r.stdout))
+        with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
+            return f.read()
+
+    saved = Machine.chip, Machine.cr2f
+    done = 0
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            for line in ('burst=2', 'burst=off', 'disconnect=', 'disconnect=on'):
+                r = _cr68_build(tmp, build, '765', key + line)
+                check(r.returncode != 0 and (key + line).encode() in r.stderr, '%s%s: not refused' % (key, line))
+            for chip, model in (('765', 'vplus'), ('764P', 'trio64')):
+                Machine.chip, Machine.cr2f = model, None
+                check(image(tmp, chip, None, None) == image(tmp, chip, 1, 0), '%s: the defaults change the image' % chip)
+                for burst, disconnect, cr3a, vplus, trio64 in PCI_BUILDS:
+                    rom = image(tmp, chip, burst, disconnect)
+                    what = '%s, burst %s, disconnect %s' % (chip, burst, disconnect)
+                    done += _pci_run(rom, what, cr3a, vplus if chip == '765' else trio64)
+                    if chip == '765':
+                        Machine.cr2f = chip_ids()[2] & ~0x40        # a Trio64 with this image
+                        done += _pci_run(rom, what + ', on a Trio64', cr3a, trio64)
+                        Machine.cr2f = None
+    finally:
+        Machine.chip, Machine.cr2f = saved
+    return '%d states of %d builds: CR3A bit 7 and CR66 bits 7 and 3 as the profile asks; 4 lines refused' % (
+        done, 2 * len(PCI_BUILDS))
+
+
+def t_reserved_keys_build(c: Ctx) -> str:
+    """A --board profile's keys that change nothing yet: build.monitor.lcd=0|1 (default 1, the modes tuned for LCD
+    monitors) and build.vbe2_instead_of_font14=0|1 (default 0, reserved). The image is the same with 0, 1 and no
+    key, and build.py says of the value that is not the default that it has no effect. Refused: another value."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+             '--sha', '00000000']
+    images = set()
+    with tempfile.TemporaryDirectory() as tmp:
+        for line, info in (('', False), ('build.monitor.lcd=1', False), ('build.monitor.lcd=0', True),
+                           ('build.vbe2_instead_of_font14=0', False), ('build.vbe2_instead_of_font14=1', True)):
+            r = _cr68_build(tmp, build, '765', line)
+            check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
+            check((b'no effect yet' in r.stdout) == info, '%r: build.py prints %r' % (line, r.stdout))
+            with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
+                images.add(f.read())
+        check(len(images) == 1, 'a key without an effect changes the image')
+        for line in ('build.monitor.lcd=2', 'build.vbe2_instead_of_font14=yes'):
+            r = _cr68_build(tmp, build, '765', line)
+            check(r.returncode != 0 and line.encode() in r.stderr, '%s: not refused' % line)
+    return 'the same image with 0, 1 and no key, for 2 keys; 2 lines refused'
 
 
 # t_rom_kb_build: (build.rom.kb or None, --pad or None, the file's size in KB expected)
@@ -1635,6 +1775,8 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.cr68_build', t_cr68_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.sra7_build', t_sra7_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.fifo_m_build', t_fifo_m_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.pci_build', t_pci_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.reserved_keys_build', t_reserved_keys_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.rom_kb_build', t_rom_kb_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),
     ('rom.image.listing', t_listing, 'rom emu cleanroom clean'),

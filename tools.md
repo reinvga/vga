@@ -869,7 +869,9 @@ results archive named by `source=` (a key PROFILER does not write; a reader skip
 (`bios=ours`) or, on the 775 boards, the card's own (`bios=vendor`); a value no run shows is
 `unknown`. `s3.trio64.cr68` is as read. Any profile builds with `make profile-rom
 PROFILE=<file>`. The keys PROFILER never writes are the build's: `build.mclk` (MHz),
-`build.overclock=1` above 60 MHz, `build.rom.kb=32` or `64`, the size of the board's ROM chip in KB and so of the
+`build.overclock=1` above 60 MHz, `build.monitor.lcd=0|1` (default 1, the modes tuned for LCD monitors; always on for now),
+`build.vbe2_instead_of_font14=0|1` (reserved, not in use yet; default 0, on the Trio64V2 1),
+`build.rom.kb=32` or `64`, the size of the board's ROM chip in KB and so of the
 file `make bench-roms` builds (64 without it, and in every bench profile; `make profile-rom` builds both sizes),
 `build.s3.trio64.mclk_skip=allow` for a clock from 55 to 57 MHz, which only
 the ECS VI-940's bench profile has (a project decision, [bios.md](bios.md)), and
@@ -880,7 +882,9 @@ hardware issue"; [bios.md](bios.md), "A ROM for one card"), and
 `build.s3.trio64.sra7=on|off`, SRA bit 7 on or off in place of the default (on, POST-20): off, a departure from POST-20, for a card with glitches above 55 MHz (no bench profile
 has it; [bios.md](bios.md), "A ROM for one card"), and `build.s3.trio64.fifo_m.<mode>h=M`, one line a mode
 (`build.s3.trio64.fifo_m.114h=3`), the display FIFO M of that VESA mode in place of the computed one (Trio64
-only; the VI-940's and VI-941B's profiles have it; same section).
+only; the VI-940's and VI-941B's profiles have it; same section), and
+`build.s3.trio64.pci.burst=0|1` (default 1) and `build.s3.trio64.pci.disconnect=0|1` (default 0, turned on by
+`pci.burst=0`), the PCI read bursts and disconnects in the packed and direct colour modes (the Hercules' bench profile has bursts off, disconnects on; same section).
 
 ### VGALOG
 
