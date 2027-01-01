@@ -227,14 +227,17 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
   its added chips moved, also with those chips out. In one session, 2-cycle EDO and the CPU alone: 500 passes at 45 MHz without the linear window
   clean, 500 at 51.01 MHz with it no lock-up, then at 45 MHz with it a lock-up in the first pass. So it needs reads through the linear window and the
   slower clock; why is not known. No ROM is built below 50 MHz ("Memory clock", above), and a slower clock is no cure for a lock-up.
-- **Not tested:** this default with the disconnects off has not run under Windows on either card yet.
+- **Under Windows 98** the Hercules with 1 MB ran all 200 rounds of WRENCHR with this default, bursts on and disconnects off (37 minutes, 51.01 MHz, 1 January
+  2027): no error, no lock-up, every repeated screen read the same. With 1-cycle EDO, 1 MB and the disconnects on it had locked up in round 4, and in round 143
+  with the bursts off. One run; the STB has not run it under Windows yet.
 - **What it does not cure:** wrong reads on the Hercules, right when repeated, so the memory holds the right data. Its two added chips gave none in
   the STB, so they are the Hercules board's own. There are two kinds:
   - One byte, read as FFh or with some bits 1 that should be 0: with 2-cycle EDO about two in three passes with 2 MB and one a pass with 1 MB, at
     51.01 MHz. None was seen at 45 MHz. Longer RAS and CAS times (CR68) did not help.
   - One to four bytes with bits wrong both ways, some dwords with the value of the one before: 11, only through the
     linear window and only after the card had been handled, at 45 MHz with 2-cycle EDO and at 51.01 MHz with 1-cycle.
-- **What it costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window. On the
+- **What it costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window. **A 1 MB card loses the most**, as its memory is
+  32 bits wide: on the Hercules with 1 MB, in 800x600 at 16 bits, WRENCH's GG3 took 25.3 ms and not 16.8, and GG5 0.58 ms and not 0.39, both about 50 % longer. With 2 MB on the
   Hercules the two drawing tests we compared, WRENCH's GG3 and GG5, took about 3 % and 7 % longer than with 1-cycle EDO and PCI read bursts off; on the STB, whose memory is 32 bits wide, a memory test took 16 %
   longer. Video playback and the modes that need the
   most bandwidth are not tested with it yet: look for streaks there. The tightest case is a 1 MB card in 1024x768 in 256 colours with a
