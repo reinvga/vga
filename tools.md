@@ -36,6 +36,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `MODEFUZZ.COM`: random, repeatable chains of BIOS mode sets, each checked;
 - `RUNTESTS.BAT`: runs `PROFILER /N` and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and
   CGASHOW /R under VGALOG, with VGAREGS snapshots, then DDCREAD, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
+- `MEMSOAK.BAT`: the long run of S3TESTS' video memory test under load, into `MEM.LOG` and `MEM.DBG`;
 - `WRENCH.EXE`: the GDI and DirectDraw test for Windows 98 SE (a Win32 program, C11, cross-compiled;
   runs only with our own ROM);
 - `ZIP.EXE`: Info-ZIP Zip 3.0 for DOS (the 32-bit `BIN/ZIP.EXE` of FreeDOS's ZIP package), which
@@ -259,7 +260,8 @@ Video memory under load (owner, 1 January 2027): `VRAM under load, CPU and engin
 - **The line** has the memory size, the mode, the passes over all memory and the time, and after errors their number and the
   first address. It stops at 64 errors. `no linear copy` means that every read was through A0000h. `/V` logs the first 16
   wrong dwords (`D:MSR`) and a summary by byte lane (`D:MSS`).
-- **A long run:** `S3TESTS /V /S /G vesafn /M 200 > S3TESTS.LOG`. A round is 12 passes. Use it after a change of memory
+- **A long run:** `MEMSOAK` for 200 rounds, `MEMSOAK n` for 1 to 9999 ([src/tools/memsoak.bat](src/tools/memsoak.bat)), in plain
+  DOS. It runs `S3TESTS /V /S /G vesafn /M n` into `MEM.LOG` and keeps the debug log as `MEM.DBG`. A round is 12 passes. Use it after a change of memory
   clock, memory type or RAS times.
 - **A PASS is no proof** that the card is free of the WRENCH fault: that one came a few times in millions of reads, and no card has
   failed this test yet. A card that locks up under this load locks up here too, and then RUNTESTS writes no archive;
