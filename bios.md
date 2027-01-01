@@ -167,7 +167,22 @@ says (3.5 or 4.5; VP-MEM-6), so a single memory access takes one MCLK less, or t
 without the key leave the bit 0 (POST-49, decision MM81EC-OBS). It is offered for a custom ROM (owner, 1 January 2027):
 check tRAS and tRC in the DRAM's data sheet at the clock you build. The build prints the times in ns, from the
 profile's `hardcode_cr68` or, with `bios=ours`, its `s3.trio64.cr68` (another BIOS may have written CR68); the sign-on shows `2.5` as the low time. At 51.01 MHz 2.5 MCLKs are
-49.0 ns, just too short for a 50 ns part.
+49.0 ns, just too short for a 50 ns part: add the key below.
+
+**The RAS precharge.** `build.s3.trio64.ras.short_precharge=1` (default 0, both images, no make option) has POST set
+CR58 bit 7: the precharge is 0.5 MCLK shorter and the RAS low time 0.5 MCLK longer, the cycle the same (MEM-2). The
+release images and a profile without the key keep the bit 0, as POST-13 and POST-18 ask; this key departs from them for
+a custom ROM (owner, 1 January 2027). Check tRP too. The sign-on then shows both times ending in `.0`. No mode set of
+ours writes the bit, but a display driver may write CR58: WRENCH's `CHIP: RAS:` line shows the times under Windows.
+
+With both keys and CR68 bits 3-2 = 11b, at 51.01 MHz (the Hercules, whose V53C16258H50 asks for tRAS 50, tRP 30 and tRC
+90 ns):
+
+| Keys | RAS low | Precharge | Cycle |
+| --- | --- | --- | --- |
+| none | 3.5 MCLKs, 68.6 ns | 2.5 MCLKs, 49.0 ns | 117.6 ns |
+| `short_low` | 2.5 MCLKs, 49.0 ns, too short | 2.5 MCLKs, 49.0 ns | 98.0 ns |
+| both | 3.0 MCLKs, 58.8 ns | 2.0 MCLKs, 39.2 ns | 98.0 ns |
 
 **The display FIFO M** (CR54 bits 7-3) is how many memory cycles the CPU and the graphics engine get
 before the display FIFO is filled again: too high and the picture streaks under load, lower and drawing
@@ -205,7 +220,7 @@ profile's `build.mclk`: work them out again when you change it.
 | ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
 | STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 51.01 MHz | As the Hercules, as a precaution: no palette error seen on it |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). PCI read bursts off and disconnects on (`pci.burst=0`, `pci.disconnect=1`), on trial against the lock-up in WRENCH |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). PCI read bursts off and disconnects on (`pci.burst=0`, `pci.disconnect=1`), on trial against the lock-up in WRENCH; shorter RAS times (`ras.short_low=1`, `ras.short_precharge=1`), on trial for speed |
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 

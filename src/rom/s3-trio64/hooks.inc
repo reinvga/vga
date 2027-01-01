@@ -27,6 +27,8 @@
 ;                    0 needs it 1 (T64-PCI-1), and build.py turns it on then. 0: no mode set writes the bits
 ;   RAS_SHORT_LOW    POST sets MM81EC bit 15, the DRAM's RAS low time 2.5 MCLKs (VP-MEM-6), default 0
 ;                    (POST-49, decision MM81EC-OBS); needs HAS_STREAMS (post_streams)
+;   RAS_SHORT_PRECHARGE  POST sets CR58 bit 7, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5
+;                    longer (MEM-2), default 0 (POST-13, POST-18; post_linear)
 
 CAPABILITY HAS_DDC_SERIAL
 CAPABILITY HAS_3C3_WAKE
@@ -53,6 +55,9 @@ VALUE VGA_CR54
 %endif
 %ifndef RAS_SHORT_LOW
 %define RAS_SHORT_LOW    0
+%endif
+%ifndef RAS_SHORT_PRECHARGE
+%define RAS_SHORT_PRECHARGE 0
 %endif
 %if RAS_SHORT_LOW && HAS_STREAMS == 0
 %error "RAS_SHORT_LOW 1 needs HAS_STREAMS 1 (MM81EC, VP-MEM-6)"

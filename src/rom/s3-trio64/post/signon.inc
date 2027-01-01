@@ -177,7 +177,9 @@ signon_mclk:
 ; does it (BOARD_CR68, post_linear; the ECS VI-941B's bench image, 0000), so the line shows the
 ; board's timing whichever set it; the chip images never write CR68
 ; (the strapping stands); on the Trio64V+ also because POST leaves MM81EC bits 15-16 = 0 (VP-MEM-6). A
-; build with RAS_SHORT_LOW 1 sets bit 15 there (post_streams), and l is 2.5 whatever CR68 bit 2 is. A project choice (owner, 14 December 2026): a board whose
+; build with RAS_SHORT_LOW 1 sets bit 15 there (post_streams), and l is 2.5 whatever CR68 bit 2 is;
+; one with RAS_SHORT_PRECHARGE 1 sets CR58 bit 7 (post_linear), which makes p 0.5 less and l 0.5 more
+; (MEM-2), so both end in ".0". A project choice (owner, 14 December 2026): a board whose
 ; strapping pins float shows it on every boot (the ECS VI-941B).
 signon_timing:
         mov si, s_ras
@@ -207,6 +209,9 @@ signon_timing:
         jnz .low
         mov al, '2'             ; MM81EC bit 15 = 1: 2.5 (VP-MEM-6)
 .low:
+%endif
+%if RAS_SHORT_PRECHARGE
+        inc ax                  ; CR58 bit 7 = 1: 0.5 more, '4' (4.0), '5' (5.0) or '3' (3.0)
 %endif
         call putc
         mov si, s_cas
@@ -242,8 +247,13 @@ s_fpm:        db " FPM", 0
 s_at:         db " at ", 0
 s_mhz:        db "MHz", 0
 s_ras:        db ", RAS ", 0
+%if RAS_SHORT_PRECHARGE
+s_half_plus:  db ".0+", 0         ; 3.5 or 2.5 less 0.5: the same digit before the point
+s_cas:        db ".0 CAS +", 0
+%else
 s_half_plus:  db ".5+", 0
 s_cas:        db ".5 CAS +", 0
+%endif
 s_crlf:       db 0x0D, 0x0A, 0
 s_stretch:    dw s_st65, s_st5, s_st35, s_st0     ; CR68 bits 1-0
 s_st65:       db "6.5ns", 0
