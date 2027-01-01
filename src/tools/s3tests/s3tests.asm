@@ -80,12 +80,12 @@
 ;   Trio64 maximum).
 ;
 ; Usage
-;   S3TESTS [/Q] [/V] [/S] [/M n] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
+;   S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 ;   /H (or /?) prints the parameters and the monitor note.
 ;   /S  silent: no start notice and monitor warning on stderr, no key press (for batch runs).
 ;   /Q  skip the two VRAM tests (VRAM all banks, VRAM under load).
-;   /M n  the length of VRAM under load (vramload.inc): n rounds, 1 to 9999, with no time limit; Esc ends
-;       it. Without /M: 5 rounds, or 8 seconds if that is shorter.
+;       VRAM under load (vramload.inc) runs 5 rounds, or 8 seconds if that is shorter, and reads only through
+;       A0000h; MEMSOAK.COM is its long run, with the reads that can lock up a card.
 ;   /V  debug log in S3TESTS.DBG (records: src/tools/common/vdebug.inc).
 ;       /V also runs the DDC wiring probe on a Trio32, Trio64 or Trio64V+ (ddcprobe: D:DDC and
 ;       D:DDCGOP records, nothing on stdout; issue #282, from cleanroom export 94d83ea).
@@ -160,13 +160,10 @@ tool_done:
         jmp restore_locks
 
 ; tool_opt: /O CR31+04 (toolbox.inc tk_main passes every letter it does not know): a register
-; override after every VESA and S3 mode set (ovparse, ovi10). /M n: the rounds and the parts of VRAM under load (msparse,
-; vramload.inc). Other letters are ignored.
+; override after every VESA and S3 mode set (regover.inc). Other letters are ignored.
 tool_opt:
         cmp al,'O'
         je ovparse
-        cmp al,'M'
-        je msparse
         clc
         ret
 mset_hook:
@@ -397,376 +394,6 @@ ddcprobe:
 .g1m    db 0
 .g10m   db 0
 
-; ---------------- /O register overrides ----------------
-; /O applies register values after every VESA and S3 mode set of the run, for bench runs that look
-; at a register the BIOS sets (CR31 bit 2 in the packed and direct colour modes; SR15 bit 7 with
-; linear addressing). Ported from VALIDATE of cleanroom export 94d83ea (issue #282); here because it
-; writes S3 registers, which VALIDATE does not touch (issue #253). It is a bench switch, not a test:
-; S3TESTS judges what it reads with the override in place, so a register test of an overridden
-; register reports the override, and the mode 03 line at the end may show an extended register that
-; the BIOS's mode 03 set leaves as the override left it.
-; Without /O nothing here runs and INT 10h is not hooked by it.
-
-; ovparse - one /O token at SI (after the O, spaces skipped): SR, CR, GR or AR, a 1-2 digit hex index,
-; then '=' (write the value), '+' (set the value's bits in what the register holds) or '-' (clear
-; them), a 1-2 digit hex value, and a space, a tab, '/' or the end of the line. No '|' or '&': DOS's
-; COMMAND.COM takes '|' as a pipe. ARxx takes '=' only (reading AR00-0F needs the palette address
-; source bit clear, which blanks the screen). Up to 8 tokens, applied in the order given; [ovtab]
-; holds kind letter, index, operation and value per token.
-; In: SI. Out: SI on the delimiter, CF on a bad token or a ninth one. Keeps the other registers.
-ovparse:
-        push ax
-        push bx
-        push cx
-        push dx
-        push di
-.sp:    cmp byte [si],' '
-        je .sp1
-        cmp byte [si],9
-        jne .k
-.sp1:   inc si
-        jmp .sp
-.k:     lodsb                           ; the kind letter
-        and al,0xDF
-        cmp al,'S'
-        je .k1
-        cmp al,'C'
-        je .k1
-        cmp al,'G'
-        je .k1
-        cmp al,'A'
-        jne .bad
-.k1:    mov bl,al
-        lodsb                           ; 'R'
-        and al,0xDF
-        cmp al,'R'
-        jne .bad
-        call ovhex
-        jc .bad
-        mov bh,al                       ; the index
-        lodsb                           ; the operation
-        cmp al,'='
-        je .o
-        cmp bl,'A'
-        je .bad
-        cmp al,'+'
-        je .o
-        cmp al,'-'
-        jne .bad
-.o:     mov cl,al
-        call ovhex
-        jc .bad
-        mov ch,al                       ; the value
-        mov al,[si]                     ; a delimiter must follow
-        cmp al,' '
-        je .st
-        cmp al,9
-        je .st
-        cmp al,'/'
-        je .st
-        cmp al,13
-        jne .bad
-.st:    movzx di,byte [ovcnt]
-        cmp di,8
-        jae .bad
-        inc byte [ovcnt]
-        shl di,2
-        mov [ovtab+di],bl
-        mov [ovtab+di+1],bh
-        mov [ovtab+di+2],cl
-        mov [ovtab+di+3],ch
-        clc
-        jmp .r
-.bad:   stc
-.r:     pop di
-        pop dx
-        pop cx
-        pop bx
-        pop ax
-        ret
-
-; ovhex - 1-2 hex digits at SI -> AL, SI on the byte after them. CF when there is no digit.
-; Uses DX; keeps the other registers.
-ovhex:  xor dx,dx                       ; DL the value so far, DH the digits seen
-.h:     lodsb
-        cmp al,'0'
-        jb .e
-        cmp al,'9'
-        jbe .d
-        and al,0xDF
-        cmp al,'A'
-        jb .e
-        cmp al,'F'
-        ja .e
-        sub al,'A'-10
-        jmp .n
-.d:     sub al,'0'
-.n:     shl dl,4
-        or dl,al
-        inc dh
-        cmp dh,2
-        jb .h
-        mov al,dl
-        clc
-        ret
-.e:     dec si                          ; the byte that ended the number
-        or dh,dh
-        jz .bad
-        mov al,dl
-        clc
-        ret
-.bad:   stc
-        ret
-
-; ovprint - /O: one line in the log naming the overrides, before the first test:
-; "Register overrides after every VESA and S3 mode set (/O): CR31+04 SR15+80". Keeps all registers.
-ovprint:
-        cmp byte [ovcnt],0
-        je .x
-        pusha
-        PS 'Register overrides after every VESA and S3 mode set (/O):'
-        xor bx,bx
-        movzx cx,byte [ovcnt]
-.l:     mov al,' '
-        call putc
-        mov al,[ovtab+bx]
-        call putc
-        mov al,'R'
-        call putc
-        mov al,[ovtab+bx+1]
-        call phex2
-        mov al,[ovtab+bx+2]
-        call putc
-        mov al,[ovtab+bx+3]
-        call phex2
-        add bx,4
-        loop .l
-        PS 13,10
-        popa
-.x:     ret
-
-; ovhook / ovunhook - /O: hook INT 10h with ovi10, and put the vector back. ovhook runs in tool_run,
-; after vinit, so ovi10 sits on top of /V's hook; ovunhook runs in tool_done, before vdone, and puts
-; /V's hook (or the BIOS's vector) back, so vdone finds the vector it set.
-; Both do nothing without /O. Keep all registers.
-ovhook: cmp byte [ovcnt],0
-        je .x
-        pusha
-        push es
-        mov ax,0x3510
-        int 0x21
-        mov [ovold10],bx
-        mov [ovold10+2],es
-        mov dx,ovi10
-        mov ax,0x2510
-        int 0x21
-        mov byte [ovhooked],1
-        pop es
-        popa
-.x:     ret
-
-ovunhook:
-        cmp byte [ovhooked],1
-        jne .x
-        pusha
-        push ds
-        lds dx,[ovold10]
-        mov ax,0x2510
-        int 0x21
-        pop ds
-        mov byte [ovhooked],0
-        popa
-.x:     ret
-
-; ovi10 - /O: the INT 10h hook. Every call goes to the BIOS. After a VESA mode set (AX = 4F02h with
-; BX bits 8-0 at least 100h, and AX = 004Fh back) or an S3 extended mode set (AH = 00h with AL bits 6-0
-; above 13h) it applies the overrides (ovapply). The standard modes 00h-13h are never overridden.
-; A mode set the BIOS makes through INT 10h inside another one (a 4F02h that calls its own AH=00h)
-; is not overridden: [ovdepth] counts the mode sets under way, and only the outermost one applies
-; the overrides, once the BIOS has finished all of its work.
-; The caller gets the BIOS's registers and flags, with its own IF.
-ovi10:  cmp ax,0x4F02
-        je .v
-        or ah,ah
-        jnz .ch
-        push ax
-        and al,0x7F
-        cmp al,0x13
-        pop ax
-        ja .go
-.ch:    jmp far [cs:ovold10]
-.v:     push bx
-        and bx,0x01FF
-        cmp bx,0x0100
-        pop bx
-        jb .ch
-.go:    push ax                         ; the function, to judge the result
-        inc byte [cs:ovdepth]
-        pushf                           ; the BIOS's IRET frame, with the caller's IF as a real INT leaves
-        push bp                         ; it (issue #595): [bp+2] its flags, +4 function, +6 IP, +8 CS,
-        mov bp,sp                       ; +10 caller's flags
-        push ax
-        mov ax,[bp+10]
-        and ax,0x0200
-        or [bp+2],ax
-        pop ax
-        pop bp
-        call far [cs:ovold10]           ; entered with interrupts off
-        cli                             ; and off again for ovapply
-        push bp
-        mov bp,sp                       ; [bp+2] function, [bp+4] IP, [bp+6] CS, [bp+8] caller's flags
-        pushf                           ; [bp-2]: the BIOS's flags
-        dec byte [cs:ovdepth]
-        jnz .na                         ; inside another mode set: that one applies them
-        cmp word [bp+2],0x4F02
-        jne .ap
-        cmp ax,0x004F
-        jne .na
-.ap:    call ovapply
-.na:    push ax
-        mov ax,[bp-2]                   ; the BIOS's flags with the caller's IF
-        and ax,0xFDFF
-        test byte [bp+9],0x02
-        jz .ni
-        or ah,0x02
-.ni:    mov [bp+8],ax
-        pop ax
-        add sp,2
-        pop bp
-        add sp,2
-        iret
-
-; ovapply - the overrides of [ovtab] on the current mode, in the order given. SR08 = 06h and CR38 =
-; 48h, CR39 = A5h unlock the extended registers for the writes; the locks and the 3C4h, 3CEh and CRTC
-; index registers are put back as found. The CRTC is at 3D4h or 3B4h by MISC bit 0. '=' writes the
-; value; '+' and '-' read the register, set or clear the value's bits and write it back. ARxx is
-; written through the 3C0h flip-flop (reset by an input status read, index bit 5 set so the screen
-; stays on); the flip-flop is left at the index. The writes are made with the screen off, 3 lines after
-; SR01 bit 5 = 1 (scr_off), as CR54 and CR60 need (MODE-138) and a mode set's clock writes have it; bit 5
-; ends as the mode set left it, or as an override of SR01 gives it (issue #590). Uses only CS: data (it
-; runs inside INT 10h).
-; In: nothing. Out: nothing. Keeps all registers and the flags.
-OV_SR01 equ 'S'|0x0100                  ; an ovtab entry's first word for SR01
-ovapply:
-        pushf
-        pusha
-        mov dx,0x3CC
-        in al,dx
-        mov dx,0x3B4
-        test al,1
-        jz .m
-        mov dx,0x3D4
-.m:     mov [cs:ov_crt],dx
-        in al,dx
-        mov [cs:ov_cri],al
-        mov dx,0x3C4
-        in al,dx
-        mov [cs:ov_sri],al
-        mov dx,0x3CE
-        in al,dx
-        mov [cs:ov_gri],al
-        mov dx,0x3C4
-        mov al,8
-        out dx,al
-        inc dx
-        in al,dx
-        mov [cs:ov_sr08],al
-        mov al,6
-        out dx,al                       ; unlock the extended SRs
-        mov dx,[cs:ov_crt]
-        mov al,0x38
-        out dx,al
-        inc dx
-        in al,dx
-        mov [cs:ov_cr38],al
-        mov al,0x48
-        out dx,al
-        dec dx
-        mov al,0x39
-        out dx,al
-        inc dx
-        in al,dx
-        mov [cs:ov_cr39],al
-        mov al,0xA5
-        out dx,al                       ; unlock the extended CRs
-        call scr_off                    ; an override may be a clock, CR54 or CR60 (scroff.inc, issue #590)
-        mov [cs:ov_scr],ah
-        xor bx,bx
-        movzx cx,byte [cs:ovcnt]
-.l:     mov al,[cs:ovtab+bx]
-        cmp al,'A'
-        je .ar
-        mov dx,0x3C4
-        cmp al,'S'
-        je .w
-        mov dx,0x3CE
-        cmp al,'G'
-        je .w
-        mov dx,[cs:ov_crt]
-.w:     mov al,[cs:ovtab+bx+1]
-        out dx,al
-        inc dx
-        in al,dx
-        cmp word [cs:ovtab+bx],OV_SR01
-        jne .v
-        and al,0xDF                     ; bit 5 as the mode or an override left it, not ours
-        or al,[cs:ov_scr]
-.v:     mov ah,[cs:ovtab+bx+2]
-        cmp ah,'='
-        jne .w1
-        mov al,[cs:ovtab+bx+3]
-        jmp .w3
-.w1:    cmp ah,'+'
-        jne .w2
-        or al,[cs:ovtab+bx+3]
-        jmp .w3
-.w2:    mov ah,[cs:ovtab+bx+3]
-        not ah
-        and al,ah
-.w3:    cmp word [cs:ovtab+bx],OV_SR01
-        jne .o
-        mov ah,al
-        and ah,0x20
-        mov [cs:ov_scr],ah              ; the override's bit 5: from the last write on
-        or al,0x20
-.o:     out dx,al
-        jmp .n
-.ar:    mov dx,[cs:ov_crt]
-        add dx,6                        ; 3DAh or 3BAh: the flip-flop to the index
-        in al,dx
-        mov dx,0x3C0
-        mov al,[cs:ovtab+bx+1]
-        or al,0x20
-        out dx,al
-        mov al,[cs:ovtab+bx+3]
-        out dx,al
-.n:     add bx,4
-        dec cx
-        jnz .l
-        mov ah,[cs:ov_scr]              ; the screen on again, or as an SR01 override has it
-        call scr_on
-        mov dx,[cs:ov_crt]              ; the locks and the indexes back
-        mov al,0x39
-        mov ah,[cs:ov_cr39]
-        out dx,ax
-        mov al,0x38
-        mov ah,[cs:ov_cr38]
-        out dx,ax
-        mov al,[cs:ov_cri]
-        out dx,al
-        mov dx,0x3C4
-        mov al,8
-        mov ah,[cs:ov_sr08]
-        out dx,ax
-        mov al,[cs:ov_sri]
-        out dx,al
-        mov dx,0x3CE
-        mov al,[cs:ov_gri]
-        out dx,al
-        popa
-        popf
-        ret
-
 ; Phase 1: the POST and core tests.
 phase1: test byte [groups],G_POST
         jz .core
@@ -817,50 +444,6 @@ compat_run:
         call s3_vga_pass
 .clean:
         call cleanup
-        ret
-
-; Unlock the S3 extended registers: SR08 = 06h, CR38 = 48h, CR39 = A5h (T64-REG-1: T32/64 data
-; book 11.2, SR8, CR38, CR39). While SR08 holds no key a write to SR09 and above is dropped (REG-5).
-unlock: push ax
-        push dx
-        mov dx,0x3C4
-        mov ax,0x0608
-        out dx,ax
-        mov dx,0x3D4
-        mov ax,0x4838
-        out dx,ax
-        mov ax,0xA539
-        out dx,ax
-        pop dx
-        pop ax
-        ret
-
-; Read CRTC register AL into AH (port 3D4h/3D5h).
-rdcr:   push dx
-        mov dx,0x3D4
-        out dx,al
-        inc dx
-        in al,dx
-        mov ah,al
-        pop dx
-        ret
-
-; Read sequencer register AL into AH (port 3C4h/3C5h).
-rdsr:   push dx
-        mov dx,0x3C4
-        out dx,al
-        inc dx
-        in al,dx
-        mov ah,al
-        pop dx
-        ret
-
-; setm: 4F02h with BX = the mode, then the S3 registers unlocked. Out: AX = 4F02h's status.
-setm:   mov ax,0x4F02
-        int 0x10
-        push ax
-        call unlock
-        pop ax
         ret
 
 ; ---------------- chip identification (INFO) ----------------
@@ -1206,15 +789,6 @@ EF_RW    equ 2048                       ; the row fill: pixels wide (one engine 
 EF_RH    equ 32                         ;   and lines high
 EF_RDEN  equ (1193182*EF_RW*EF_RH+5000)/10000 ; EF_DEN of the row run
 EF_BOUND equ 0x8000                     ; PIT counts a run may take (27 ms)
-ENG_CUR_Y   equ 0x82E8                  ; T32/64 section 18
-ENG_CUR_X   equ 0x86E8
-ENG_MAJ     equ 0x96E8
-ENG_CMD     equ 0x9AE8                  ; written: CMD; read: GP_STAT
-ENG_FCOLOR  equ 0xA6E8
-ENG_WMASK   equ 0xAAE8
-ENG_FMIX    equ 0xBAE8
-ENG_MULTI   equ 0xBEE8
-ENG_ADVFN   equ 0x4AE8
 
 t_efill:
         VS 'D:TEST engine fill'
@@ -1916,37 +1490,6 @@ pllcalc:
         pop edx
         pop ecx
         pop ebx
-        ret
-
-; The S3 lock registers as the card had them before the run (SR08, CR38, CR39): the tests unlock
-; them, and restore_locks writes them back at the end so the card is left locked as it was. Putting
-; them back as found is the project contract CONV-8, not a data-book rule; writing the old value
-; relocks, as any value without the key does (T64-REG-1).
-save_locks:
-        RS 0x08
-        mov [olock],al
-        RC 0x38
-        mov [olock+1],al
-        RC 0x39
-        mov [olock+2],al
-        ret
-
-restore_locks:                          ; CR39, CR38, then SR08 (T64-REG-1)
-        push ax
-        push dx
-        call crtcport
-        mov al,0x39
-        mov ah,[olock+2]
-        out dx,ax
-        mov al,0x38
-        mov ah,[olock+1]
-        out dx,ax
-        mov dx,0x3C4
-        mov al,0x08
-        mov ah,[olock]
-        out dx,ax
-        pop dx
-        pop ax
         ret
 
 ; ---------------- planar scroll in the S3 mode 6Ah ----------------
@@ -5880,26 +5423,9 @@ vram_test:
 .ok:    call tend
         ret
 
-; vrlane: count the wrong bits ECX of the dword at address DI for vrsum. Keeps every register.
-vrlane: pushad
-        mov bx,di
-        and bx,4                        ; address bit 2: the lower or upper dword
-        or [vrx+bx],ecx
-        shl bx,2                        ; lane counters 0-3 or 4-7
-        mov dx,4
-.lc:    test cl,cl
-        jz .ln
-        inc dword [vrl+bx]
-.ln:    add bx,4
-        shr ecx,8
-        dec dx
-        jnz .lc
-        popad
-        ret
-
 ; /V: D:VRS, the VRAM test's summary of one pattern: its errors, the OR of the wrong bits of the
 ; upper:lower dword (address bit 2) and the errors per byte lane (address mod 8, decimal). Then the
-; sums start again for the next pattern (vrclr). vrsums: the wrong bits and lanes alone (vramload.inc too).
+; sums start again for the next pattern (vrsums, vramload.inc).
 
 vrsum:  pushad
         VS 'D:VRS pat='
@@ -5910,42 +5436,36 @@ vrsum:  pushad
         sub eax,[vre0]
         call vdec
         popad
-vrsums: pushad
-        VS ' or='
-        mov eax,[vrx+4]
-        call vhex8
-        VS ':'
-        mov eax,[vrx]
-        call vhex8
-        VS ' lanes='
-        xor si,si
-.l:     or si,si
-        jz .c
-        call vsp
-.c:     mov eax,[vrl+si]
-        call vdec
-        add si,4
-        cmp si,32
-        jb .l
-        call vnl
-        popad
-vrclr:  push eax                        ; the sums to 0, the next pattern's errors start at [vrerr]
-        push di
-        push cx
-        push es
-        push ds
-        pop es
-        mov eax,[vrerr]
-        mov [vre0],eax
-        xor eax,eax
-        mov di,vrx
-        mov cx,2+8
-        rep stosd
-        pop es
-        pop cx
-        pop di
-        pop eax
-        ret
+        jmp vrsums
+
+; The parts of 'VRAM under load' (vramload.inc) that are S3TESTS's own: mspattern, its steps for one pattern; msgoon,
+; whether it goes on after one; msnote, nothing to add to its line. Every read is through A0000h here. The reads through
+; the linear window, which can lock up a Trio64V+ with 1-cycle EDO, are MEMSOAK.COM's (owner, 1 January 2027).
+MS_ROUNDS equ 5
+MS_MAXERR equ 64
+MS_TICKS  equ 146                       ; 8 s of the 18.2 Hz BIOS tick
+mspattern:
+        call msbuild
+        MSTEP 'W'
+        call mswrite
+        call mstext
+        jc .f
+        MSTEP 'R'
+        call msread
+        jc .r
+        call msblt
+        jc .f
+        call mstext
+        jc .f
+        MSTEP 'R'
+        jmp msread
+.f:     mov byte [msfail],1
+.r:     ret
+
+msgoon: call mselaps                    ; CF = 1: the time is up
+        cmp eax,MS_TICKS
+        cmc
+msnote: ret
 
 %include "toolbox.inc"
 %include "scroff.inc"
@@ -5955,6 +5475,8 @@ vrclr:  push eax                        ; the sums to 0, the next pattern's erro
 %include "streams.inc"
 %include "vtshared.inc"
 %include "vgaref.inc"
+%include "s3regs.inc"
+%include "regover.inc"
 %include "vramload.inc"
 
 ; ---- data ----
@@ -5990,11 +5512,9 @@ s_start db 'S3TESTS ',VERSION,': the test takes about 1 minute. The screen will 
         db 'Press any key to continue, Esc to cancel.',13,10
 s_start_len equ $-s_start
 s_help  db 'S3TESTS ',VERSION,' - S3 Trio64-family video BIOS tests against the chip data books',13,10
-        db '  S3TESTS [/Q] [/V] [/S] [/M n] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG',13,10
+        db '  S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG',13,10
         db '  /Q                  skip the two video memory tests',13,10
-        db '  /M n                the memory test under load: n rounds (1 to 9999) and no',13,10
-        db '                      time limit, Esc ends it; without /M at most 8 seconds.',13,10
-        db '                      A long test alone: S3TESTS /S /G vesafn /M 200',13,10
+        db '                      (MEMSOAK.COM is the long memory test)',13,10
         db '  /S                  silent: no start notice and monitor warning, no key press',13,10
         db '  /V                  debug log in S3TESTS.DBG (BIOS calls, registers, timing)',13,10
         db '  /G tag[,tag...]     run only these test groups (default all): post core vgamodes',13,10
@@ -6069,7 +5589,6 @@ ppbanks dw 0                            ; the planar bank count (window pages pe
 ppmask  db 0                            ; the CR6A bank field mask (5 bits up to 2 MB, 6 with 4 MB)
 ppcr    dd 0                            ; planar pages: banks with CR6A not bank*4
 novesa  db 0                            ; 1: setup's 4F00 failed, no VESA BIOS
-olock   db 0,0,0                        ; SR08, CR38, CR39 at start (save_locks)
 mi      dw 0
 im      db 0
 imgot   db 0                            ; svga_one: the number AH=0Fh returned
@@ -6154,12 +5673,8 @@ vco     dd 0
 fout    dd 0
 dclk    dd 0
 winfn   dd 0
-vrerr    dd 0
 vfirst  dd 0
 vpat    dd 0
-vre0    dd 0                            ; /V: [vrerr] at the start of this pattern
-vrx     dd 0,0                          ; /V: OR of the wrong bits, lower and upper dword
-vrl     times 8 dd 0                    ; /V: errors per byte lane (address mod 8)
 subrom    dd 0
 subcr     dd 0
 subpci    dd 0
@@ -6205,19 +5720,5 @@ crsnap  times 2*STDCRN db 0               ; vbestd: stdcr before, then after
 vbeinfo times 768 db 0
 mlist   times 256 db 0
 s_vname db 'S3TESTS.DBG',0
-ovcnt   db 0                            ; /O: the number of overrides
-ovhooked db 0                           ; /O: ovi10 is on INT 10h
-ovdepth db 0                            ; /O: mode sets under way in ovi10 (only the outermost applies)
-ovtab   times 8*4 db 0                  ; /O: kind letter, index, '=' '+' or '-', value
-ov_crt  dw 0                            ; ovapply: the CRTC index port, 3D4h or 3B4h
-ov_cri  db 0                            ; ovapply: the indexes and locks as found
-ov_sri  db 0
-ov_scr  db 0                            ;   SR01 bit 5
-ov_gri  db 0
-ov_sr08 db 0
-ov_cr38 db 0
-ov_cr39 db 0
-align 4
-ovold10 dd 0                            ; /O: the INT 10h vector ovhook found
 
 obuf:   ; the output buffer: last, so it can grow to the top of the segment

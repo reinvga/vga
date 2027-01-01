@@ -1,6 +1,6 @@
-; vramload.inc - S3TESTS: 'VRAM under load', the video memory test that works as a desktop does
+; vramload.inc - 'VRAM under load', the video memory test that works as a desktop does (S3TESTS and MEMSOAK)
 ;
-; The VRAM test (vram_test) writes and reads one dword at a time in 640x480x8 with the engine idle. The
+; S3TESTS's VRAM test (vram_test) writes and reads one dword at a time in 640x480x8 with the engine idle. The
 ; cards that read wrong in WRENCH under Windows 98 (1-cycle EDO above 50 MHz, issue #627) passed it: there the wrong
 ; dwords came in block reads of the screen at 16 bits a pixel, after the graphics engine had drawn text, and a
 ; second read was right. This test makes that load in DOS:
@@ -9,130 +9,59 @@
 ;   - six patterns of two colours (msptab): every data line changes from one 16-bit pixel, dword or 64-bit
 ;     word to the next, or at random;
 ;   - for each pattern two passes over all memory, each a block write, engine text, and a block read:
-;       1  the CPU writes every 64 KB bank with REP MOVSD; the read is through the window at A0000h
-;       2  the engine fills half the memory with MS_DIRT and copies the other half over it (BitBLT);
-;          the read is through the linear window, as a Windows driver reads the screen, by INT 15h AH=87h
+;       1  the CPU writes every 64 KB bank with REP MOVSD
+;       2  the engine fills half the memory with MS_DIRT and copies the other half over it (BitBLT)
 ;     the text is a strip of 16 lines, filled with MS_DIRT and then drawn from CPU data by colour
 ;     expansion (T32/64 13.3.3.5), at another place in each pass.
 ; The engine's lines are 2048 bytes (CR50), and the pattern repeats every 16 lines = 32 KB. So a copy by
 ; whole blocks, and text with the pattern's own bits, leave every 32 KB block equal to the pattern: one
 ; buffer is the expected data for everything.
-; MS_ROUNDS rounds of the six patterns, or until MS_TICKS have passed (so RUNTESTS stays short); with /M n
-; n rounds and no time limit, for a long run on the bench, which Esc ends. It stops early at MS_MAXERR errors.
 ;
-; A dword that differs is read once more the same way: right now = a wrong read (the memory holds the right
-; data), still wrong = a wrong write (or a read that fails each time).
+; The tool that includes it gives what differs:
+;   MS_ROUNDS  the rounds of the six patterns ([msrounds] holds them)
+;   MS_MAXERR  the errors that stop the test
+;   mspattern  the steps for pattern [mspat]; CF = 1 stops the test ([msfail] = 1 when the engine hangs)
+;   msgoon     after each pattern: CF = 1 stops the test (a time limit, a key)
+;   msnote     prints what the line is to say of the run
+; S3TESTS reads through the window at A0000h alone, and RUNTESTS runs it. MEMSOAK also reads through the linear window, as
+; a Windows driver does: with 1-cycle EDO that locks up the Trio64V+ cards (1 January 2027). It points [msgetb] and
+; [msget1], the reads of a block and of one dword, at its own.
+;
+; A dword that differs is read once more the same way: right now = a wrong read (the
+; memory holds the right data), still wrong = a wrong write (or a read that fails each time).
 ;   fail 1  wrong writes      fail 2  wrong reads      fail 4  the engine did not finish in 1 s
-; The line gives the memory size, the mode, the passes, and with errors their number and the first address.
-; 'no linear copy': no BAR0 or INT 15h AH=87h refused, so every read was through A0000h. SKIP: no VESA BIOS, a chip
-; without the Trio64's engine, less than 64 KB + 2 KB of DOS memory free above the tool's own, mode refused.
-; /V: D:MSP before each step, in the file before the step starts, so that the log of a card that locks up ends at
-; the step that did it (the STB, 1 January 2027); D:MSR for the first 16 errors, D:MSS a summary (vdebug.inc). The banks go through CR6A and not 4F05h, so
-; that a resident VGALOG or /V does not log a thousand calls.
+; The line gives the memory size, the mode, the passes, the time, and with errors their number and the first address.
+; SKIP: no VESA BIOS, a chip without the Trio64's engine, less than 64 KB + 2 KB of DOS memory free above the tool's
+; own, mode refused.
+; /V: D:MSP before each step, in the file before the step starts, so that the log of a card that locks up ends
+; near the step that did it (msstep); D:MSR for the first 16 errors, D:MSS a summary (vdebug.inc). The banks go through CR6A and not
+; 4F05h, so that a resident VGALOG or /V does not log a thousand calls.
+; Needs toolbox.inc, vdebug.inc, chip.inc and s3regs.inc; [banks] = the memory in 64 KB (4F00h), 0 without a VESA BIOS.
 
-MS_ROUNDS equ 5
-MS_TICKS  equ 146                       ; 8 s of the 18.2 Hz BIOS tick
-MS_MAXERR equ 64
 MS_BLOCK  equ 0x8000                    ; bytes of a block: 16 engine lines of 2048 bytes
 MS_MONO   equ MS_BLOCK/2/8              ; its pixels as one bit each
 MS_DIRT   equ 0x5A3C                    ; the colour under the text and the copy: in no pattern
 MS_SEG    equ 0x5000                    ; the buffers: above the /V buffer (cs+4000h at most, 64 KB)
-ENG_DESTY   equ 0x8AE8                  ; T32/64 section 18, as the ports of t_efill
+ENG_CUR_Y   equ 0x82E8                  ; T32/64 section 18
+ENG_CUR_X   equ 0x86E8
+ENG_DESTY   equ 0x8AE8
 ENG_DESTX   equ 0x8EE8
 ENG_BCOLOR  equ 0xA2E8
 ENG_BMIX    equ 0xB6E8
 ENG_PIX     equ 0xE2E8
+ENG_MAJ     equ 0x96E8
+ENG_CMD     equ 0x9AE8                  ; written: CMD; read: GP_STAT
+ENG_FCOLOR  equ 0xA6E8
+ENG_WMASK   equ 0xAAE8
+ENG_FMIX    equ 0xBAE8
+ENG_MULTI   equ 0xBEE8
+ENG_ADVFN   equ 0x4AE8
 
 %macro EOUT 2                           ; engine port, value
         mov ax,%2
         mov dx,%1
         out dx,ax
 %endmacro
-
-%macro MSTEP 1                          ; /V: the step that starts now, one letter (msstep)
-        push ax
-        mov al,%1
-        call msstep
-        pop ax
-%endmacro
-
-; The arms of /M, to find what a lock-up needs (the STB, 1 January 2027): a letter right after the number.
-;   W  the engine, and every read through A0000h: no linear window, no INT 15h
-;   C  the CPU alone: no fill, copy or text, the reads as always
-;   B  as W, and after each pattern the pattern itself copied 32 times from one buffer to the other by INT 15h
-;      AH=87h: the BIOS call with this data and without the card
-;   V  the CPU alone, and the second read by INT 15h AH=87h from A0000h: the BIOS call, the data and the card, but
-;      not the linear window
-; After the letter a digit 0 to 5 (msptab): that pattern alone; after the letter or the number - and a digit: every
-; pattern but that one.
-; Last an F: after the writes to a bank one dword of it is read, so that writes still waiting in the chipset
-; reach the card before the next bank is set (the lost writes of issue #646, CR66 bit 7 = 1).
-; msparse: /M n (tool_opt): SI at the text after the M. Out: SI past the number, CF = 1 for no number from
-; 1 to 9999. Clobbers AX, BX, CX.
-msparse:
-        xor bx,bx
-.sp:    lodsb
-        cmp al,' '
-        je .sp
-        cmp al,':'
-        je .sp
-.d:     sub al,'0'
-        cmp al,9
-        ja .e
-        cmp bx,999
-        ja .bad                         ; a fifth digit
-        imul bx,bx,10
-        xor ah,ah
-        add bx,ax
-        lodsb
-        jmp .d
-.e:     dec si                          ; the character after the number
-        or bx,bx
-        jz .bad
-        mov al,[si]                     ; the arm: a letter right after the number
-        and al,0xDF
-        cmp al,'W'
-        je .arm
-        cmp al,'C'
-        je .arm
-        cmp al,'V'
-        je .arm
-        cmp al,'B'
-        jne .noarm
-.arm:   mov [msarm],al
-        inc si
-.noarm: xor ah,ah                       ; then a digit: that pattern alone, or - and a digit: all but that one
-        mov al,[si]
-        cmp al,'-'
-        jne .pd
-        dec ah
-        inc si
-        mov al,[si]
-.pd:    sub al,'0'
-        cmp al,MSPATN
-        jae .np
-        inc si
-        mov cl,al
-        mov al,1
-        shl al,cl
-        xor al,ah
-        mov [mspsel],al
-        jmp .pok
-.np:    or ah,ah                        ; a - without a pattern
-        jnz .bad
-.pok:   mov al,[si]                     ; last an F: a read of the card after each bank of writes
-        and al,0xDF
-        cmp al,'F'
-        jne .nof
-        mov byte [msflush],1
-        inc si
-.nof:
-        mov [msrounds],bx
-        mov byte [mslong],1
-        clc
-        ret
-.bad:   stc
-        ret
 
 vram_load:
         cmp word [banks],0
@@ -165,9 +94,6 @@ vram_load:
         jb .m1
         mov bx,0x114
 .m1:    mov [msmode],bx
-        push bx
-        call mslfb
-        pop bx
         call setm
         cmp ax,0x004F
         je .run
@@ -193,19 +119,11 @@ vram_load:
         cmp byte [msfail],0
         jne .end
 .round: mov word [mspat],0
-.pat:   mov cl,[mspat]
-        mov al,[mspsel]
-        shr al,cl
-        test al,1
-        jz .next
-        call mspattern
+.pat:   call mspattern
         jc .end
-        cmp byte [mslong],0
-        jne .long
-        call mselaps
-        cmp eax,MS_TICKS
-        jae .end
-.next:  inc word [mspat]
+        call msgoon
+        jc .end
+        inc word [mspat]
         cmp word [mspat],MSPATN
         jb .pat
         inc word [msround]
@@ -218,74 +136,23 @@ vram_load:
         call msresult
         call tend
         ret
-.long:  mov ah,1                        ; /M: Esc ends the test
-        int 0x16
-        jz .next
-        xor ah,ah
-        int 0x16
-        cmp al,27
-        jne .next
-        mov byte [msesc],1
-        jmp .end
 
-; mspattern: the two passes of pattern [mspat]. CF = 1: stop (the engine hangs, or MS_MAXERR errors).
-mspattern:
-        call msbuild
-        MSTEP 'W'
-        call mswrite
-        cmp byte [msarm],'C'
-        je .c1
-        cmp byte [msarm],'V'
-        je .c1
-        call mstext
-        jc .f
-.c1:    mov byte [mslin],0
-        call msread
-        jc .r
-        cmp byte [msarm],'C'
-        je .c2
-        cmp byte [msarm],'V'
-        je .c2
-        call msblt
-        jc .f
-        call mstext
-        jc .f
-.c2:    mov al,[mslfbok]
-        cmp byte [msarm],'W'
-        je .win
-        cmp byte [msarm],'B'
-        jne .set
-.win:   xor al,al
-.set:   mov [mslin],al
-        cmp byte [msarm],'V'
-        jne .rd
-        mov byte [mslin],0
-        mov byte [msvia],1
-.rd:    call msread
-        mov byte [msvia],0
-        jc .r
-        cmp byte [msarm],'B'
-        jne .ok
-        call msram
-.ok:    clc
-.r:     ret
-.f:     mov byte [msfail],1
-        ret                             ; CF as it came
-
-; msstep: /V's D:MSP, written to the file at once. Every step of the first round, then only the W that starts
-; each pattern: a long run stays a load on the card and not on the disk. AL = the step:
+; msstep: /V's D:MSP, written to the file at once. Every step of the first round, then only W, R and L: a long run
+; stays a load on the card and not on the disk. So there W stands for W, F and T; R for R, B, C, F and T; L for L, N and M. AL = the step:
 ;   O  the engine opened (msopen)               R  the read through A0000h
 ;   W  the CPU writes all memory                B  the engine fills half the memory
 ;   F  the engine fills the text strip          C  the engine copies the other half over it
-;   T  the text: 8 registers, then CPU data     L  linear addressing turned on
-;   X  the BIOS refused INT 15h (arms B, V)     N  the first block read through it by INT 15h
-;                                               M  the other blocks
+;   T  the text: 8 registers, then CPU data     L, N, M  MEMSOAK's linear reads (memsoak.asm)
 ; Keeps every register and the flags. Never between a command that waits for CPU data and the data.
 msstep: pushf
         cmp byte [cs:vflag],1
         jne .x
         pushad
         cmp al,'W'
+        je .l
+        cmp al,'R'
+        je .l
+        cmp al,'L'
         je .l
         cmp word [msround],0
         jne .r
@@ -319,41 +186,26 @@ mselaps:                                ; EAX = the ticks since [msstart]
         add eax,0x1800B0                ; midnight: the count starts again at 0
 .r:     ret
 
-; mslfb: the linear window's address, the card's PCI BAR0 (T32/64 13.1; CR59/CR5A follow it), into [mslfba], by
-; the PCI BIOS as mmsread does it (our ROM offers no linear mode, so 4F01h has no address). [mslfbok] = 1 when
-; there is one.
-mslfb:  mov byte [mslfbok],0
-        mov bx,[chipbx]
-        mov di,0x10
-        mov ax,0xB10A                   ; read a configuration dword
-        int 0x1A
-        jc .r
-        and ecx,0xFFFFFFF0
-        jz .r
-        mov [mslfba],ecx
-        mov byte [mslfbok],1
-.r:     ret
-
 ; msopen: the engine for 1024 pixels of 2 bytes a line, as t_efill opens it; [msfail] = 1 when it is not idle.
 msopen: mov al,0x31
         call rdcr
-        mov [efcr31],ah
+        mov [mscr31],ah
         mov al,0x40
         call rdcr
-        mov [efcr40],ah
+        mov [mscr40],ah
         mov al,0x50
         call rdcr
-        mov [efcr50],ah
+        mov [mscr50],ah
         mov dx,0x3D4
         mov al,0x40                     ; the engine registers open (CR40 bit 0)
-        mov ah,[efcr40]
+        mov ah,[mscr40]
         or ah,0x01
         out dx,ax
         call mswait                     ; idle before its width changes (ENG-3)
         jc .f
         mov dx,0x3D4
         mov al,0x31                     ; CR31 bit 1 = 0: 1024 reads as 1024 (T32/64 CR31)
-        mov ah,[efcr31]
+        mov ah,[mscr31]
         and ah,0xFD
         out dx,ax
         mov ax,0x1050                   ; CR50: 1024 wide, 2 bytes a pixel
@@ -385,13 +237,13 @@ msclose:
         out dx,ax
 .b:     mov dx,0x3D4
         mov al,0x50
-        mov ah,[efcr50]
+        mov ah,[mscr50]
         out dx,ax
         mov al,0x31
-        mov ah,[efcr31]
+        mov ah,[mscr31]
         out dx,ax
         mov al,0x40
-        mov ah,[efcr40]
+        mov ah,[mscr40]
         out dx,ax
         ret
 
@@ -503,10 +355,7 @@ mswrite:
         pop ds
         dec dx
         jnz .h
-        cmp byte [msflush],0
-        je .nf
-        mov eax,[es:0]
-.nf:    pop si
+        pop si
         inc si
         cmp si,[banks]
         jb .b
@@ -607,37 +456,12 @@ mstext: mov ax,[msstrip]
         call mswait
 .r:     ret
 
-; msread: all memory read block by block and compared with the pattern, through A0000h, or with [mslin] = 1
-; through the linear window. CF = 1: MS_MAXERR errors, stop.
+; msread: all memory read block by block by [msgetb] and compared with the pattern. CF = 1: MS_MAXERR errors, stop.
 msread: push es
         inc dword [mspass]
-        cmp byte [mslin],0
-        jne .lin
-        MSTEP 'R'
-        jmp .go
-.lin:   MSTEP 'L'
-        mov al,0x58                     ; linear addressing on, the 4 MB window (T32/64 CR58 bits 4, 1-0)
-        call rdcr
-        mov [mscr58],ah
-        or ah,0x13
-        mov al,0x58
-        mov dx,0x3D4
-        out dx,ax
-        MSTEP 'N'
-.go:    mov word [msblk],0
-.b:     mov si,[msblk]
-        shr si,1
-        cmp byte [mslin],0
-        je .bk
-        xor si,si                       ; CR31 bit 0 = 1: the chip adds CR6A to the linear address too, so bank 0
-.bk:    call msbank
-        call msrdblk
-        cmp byte [mslin],0
-        je .cmp
-        cmp word [msblk],0
-        jne .cmp
-        MSTEP 'M'
-.cmp:   xor si,si
+        mov word [msblk],0
+.b:     call [msgetb]
+        xor si,si
         xor di,di
         mov cx,MS_BLOCK/4
 .c:     mov es,[msbufb]
@@ -658,21 +482,34 @@ msread: push es
         add ax,ax
         cmp [msblk],ax
         jb .b
-        call .off
         clc
         pop es
         ret
-.stop:  call .off
-        stc
+.stop:  stc
         pop es
         ret
-.off:   cmp byte [mslin],0
-        je .o
-        mov dx,0x3D4
-        mov al,0x58
-        mov ah,[mscr58]
-        out dx,ax
-.o:     ret
+
+; mswinb: block [msblk] to [msbufb] through the window at A0000h. Clobbers AX, CX, SI, DI, ES.
+mswinb: mov si,[msblk]
+        shr si,1
+        call msbank
+        push ds
+        mov es,[msbufb]
+        xor di,di
+        mov si,[msblk]
+        shl si,15                       ; the odd block of a bank is its upper half
+        mov ax,0xA000
+        mov ds,ax
+        mov cx,MS_BLOCK/4
+        rep movsd
+        pop ds
+        ret
+
+; mswin1: EAX = the dword at address EBX, in the bank mswinb set. Clobbers ES.
+mswin1: mov ax,0xA000
+        mov es,ax
+        mov eax,[es:bx]
+        ret
 
 ; msregs3: /V's D:MSC, the registers a lock-up may depend on, after the mode set and its /O.
 msregs3:
@@ -719,65 +556,6 @@ msregs3:
         ret
 .t      db 0x36,0x3A,0x58,0x66,0x68,0
 
-; msram: the pattern from [msbufa] to [msbufb], 32 times 32 KB, by the same INT 15h as the linear reads.
-msram:  xor bx,bx
-.l:     push bx
-        movzx eax,word [msbufa]
-        shl eax,4
-        movzx edx,word [msbufb]
-        shl edx,4
-        mov cx,MS_BLOCK/2
-        call mmsxfer
-        pop bx
-        jc .x
-        inc bx
-        cmp bx,32
-        jb .l
-        ret
-.x:     MSTEP 'X'
-        ret
-
-; msrdblk: block [msblk] to [msbufb]. A refused INT 15h ends the linear reads for good.
-msrdblk:
-        cmp byte [msvia],0
-        je .nv
-        movzx eax,word [msblk]          ; arm V: the block in the window at A0000h
-        and ax,1
-        shl eax,15
-        add eax,0xA0000
-        movzx edx,word [msbufb]
-        shl edx,4
-        mov cx,MS_BLOCK/2
-        call mmsxfer
-        jnc .r
-        MSTEP 'X'
-        mov byte [msvia],0
-        jmp .w
-.nv:    cmp byte [mslin],0
-        je .w
-        movzx eax,word [msblk]
-        shl eax,15
-        add eax,[mslfba]
-        movzx edx,word [msbufb]
-        shl edx,4
-        mov cx,MS_BLOCK/2
-        call mmsxfer
-        jnc .r
-        call msread.off
-        mov byte [mslin],0
-        mov byte [mslfbok],0
-.w:     push ds
-        mov es,[msbufb]
-        xor di,di
-        mov si,[msblk]
-        shl si,15                       ; the odd block of a bank is its upper half
-        mov ax,0xA000
-        mov ds,ax
-        mov cx,MS_BLOCK/4
-        rep movsd
-        pop ds
-.r:     ret
-
 ; mserror: the dword before SI differs: read it again and count it. Keeps CX, SI, DI.
 mserror:
         pushad
@@ -791,25 +569,8 @@ mserror:
         movzx ebx,word [msblk]
         shl ebx,15
         or bx,si                        ; its address in video memory
-        cmp byte [mslin],0
-        je .w
-        push ebx
-        mov eax,ebx
-        add eax,[mslfba]
-        movzx edx,word [msbufb]
-        shl edx,4
-        movzx ecx,si
-        add edx,ecx
-        mov cx,2
-        call mmsxfer
-        pop ebx
-        mov es,[msbufb]
-        mov eax,[es:si]
-        jmp .g
-.w:     mov ax,0xA000
-        mov es,ax
-        mov eax,[es:bx]
-.g:     mov [msagain],eax
+        call [msget1]
+        mov [msagain],eax
         mov edx,[msrerr]
         add edx,[mswerr]
         jnz .n1
@@ -863,11 +624,7 @@ msresult:
         PS 'h '
         mov eax,[mspass]
         call pdec
-        PS ' passes'
-        cmp byte [msesc],0
-        je .t
-        PS ' (Esc)'
-.t:     PS ' '
+        PS ' passes '
         mov eax,[msstart]               ; 18.2 ticks a second
         imul eax,eax,10
         xor edx,edx
@@ -875,10 +632,8 @@ msresult:
         div ebx
         call pdec
         PS ' s'
-        cmp byte [mslfbok],0
-        jne .lin
-        PS ', no linear copy'
-.lin:   cmp byte [msfail],0
+        call msnote
+        cmp byte [msfail],0
         je .e
         FAILB 4
         PS ', the engine did not finish'
@@ -940,13 +695,12 @@ msgot   dd 0
 msagain dd 0
 mspass  dd 0
 msstart dd 0                            ; the tick at the start, then the ticks it took
-mslfba  dd 0                            ; the linear window
 msbufa  dw 0                            ; segments
 msbufb  dw 0
 msmono  dw 0
 msmode  dw 0
 msround dw 0
-msrounds dw MS_ROUNDS                  ; /M n
+msrounds dw MS_ROUNDS
 mspat   dw 0
 msstrip dw 0
 mstxty  dw 0
@@ -956,12 +710,72 @@ msblk   dw 0
 msfg    dw 0
 msbg    dw 0
 msfail  db 0                            ; 1: the engine did not get idle
-mslong  db 0                            ; 1: /M, no time limit
-msesc   db 0
-mslin   db 0
-msflush db 0                            ; 1: a read after each bank of writes
-msvia   db 0                            ; 1: arm V's second read, by INT 15h from A0000h
-mspsel  db 0xFF                         ; the patterns that run, a bit each
-msarm   db 0                            ; the arm of /M, 0 = all of it
-mslfbok db 0
-mscr58  db 0
+mslin   db 0                            ; 1: [msgetb] reads through the linear window (MEMSOAK), for D:MSR
+mscr31  db 0                            ; the registers msopen changes, as found
+mscr40  db 0
+mscr50  db 0
+align 2
+msgetb  dw mswinb                       ; reads block [msblk] into [msbufb]; may clobber AX, CX, DX, SI, DI, ES
+msget1  dw mswin1                       ; EAX = the dword at address EBX of block [msblk] again, its offset in the block SI;
+                                        ;   may clobber CX, DX, DI, ES
+
+; vrlane: count the wrong bits ECX of the dword at address DI for vrsum. Keeps every register.
+vrlane: pushad
+        mov bx,di
+        and bx,4                        ; address bit 2: the lower or upper dword
+        or [vrx+bx],ecx
+        shl bx,2                        ; lane counters 0-3 or 4-7
+        mov dx,4
+.lc:    test cl,cl
+        jz .ln
+        inc dword [vrl+bx]
+.ln:    add bx,4
+        shr ecx,8
+        dec dx
+        jnz .lc
+        popad
+        ret
+
+; vrsums: /V's wrong bits and errors by byte lane, the end of D:VRS and D:MSS; then the sums start again (vrclr).
+vrsums: pushad
+        VS ' or='
+        mov eax,[vrx+4]
+        call vhex8
+        VS ':'
+        mov eax,[vrx]
+        call vhex8
+        VS ' lanes='
+        xor si,si
+.l:     or si,si
+        jz .c
+        call vsp
+.c:     mov eax,[vrl+si]
+        call vdec
+        add si,4
+        cmp si,32
+        jb .l
+        call vnl
+        popad
+vrclr:  push eax                        ; the sums to 0, the next pattern's errors start at [vrerr]
+        push di
+        push cx
+        push es
+        push ds
+        pop es
+        mov eax,[vrerr]
+        mov [vre0],eax
+        xor eax,eax
+        mov di,vrx
+        mov cx,2+8
+        rep stosd
+        pop es
+        pop cx
+        pop di
+        pop eax
+        ret
+
+align 4
+vrerr   dd 0                            ; vram_test's errors
+vre0    dd 0                            ; /V: [vrerr] at the start of this pattern
+vrx     dd 0,0                          ; /V: OR of the wrong bits, lower and upper dword
+vrl     times 8 dd 0                    ; /V: errors per byte lane (address mod 8)

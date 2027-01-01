@@ -936,7 +936,7 @@ RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3
                     'WRSOAK': 'a soak run of minutes to hours, started by hand (WRSOAK > SOAK.LOG)',
                     'DACSOAK': 'a soak run of the DAC, started by hand (DACSOAK > DACSOAK.LOG)',
                     'MODEFUZZ': 'mode set chains to look for a freeze, started by hand (MODEFUZZ > MODEFUZZ.LOG)',
-                    'MEMSOAK': 'the long run of the memory test S3TESTS runs here at its normal length, started by hand',
+                    'MEMSOAK': 'the long memory test, which can lock up a card, started by hand (MEMSOAK > MEMSOAK.LOG)',
                     'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows',
                     'S3ALIAS': "a TSR for Pinball Illusions' S3 driver, loaded by hand before the game (not on 8811h)"}
 

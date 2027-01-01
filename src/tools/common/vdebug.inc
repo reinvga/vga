@@ -38,12 +38,12 @@
 ;   D:VRS pat= err= or= lanes=        S3TESTS VRAM test, one per pattern: errors (decimal), the OR of
 ;                                     every wrong bit as upper:lower dword of the 64-bit memory word
 ;                                     (address bit 2 set: upper), errors per byte lane 0-7 (decimal)
-;   D:MSC CR36= CR3A= CR58= CR66= CR68=   S3TESTS VRAM under load: these registers as the test runs
-;   D:MSB 00= 70= 74= 78= 7C=         S3TESTS VRAM under load: the host bridge's ID and its registers 70h-7Fh
-;   D:MSP round= pat= step=          S3TESTS VRAM under load, written to the file before the step starts
-;                                     (msstep, vramload.inc): every step of round 0, then only step W.
-;                                     After a lock-up the last one is where the card stopped
-;   D:MSR a= exp= got= again= pat= lin=   S3TESTS VRAM under load, the first 16 wrong dwords: the
+;   D:MSC CR36= CR3A= CR58= CR66= CR68=   VRAM under load (S3TESTS, MEMSOAK): these registers as the test runs
+;   D:MSB 00= 70= 74= 78= 7C=         VRAM under load: the host bridge's ID and its registers 70h-7Fh
+;   D:MSP round= pat= step=          VRAM under load, written to the file before the step starts (the
+;                                     letters: msstep, vramload.inc): every step of round 0, then W, R and L.
+;                                     After a lock-up the last one tells where the card stopped
+;   D:MSR a= exp= got= again= pat= lin=   VRAM under load, the first 16 wrong dwords: the
 ;                                     second read of it (= exp: a wrong read), the pattern 0-5 (msptab),
 ;                                     1 = read through the linear window
 ;   D:MSS passes= ticks= rd= wr= or= lanes=   its summary: BIOS ticks, wrong reads, wrong writes, the rest

@@ -1487,28 +1487,21 @@ class Machine:
         """INT 15h AH=87h as a copy out of the linear frame buffer (BAR0, while CR58 bit 4 = 1; T32/64 13.1)
         to conventional memory; False for anything else. linear_on_copy may change the data. With CR31 bit 0
         = 1 the chip adds the bank in CR6A to the linear address (seen on the STB Powergraph 64 and the
-        Hercules Terminator 64, 1 January 2027); past the memory it reads undefined data, A5h here. Also a copy
-        out of conventional memory, and one out of the 64 KB window at A0000h in a packed mode."""
+        Hercules Terminator 64, 1 January 2027). Past the memory a 1 MB card wraps, as the STB did; a larger one
+        reads undefined data, as the Hercules, A5h here."""
         src, dst, n = self._move_args(uc)
-        if dst + n > 0xA0000:
-            return False
         crtc = self.r['crtc']
-        bank = (crtc.get(0x6A, 0) & 0x3F) << 16
+        a = src - (self._pci_read(0x10) & 0xFFFFFFF0)
+        if dst + n > 0xA0000 or not crtc.get(0x58, 0) & 0x10 or a < 0 or a + n > 0x400000:
+            return False
+        if crtc.get(0x31, 0) & 0x01:
+            a += (crtc.get(0x6A, 0) & 0x3F) << 16
+        if Machine.vram == 1:
+            a &= 0xFFFFF
         self.sync()
-        if src + n <= 0xA0000:
-            data = bytearray(uc.mem_read(src, n))
-        elif 0xA0000 <= src and src + n <= 0xB0000:
-            a = bank + src - 0xA0000
-            data = bytearray(self.vram[a:a + n])
-        else:
-            a = src - (self._pci_read(0x10) & 0xFFFFFFF0)
-            if not crtc.get(0x58, 0) & 0x10 or a < 0 or a + n > 0x400000:
-                return False
-            if crtc.get(0x31, 0) & 0x01:
-                a += bank
-            data = bytearray(self.vram[a:a + n].ljust(n, b'\xA5'))
-            if self.linear_on_copy is not None:
-                self.linear_on_copy(data, a)
+        data = bytearray(self.vram[a:a + n].ljust(n, b'\xA5'))
+        if self.linear_on_copy is not None:
+            self.linear_on_copy(data, a)
         uc.mem_write(dst, bytes(data))
         self._ret_cf(uc, 0, ax=self._reg(UC_X86_REG_AX) & 0x00FF)
         return True
