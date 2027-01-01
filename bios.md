@@ -141,6 +141,9 @@ is four binary digits, always written out:
 Choose it from the DRAM's data sheet (tRP, tRAS, tRC) at the clock you build, or use `0000`, the
 slowest. The profile's `s3.trio64.cr68` line is only the strap as read; it never turns this on.
 
+**LCD monitors.** `build.monitor.lcd=0` or `1`, default 1, tunes the modes for LCD monitors. It is always on for now: `0` is
+accepted but changes nothing, and the build says so.
+
 **The PCI bus.** Two profile keys, with no make option, for a card that locks up or reads wrong on its
 motherboard. They work with both images and hold in the 256-colour and direct colour VESA modes, which
 Windows 98 sets its desktop through:

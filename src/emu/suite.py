@@ -167,7 +167,7 @@ REV_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # gr
 # its own, so do rom.image.listing (both chips) and rom.image.rom_kb_build, and rom.image.dmt_timings checks the tables of the
 # generator, none runs the image's code
 CHIP_SKIP = ('rom.post.signon_chips', 'rom.image.mclk_build', 'rom.image.pll_limits', 'rom.image.cr68_build', 'rom.image.listing',
-             'rom.image.rom_kb_build', 'rom.image.fifo_m_build', 'rom.image.pci_build',
+             'rom.image.rom_kb_build', 'rom.image.fifo_m_build', 'rom.image.pci_build', 'rom.image.monitor_lcd_build',
              'rom.image.dmt_timings')
 # Seconds each process took, to start the slowest first and for --part: the processes of the vga
 # domain as CI's vga job ran them (4 at a time on its 4-core runner, run 50142893419; rest and 765_rom

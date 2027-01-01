@@ -869,7 +869,8 @@ results archive named by `source=` (a key PROFILER does not write; a reader skip
 (`bios=ours`) or, on the 775 boards, the card's own (`bios=vendor`); a value no run shows is
 `unknown`. `s3.trio64.cr68` is as read. Any profile builds with `make profile-rom
 PROFILE=<file>`. The keys PROFILER never writes are the build's: `build.mclk` (MHz),
-`build.overclock=1` above 60 MHz, `build.rom.kb=32` or `64`, the size of the board's ROM chip in KB and so of the
+`build.overclock=1` above 60 MHz, `build.monitor.lcd=0|1` (default 1, the modes tuned for LCD monitors; always on for now),
+`build.rom.kb=32` or `64`, the size of the board's ROM chip in KB and so of the
 file `make bench-roms` builds (64 without it, and in every bench profile; `make profile-rom` builds both sizes),
 `build.s3.trio64.mclk_skip=allow` for a clock from 55 to 57 MHz, which only
 the ECS VI-940's bench profile has (a project decision, [bios.md](bios.md)), and

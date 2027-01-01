@@ -93,6 +93,9 @@ bursts 1, disconnects 0. Bursts off need the disconnects on (CR66 bit 7 before C
 pci.burst=0 turns pci.disconnect=1 on, whatever the profile has for it, and build.py says so.
 s3-trio64/hw/pcibus.inc has the details.
 
+`build.monitor.lcd=0|1` in the --board profile, default 1, tunes the modes for LCD monitors. It is always on for now:
+0 is accepted, changes nothing in the image, and build.py says so (monitor_key).
+
 `build.rom.kb=32|64` in the --board profile is the size in KB of the board's ROM chip, and so of the
 file: 64 (the default) the image twice, 32 once. --pad given as well replaces it.
 
@@ -538,6 +541,15 @@ def pci_keys(path: str, values: dict[str, str]) -> tuple[bool, bool]:
     return burst, disconnect
 
 
+def monitor_key(path: str, values: dict[str, str]) -> None:
+    """The profile's build.monitor.lcd=0|1, the modes tuned for LCD monitors: checked, but always on for now."""
+    value = values.get("build.monitor.lcd", "1")
+    if value not in ("0", "1"):
+        die("%s: build.monitor.lcd=%s, expected 0 (off) or 1 (on)" % (path, value))
+    if value == "0":
+        print("build.py: info: %s: build.monitor.lcd=0 has no effect yet: the modes are always tuned for LCDs" % path)
+
+
 def board_args(args: argparse.Namespace) -> bool:
     """--board: the chip, the CR68 write (build.s3.trio64.hardcode_cr68 unless --hardcode-cr68 is given), SRA
     bit 7 (build.s3.trio64.sra7
@@ -616,6 +628,7 @@ def board(path: str) -> Board:
         die("%s: build.rom.kb=%s, expected one of %s" % (path, kb, ", ".join(ROM_KB)))
     fifo_m = fifo_m_keys(path, chip, values)
     pci = pci_keys(path, values)
+    monitor_key(path, values)
     if "build.mclk" in values:
         try:
             return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7, int(kb),

@@ -186,6 +186,11 @@ These are for finding a fault, not a known cure. The Hercules Terminator 64 test
 profile while we look into a lock-up under Windows. Disconnects alone did not stop it. The registers behind the
 lines are in [bios.md](bios.md), "A ROM for one card".
 
+### LCD monitors
+
+`build.monitor.lcd=1` in the profile tunes the modes for LCD monitors. It is the default, and always on for now: you can
+write `build.monitor.lcd=0`, but it changes nothing yet, and the build prints an info line that says so.
+
 ### Find the highest memory clock
 
 S3MCLK, in the tools zip, tests the card's whole video memory at one clock after another and tells
