@@ -152,7 +152,7 @@ Windows 98 sets its desktop through:
 
 Bursts off need the disconnects on (T64-PCI-1), so `burst=0` enables `disconnect=1` too, whatever the profile has
 for it, and the build prints an info line about it. In every other mode and
-after POST bursts are on and disconnects off. S3TESTS and VALIDATE do not know the keys.
+after POST bursts are on and disconnects off. S3TESTS and VALIDATE pass with either setting; they do not test it.
 
 **The display FIFO M** (CR54 bits 7-3) is how many memory cycles the CPU and the graphics engine get
 before the display FIFO is filled again: too high and the picture streaks under load, lower and drawing
