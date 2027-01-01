@@ -856,7 +856,8 @@ def _load_line(c: Ctx, name: str, want: str, opts: str = '', fault: Callable[[Ma
     dbg = check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG')
     steps = [l for l in dbg if l.startswith('D:MSP')]
     check(steps[0] == 'D:MSP round=0 pat=0 step=O', '%s: the first step record: %s' % (name, steps[0]))
-    want_steps = {'CLEAN': 'WFTRBCFTLM', 'STUCK': 'WF', 'NOINT15': 'WFTRBCFTL'}.get(name)
+    want_steps = {'CLEAN': 'WFTRBCFTLM', 'STUCK': 'WF', 'NOINT15': 'WFTRBCFTL', 'ARMW': 'WFTRBCFTR',
+                  'ARMC': 'WRLM', 'ARMB': 'WFTRBCFTRX'}.get(name)
     if want_steps is not None:                          # of the first pattern; a stuck engine ends them at the fill
         got = ''.join(l[-1] for l in steps[1:] if ' pat=0 ' in l)
         check(got == want_steps, '%s: the steps of pattern 0: %s' % (name, got))
@@ -945,12 +946,14 @@ def t_s3tests_vram_load(c: Ctx) -> str:
     _load_line(c, 'NOINT15', 'PASS', ' /M 1', linear=False)
     _, rec = _load_line(c, 'ROUNDS', 'PASS', ' /M 3')
     check(rec[0].startswith('D:MSS passes=%d ' % (3 * rounds)), '/M 3: %s' % rec)
+    for arm in 'WCB':                                   # the model has no memory at 2 MB: B logs X
+        _load_line(c, 'ARM' + arm, 'PASS', ' /M 1' + arm)
     line, rec = _load_line(c, 'ESC', 'PASS', ' /M 9999', lambda m: m.keys.append(0x011B))
     check('(Esc)' in line and rec[0].startswith('D:MSS passes=2 '), 'Esc: %s %s' % (line, rec))
-    for bad in ('/M', '/M 0', '/M 10000', '/M x'):
+    for bad in ('/M', '/M 0', '/M 10000', '/M x', '/M W'):
         r = c.machine().run_com(c.tool('S3TESTS.COM'), '/S ' + bad)
         check(r.exit == ('exit', 1) and b'bad argument' in r.stdout, '%s: not refused: %s' % (bad, r.exit))
-    return 'clean PASS, wrong reads 0002, wrong writes 0001, a stuck engine 0004; /M 1, 3, Esc, 4 refused'
+    return 'clean PASS, wrong reads 0002, wrong writes 0001, a stuck engine 0004; /M 1, 3, the arms W C B, Esc, 5 refused'
 
 
 def t_s3tests_streams_drift(c: Ctx) -> str:

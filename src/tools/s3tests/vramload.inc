@@ -56,6 +56,11 @@ ENG_PIX     equ 0xE2E8
         pop ax
 %endmacro
 
+; The arms of /M, to find what a lock-up needs (the STB, 1 January 2027): a letter right after the number.
+;   W  the engine, and every read through A0000h: no linear window, no INT 15h
+;   C  the CPU alone: no fill, copy or text, the reads as always
+;   B  as W, and after each pattern 1 MB of the computer's own memory (from 2 MB up) read by INT 15h AH=87h and
+;      not compared: the BIOS call without the card. Needs 3 MB of memory
 ; msparse: /M n (tool_opt): SI at the text after the M. Out: SI past the number, CF = 1 for no number from
 ; 1 to 9999. Clobbers AX, BX.
 msparse:
@@ -78,6 +83,17 @@ msparse:
 .e:     dec si                          ; the character after the number
         or bx,bx
         jz .bad
+        mov al,[si]                     ; the arm: a letter right after the number
+        and al,0xDF
+        cmp al,'W'
+        je .arm
+        cmp al,'C'
+        je .arm
+        cmp al,'B'
+        jne .noarm
+.arm:   mov [msarm],al
+        inc si
+.noarm:
         mov [msrounds],bx
         mov byte [mslong],1
         clc
@@ -178,18 +194,32 @@ mspattern:
         call msbuild
         MSTEP 'W'
         call mswrite
+        cmp byte [msarm],'C'
+        je .c1
         call mstext
         jc .f
-        mov byte [mslin],0
+.c1:    mov byte [mslin],0
         call msread
         jc .r
+        cmp byte [msarm],'C'
+        je .c2
         call msblt
         jc .f
         call mstext
         jc .f
-        mov al,[mslfbok]
-        mov [mslin],al
+.c2:    mov al,[mslfbok]
+        cmp byte [msarm],'W'
+        je .win
+        cmp byte [msarm],'B'
+        jne .set
+.win:   xor al,al
+.set:   mov [mslin],al
         call msread
+        jc .r
+        cmp byte [msarm],'B'
+        jne .ok
+        call msram
+.ok:    clc
 .r:     ret
 .f:     mov byte [msfail],1
         ret                             ; CF as it came
@@ -200,7 +230,7 @@ mspattern:
 ;   W  the CPU writes all memory                B  the engine fills half the memory
 ;   F  the engine fills the text strip          C  the engine copies the other half over it
 ;   T  the text: 8 registers, then CPU data     L  linear addressing on, and the first block read by INT 15h
-;                                               M  the other blocks
+;   X  arm B: the BIOS refused INT 15h           M  the other blocks
 ; Keeps every register and the flags. Never between a command that waits for CPU data and the data.
 msstep: pushf
         cmp byte [cs:vflag],1
@@ -588,6 +618,25 @@ msread: push es
         out dx,ax
 .o:     ret
 
+; msram: 1 MB from address 200000h to [msbufb], 32 KB at a time, by the same INT 15h as the linear reads.
+msram:  xor bx,bx
+.l:     push bx
+        movzx eax,bx
+        shl eax,15
+        add eax,0x200000
+        movzx edx,word [msbufb]
+        shl edx,4
+        mov cx,MS_BLOCK/2
+        call mmsxfer
+        pop bx
+        jc .x
+        inc bx
+        cmp bx,32
+        jb .l
+        ret
+.x:     MSTEP 'X'
+        ret
+
 ; msrdblk: block [msblk] to [msbufb]. A refused INT 15h ends the linear reads for good.
 msrdblk:
         cmp byte [mslin],0
@@ -796,5 +845,6 @@ msfail  db 0                            ; 1: the engine did not get idle
 mslong  db 0                            ; 1: /M, no time limit
 msesc   db 0
 mslin   db 0
+msarm   db 0                            ; the arm of /M, 0 = all of it
 mslfbok db 0
 mscr58  db 0
