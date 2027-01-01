@@ -296,19 +296,9 @@ build/bench/rom/%.vbi: bench/boards/%.prf src/rom/vga/rom.asm $(ROM_INCS) $(ROM_
 
 bench-roms: $(BENCH_ROMS)
 
-# a ROM for one card from its PROFILER profile (bios.md, "A ROM for one card"):
-# make profile-rom PROFILE=STB.TXT [MCLK=54.9] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] builds
-# build/profile/rom/<name>_64kb.vbi and _32kb.vbi (the file's name, lower case) with the profile's chip and its MCLK, or
-# MCLK= or the file's build.mclk= (one of them needed with a profile taken with the card's own BIOS;
-# both sizes are always built here, so the profile's build.rom.kb is not used;
-# OVERCLOCK=1 or build.overclock=1 above 60 MHz);
-# HARDCODE_CR68=<bits>, or build.s3.trio64.hardcode_cr68=<bits> in the profile (off by default), has POST write
-# CR68 bits 3-0 = <bits>, four binary digits chosen within the DRAM's data sheet at the MCLK, 0000 the slowest,
-# for a board whose strapping pins float or give too short a timing (build.py --hardcode-cr68; POST-18, decision
-# CR68-BOARD, issues #435, #505; the profile's s3.trio64.strapped.cr68 line is the strap as read and never turns it on);
-# SRA7=on or off, or build.s3.trio64.sra7= in the profile, sets SRA
-# bit 7 (2-MCLK CPU writes) on or off in place of the default (on at every MCLK): off for a card with glitches above 55 MHz (build.py
-# --sra7, issue #467)
+# a ROM for one card from its PROFILER profile: build/profile/rom/<name>_64kb.vbi and _32kb.vbi (the file's name, lower
+# case). Both sizes are always built, so the profile's build.rom.kb is not used. MCLK=, OVERCLOCK=1, HARDCODE_CR68= and
+# SRA7= replace the profile's keys: bios.md, "A ROM for one card" and "Every profile key"
 PROFILE_ROM = build/profile/rom/$(shell basename "$(PROFILE)" | sed 's/\.[^.]*$$//' | tr A-Z a-z)
 profile-rom: $(ROM_GEN) $(FONTS) build/sha.txt | nasm-check
 	$(if $(PROFILE),,$(error give the profile: make profile-rom PROFILE=<file> [HARDCODE_CR68=0000]))

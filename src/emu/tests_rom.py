@@ -72,6 +72,9 @@ Tests
       build.vbe2_instead_of_font14=0|1 (default 0): 0, 1 and no key give the same image, the value
       that is not the default with an info line; another value is refused. Needs NASM and build/fonts (make
       fonts): without them a SKIP
+  rom.image.profile_keys_doc
+      bios.md, "Every profile key": its table of keys to add has every build. key that build.py
+      knows and no other, and its example profile only keys build.py knows. Reads source and text only
   rom.image.unknown_keys_build
       build.py --board warns of each key of a profile it does not know and builds the same image as without it;
       no warning for a known key, a comment, an info. key or the profiles of bench/boards. Needs NASM and
@@ -802,6 +805,28 @@ def t_reserved_keys_build(c: Ctx) -> str:
             r = _cr68_build(tmp, build, '765', line)
             check(r.returncode != 0 and line.encode() in r.stderr, '%s: not refused' % line)
     return 'the same image with 0, 1 and no key, for 2 keys; 2 lines refused'
+
+
+def t_profile_keys_doc(c: Ctx) -> str:
+    """The user's reference of profile keys, "Every profile key" in bios.md, against build.py's
+    PROFILE_KEYS (owner, 1 January 2027): the table of keys to add lists each build. key and fifo_m once and no
+    other, and the example profile has only known keys."""
+    sys.path.insert(0, os.path.join(REPO, 'src', 'rom'))
+    import build
+    with open(os.path.join(REPO, 'bios.md'), encoding='utf-8') as f:
+        text = f.read()
+    part = re.search(r'^### A ROM for one card\n(.*?)^#### Every profile key\n(.*?)^#### ', text, re.M | re.S)
+    check(part is not None, 'bios.md has no "Every profile key" section')
+    assert part is not None
+    known = set(build.PROFILE_KEYS)
+    want = {k for k in known if k.startswith('build.')} | {build.FIFO_M_KEY + '<mode>h'}
+    rows = re.findall(r'^\| `([a-z0-9_.<>]+)` \|', part[2], re.M)
+    listed = [k for k in rows if k.startswith('build.')]
+    check(sorted(listed) == sorted(want), 'build. keys missing from the table: %s, unknown or twice: %s' % (
+        sorted(want - set(listed)), sorted(k for k in set(listed) if k not in want or listed.count(k) > 1)))
+    example = re.findall(r'^([a-z0-9_.]+)=', part[1], re.M)
+    check(bool(example) and set(example) <= known, 'the example has keys build.py does not know: %s' % sorted(set(example) - known))
+    return '%d build. keys, each in the table once; the %d of the example known' % (len(want), len(example))
 
 
 def t_unknown_keys_build(c: Ctx) -> str:
@@ -1919,6 +1944,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.pci_build', t_pci_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.ras_build', t_ras_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.reserved_keys_build', t_reserved_keys_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.profile_keys_doc', t_profile_keys_doc, 'rom s3 emu cleanroom clean'),
     ('rom.image.unknown_keys_build', t_unknown_keys_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.rom_kb_build', t_rom_kb_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),
