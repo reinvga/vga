@@ -936,7 +936,7 @@ RUNTESTS_NOT_RUN = {'DACDUMP': 'a bench dump of the DAC by hand; VALIDATE and S3
                     'WRSOAK': 'a soak run of minutes to hours, started by hand (WRSOAK > SOAK.LOG)',
                     'DACSOAK': 'a soak run of the DAC, started by hand (DACSOAK > DACSOAK.LOG)',
                     'MODEFUZZ': 'mode set chains to look for a freeze, started by hand (MODEFUZZ > MODEFUZZ.LOG)',
-                    'MEMSOAK': 'the long run of the memory test S3TESTS runs here at its normal length, started by hand',
+                    'MEMSOAK': 'the long memory test, which can lock up a card, started by hand (MEMSOAK > MEMSOAK.LOG)',
                     'VGAREGSW': 'the Win32 build of VGAREGS, for a DOS box under Windows',
                     'S3ALIAS': "a TSR for Pinball Illusions' S3 driver, loaded by hand before the game (not on 8811h)"}
 
@@ -1326,6 +1326,7 @@ def t_tool_screen_off(c: Ctx) -> str:
     group = '764' if Machine.chip == 'trio64' else '765'
     runs = [('S3TESTS', '/S /G core', {'CR40', '4AE8h'}, 0),
             ('S3TESTS', '/S /G %s /O CR54+01 /O SR15-80' % group, {'CR54', 'SR15'}, 0),
+            ('MEMSOAK', '/S 1 /P 0', {'CR40', '4AE8h'}, 0),
             ('S3MCLK', '/S 52', {'SR10', 'SR11', 'SR15'}, 0),
             ('S3MCLK', '/T /I 74 /Y', {'SR10', 'SR11', 'SR15'}, 0x20)]
     pits = [(mode, div) for mode in (3, 2) for div in PIT_DIVISORS]

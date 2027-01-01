@@ -1,4 +1,4 @@
-; testkit.mac - the macros and test categories of the test tools VALIDATE and S3TESTS; include near
+; testkit.mac - the macros and test categories of the test tools VALIDATE, S3TESTS and MEMSOAK; include near
 ; the top of the tool, after vdebug.mac. The code they call is in toolbox.inc.
 ;
 ; PS 'text'            print text to the log buffer
@@ -7,6 +7,7 @@
 ; SKIPL cat,'line','reason'   a test or step left out: one SKIP line, not a result
 ; GCALL bit,routine    call the routine when /G selects the group (the tool's G_* bits)
 ; FAILB / WARNB bits   set fail or warn bits of the current line
+; MSTEP letter         the step record of the memory test under load (vramload.inc)
 ; RC idx / RS idx      read CRTC / sequencer register idx into AL (readreg)
 
 %macro PS 1+
@@ -56,4 +57,10 @@ C_S3    equ 6
 %macro RS 1
         mov ax,(%1<<8)|2
         call readreg
+%endmacro
+%macro MSTEP 1                          ; /V: the step that starts now, one letter (msstep, vramload.inc)
+        push ax
+        mov al,%1
+        call msstep
+        pop ax
 %endmacro

@@ -47,6 +47,7 @@ whose header describes every test of it; testkit.py holds what the modules share
                      negative controls, each line shown to fail
   tool.validate.*    VALIDATE itself (options, debug log, faults, env. check)       tests_tool_validate.py
   tool.s3tests.*     S3TESTS itself                                                 tests_tool_s3tests.py
+  tool.memsoak.*     MEMSOAK, the long run of S3TESTS's memory test under load      tests_tool_s3tests.py
   tool.vbeshow.*     VBESHOW, VGASHOW, EGASHOW, CGASHOW (tool.stdshow: the three)   tests_tool_viewers.py
   tool.vgalog.*      VGALOG                                                         tests_tool_vgalog.py
   tool.vgaregs.*     VGAREGS and VGAREGSW (tool.vgaregsw.*)                         tests_tool_vgaregs.py

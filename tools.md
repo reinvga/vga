@@ -36,7 +36,7 @@ in `cleanroom/`) and [fact-base/s3/](fact-base/s3/) (`chip-rules.md` and the S3 
 - `MODEFUZZ.COM`: random, repeatable chains of BIOS mode sets, each checked;
 - `RUNTESTS.BAT`: runs `PROFILER /N` and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R and
   CGASHOW /R under VGALOG, with VGAREGS snapshots, then DDCREAD, and packs the logs into a new archive in `RESULTS`, named by NEXTNAME;
-- `MEMSOAK.BAT`: the long run of S3TESTS' video memory test under load, into `MEM.LOG` and `MEM.DBG`;
+- `MEMSOAK.COM`: the long video memory test under load, with the reads that can lock up a card;
 - `WRENCH.EXE`: the GDI and DirectDraw test for Windows 98 SE (a Win32 program, C11, cross-compiled;
   runs only with our own ROM);
 - `ZIP.EXE`: Info-ZIP Zip 3.0 for DOS (the 32-bit `BIN/ZIP.EXE` of FreeDOS's ZIP package), which
@@ -186,13 +186,12 @@ is for these chips: the lines are for a run of S3TESTS on such a card, and in th
 `tool.s3tests.new_chips` checks them.
 
 ```
-S3TESTS [/Q] [/V] [/S] [/M n] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
+S3TESTS [/Q] [/V] [/S] [/G tag[,tag...]] [/O reg] > S3TESTS.LOG
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `/Q` | skip the two video memory tests |
-| `/M n` | the length of the memory test under load (below): n rounds, 1 to 9999, with no time limit; Esc ends it. Without `/M`: 5 rounds or 8 seconds, whichever comes first |
 | `/S` | silent: no start notice, no monitor warning, no key press to start |
 | `/V` | debug log in `S3TESTS.DBG`: the ROM, the BIOS calls, registers and timing, each result line whole, the VRAM test by data bit and byte lane, CR6A of each planar page, the horizontal pulses of each VESA mode, the PIT counts of each engine fill run, and the DDC wiring probe (below) |
 | `/G tag[,tag...]` | run only these test groups: `post` (chip ID, POST MCLK and memory type, the memory above TotalMemory, MCLK PLL, SR1A, PCI subsystem ID), `core` (engine fill speed, planar scroll in mode 6Ah), `vgamodes` (the S3 extensions off after every VGA and Mode X mode set), `vesamodes` (every VESA mode against the data book rules, the Trio64V2 mode list, mode 6Ah through AH=00h on the Trio64V2, 49h and 4Bh against 101h and 103h on the other chips, a WARN on a BIOS without them; there also 4F02h with BH = 0 and 49h or 4Bh against AH=00h (S3M-4), and 4F02h and 4F01h with 0201h and 0203h against 0101h and 0103h (S3M-7), below), `vesafn` (4F08h 6 bits, the 4F06h pitch and 4F07h start in the CRTC, the S3 registers after 4F04h, the two VRAM tests, window B in CR6A, DPMS in SR0D, 4F14h, the DCLK VCO), `bench` (the 4F07h start and the planar pages in the S3 registers), `pass2` (the S3 extensions off after a VESA mode), `764` and `765` (the display FIFO M of each VESA mode against the bound of that chip, below; in `765` also the Streams Processor registers after POST and after the mode sets and the LPB (MMFF00), below; one SKIP line on another chip) |
@@ -252,22 +251,17 @@ Video memory under load (owner, 1 January 2027): `VRAM under load, CPU and engin
 
 - **What it does:** at 16 bits a pixel with the picture on (800x600 from 2 MB, else 640x480), the CPU writes all memory in
   blocks, the graphics engine copies half of it over the other half and draws text, and the CPU reads everything back in
-  blocks. It does so with six two-colour patterns, and reads half the time through the window at A0000h and half
-  through the linear window, as a Windows driver does (by INT 15h AH=87h).
+  blocks through the window at A0000h. It does so with six two-colour patterns, for at most 8 seconds.
 - **FAIL 01, wrong writes:** the dword was still wrong when read a second time.
 - **FAIL 02, wrong reads:** it was right the second time, so the memory holds the right data.
 - **FAIL 04:** the engine did not finish within a second.
 - **The line** has the memory size, the mode, the passes over all memory and the time, and after errors their number and the
-  first address. It stops at 64 errors. `no linear copy` means that every read was through A0000h. `/V` logs the first 16
-  wrong dwords (`D:MSR`) and a summary by byte lane (`D:MSS`).
-- **A long run:** `MEMSOAK` for 200 rounds, `MEMSOAK n` for 1 to 9999 ([src/tools/memsoak.bat](src/tools/memsoak.bat)), in plain
-  DOS. It runs `S3TESTS /V /S /G vesafn /M n` into `MEM.LOG` and keeps the debug log as `MEM.DBG`. A round is 12 passes. Use it after a change of memory
-  clock, memory type or RAS times.
-- **A PASS is no proof** that the card is free of the WRENCH fault: that one came a few times in millions of reads, and no card has
-  failed this test yet. A card that locks up under this load locks up here too, and then RUNTESTS writes no archive;
-  the last line of `S3TESTS.LOG` is then this test's name.
+  first address. It stops at 64 errors. `/V` logs the first 16 wrong dwords (`D:MSR`) and a summary by byte lane (`D:MSS`).
+- **Reads through the linear window are not in it**, as they can lock up a Trio64V+ with 1-cycle EDO:
+  [MEMSOAK](#memsoak) has them. The first version of this test (1.4.3-39b99bf9) did them, and read past the memory of a 2 MB card: its errors
+  from 00100000h up are not the card's.
 
-The emulator test `tool.s3tests.vram_load` puts in each fault, among them the lost writes of issue #646.
+The emulator test `tool.s3tests.vram_load` puts in a wrong read and the lost writes of issue #646.
 
 Memory above TotalMemory (issue #331): the first line of the `post` group's second phase, `Memory
 above TotalMemory (POST sizing)`. The VRAM test stops at 4F00h's TotalMemory, so a ROM that sized a
@@ -538,6 +532,53 @@ the read-back and compare, so the passes hardly follow the write speed (VIDSPEED
 On the card: the DSP-3364P at 69.80 MHz passed all ten tests in 60 minutes with SRA bit 7 on, after a
 cold boot and again warm, and with it off (18 December 2026, issue #467). With the bit off only the
 13h 32-bit test made fewer passes, 3 % (22396 against 23102).
+
+### MEMSOAK
+
+The long run of S3TESTS' video memory test under load ("Video memory under load", above), which also reads through the linear
+window, as a Windows display driver does. **It can lock up the machine**, and then only a reset helps. So it is a
+program of its own, and RUNTESTS.BAT does not run it. Use it after a change of memory clock, memory type or RAS times, and on a
+card you suspect of wrong reads or writes. Run it in plain DOS: `MEMSOAK > MEMSOAK.LOG`.
+
+| Argument | What it does |
+| --- | --- |
+| `n` | the rounds, 1 to 9999; 200 without it. A round is 12 passes over all memory, two for each of the six patterns |
+| `/C` | the CPU alone, without the graphics engine |
+| `/W` | every read through the window at A0000h, none through the linear window |
+| `/P p`, `/P -p` | pattern `p` alone (0 to 5), or all but that one |
+| `/O CR36+08` | a register change after the mode set, as S3TESTS `/O`. On a Trio64V+ with EDO memory `CR36+08` is 2-cycle EDO and `CR36-0C` 1-cycle |
+| `/S` | no start notice and no key press |
+
+- **The result** is one line with the fail bits of the S3TESTS line: 01 wrong writes, 02 wrong reads, 04 the engine did not
+  finish. Esc ends the run with the result so far, and so do 10000 errors. `no linear copy` means that the linear window could not be read
+  (INT 15h AH=87h refused), so every read was through A0000h.
+- **Exit code:** 0 without a FAIL, 1 with one or after a bad argument, 2 when no test ran.
+- **After a lock-up**, reset and copy `MEMSOAK.DBG` before the next run writes over it. Its last `D:MSP` line tells where the card stopped. In round 0 every
+  step is logged: O engine setup, W CPU writes, F strip fill, T text, R read through A0000h, B fill, C copy, L linear window on, N its
+  first block, M the other blocks. In later rounds only W, R and L are, each for the steps up to the next of them.
+- **To find what a fault needs**, leave parts out: `MEMSOAK 20 /C /P 3` is 20 rounds of pattern 3 with the CPU alone.
+- **How the linear window is read:** the card's PCI BAR0, in blocks of 32 KB by INT 15h AH=87h, with bank 0 set. While CR31 bit 0 = 1 the chip adds
+  the bank in CR6A to the linear address (seen on both Trio64V+ cards).
+- **A PASS is no proof** that the card is free of the faults WRENCH shows: they depend on the data and the card.
+
+What it found, as a test build of S3TESTS (1 January 2027, ROM 1.0.41 and 1.0.42, a VT82C598 mainboard, PCI read bursts on and
+disconnects off):
+
+- **STB Powergraph 64, 1 MB, 50.51 MHz:** with 1-cycle EDO (CR36 bits 3-2 = 00b) it locks up at the first linear read of
+  pattern 3 (dwords FFFFFFFFh and 00000000h in turn), every time; the other patterns run clean. With 2-cycle EDO 280 passes ran clean.
+- **Hercules Terminator 64, 51.01 MHz:** with 1-cycle EDO two lock-ups in about 183 passes with 2 MB, none in 100 with 1 MB. With 2-cycle EDO none in 1270
+  passes.
+- **Hercules, 45 MHz, 2-cycle EDO:** none in 200 passes. Then, after the card was taken out and its two added memory chips moved, four lock-ups in five
+  runs (about 136 passes): one with the chips swapped, three with both out (1 MB). The last two came in the first pass, at step M, a read through the
+  linear window. With `/W` 500 passes at 45 MHz ran clean, and with the linear window 500 at 51.01 MHz did not lock up, in the same session. So
+  this fault needs the linear window and the slower clock, and not the added chips.
+- **Wrong reads on the Hercules, one byte** (`D:MSR`: 00h read as FFh, or some bits 1 that should be 0): at 51.01 MHz, patterns mixed, with 2 MB 0.4 to 1.0 a pass with 2-cycle
+  EDO and 44 in 100 passes with 1-cycle; with 1 MB about one a pass with 2-cycle. Longer RAS and CAS times (CR68) made it 1.2 to 2.9 a pass. None was seen at 45 MHz.
+- **Wrong reads on the Hercules, one to four bytes with bits wrong both ways:** some dwords had the value of the one before. 11, all through the linear window and all after the card
+  had been handled: nine at 45 MHz with 2-cycle EDO, two at 51.01 MHz with 1-cycle. Only the first 16 errors get a `D:MSR` line; after that most of them show as errors on byte
+  lanes 1, 2, 5 or 6 in the `D:MSS` line, where the one-byte errors never were.
+
+The emulator test `tool.memsoak.run` puts in each fault, among them the lost writes of issue #646, and checks the options.
 
 ### DACSOAK
 
@@ -1160,7 +1201,7 @@ that wrote it, as the build line of the ROM's sign-on (`Build reinVGA-0.9.19-<sh
 
 ## Tests
 
-The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, DACSOAK, MODEFUZZ, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
+The emulator suite (`src/emu/tests.py`, `make check`) runs DACDUMP, WRSOAK, MEMSOAK, DACSOAK, MODEFUZZ, DDCREAD, S3MCLK, S3ALIAS, PROFILER, NEXTNAME, VGAREGS, VGAREGSW,
 VGASHOW, EGASHOW, CGASHOW, VBESHOW, VGALOG, VALIDATE (`validate.*`) and S3TESTS (`s3tests.*`, one
 result per check) against the ROM, with the tools built in `build/` (`--build`).
 The generic VGA planar memory operations live in [src/emu/vgaplanar.py](src/emu/vgaplanar.py);

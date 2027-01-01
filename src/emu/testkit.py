@@ -291,16 +291,16 @@ def skips_counted(text: str, tool: str) -> list[str]:
     return lines
 
 
-# the first line of VALIDATE and S3TESTS (and of the variants the tests build from their source), and
+# the first line of VALIDATE, S3TESTS and MEMSOAK (and of the variants the tests build from their source), and
 # their summary line (toolbox.inc)
-TOOL_HEAD = re.compile(rb'(VALIDATE|S3TESTS) [0-9]')
+TOOL_HEAD = re.compile(rb'(VALIDATE|S3TESTS|MEMSOAK) [0-9]')
 
 
 TOOL_SUMMARY = re.compile(r'^Passed: (\d+)  Failed: (\d+)  Warnings: (\d+)  Info: (\d+)  Skipped: (\d+)\r?$', re.M)
 
 
 def tool_summary(r: ComResult) -> None:
-    """Machine.on_exit, after every program run (issue #331): a VALIDATE or S3TESTS run that ended
+    """Machine.on_exit, after every program run (issue #331): a VALIDATE, S3TESTS or MEMSOAK run that ended
     with AH=4Ch has the exit code of its results (src/tools/CLAUDE.md: 0 when nothing failed, 1
     otherwise), its summary counts the result lines, in all (PASS, FAIL, WARN, INFO) and by category
     (tagged), and the SKIP lines (skips_counted). A run without a summary printed no result line, and

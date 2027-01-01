@@ -1485,13 +1485,21 @@ class Machine:
 
     def _linear_move(self, uc: Any) -> bool:
         """INT 15h AH=87h as a copy out of the linear frame buffer (BAR0, while CR58 bit 4 = 1; T32/64 13.1)
-        to conventional memory; False for anything else. linear_on_copy may change the data."""
+        to conventional memory; False for anything else. linear_on_copy may change the data. With CR31 bit 0
+        = 1 the chip adds the bank in CR6A to the linear address (seen on the STB Powergraph 64 and the
+        Hercules Terminator 64, 1 January 2027). Past the memory a 1 MB card wraps, as the STB did; a larger one
+        reads undefined data, as the Hercules, A5h here."""
         src, dst, n = self._move_args(uc)
+        crtc = self.r['crtc']
         a = src - (self._pci_read(0x10) & 0xFFFFFFF0)
-        if not self.r['crtc'].get(0x58, 0) & 0x10 or a < 0 or a + n > len(self.vram) or dst + n > 0xA0000:
+        if dst + n > 0xA0000 or not crtc.get(0x58, 0) & 0x10 or a < 0 or a + n > 0x400000:
             return False
+        if crtc.get(0x31, 0) & 0x01:
+            a += (crtc.get(0x6A, 0) & 0x3F) << 16
+        if Machine.vram == 1:
+            a &= 0xFFFFF
         self.sync()
-        data = bytearray(self.vram[a:a + n])
+        data = bytearray(self.vram[a:a + n].ljust(n, b'\xA5'))
         if self.linear_on_copy is not None:
             self.linear_on_copy(data, a)
         uc.mem_write(dst, bytes(data))

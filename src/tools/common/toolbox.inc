@@ -1,11 +1,11 @@
-; toolbox.inc - the test framework of VALIDATE.COM and S3TESTS.COM (macros: testkit.mac)
+; toolbox.inc - the test framework of VALIDATE.COM, S3TESTS.COM and MEMSOAK.COM (macros: testkit.mac)
 ;
-; Everything both tools need identically: tk_main (options, start notice, the environment check
+; Everything these tools need identically: tk_main (options, start notice, the environment check
 ; envchk/envrep, /V, summary, exit code),
 ; the output buffer (obuf, written to stdout by the tool's main or flushed per test when stdout is a
 ; file), the print helpers, the PIT helpers, the PASS/FAIL/WARN/INFO/SKIP result machinery with the
 ; per-category counts, the BIOS tick run time, the register reads and snapshots of the standard VGA
-; registers (readreg reads whatever index it is given; the S3 unlock is S3TESTS's own), the refresh
+; registers (readreg reads whatever index it is given; the S3 unlock is in s3regs.inc), the refresh
 ; measurement and the VBE helpers both use. No chip is named here: VALIDATE is chip-free (#253).
 ;
 ; Output: putc appends AL to the buffer at [bp_] (obuf is its start) and tracks the column in
@@ -401,7 +401,7 @@ pdec10: push eax                        ; EAX = value*10 -> "x.y", kept
         pop eax
         ret
 
-; tk_main: the start and end of a test tool (VALIDATE, S3TESTS), jumped to from its first line.
+; tk_main: the start and end of a test tool (VALIDATE, S3TESTS, MEMSOAK), jumped to from its first line.
 ; The options /S /Q /V /G /H (and /?), the memory check, the start notice and the /V log; then the
 ; tool's own tool_run (its header, gskips and its tests), PIT mode 3 and mode 03h, tool_done, the
 ; summary and the exit code. Any other option letter goes to the tool's tool_opt (AL the letter in

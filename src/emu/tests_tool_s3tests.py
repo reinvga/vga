@@ -1,4 +1,4 @@
-"""tests_tool_s3tests.py - tool.s3tests: S3TESTS itself.
+"""tests_tool_s3tests.py - tool.s3tests: S3TESTS itself, and tool.memsoak: MEMSOAK.
 
 The tool, not the ROM: its chip identification, options, debug log, and its lines
 under faults put into the model.
@@ -74,10 +74,13 @@ Tests
   tool.s3tests.quick
       S3TESTS /Q /G vesafn: the two VRAM tests one SKIP line, every other line as without /Q
   tool.s3tests.vram_load
-      S3TESTS's line 'VRAM under load, CPU and engine' with reads through A0000h and the linear window:
-      clean PASS; one wrong read through either window FAIL 0002, right at the second read (D:MSR); a wrong
-      bit in every engine copy, and CPU writes lost at the end of a bank, FAIL 0001; a stuck engine FAIL
-      0004; INT 15h refused PASS, 'no linear copy'; /M: the rounds asked for, Esc ends them, a wrong number refused
+      S3TESTS's line 'VRAM under load, CPU and engine' PASS with no read through the linear window; a wrong read FAIL 0002,
+      right at the second read; CPU writes lost at the end of a bank FAIL 0001
+  tool.memsoak.run
+      MEMSOAK.COM, the same test with reads through the linear window too: clean PASS; one wrong read through either
+      window FAIL 0002 (D:MSR); a wrong bit in every engine copy, and CPU writes lost at the end of a bank, FAIL
+      0001; a stuck engine FAIL 0004; INT 15h refused PASS, 'no linear copy'; the rounds asked for, /C, /W, /P and /O, Esc
+      ends it, wrong arguments refused, the step records (D:MSP)
   tool.s3tests.streams_drift
       S3TESTS group 765 on the Trio64V+ model with a Streams register that changes
       between reads with no write (#325): MM81C0 bit 4 (no power-on value) as on the
@@ -837,23 +840,42 @@ def t_s3tests_q(c: Ctx) -> str:
     return '%d lines, the VRAM tests SKIP' % len(withq)
 
 
-def _load_line(c: Ctx, name: str, want: str, opts: str = '', fault: Callable[[Machine], None] | None = None,
-               linear: bool = True) -> tuple[str, list[str]]:
-    """S3TESTS /V /S /G vesafn with opts on a machine with fault put in: its 'VRAM under load' line, which must
-    end in want, and the D:MSR and D:MSS records."""
+LOAD_STEPS = {'CLEAN': 'WFTRBCFTLNM', 'S3TESTS': 'WFTRBCFTR', 'STUCK': 'WF', 'NOINT15': 'WFTRBCFTLN', 'W': 'WFTRBCFTR',
+              'C': 'WRLNM', 'CW': 'WRR'}                # the D:MSP steps of the first pattern; a stuck engine ends them at the fill
+
+
+def _load_line(c: Ctx, name: str, want: str, opts: str = '1', fault: Callable[[Machine], None] | None = None,
+               linear: bool = True, tool: str = 'MEMSOAK') -> tuple[str, list[str]]:
+    """MEMSOAK /S with opts (or S3TESTS /V /S /G vesafn) on a machine with fault put in: its 'VRAM under load' line, which
+    must end in want, and the D:MSR and D:MSS records. Checks the exit code and the step records (D:MSP) too."""
     m = c.machine()
     m.linear_copy = linear
     if Machine.chip == 'vplus':
         m.attach_streams(STREAMS_STB_POWER_ON)
     if fault is not None:
         fault(m)
-    r = m.run_com(c.tool('S3TESTS.COM'), '/V /S /G vesafn' + opts, max_insn=12_000_000_000)
-    c.save('S3LOAD-' + name, r)
-    check(r.exit and r.exit[0] == 'exit', '%s: S3TESTS did not end: %s' % (name, r.exit))
+    r = m.run_com(c.tool(tool + '.COM'), '/S ' + opts if tool == 'MEMSOAK' else '/V /S /G vesafn', max_insn=12_000_000_000)
+    c.save('LOAD-' + name, r)
+    check(r.exit is not None and r.exit == ('exit', int('FAIL' in want)) or tool != 'MEMSOAK', '%s: %s ended with %s' % (name, tool, r.exit))
     lines = [l for l in r.stdout.decode('latin1').split('\r\n') if 'VRAM under load' in l]
     check(len(lines) == 1 and lines[0].endswith('  ' + want), '%s: expected one line ending in %s: %s' % (name, want, lines))
     check(('no linear copy' in lines[0]) == (not linear), '%s: %s' % (name, lines[0]))
-    dbg = check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG')
+    dbg = check_dbg(r.files.get(tool + '.DBG'), tool + '.DBG')
+    steps = [l for l in dbg if l.startswith('D:MSP')]
+    check(steps[0] == 'D:MSP round=0 pat=0 step=O', '%s: the first step record: %s' % (name, steps[0]))
+    if name == 'ROUNDS':
+        got = ''.join(l[-1] for l in steps if ' round=1 pat=0 ' in l)
+        check(got == 'WRL', 'the steps of pattern 0 after the first round: %s' % got)
+    if '/O CR36' in opts:
+        regs = [l for l in dbg if l.startswith('D:MSC ')]
+        mm = re.search(r' CR36=([0-9A-F]{2})', regs[0]) if len(regs) == 1 else None
+        check(mm is not None and bool(int(mm.group(1), 16) & 8) == ('+08' in opts), '%s: %s: %s' % (name, opts, regs))
+    if name in LOAD_STEPS:
+        got = ''.join(l[-1] for l in steps[1:] if ' round=0 pat=0 ' in l)
+        check(got == LOAD_STEPS[name], '%s: the steps of pattern 0: %s' % (name, got))
+    pats = {'ONE': '3', 'BUT': '01245', 'CLEAN': '012345'}.get(name)
+    got = ''.join(sorted({l.split()[2][4:] for l in steps[1:]}))
+    check(pats in (None, got), '%s: the patterns that ran: %s' % (name, got))
     return lines[0], [l for l in dbg if l.startswith(('D:MSR', 'D:MSS'))]
 
 
@@ -915,15 +937,33 @@ def _load_stuck(m: Machine) -> None:
     setattr(m.engine, 'command', cmd)
 
 
+def _no_linear(m: Machine) -> None:
+    """Any copy from the linear window fails the test."""
+    def copy(data: bytearray, a: int) -> None:
+        raise AssertionError('a read through the linear window at %08Xh' % a)
+    m.linear_on_copy = copy
+
+
 def t_s3tests_vram_load(c: Ctx) -> str:
-    """S3TESTS's 'VRAM under load, CPU and engine' (src/tools/s3tests/vramload.inc) with the faults it looks for, in
-    both windows, and its /M option."""
+    """S3TESTS's 'VRAM under load, CPU and engine' (src/tools/common/vramload.inc): PASS, with no read through the linear
+    window, which can lock up a Trio64V+ with 1-cycle EDO (those are MEMSOAK's); a wrong read and lost writes are found."""
+    _, rec = _load_line(c, 'S3TESTS', 'PASS', fault=_no_linear, tool='S3TESTS')
+    check(len(rec) == 1 and ' rd=0 wr=0 ' in rec[0], 'clean: %s' % rec)
+    for name, fault, want in (('S3WINDOW', _load_bad_window, 'FAIL 0002'), ('S3LOST', _load_lost_write, 'FAIL 0001')):
+        line, _ = _load_line(c, name, want, fault=fault, tool='S3TESTS')
+        check(('wrong reads 1,' in line) == (want == 'FAIL 0002') and ('wrong writes ' in line) == (want == 'FAIL 0001'), line)
+    return 'PASS without a linear read; a wrong read 0002, lost writes 0001'
+
+
+def t_memsoak(c: Ctx) -> str:
+    """MEMSOAK.COM, the long run of 'VRAM under load' with reads through the linear window too: the faults it looks for,
+    in both windows, and its options."""
     rounds = 12                                         # passes of a round: six patterns, two each
-    _, rec = _load_line(c, 'CLEAN', 'PASS', ' /M 1')
+    _, rec = _load_line(c, 'CLEAN', 'PASS')
     check(len(rec) == 1 and rec[0].startswith('D:MSS passes=%d ' % rounds)
           and rec[0].endswith(' rd=0 wr=0 or=00000000:00000000 lanes=0 0 0 0 0 0 0 0'), 'clean: %s' % rec)
     for name, fault, lin in (('WINDOW', _load_bad_window, 0), ('LINEAR', _load_bad_linear, 1)):
-        line, rec = _load_line(c, name, 'FAIL 0002', ' /M 1', fault)
+        line, rec = _load_line(c, name, 'FAIL 0002', fault=fault)
         check('wrong reads 1,' in line and 'wrong writes' not in line, line)
         m = re.fullmatch(r'D:MSR a=([0-9A-F]{8}) exp=([0-9A-F]{8}) got=([0-9A-F]{8}) again=([0-9A-F]{8}) pat=\d lin=(\d)', rec[0])
         check(m is not None and len(rec) == 2, '%s: %s' % (name, rec))
@@ -931,20 +971,29 @@ def t_s3tests_vram_load(c: Ctx) -> str:
         check(m.group(2) == m.group(4) != m.group(3) and m.group(5) == str(lin) and 'first at ' + m.group(1) in line, '%s: %s' % (name, rec))
         check(m.group(1) == ('00021230', '00018044')[lin] and ' rd=1 wr=0 ' in rec[1], '%s: %s' % (name, rec))
     for name, fault, first in (('COPY', lambda m: bad_copy(m, [0]), '00002344'), ('LOST', _load_lost_write, '0003FFFC')):
-        line, rec = _load_line(c, name, 'FAIL 0001', ' /M 1', fault)
+        line, rec = _load_line(c, name, 'FAIL 0001', fault=fault)
         check('wrong writes ' in line and 'wrong reads' not in line and line.split('first at ')[1].startswith(first), line)
         check(all(l.split()[3][4:] == l.split()[4][6:] for l in rec if l.startswith('D:MSR')), '%s: %s' % (name, rec[:3]))
-    line, _ = _load_line(c, 'STUCK', 'FAIL 0004', ' /M 1', _load_stuck)
+    line, _ = _load_line(c, 'STUCK', 'FAIL 0004', fault=_load_stuck)
     check('the engine did not finish' in line, line)
-    _load_line(c, 'NOINT15', 'PASS', ' /M 1', linear=False)
-    _, rec = _load_line(c, 'ROUNDS', 'PASS', ' /M 3')
-    check(rec[0].startswith('D:MSS passes=%d ' % (3 * rounds)), '/M 3: %s' % rec)
-    line, rec = _load_line(c, 'ESC', 'PASS', ' /M 9999', lambda m: m.keys.append(0x011B))
+    _load_line(c, 'NOINT15', 'PASS', linear=False)
+    _load_line(c, 'W', 'PASS', '1 /W', _no_linear)
+    for name, opts, passes in (('ROUNDS', '/O CR36+08 3', 36), ('O', '/O CR36-08 1 /P 0', 2), ('C', '/C 1', 12), ('CW', '1/C/W', 12), ('ONE', '1 /P 3', 2),
+                               ('BUT', '/P -3 2', 20)):
+        _, rec = _load_line(c, name, 'PASS', opts)
+        check(rec[0].startswith('D:MSS passes=%d ' % passes), '%s: %s' % (opts, rec))
+    line, rec = _load_line(c, 'ESC', 'PASS', '', lambda m: m.keys.append(0x011B))
     check('(Esc)' in line and rec[0].startswith('D:MSS passes=2 '), 'Esc: %s %s' % (line, rec))
-    for bad in ('/M', '/M 0', '/M 10000', '/M x'):
-        r = c.machine().run_com(c.tool('S3TESTS.COM'), '/S ' + bad)
+    line, rec = _load_line(c, 'ESCP', 'PASS', '9 /P 3', lambda m: m.keys.extend((0x011B, 0x011B)))
+    check('(Esc)' in line and rec[0].startswith('D:MSS passes=2 '), 'Esc before the first pattern: %s %s' % (line, rec))
+    r = c.machine().run_com(c.tool('MEMSOAK.COM'), '/S 1', max_insn=12_000_000_000, seg=0x5000)      # 256 KB above the PSP; it needs 386
+    check(r.exit == ('exit', 2) and b'SKIP: not enough DOS memory' in r.stdout, 'too little memory: %s' % (r.exit,))
+    for bad in ('0', '10000', 'x', '12x', '1 2', '/P', '/P 6', '/P 12', '/P -', '/X', '/Q', '/G vesafn', '/O CR36'):
+        r = c.machine().run_com(c.tool('MEMSOAK.COM'), '/S ' + bad)
         check(r.exit == ('exit', 1) and b'bad argument' in r.stdout, '%s: not refused: %s' % (bad, r.exit))
-    return 'clean PASS, wrong reads 0002, wrong writes 0001, a stuck engine 0004; /M 1, 3, Esc, 4 refused'
+    h = c.machine().run_com(c.tool('MEMSOAK.COM'), '/?')
+    check(h.exit == ('exit', 0) and h.stdout.startswith(b'MEMSOAK '), '/?: %s' % (h.exit,))
+    return 'clean PASS, wrong reads 0002, wrong writes 0001, a stuck engine 0004; rounds, /C /W /P /O, Esc, 13 refused'
 
 
 def t_s3tests_streams_drift(c: Ctx) -> str:
@@ -1069,6 +1118,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.s3tests.dac_width', t_s3tests_dac, 's3 vbe card cleanroom clean'),
     ('tool.s3tests.quick', t_s3tests_q, 's3 vbe tools card cleanroom clean'),
     ('tool.s3tests.vram_load', t_s3tests_vram_load, 's3 vbe tools card cleanroom clean'),
+    ('tool.memsoak.run', t_memsoak, 's3 vbe tools card cleanroom clean'),
     ('tool.s3tests.streams_drift', t_s3tests_streams_drift, 's3 tools card cleanroom clean'),
     ('tool.s3tests.streams_none', t_s3tests_streams_none, 's3 tools card cleanroom clean'),
     ('tool.s3tests.streams_ras_low', t_s3tests_streams_ras_low, 's3 tools card cleanroom clean'),
