@@ -73,7 +73,8 @@ statement about the model, not about a card)
     the fixture's strapping, Machine.vram; the type on the Trio64UV+ is its data
     book's reset default). CR36 bits 7-5, the size code, read back as last written
     (POST writes the size it found, POST-15), so a wrong size shows in the sign-on and 4F00h as on a
-    card (issue #330); bits 4-0 stay the straps.
+    card (issue #330), and so do bits 3-2, the memory type, which a board build of the ROM may
+    write (build.s3.trio64v.edo_cycles); bits 4, 1 and 0 stay the straps.
   - A port the model does not decode reads FFh (FFFFh for a word), and so do the mono or colour CRTC
     ports that the MISC I/O select bit leaves undecoded; writes to them are dropped.
   - 3C2h reads the constant 10h: no display is modelled on the SENSE line (the clean ROM performs
@@ -816,8 +817,8 @@ class Machine:
                 cr36 |= 0x0C
             if self.cr36 is not None:                   # a test holds the strapped register at a value
                 cr36 = self.cr36
-            if 0x36 in r['crtc']:                       # bits 7-5 as written (POST-15, issue #330)
-                cr36 = cr36 & 0x1F | r['crtc'][0x36] & 0xE0
+            if 0x36 in r['crtc']:                       # bits 7-5 and 3-2 as written (POST-15, issue #330; VP-MEM-3)
+                cr36 = cr36 & 0x13 | r['crtc'][0x36] & 0xEC
             # CR22: the CPU latch GR04 bits 1-0 select, read only (T32/64 14-32)
             fixed = {0x2D: c[0], 0x2E: c[1], 0x2F: c[2], 0x30: c[3], 0x36: cr36,
                      0x22: self.latch[r['gc'].get(4, 0) & 3]}

@@ -90,7 +90,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.39"
+VERSION = "1.0.40"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -311,7 +311,7 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--map", metavar="FILE",
                     help="also write NASM's section and symbol map to FILE, for src/emu/codemap.py (where"
                          " each section of the listing starts)")
-    ap.set_defaults(ras_short_low=False, ras_short_precharge=False, cr68=None)     # a --board profile's (board_args)
+    ap.set_defaults(ras_short_low=False, ras_short_precharge=False, cr68=None, edo_cycles=0)     # a --board profile's (board_args)
     ap.add_argument("--pad", type=int,
                     help="the file size in KB, the image repeated in every 32 KB block"
                          " (ROM-4): 64 for a 64 KB EEPROM (the default), 128 for a"
@@ -452,6 +452,19 @@ def print_board_inputs(args: argparse.Namespace, burst: bool, disconnect: bool, 
               " for a rare hardware issue\"")
     if args.ras_short_low or args.ras_short_precharge:
         print(ras_line(args.cr68 if cr68 is None else cr68, args.ras_short_low, args.ras_short_precharge, mhz))
+    if args.edo_cycles:
+        print(edo_line(args.edo_cycles, mhz))
+
+
+def edo_line(cycles: int, mhz: float) -> str:
+    """The memory type of a profile's build.s3.trio64v.edo_cycles and its page cycle in ns, 1 or 2 MCLKs (V+ 7.4); with
+    1-cycle EDO above EDO1_MHZ also how far above."""
+    line = ("build.py: POST sets %d-cycle EDO, from the profile, whatever the card's straps say (a fast page card keeps its"
+            " type): a page cycle is %.1f ns, check it against tPC (tHPC) of the DRAM's data sheet" % (cycles, cycles * 1000 / mhz))
+    if cycles == 1 and mhz > EDO1_MHZ:
+        line += ("\nbuild.py: info: %.2f MHz is %.1f %% above the %g MHz the S3 data book gives for 1-cycle EDO: an overclock"
+                 % (mhz, (mhz / EDO1_MHZ - 1) * 100, EDO1_MHZ))
+    return line
 
 
 def ras_line(cr68: int | None, short_low: bool, short_precharge: bool, mhz: float) -> str:
@@ -480,10 +493,12 @@ def cr68_bits(text: str) -> int:
 
 
 def dram_defines(args: argparse.Namespace) -> list[str]:
-    """NASM's DRAM timing inputs for POST: the CR68 write (post_linear), bits 3-0's value, none without the build
-    input (POST-18, decision CR68-BOARD), MM81EC bit 15 (post_streams) and CR58 bit 7 (post_linear)."""
+    """NASM's DRAM inputs for POST: the CR68 write (post_linear), bits 3-0's value, none without the build
+    input (POST-18, decision CR68-BOARD), MM81EC bit 15 (post_streams), CR58 bit 7 and the EDO type, CR36 bit 3
+    (post_linear; 0 as strapped)."""
     cr68 = [] if args.hardcode_cr68 is None else ["-DBOARD_CR68=0x%02X" % args.hardcode_cr68]
-    return cr68 + ["-DRAS_SHORT_LOW=%d" % args.ras_short_low, "-DRAS_SHORT_PRECHARGE=%d" % args.ras_short_precharge]
+    return cr68 + ["-DRAS_SHORT_LOW=%d" % args.ras_short_low, "-DRAS_SHORT_PRECHARGE=%d" % args.ras_short_precharge,
+                   "-DEDO_CYCLES=%d" % args.edo_cycles]
 
 
 FIFO_M_KEY = "build.s3.trio64.fifo_m."
@@ -549,6 +564,24 @@ def ras_keys(path: str, chip: str, values: dict[str, str]) -> tuple[bool, bool]:
     return got[0], got[1]
 
 
+EDO_KEY = "build.s3.trio64v.edo_cycles"
+EDO1_MHZ = 50.0         # 1-cycle EDO on a Trio64V+, its feature list (MEM-1, VP-MEM-3); no build is refused for it (MCLK-RANGE)
+
+
+def edo_key(path: str, chip: str, values: dict[str, str]) -> int:
+    """The profile's build.s3.trio64v.edo_cycles=1|2, the EDO type POST sets on a Trio64V+ (CR36 bits 3-2 = 00b, 10b); 0
+    without the line, as strapped. The Trio64 has no 1-cycle EDO (T64-MEM-5)."""
+    value = values.get(EDO_KEY)
+    if value is None:
+        return 0
+    if value not in ("1", "2"):
+        die("%s: %s=%s, expected 1 (1-cycle EDO) or 2 (2-cycle EDO); leave the line out for the card's straps"
+            % (path, EDO_KEY, value))
+    if not chips.load(chip).has("HAS_EDO1"):
+        die("%s: %s=%s is for the Trio64V+ image: the %s has one EDO type (T64-MEM-5)" % (path, EDO_KEY, value, chip))
+    return int(value)
+
+
 # the keys of a profile that change nothing yet: the value the image is built with, and what build.py says of the
 # other. A Trio64V2 image, when there is one, has 1 for build.vbe2_instead_of_font14
 RESERVED_KEYS = {"build.monitor.lcd": ("1", "the modes are always tuned for LCDs"),
@@ -580,6 +613,7 @@ def board_args(args: argparse.Namespace) -> bool:
     args.fifo_m = prof.fifo_m
     args.pci = prof.pci
     (args.ras_short_low, args.ras_short_precharge), args.cr68 = prof.ras, prof.cr68
+    args.edo_cycles = prof.edo_cycles
     if args.pad is None:
         args.pad = prof.rom_kb
     if args.mclk is None:
@@ -608,6 +642,7 @@ class Board(NamedTuple):
     pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else pci_defaults
     ras: tuple[bool, bool]  # build.s3.trio64v.ras.short_low, build.s3.trio64.ras.short_precharge: MM81EC bit 15, CR58 bit 7 (ras_keys)
     cr68: int | None        # s3.trio64.strapped.cr68 with bios=ours, the strapping: for the RAS times build.py prints, never written
+    edo_cycles: int         # build.s3.trio64v.edo_cycles=1|2, 0 as strapped (edo_key)
 
 
 # the keys of an older profile and their format 4 names, by its format line: format 2 (or 1, or no format
@@ -622,7 +657,7 @@ PROFILE_KEYS = {"profiler", "format", "bios", "date", "card_name", "dram", "chip
                 "mem.type", "mclk.khz", "rom.ours", "source", "end", "build.mclk", "build.overclock", "build.rom.kb",
                 "build.s3.trio64.mclk_skip", "build.s3.trio64.hardcode_cr68", "build.s3.trio64.sra7",
                 "build.s3.trio64.pci.burst", "build.s3.trio64.pci.disconnect",
-                "build.s3.trio64v.ras.short_low", "build.s3.trio64.ras.short_precharge", *RESERVED_KEYS}
+                "build.s3.trio64v.ras.short_low", "build.s3.trio64.ras.short_precharge", EDO_KEY, *RESERVED_KEYS}
 
 
 def warn_unknown_keys(path: str, values: dict[str, str]) -> None:
@@ -665,19 +700,20 @@ def board(path: str) -> Board:
     fifo_m = fifo_m_keys(path, chip, values)
     pci = pci_keys(path, chip, values)
     ras = ras_keys(path, chip, values)
+    edo = edo_key(path, chip, values)
     strap = values.get("s3.trio64.strapped.cr68", "") if values.get("bios") == "ours" else ""    # else its BIOS may have written it
     cr68 = int(strap, 16) if re.fullmatch(r"[0-9A-Fa-f]{2}", strap) else None
     reserved_keys(path, values)
     if "build.mclk" in values:
         try:
             return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7, int(kb),
-                         fifo_m, pci, ras, cr68)
+                         fifo_m, pci, ras, cr68, edo)
         except ValueError:
             die("%s: build.mclk=%s is not a clock in MHz" % (path, values["build.mclk"]))
     khz = values.get("mclk.khz", "unknown")
     mclk = int(khz) / 1000 if khz.isdigit() else None
     return Board(chip, mclk, overclock, values.get("bios") == "ours", skip_ok, hard, sra7, int(kb), fifo_m,
-                 pci, ras, cr68)
+                 pci, ras, cr68, edo)
 
 
 def pcir(rom: bytearray) -> int:
