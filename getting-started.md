@@ -85,9 +85,14 @@ repository, with its SHA-256 in `nasm-3.02-linux-x86_64_SHA256.txt`.
 The release has three images for each chip: `86c764_m50`, `_m55` and `_m60` for the Trio64
 (86C764) cards, `86c765_m50`, `_m55` and `_m60` for the Trio64V+ (86C765) cards. Pick the chip on
 your card, then the memory clock: _m50 (50.51 MHz) for a card with 1 MB, _m55 (54.89 MHz) for a 2 MB
-card that needs the bandwidth, such as for video playback at 1024x768 with 64K colours, _m60 (59.96
+or 4 MB card that needs the bandwidth, such as for video playback at 1024x768 with 64K colours, _m60 (59.96
 MHz) only for a card whose memory takes it (its data sheet; "Memory clock" in [bios.md](bios.md)).
 In an emulator any one does.
+
+**4 MB cards** are rare, but the ROM supports them: it tries 4 MB first, then 2 and 1, and the sign-on shows the size it
+found. A Trio64 needs fast page memory for 4 MB (the sign-on says `FPM`); with EDO memory it takes 2 MB at most. A Trio64V+
+takes 4 MB of either type. 4 MB adds no VESA modes, because the chip's clock limits rule out the ones that would need it. We have
+only tested 4 MB in an emulator, so if you have such a card, please tell us how it goes.
 
 Each image is two files: `_64kb.vbi` for a 64 KB ROM chip, which most cards have (and for an
 emulator), and `_32kb.vbi` for a 32 KB chip ([docs/flashing.md](docs/flashing.md)).

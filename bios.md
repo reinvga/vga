@@ -53,7 +53,7 @@ its header describes them.
 | Part of the name | Values |
 | --- | --- |
 | Chip | `764`: Trio64 (86C764-P, 86C764X). `765`: Trio64V+ (86C765) |
-| Memory clock | `m50`: 50.51 MHz, for 1 MB cards. `m55`: 54.89 MHz, for 2 MB cards. `m60`: 59.96 MHz, for memory that takes it |
+| Memory clock | `m50`: 50.51 MHz, for 1 MB cards. `m55`: 54.89 MHz, for 2 and 4 MB cards. `m60`: 59.96 MHz, for memory that takes it |
 | Size | `64kb`: for a 64 KB ROM chip, which most cards have. `32kb`: for a 32 KB chip |
 
 `make check` and CI test the `_m55_64kb` images.
@@ -423,7 +423,7 @@ book's clock limits.
 | 115h | 800x600 | 16.8M | DMT 60 Hz | 2 MB | 53h |
 | 116h, 117h | 1024x768 | 32K, 64K | DMT 60 Hz | 2 MB | 54h, 55h |
 
-A mode that needs 2 MB is listed on a 1 MB card too, marked as not supported, and 4F02h refuses it.
+A mode that needs 2 MB is listed on a 1 MB card too, marked as not supported, and 4F02h refuses it. No mode needs 4 MB.
 
 Not listed, because the pixel clock is too high (CLK-1):
 
