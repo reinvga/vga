@@ -94,7 +94,7 @@ statement about the model, not about a card)
     byte offset, size, value). The status word and the other registers keep their values.
 What is not emulated (results that depend on it are meaningless here)
   - The linear frame buffer at the CR59/CR5A base (INT 15h AH=87h reports "not supported"), so memory
-    tests through the LFB fail. Video memory itself is modelled (above).
+    tests through the LFB fail; with Machine.linear_copy = True the call copies out of it, no more. Video memory itself is modelled (above).
   - The graphics engine beyond what engine.py models (the rectangle fill, BitBLT, colour expansion
     through PIX_TRANS and GP_STAT, see there): a
     ROM that uses more of it stops with EngineError, or with Machine.engine_strict = False has the
@@ -494,6 +494,8 @@ class Machine:
         self.streams_win_log: list[tuple[int, int, int, int, int, int]] = []  # each such write (attach_streams)
         self.streams_win_reads = 0                           # reads there (attach_streams)
         self.streams_on_copy: Callable[[int], None] | None = None  # after each Streams copy: its first offset
+        self.linear_copy = False                        # INT 15h AH=87h reads the linear frame buffer (_linear_move)
+        self.linear_on_copy: Callable[[bytearray, int], None] | None = None     # (data, offset): a test's fault in one copy
         self.streams_mute = False                            # nothing answers at the new MMIO: copies read FFh (#316)
         # bits a chip shows in a CRTC read whatever was written, by index, from the register state
         # (the 2 MB Trio64 cards show CR54 bit 0 in 107h, issue #311); empty: every CR reads as written
@@ -1363,10 +1365,17 @@ class Machine:
             if n == 0x16:
                 if self.on_key is not None:
                     self.on_key()
+                if ah in (0x01, 0x11) and not self.keys:    # a look at the buffer: ZF = 1, no key waits
+                    uc.reg_write(UC_X86_REG_EFLAGS, self._reg(UC_X86_REG_EFLAGS) | 0x40)
+                    return
+                if ah in (0x01, 0x11):
+                    uc.reg_write(UC_X86_REG_EFLAGS, self._reg(UC_X86_REG_EFLAGS) & ~0x40)
+                    uc.reg_write(UC_X86_REG_AX, self.keys[0])
+                    return
                 uc.reg_write(UC_X86_REG_AX, self.keys.pop(0) if self.keys else 0x1C0D)
                 return
             if n == 0x15 and ah == 0x87:
-                if not self._streams_move(uc):
+                if not (self.linear_copy and self._linear_move(uc)) and not self._streams_move(uc):
                     self._ret_cf(uc, 1, ax=0x8600)
                 return
         if n == 0x1A and ah == 0xB1:
@@ -1466,6 +1475,29 @@ class Machine:
         uc.reg_write(UC_X86_REG_AX, (ax & 0x00FF) | (0 if ok else 0x8600))
         self._ret_cf(uc, 0 if ok else 1)
 
+    def _move_args(self, uc: Any) -> tuple[int, int, int]:
+        """INT 15h AH=87h: the physical source and destination of the GDT at ES:SI (the descriptors at +10h
+        and +18h, base bytes 2-4 and 7) and the bytes (CX words)."""
+        gdt = self._reg(UC_X86_REG_ES) * 16 + self._reg(UC_X86_REG_SI)
+        src, dst = ((b[2] | b[3] << 8 | b[4] << 16 | b[7] << 24)
+                    for b in (bytes(uc.mem_read(gdt + d, 8)) for d in (0x10, 0x18)))
+        return src, dst, 2 * self._reg(UC_X86_REG_CX)
+
+    def _linear_move(self, uc: Any) -> bool:
+        """INT 15h AH=87h as a copy out of the linear frame buffer (BAR0, while CR58 bit 4 = 1; T32/64 13.1)
+        to conventional memory; False for anything else. linear_on_copy may change the data."""
+        src, dst, n = self._move_args(uc)
+        a = src - (self._pci_read(0x10) & 0xFFFFFFF0)
+        if not self.r['crtc'].get(0x58, 0) & 0x10 or a < 0 or a + n > len(self.vram) or dst + n > 0xA0000:
+            return False
+        self.sync()
+        data = bytearray(self.vram[a:a + n])
+        if self.linear_on_copy is not None:
+            self.linear_on_copy(data, a)
+        uc.mem_write(dst, bytes(data))
+        self._ret_cf(uc, 0, ax=self._reg(UC_X86_REG_AX) & 0x00FF)
+        return True
+
     def _streams_move(self, uc: Any) -> bool:
         """INT 15h AH=87h for one case only: a copy out of the Streams Processor registers in the new
         MMIO (V+ 15.3.2, table 15-2: BAR0 + 01008180h-010081FFh, while CR53 bits 4-3 = 01b or 11b) of
@@ -1482,11 +1514,7 @@ class Machine:
         st = self.streams
         if st is None or (self.r['crtc'].get(0x53, 0) >> 3 & 3) not in (1, 3):
             return False
-        gdt = self._reg(UC_X86_REG_ES) * 16 + self._reg(UC_X86_REG_SI)
-        def base(d: int) -> int:
-            b = bytes(uc.mem_read(gdt + d, 8))
-            return b[2] | b[3] << 8 | b[4] << 16 | b[7] << 24
-        src, dst, n = base(0x10), base(0x18), 2 * self._reg(UC_X86_REG_CX)
+        src, dst, n = self._move_args(uc)
         mm = (self._pci_read(0x10) & 0xFFFFFFF0) + 0x01000000
         if mm + 0xFF00 <= src and src + n <= mm + 0xFF04 and dst + n <= 0xA0000:
             uc.mem_write(dst, bytes(0xFF if self.streams_mute else self.lpb >> 8 * (a & 3) & 0xFF

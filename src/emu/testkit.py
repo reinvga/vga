@@ -458,7 +458,7 @@ def build_validate_cut(tmp: str, name: str, cuts: list[tuple[str, str]], tool: s
     src = os.path.join(tmp, name + '.asm')
     open(src, 'w').write(t)
     out = os.path.join(tmp, name.upper() + '.COM')
-    inc = [os.path.join(TOOLS, d) + os.sep for d in ('common', 'validate')]
+    inc = [os.path.join(TOOLS, d) + os.sep for d in ('common', 'validate', 's3tests')]
     subprocess.run([nasm, '-f', 'bin'] + ['-i' + i for i in inc] + ['-o', out, src], check=True, cwd=tmp)
     return open(out, 'rb').read()
 
@@ -514,6 +514,19 @@ def vlog_faults(m: Machine) -> None:
                     uc.mem_write(a, bytes([b & 0x7F]))
     setattr(m, '_wkey', aliased)
     m.mu.hook_add(UC_HOOK_MEM_READ, md47, None, 0xA0000, 0xAFFFF)
+
+
+def bad_copy(m: Machine, hits: list[int]) -> None:
+    """Every BitBLT of the graphics engine leaves one wrong bit in video memory; hits[0] counts them."""
+    blt = m.engine.bitblt
+
+    def bad(mm: Machine, cmd: int) -> int:
+        n = blt(mm, cmd)
+        mm.vram[0x2345] ^= 0x01
+        mm.reload_window()
+        hits[0] += 1
+        return n
+    setattr(m.engine, 'bitblt', bad)
 
 
 def vlog_lines(out: str, dl: list[str], what: str) -> None:
