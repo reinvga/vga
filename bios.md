@@ -203,9 +203,10 @@ which, and without the key POST leaves it (POST-47). `build.s3.trio64v.hardcode_
 | `1` | 00b | 50 MHz, by the feature list | 19.6 ns | `1-cycle EDO` |
 | `2` | 10b | 60 MHz | 39.2 ns | `EDO` |
 
-- **What `2` is for:** a card strapped for 1-cycle EDO that locks up or reads wrong above 50 MHz. Our Hercules (2 MB, PCI
-  read bursts on, 51.01 MHz) ran 200 rounds of WRENCHR under Windows 98 clean with it, 1 January 2027. With 1-cycle EDO and
-  bursts on it locked up by round 3 at 50.51 and 51.01 MHz, four times out of four. There is only the one run with `2` so far, and the cause is not proven.
+- **What `2` is for:** a card strapped for 1-cycle EDO that locks up or reads wrong above 50 MHz. Our Hercules (50.51 and 51.01 MHz)
+  locked up in WRENCHR under Windows 98 with 1-cycle EDO: with PCI read bursts on by round 4 in five runs out of five, with
+  them off in rounds 138 (2 MB) and 143 (1 MB), after two runs of 200 clean rounds. With `2` and bursts on it ran 200 rounds
+  clean at 51.01 MHz (1 January 2027). That is the only run with `2` so far, and the cause is not proven.
 - **What `2` costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window,
   which use 2-cycle EDO anyway (VP-MEM-1). The two drawing tests we compared, WRENCH's GG3 and GG5, took 3 %
   and 7 % longer. Video playback and the modes that need the most bandwidth are not tested with it: look for streaks there.
@@ -240,8 +241,8 @@ With both keys and CR68 bits 3-2 = 11b, at 51.01 MHz (the Hercules, whose V53C16
   with our ROM, so build a first ROM without these keys and run PROFILER with it in the card.
 - **Too short a time gives wrong pixels or a machine that locks up.** Remove the keys, or lower the memory clock.
 - **Times inside the data sheet's limits are no guarantee.** Our Hercules locked up under Windows 98 with both keys, in round
-  26 of WRENCHR, 1 January 2027 (ROM 1.0.39, 51.01 MHz, PCI read bursts off). With neither key, ROM 1.0.34 ran 200 rounds
-  clean at that clock. Our own Hercules build has the keys off; that they are the cause is not proven.
+  26 of WRENCHR, 1 January 2027 (ROM 1.0.39, 51.01 MHz, PCI read bursts off). Without them it locked up too, only later (rounds
+  138 and 143), so they are not needed for it. Our own Hercules build has the keys off.
 - **The sign-on shows the times.** A display driver may write CR58 later: WRENCH's `CHIP: RAS:` line shows them under Windows.
 
 #### The display FIFO M
@@ -291,7 +292,7 @@ profile's `build.mclk`: work them out again when you change it.
 | ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
 | STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 51.01 MHz | As the Hercules, as a precaution: no palette error seen on it |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). PCI read bursts off and disconnects on (`pci.burst=0`, `pci.disconnect=1`), on trial against the lock-up in WRENCH. The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). PCI read bursts off and disconnects on (`pci.burst=0`, `pci.disconnect=1`), against the lock-up in WRENCH, which they only make rare; so 2-cycle EDO too (`hardcode_edo_cycles=2`, 1 January 2027), on trial ("1-cycle or 2-cycle EDO", above). The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 
