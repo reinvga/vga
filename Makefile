@@ -57,7 +57,7 @@ INCS = $(wildcard $(COMMON)/*.inc $(COMMON)/*.mac)
 VTINCS = src/tools/validate/vtshared.inc src/tools/validate/vgaref.inc
 # the tools this distribution can build: each needs all of its source and includes, and a file held
 # by a leak review is not in the distribution (MANIFEST.txt), so neither is a tool that needs it
-TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3MCLK.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/DACSOAK.COM build/MODEFUZZ.COM build/RUNTESTS.BAT build/ZIP.EXE
+TOOLS = build/VALIDATE.COM build/S3TESTS.COM build/VBESHOW.COM build/VGASHOW.COM build/EGASHOW.COM build/CGASHOW.COM build/DACDUMP.COM build/VGALOG.COM build/VGAREGS.COM build/VGAREGSW.EXE build/NEXTNAME.COM build/DDCREAD.COM build/S3MCLK.COM build/S3ALIAS.COM build/PROFILER.COM build/WRSOAK.COM build/DACSOAK.COM build/MODEFUZZ.COM build/RUNTESTS.BAT build/MEMSOAK.BAT build/ZIP.EXE
 # six images: each chip's at three memory clocks (build.py MCLK_SPEEDS), 50.51 MHz (_m50), 54.89 MHz
 # (_m55) and 59.96 MHz (_m60), each as a 64 KB file (_64kb) and a 32 KB file (_32kb); make check,
 # vbios-test and CI test the _m55_64kb images (owner, 15 and 29 December 2026): a _32kb file is the
@@ -180,6 +180,10 @@ build/MODEFUZZ.COM: src/tools/modefuzz/modefuzz.asm src/tools/modefuzz/actions.i
 # RUNTESTS.BAT, the test run (PROFILER /N and the S3MCLK report, then VALIDATE, S3TESTS, VBESHOW /R, VGASHOW /R, EGASHOW /R
 # and CGASHOW /R under VGALOG, VGAREGS snapshots): copied next to the tools
 build/RUNTESTS.BAT: src/tools/runtests.bat | build
+	cp $< $@
+
+# MEMSOAK.BAT, the long run of S3TESTS' video memory test under load (S3TESTS /M n): copied next to the tools
+build/MEMSOAK.BAT: src/tools/memsoak.bat | build
 	cp $< $@
 
 # ZIP.EXE (Info-ZIP for DOS): RUNTESTS.BAT packs its results into RESULTS\<chip>_<rev>\<CR2D>_<CR2E>_<CR2F>\<nnn>.ZIP with it

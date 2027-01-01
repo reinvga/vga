@@ -191,4 +191,5 @@ every chip in "Chips", and names the chip it finds. Details and options: [tools.
 | WRENCH | Windows 98 SE: tests the ROM through the display driver with GDI and DirectDraw: function checks with exact pixel comparisons, timed workloads and scores, in a log per run. Runs only with our own ROM. Not run by RUNTESTS.BAT |
 | NEXTNAME | Names the next results archive in a folder for the chip on the card (`764P`, `764X`, `765`, ...) with its PCI revision, and its CR2D-CR2F, by a run number |
 | RUNTESTS.BAT | The full card run: the S3MCLK report, then VALIDATE, S3TESTS and every viewer under VGALOG, then DDCREAD, with VGAREGS snapshots, packed into a numbered archive in `RESULTS` |
+| MEMSOAK.BAT | The long run of S3TESTS' video memory test under load, 200 rounds or the number given, into `MEM.LOG` and `MEM.DBG`. Not run by RUNTESTS.BAT |
 
