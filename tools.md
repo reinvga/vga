@@ -566,11 +566,12 @@ disconnects off):
 
 - **STB Powergraph 64, 1 MB, 50.51 MHz:** with 1-cycle EDO (CR36 bits 3-2 = 00b) it locks up at the first linear read of
   pattern 3 (dwords FFFFFFFFh and 00000000h in turn), every time; the other patterns run clean. With 2-cycle EDO 280 passes ran clean.
-- **Hercules Terminator 64, 51.01 MHz:** with 1-cycle EDO two lock-ups in about 183 passes with 2 MB, none in 100 with 1 MB. With 2-cycle EDO none in 770
+- **Hercules Terminator 64, 51.01 MHz:** with 1-cycle EDO two lock-ups in about 183 passes with 2 MB, none in 100 with 1 MB. With 2-cycle EDO none in 1270
   passes.
-- **Hercules, 45 MHz, 2-cycle EDO:** none in 200 passes. Then, after the card was taken out and its two added memory chips moved, two lock-ups in three
-  runs (about 136 passes): one with the chips swapped, one with both out (1 MB). So 2-cycle EDO is no full cure for this card, and the added chips are
-  not needed for the fault. Those logs do not tell at which step it stopped; MEMSOAK's does.
+- **Hercules, 45 MHz, 2-cycle EDO:** none in 200 passes. Then, after the card was taken out and its two added memory chips moved, four lock-ups in five
+  runs (about 136 passes): one with the chips swapped, three with both out (1 MB). The last two came in the first pass, at step M, a read through the
+  linear window. With `/W` 500 passes at 45 MHz ran clean, and with the linear window 500 at 51.01 MHz did not lock up, in the same session. So
+  this fault needs the linear window and the slower clock, and not the added chips.
 - **Wrong reads on the Hercules, one byte** (`D:MSR`: 00h read as FFh, or some bits 1 that should be 0): at 51.01 MHz, patterns mixed, with 2 MB 0.4 to 1.0 a pass with 2-cycle
   EDO and 44 in 100 passes with 1-cycle; with 1 MB about one a pass with 2-cycle. Longer RAS and CAS times (CR68) made it 1.2 to 2.9 a pass. None was seen at 45 MHz.
 - **Wrong reads on the Hercules, one to four bytes with bits wrong both ways:** some dwords had the value of the one before. 11, all through the linear window and all after the card

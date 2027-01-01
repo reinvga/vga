@@ -4,8 +4,8 @@
 ;   A soak run of S3TESTS's 'VRAM under load' (src/tools/common/vramload.inc: the CPU writes all memory, the engine
 ;   copies it and draws text, the CPU reads it back, with six patterns) that also reads through the linear window, as a
 ;   Windows display driver does. With 1-cycle EDO (CR36 bits 3-2 = 00b) that locks up the STB Powergraph 64 at
-;   once, and the Hercules Terminator 64 now and then, both Trio64V+ (1 January 2027): only a reset helps. The Hercules also locked
-;   up in this test with 2-cycle EDO, at a step not known. V+ 7.4 says that CPU accesses
+;   once, and the Hercules Terminator 64 now and then, both Trio64V+ (1 January 2027): only a reset helps. The Hercules also locks
+;   up in these reads with 2-cycle EDO at 45 MHz, not at 51.01. V+ 7.4 says that CPU accesses
 ;   through the linear window are not supported with 1-cycle EDO and use 2-cycle EDO by themselves (VP-MEM-1). So
 ;   these reads are here and not in S3TESTS, which RUNTESTS runs. Use it after a change of memory clock, memory type or
 ;   RAS times, and on a card suspected of wrong reads or writes.
