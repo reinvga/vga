@@ -4,7 +4,8 @@
 ;   A soak run of S3TESTS's 'VRAM under load' (src/tools/common/vramload.inc: the CPU writes all memory, the engine
 ;   copies it and draws text, the CPU reads it back, with six patterns) that also reads through the linear window, as a
 ;   Windows display driver does. With 1-cycle EDO (CR36 bits 3-2 = 00b) that locks up the STB Powergraph 64 at
-;   once, and the Hercules Terminator 64 now and then, both Trio64V+ (1 January 2027): only a reset helps. V+ 7.4 says that CPU accesses
+;   once, and the Hercules Terminator 64 now and then, both Trio64V+ (1 January 2027): only a reset helps. The Hercules also locked
+;   up in this test with 2-cycle EDO, at a step not known. V+ 7.4 says that CPU accesses
 ;   through the linear window are not supported with 1-cycle EDO and use 2-cycle EDO by themselves (VP-MEM-1). So
 ;   these reads are here and not in S3TESTS, which RUNTESTS runs. Use it after a change of memory clock, memory type or
 ;   RAS times, and on a card suspected of wrong reads or writes.
@@ -380,7 +381,7 @@ mslfba  dd 0                            ; the linear window
 s_vname db 'MEMSOAK.DBG',0
 s_badarg db 'MEMSOAK ',VERSION,': bad argument. MEMSOAK /H for help.',13,10,'$'
 s_start db 'MEMSOAK ',VERSION,': the long video memory test. Esc ends it.',13,10
-        db 'It can lock up the machine: a Trio64V+ with 1-cycle EDO hangs in it, and then only',13,10
+        db 'It can lock up the machine, a Trio64V+ most of all with 1-cycle EDO, and then only',13,10
         db 'a reset helps.',13,10
         db 'Press any key to continue, Esc to cancel.',13,10
 s_start_len equ $-s_start
@@ -393,7 +394,7 @@ s_help  db 'MEMSOAK ',VERSION,' - long video memory test under load (S3 Trio64 f
         db '  /O CR36+08  a register change after the mode set, as S3TESTS /O',13,10
         db '  /S        silent: no start notice, no key press',13,10
         db '  /H, /?    this help',13,10
-        db 'It can lock up the machine: a Trio64V+ with 1-cycle EDO hangs in the reads through',13,10
+        db 'It can lock up the machine, a Trio64V+ most of all with 1-cycle EDO, in the reads through',13,10
         db 'the linear window. After the reset the last D:MSP line of MEMSOAK.DBG tells where;',13,10
         db 'copy the file before the next run. Exit code 0 = no FAIL, 1 = a FAIL,',13,10
         db '2 = no test ran (a resident program hooks INT 10h, too little memory, no VESA BIOS).',13,10,'$'

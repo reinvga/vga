@@ -566,11 +566,16 @@ disconnects off):
 
 - **STB Powergraph 64, 1 MB, 50.51 MHz:** with 1-cycle EDO (CR36 bits 3-2 = 00b) it locks up at the first linear read of
   pattern 3 (dwords FFFFFFFFh and 00000000h in turn), every time; the other patterns run clean. With 2-cycle EDO 280 passes ran clean.
-- **Hercules Terminator 64, 2 MB:** with 1-cycle EDO two lock-ups in about 183 passes at 51.01 MHz. With 2-cycle EDO none in 543
-  passes, then one at 45 MHz within 20 passes, right after its two added memory chips were swapped.
-- **Wrong reads on the Hercules:** at 51.01 MHz about two in three passes (0.4 to 1.0 by run) with either EDO type, most on byte lane 4,
-  also after the swap. At 45 MHz none in 200 passes before the swap, and four within 20 passes after it. With the added chips out (1 MB) still
-  about one a pass at 51.01 MHz, five in 100 passes at 45 MHz, and no lock-up in one run.
+- **Hercules Terminator 64, 51.01 MHz:** with 1-cycle EDO two lock-ups in about 183 passes with 2 MB, none in 100 with 1 MB. With 2-cycle EDO none in 770
+  passes.
+- **Hercules, 45 MHz, 2-cycle EDO:** none in 200 passes. Then, after the card was taken out and its two added memory chips moved, two lock-ups in three
+  runs (about 136 passes): one with the chips swapped, one with both out (1 MB). So 2-cycle EDO is no full cure for this card, and the added chips are
+  not needed for the fault. Those logs do not tell at which step it stopped; MEMSOAK's does.
+- **Wrong reads on the Hercules, one byte** (`D:MSR`: 00h read as FFh, or some bits 1 that should be 0): at 51.01 MHz, patterns mixed, with 2 MB 0.4 to 1.0 a pass with 2-cycle
+  EDO and 44 in 100 passes with 1-cycle; with 1 MB about one a pass with 2-cycle. Longer RAS and CAS times (CR68) made it 1.2 to 2.9 a pass. None was seen at 45 MHz.
+- **Wrong reads on the Hercules, one to four bytes with bits wrong both ways:** some dwords had the value of the one before. 11, all through the linear window and all after the card
+  had been handled: nine at 45 MHz with 2-cycle EDO, two at 51.01 MHz with 1-cycle. Only the first 16 errors get a `D:MSR` line; after that most of them show as errors on byte
+  lanes 1, 2, 5 or 6 in the `D:MSS` line, where the one-byte errors never were.
 
 The emulator test `tool.memsoak.run` puts in each fault, among them the lost writes of issue #646, and checks the options.
 
