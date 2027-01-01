@@ -212,19 +212,25 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
   | Card | 1-cycle EDO | 2-cycle EDO |
   | --- | --- | --- |
   | STB, 1 MB, 50.51 MHz | locked up at the first linear read of one pattern (dwords FFFFFFFFh and 00000000h in turn), every time; the other five patterns clean | 280 passes clean, that pattern too |
-  | Hercules, 2 MB, 51.01 and 45 MHz | 2 lock-ups in about 183 passes | none in 543 passes; then, after its two added memory chips were taken out and put back swapped, 1 lock-up at 45 MHz within 20 passes |
+  | Hercules, 51.01 MHz | 2 lock-ups in about 183 passes with 2 MB; none in 100 with 1 MB | none in 770 passes: 656 with 2 MB, 114 with 1 MB |
+  | Hercules, 45 MHz | not run | none in 200 passes with 2 MB; then, after the card was taken out and its two added memory chips moved, 2 lock-ups in three runs (about 136 passes): one with the two chips swapped, one with both out (1 MB) |
 
-  Under Windows 98 the Hercules locked up in WRENCHR by round 4 in five runs out of five with 1-cycle EDO and bursts on, and ran 200
-  rounds clean with 2-cycle, in one run that had the PCI disconnects on.
+  Under Windows 98, with PCI read bursts on, the Hercules locked up in WRENCHR by round 4 in five runs out of five with 1-cycle EDO at 50.51 and
+  51.01 MHz. At 45 MHz with 1-cycle EDO one run did all 200 rounds clean. With 2-cycle EDO at 51.01 MHz one run, with the PCI disconnects on, did
+  200 rounds without a lock-up, and 12 screen reads in it differed when repeated.
 - **The memory chips:** both cards have V53C16258H50, whose data sheet gives a page cycle of at least 19 ns. 1-cycle EDO is
   shorter than that at 54.89 MHz (18.2 ns) and at 59.96 MHz (16.7 ns); 2-cycle EDO never is.
-- **What is not known:** whether 2-cycle EDO ends the Hercules' lock-ups or only makes them rarer, and whether both cards have the same fault. This
-  default with the disconnects off has not run under Windows on either card yet.
-- **What it does not cure:** the Hercules with 2 MB reads a wrong byte about twice in three passes at 51.01 MHz with either type, most
-  of them on byte lane 4, also after the two added chips were swapped. With those chips out (1 MB) it read about one wrong byte a pass,
-  and a few wrong dwords at 45 MHz too, without a lock-up in one run.
+- **It is no full cure for the Hercules.** In DOS it locked up twice with 2-cycle EDO, both times at 45 MHz and after the card had been taken out
+  and its added chips moved. The added chips are not needed for it: the second time they were out. The cause is not known. The runs at 45 MHz also
+  differ from those at 51.01 MHz in other ways (no graphics engine, the clock loaded by S3MCLK), so the clock is not shown to matter.
+- **Not tested:** this default with the disconnects off has not run under Windows on either card yet.
+- **What it does not cure:** wrong reads on the Hercules, right when repeated, so the memory holds the right data. There are two kinds:
+  - One byte, read as FFh or with some bits 1 that should be 0: with 2-cycle EDO about two in three passes with 2 MB and one a pass with 1 MB, at
+    51.01 MHz. None was seen at 45 MHz. Longer RAS and CAS times (CR68) did not help.
+  - One to four bytes with bits wrong both ways, some dwords with the value of the one before: 11, only through the linear window and only after the card had been handled, at 45 MHz with
+    2-cycle EDO and at 51.01 MHz with 1-cycle.
 - **What it costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window. On the
-  Hercules the two drawing tests we compared, WRENCH's GG3 and GG5, took 3 % and 7 % longer; on the STB, whose memory is 32 bits wide, a memory test took 16 %
+  Hercules the two drawing tests we compared, WRENCH's GG3 and GG5, took about 3 % and 7 % longer than with 1-cycle EDO and PCI read bursts off; on the STB, whose memory is 32 bits wide, a memory test took 16 %
   longer. Video playback and the modes that need the
   most bandwidth are not tested with it yet: look for streaks there. The tightest case is a 1 MB card in 1024x768 in 256 colours with a
   video overlay, about 99 of the 101 MB/s its memory can give at 50.51 MHz (calculated).
@@ -310,7 +316,7 @@ profile's `build.mclk`: work them out again when you change it.
 | ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
 | STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 51.01 MHz | As the Hercules, as a precaution: no palette error seen on it |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). Its lock-ups under WRENCH came with 1-cycle EDO ("1-cycle or 2-cycle EDO", above). PCI read bursts were off in ROM 1.0.34 to 1.0.41, which only made the lock-up rare, and are on again, as bursts off need the disconnects (#646). The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). Its lock-ups under WRENCH came with 1-cycle EDO; in DOS it also locked up with 2-cycle EDO, at 45 MHz ("1-cycle or 2-cycle EDO", above). PCI read bursts were off in ROM 1.0.34 to 1.0.41, which only made the lock-up rare, and are on again, as bursts off need the disconnects (#646). The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 
