@@ -66,7 +66,7 @@ Tests
       5333:8901h
   tool.profiler.run
       PROFILER.COM (issue #413): every line key=value, first profiler=, then format=4 and bios=,
-      last end=1, the two questions on stderr; exactly the format 4 keys (the S3 one s3.trio64.strapped.cr68), each value against the
+      last end=1, the two questions on stderr; exactly the format 4 keys (the S3 one info.s3.trio64.strapped.cr68), each value against the
       model (bios=ours, date=, card_name and dram, chip code, CR68, the memory, the clock,
       rom.ours); typed answers; the CRTC and sequencer registers and indexes as found; /N: no
       questions, the card name from the command line. A ROM without our build line: bios=vendor,
@@ -779,7 +779,7 @@ def profile_want(c: Ctx, m: Machine) -> dict[str, str]:
             'info.pci.rev': '%02X' % (CHIPS[Machine.chip]['ids'][2] if Machine.pci_rev is None else Machine.pci_rev),
             'info.pci.subsystem_id': '%04X:%04X' % (m._pci_cfg(0x2C) & 0xFFFF, m._pci_cfg(0x2C) >> 16),
             **{'info.s3.trio64.cr2' + r: '%02X' % v for r, v in zip('def', chip_ids())},
-            's3.trio64.strapped.cr68': '%02X' % crtc.get(0x68, 0), 'mem.kb': str(m.vlim >> 10),
+            'info.s3.trio64.strapped.cr68': '%02X' % crtc.get(0x68, 0), 'mem.kb': str(m.vlim >> 10),
             'mem.type': types[(cr36 >> 2) & 3], 'mclk.khz': str(mclk_khz(sr10, sr11)), 'rom.ours': '1', 'end': '1'}
 
 
@@ -861,7 +861,7 @@ def t_s3alias(c: Ctx) -> str:
 def cr68_found(q: dict[str, str], want: dict[str, str], what: str) -> None:
     """The profile q, taken without our ROM, has CR68 as info.s3.trio64.found.cr68 and not as the strapping."""
     got = {k: v for k, v in q.items() if k.endswith('cr68')}
-    check(got == {'info.s3.trio64.found.cr68': want['s3.trio64.strapped.cr68']}, '%s: CR68 as %s' % (what, got))
+    check(got == {'info.s3.trio64.found.cr68': want['info.s3.trio64.strapped.cr68']}, '%s: CR68 as %s' % (what, got))
 
 
 def t_profiler(c: Ctx) -> str:
@@ -921,14 +921,14 @@ def t_profiler(c: Ctx) -> str:
     finally:
         CHIPS[Machine.chip]['dev'] = dev
     check(n['chip'] == 'NONE' and set(n) == set(want) - {k for k in want if k.startswith('info.')} - {
-        's3.trio64.strapped.cr68', 'mem.kb', 'mem.type', 'mclk.khz'} | {'profiler'} and n['rom.ours'] == '1',
+        'info.s3.trio64.strapped.cr68', 'mem.kb', 'mem.type', 'mclk.khz'} | {'profiler'} and n['rom.ours'] == '1',
           'no chip: %s' % n)
     h = c.machine().run_com(com, '/H', name='PROFILER.COM')
     check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'PROFILER '), '/H: %s' % (h.exit,))
     h = c.machine().run_com(com, '/X', name='PROFILER.COM')
     check(h.exit == ('exit', 1), '/X: %s, expected exit 1' % (h.exit,))
-    return 'chip=%s s3.trio64.strapped.cr68=%s mclk.khz=%s; typed, /N, not ours, no ROM, no chip, /H, /X' % (
-        p['chip'], p['s3.trio64.strapped.cr68'], p['mclk.khz'])
+    return 'chip=%s info.s3.trio64.strapped.cr68=%s mclk.khz=%s; typed, /N, not ours, no ROM, no chip, /H, /X' % (
+        p['chip'], p['info.s3.trio64.strapped.cr68'], p['mclk.khz'])
 
 
 # the DOS tools of TOOLS.ZIP that RUNTESTS.BAT does not run, with why (t_runtests_bat)
