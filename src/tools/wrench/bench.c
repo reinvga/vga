@@ -133,7 +133,10 @@
  *
  * Chip state: on a Trio64-family card a "CHIP:" line gives CR36, CR40, CR66,
  * SRD, SR10 and SR11 with the memory clock, and the graphics engine's status
- * (9AE8h), read through the ports: at the start, after each GDI mode set and,
+ * (9AE8h), read through the ports. A second one gives the PCI read bursts
+ * (CR3A), the PCI disconnects and the other memory registers. At the start
+ * there are also the RAS times (MM81EC on the Trio64V+) and the refresh of the
+ * screen and the DRAM. When: at the start, after each GDI mode set and,
  * with /S, before each full or partial GDI readback of the screen outside the
  * timed steps. The locks, SR9 bit 7 (MMIO only) and the indexes are written
  * for it and put back. That and the log line come between the drawing and the
@@ -1749,6 +1752,100 @@ static unsigned sp_inw(unsigned port)
 	return v;
 }
 
+/* Windows 9x's DPMI call "physical address mapping" (INT 31h AX=0800h, DPMI 0.9)
+ * for a Win32 program, which cannot issue INT 31h itself: VWIN32's service
+ * 002A0029h (Int31 dispatch) through KERNEL32's first export, which has no name
+ * (Pietrek, Windows 95 System Programming Secrets: VxDCall). GetProcAddress
+ * refuses KERNEL32's ordinals, so the export table is read here. It is not a
+ * documented interface, so it is used on Windows 4.x alone and its result is
+ * checked with IsBadReadPtr. Returns the linear address, 0 when it failed.
+ * Windows 9x never frees such a mapping: call it once. */
+static DWORD sp_map_physical(DWORD physical, DWORD size)
+{
+	const BYTE *k = (const BYTE *)GetModuleHandleA("KERNEL32.DLL");
+	const IMAGE_NT_HEADERS *nt;
+	const IMAGE_EXPORT_DIRECTORY *ex;
+	static DWORD call, kept_esp;
+	DWORD version = GetVersion(), rva, bx, cx;
+	BYTE failed;
+
+	if (!k || !(version & 0x80000000u) || (version & 0xFF) != 4)
+		return 0;
+	nt = (const IMAGE_NT_HEADERS *)(k + ((const IMAGE_DOS_HEADER *)k)->e_lfanew);
+	rva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
+	if (!rva)
+		return 0;
+	ex = (const IMAGE_EXPORT_DIRECTORY *)(k + rva);
+	if (ex->Base != 1 || !ex->NumberOfFunctions)
+		return 0;
+	rva = *(const DWORD *)(k + ex->AddressOfFunctions);
+	if (!rva)
+		return 0;
+	call = (DWORD)(k + rva);
+	bx = physical >> 16;
+	cx = physical & 0xFFFF;
+	/* The service number, EAX and ECX go on the stack, BX, SI and DI in the
+	 * registers. Who takes the arguments off is not relied on: ESP is kept. */
+	__asm__ __volatile__(
+		"movl %%esp, %[esp]\n\t"
+		"pushl %%ecx\n\t"
+		"pushl $0x0800\n\t"
+		"pushl $0x002A0029\n\t"
+		"call *%[call]\n\t"
+		"movl %[esp], %%esp\n\t"
+		"setc %%al"
+		: "=a"(failed), "+b"(bx), "+c"(cx), [esp] "=m"(kept_esp)
+		: [call] "m"(call), "S"(size >> 16), "D"(size & 0xFFFF)
+		: "edx", "memory", "cc");
+	return failed ? 0 : (bx & 0xFFFF) << 16 | (cx & 0xFFFF);
+}
+
+/* MM81EC of the Trio64V+ (V+ 21, Streams FIFO and RAS Controls), read through
+ * the new MMIO at the linear base + 01000000h (V+ 15.3.2), which the display
+ * driver has on. It is not turned on here: with it or the linear addressing off
+ * nothing is read. The Trio64-type window is never used: a read there stopped
+ * both boards (decision MMIO-OLD). With the new MMIO on only CR59 bits 7-2 count
+ * in the base, 64 MB steps. Returns NULL when read, else why not. */
+static const char *sp_read_mm81ec(unsigned cr53, unsigned cr58, unsigned cr59, DWORD *value)
+{
+	DWORD base = (DWORD)(cr59 & 0xFC) << 24, linear;
+
+	if (!(cr53 & 0x08) || !(cr58 & 0x10) || !base)
+		return "the new MMIO is off";
+	linear = sp_map_physical(base + 0x01008000u, 0x1000);
+	if (!linear || IsBadReadPtr((const void *)(linear + 0x1EC), 4))
+		return "Windows did not map it";
+	*value = *(volatile DWORD *)(linear + 0x1EC);
+	return *value == 0xFFFFFFFFu ? "no answer" : NULL;
+}
+
+/* The screen's refresh rate, measured: the median of 9 intervals between the
+ * starts of the vertical retrace (3DAh bit 3), so a pass in which Windows ran
+ * something else does not count. 0 when no retrace came within 100 ms. */
+static double sp_measure_refresh(unsigned crtc)
+{
+	double t[9], last = 0, start;
+	int i, j;
+
+	for (i = -1; i < 9; i++) {
+		start = now_ms();
+		while (sp_inb(crtc + 6) & 8)
+			if (now_ms() - start > 100)
+				return 0;
+		while (!(sp_inb(crtc + 6) & 8))
+			if (now_ms() - start > 100)
+				return 0;
+		start = now_ms();
+		if (i >= 0) {
+			for (j = i; j > 0 && t[j - 1] > start - last; j--)
+				t[j] = t[j - 1];
+			t[j] = start - last;
+		}
+		last = start;
+	}
+	return t[4] > 0 ? 1000.0 / t[4] : 0;
+}
+
 /* One "CHIP:" line: the registers a lock-up may depend on, as the display
  * driver left them, and the engine's status. Only on the Trio64 family (the
  * codes that start with 7), whose registers these are. The status is read
@@ -1757,14 +1854,19 @@ static unsigned sp_inw(unsigned port)
  * the one read and put back, as VGAREGSW /E does (issue #342); the driver's
  * MMIO works either way. With CR40 bit 0 = 0 the engine's ports are closed and
  * not read. GP_STAT bits 10-9 (ENG-5): bit 9 = 1 busy, bit 10 = 1 queue empty.
- * CR38, CR39, SR8, SR9 and the indexes are put back. */
-static void sp_chip_state(const char *when)
+ * CR38, CR39, SR8, SR9 and the indexes are put back.
+ * LEVEL 1 adds the line with the memory registers, LEVEL 2 also those with the
+ * RAS times and the refresh, which take about 0.2 s. */
+static void sp_chip_state(const char *when, int level)
 {
 	unsigned port, crti, seqi, cr36, cr38, cr39, cr40, cr66, sr8, sr9, srd, n, m, gp = 0;
+	unsigned cr3a = 0, cr53 = 0, cr54 = 0, cr58 = 0, cr59 = 0, cr60 = 0, cr68 = 0, sra = 0;
+	unsigned sr15 = 0, cr11 = 0, cr42 = 0, lines = 0;
+	const char *chip = sp_chip_code(&g_card);
 	char engine[64];
 	double mhz;
 
-	if (!sp_known_dev(g_card.ven, g_card.dev) || sp_chip_code(&g_card)[0] != '7')
+	if (!sp_known_dev(g_card.ven, g_card.dev) || chip[0] != '7')
 		return;
 	port = (sp_inb(0x3CC) & 1) ? 0x3D4 : 0x3B4;
 	crti = sp_inb(port);
@@ -1789,6 +1891,25 @@ static void sp_chip_state(const char *when)
 	srd = sp_indexed_read(0x3C4, 0x0D);
 	n = sp_indexed_read(0x3C4, 0x10);
 	m = sp_indexed_read(0x3C4, 0x11);
+	if (level >= 1) {
+		cr3a = sp_indexed_read(port, 0x3A);
+		cr54 = sp_indexed_read(port, 0x54);
+		cr58 = sp_indexed_read(port, 0x58);
+		cr60 = sp_indexed_read(port, 0x60);
+		cr68 = sp_indexed_read(port, 0x68);
+		sra = sp_indexed_read(0x3C4, 0x0A);
+		sr15 = sp_indexed_read(0x3C4, 0x15);
+	}
+	if (level >= 2) {
+		unsigned cr07 = sp_indexed_read(port, 0x07);
+		cr53 = sp_indexed_read(port, 0x53);
+		cr59 = sp_indexed_read(port, 0x59);
+		cr11 = sp_indexed_read(port, 0x11);
+		cr42 = sp_indexed_read(port, 0x42);
+		/* the vertical total: CR06, CR07 bits 0 and 5, CR5E bit 0 */
+		lines = (sp_indexed_read(port, 0x06) | (cr07 & 1) << 8 | (cr07 & 0x20) << 4 |
+			 (sp_indexed_read(port, 0x5E) & 1) << 10) + 2;
+	}
 	sp_outw(0x3C4, sr8 << 8 | 0x08);
 	sp_outb(0x3C4, seqi);
 	sp_outw(port, cr39 << 8 | 0x39);
@@ -1804,6 +1925,57 @@ static void sp_chip_state(const char *when)
 	mhz = 14.31818 * ((m & 0x7F) + 2) / (((n & 0x1F) + 2) << (n >> 5 & 3));
 	out("  CHIP: %s: CR36 %02X, CR40 %02X, CR66 %02X, SRD %02X, SR10 %02X, SR11 %02X (MCLK %.2f MHz), %s\n",
 	    when, cr36, cr40, cr66, srd, n, m, mhz, engine);
+	if (level < 1)
+		return;
+	/* CR3A bit 7 and CR66 bits 7 and 3 (V+ CR3A, CR66) */
+	out("  CHIP: memory: CR3A %02X (PCI read bursts %s), CR66 %02X (PCI disconnects %s), CR54 %02X, CR58 %02X, CR60 %02X, CR68 %02X, SRA %02X, SR15 %02X\n",
+	    cr3a, cr3a & 0x80 ? "off" : "on", cr66,
+	    (cr66 & 0x88) == 0x88 ? "on" : cr66 & 0x80 ? "on, not for a full FIFO" : "off",
+	    cr54, cr58, cr60, cr68, sra, sr15);
+	if (level < 2)
+		return;
+	/* The RAS times in MCLKs: CR68 bits 2 and 3, on the Trio64V+ MM81EC bits 15
+	 * and 16 over them, and CR58 bit 7 (V+ 7.4, CR58, CR68, MM81EC). Not for the
+	 * Trio64V2, whose MM81EC is another register. */
+	if (!strcmp(chip, "765") || !strncmp(chip, "764", 3) || !strcmp(chip, "732")) {
+		double low = cr68 & 4 ? 3.5 : 4.5, pre = cr68 & 8 ? 2.5 : 3.5;
+		const char *why = NULL;
+		char from[64] = "CR68";
+		DWORD mm = 0;
+		if (!strcmp(chip, "765")) {
+			why = sp_read_mm81ec(cr53, cr58, cr59, &mm);
+			if (why) {
+				snprintf(from, sizeof from, "CR68 alone, MM81EC not read: %s", why);
+			} else {
+				snprintf(from, sizeof from, "MM81EC %08lX", (unsigned long)mm);
+				if (mm & 0x8000)
+					low = 2.5;
+				if (mm & 0x10000)
+					pre = 1.5;
+			}
+		}
+		if (cr58 & 0x80) {
+			low += 0.5;
+			pre -= 0.5;
+		}
+		out("  CHIP: RAS: low %.1f MCLKs = %.1f ns, precharge %.1f MCLKs = %.1f ns (%s)\n",
+		    low, low * 1000 / mhz, pre, pre * 1000 / mhz, from);
+	}
+	{
+		double hz = sp_measure_refresh(port), khz;
+		unsigned rows = cr3a & 4 ? cr3a & 3 : cr11 & 0x40 ? 5 : 3;
+		if (hz <= 0) {
+			out("  CHIP: refresh: no vertical retrace seen\n");
+			return;
+		}
+		/* an interlaced frame (CR42 bit 5) has two retraces */
+		khz = hz * lines / (cr42 & 0x20 ? 2000 : 1000);
+		out("  CHIP: refresh: screen %.2f Hz%s, %u lines, %.2f kHz; DRAM %u row(s) a line",
+		    hz, cr42 & 0x20 ? " interlaced" : "", lines, khz, rows);
+		if (rows)
+			out(", 512 rows in %.2f ms", 512 / (khz * rows));
+		out("\n");
+	}
 }
 
 /* /S: called right before each readback of the screen. */
@@ -1813,7 +1985,7 @@ static void sp_state_before_readback(void)
 	if (!g_state)
 		return;
 	error = GetLastError();
-	sp_chip_state("before the readback");
+	sp_chip_state("before the readback", 0);
 	SetLastError(error);
 }
 
@@ -5756,7 +5928,7 @@ static int sp_gdi_set_mode(const SPMode *m)
 		}
 	}
 	ReleaseDC(g_wnd, dc);
-	sp_chip_state("after the mode set");
+	sp_chip_state("after the mode set", 1);
 	return 1;
 }
 
@@ -6622,7 +6794,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	log_rom();
 	log_driver();
 	out("Timer       %lu Hz\n", (unsigned long)g_freq.LowPart);
-	sp_chip_state("at the start");
+	sp_chip_state("at the start", 2);
 
 	RegisterClassA(&wc);
 	g_wnd = CreateWindowExA(WS_EX_TOPMOST, "W9XBENCH", "WRENCH", WS_POPUP | WS_VISIBLE,
