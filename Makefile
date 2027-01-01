@@ -305,7 +305,7 @@ bench-roms: $(BENCH_ROMS)
 # HARDCODE_CR68=<bits>, or build.s3.trio64.hardcode_cr68=<bits> in the profile (off by default), has POST write
 # CR68 bits 3-0 = <bits>, four binary digits chosen within the DRAM's data sheet at the MCLK, 0000 the slowest,
 # for a board whose strapping pins float or give too short a timing (build.py --hardcode-cr68; POST-18, decision
-# CR68-BOARD, issues #435, #505; the profile's s3.trio64.cr68 line is the strap as read and never turns it on);
+# CR68-BOARD, issues #435, #505; the profile's s3.trio64.strapped.cr68 line is the strap as read and never turns it on);
 # SRA7=on or off, or build.s3.trio64.sra7= in the profile, sets SRA
 # bit 7 (2-MCLK CPU writes) on or off in place of the default (on at every MCLK): off for a card with glitches above 55 MHz (build.py
 # --sra7, issue #467)

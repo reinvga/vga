@@ -65,12 +65,12 @@ Tests
       with another vendor's ID it is refused (exit 1); the install runs with the ID read as
       5333:8901h
   tool.profiler.run
-      PROFILER.COM (issue #413): every line key=value, first profiler=, then format=3 and bios=,
-      last end=1, the two questions on stderr; exactly the format 3 keys (the S3 one s3.trio64.cr68), each value against the
+      PROFILER.COM (issue #413): every line key=value, first profiler=, then format=4 and bios=,
+      last end=1, the two questions on stderr; exactly the format 4 keys (the S3 one s3.trio64.strapped.cr68), each value against the
       model (bios=ours, date=, card_name and dram, chip code, CR68, the memory, the clock,
       rom.ours); typed answers; the CRTC and sequencer registers and indexes as found; /N: no
       questions, the card name from the command line. A ROM without our build line: bios=vendor,
-      rom.ours=0; no AA55: bios=none, rom.ours=0. No chip: exit 1, chip=NONE. /H, /X
+      rom.ours=0, CR68 as info.s3.trio64.found.cr68; no AA55: bios=none, rom.ours=0. No chip: exit 1, chip=NONE. /H, /X
   tool.runtests_bat
       RUNTESTS.BAT read as text: every file it writes zipped (named in ZIPLIST.TXT, one ZIP -@
       call) and nothing else, the header names them, every DOS tool runs (RUNTESTS_NOT_RUN apart), VGALOG /M, /D, /U in turn,
@@ -774,12 +774,12 @@ def profile_want(c: Ctx, m: Machine) -> dict[str, str]:
     types = {'trio64': ('reserved', 'reserved', 'edo', 'fpm'), 'trio32': ('reserved', 'reserved', 'edo', 'fpm'),
              'vplus': ('edo1', 'reserved', 'edo2', 'fpm')}.get(Machine.chip, ('edo1', 'sgram', 'edo2', 'fpm'))
     sr10, sr11 = seq.get(0x10, 0), seq.get(0x11, 0)
-    return {'format': '3', 'bios': 'ours', 'date': '%04d-%02d-%02d' % DOS_DATE, 'card_name': 'unknown', 'dram': 'unknown',
+    return {'format': '4', 'bios': 'ours', 'date': '%04d-%02d-%02d' % DOS_DATE, 'card_name': 'unknown', 'dram': 'unknown',
             'chip': chip_code(), 'info.pci.id': '5333:%04X' % CHIPS[Machine.chip]['dev'],
             'info.pci.rev': '%02X' % (CHIPS[Machine.chip]['ids'][2] if Machine.pci_rev is None else Machine.pci_rev),
             'info.pci.subsystem_id': '%04X:%04X' % (m._pci_cfg(0x2C) & 0xFFFF, m._pci_cfg(0x2C) >> 16),
             **{'info.s3.trio64.cr2' + r: '%02X' % v for r, v in zip('def', chip_ids())},
-            's3.trio64.cr68': '%02X' % crtc.get(0x68, 0), 'mem.kb': str(m.vlim >> 10),
+            's3.trio64.strapped.cr68': '%02X' % crtc.get(0x68, 0), 'mem.kb': str(m.vlim >> 10),
             'mem.type': types[(cr36 >> 2) & 3], 'mclk.khz': str(mclk_khz(sr10, sr11)), 'rom.ours': '1', 'end': '1'}
 
 
@@ -858,9 +858,15 @@ def t_s3alias(c: Ctx) -> str:
     return '8811h not needed, another vendor refused; 49h -> 101h, 4Bh -> 103h, bit 7 -> bit 15, AX kept, /U restores INT 10h'
 
 
+def cr68_found(q: dict[str, str], want: dict[str, str], what: str) -> None:
+    """The profile q, taken without our ROM, has CR68 as info.s3.trio64.found.cr68 and not as the strapping."""
+    got = {k: v for k, v in q.items() if k.endswith('cr68')}
+    check(got == {'info.s3.trio64.found.cr68': want['s3.trio64.strapped.cr68']}, '%s: CR68 as %s' % (what, got))
+
+
 def t_profiler(c: Ctx) -> str:
     """PROFILER.COM (issue #413): every line key=value (profile_run), each value against the model
-    (profile_want), exactly the keys of format 3 (owner, 17 December 2026: only what a build or a board
+    (profile_want), exactly the keys of format 4 (owner, 17 December 2026: only what a build or a board
     decision uses): card_name and dram unknown when Enter alone answers, the chip code (as NEXTNAME's),
     the PCI ID, revision and subsystem ID and CR2D-CR2F of the model (owner, 31 December 2026; the subsystem ID
     empty when the PCI BIOS does not read it),
@@ -870,7 +876,8 @@ def t_profiler(c: Ctx) -> str:
     Backspace, '=' refused. /N: no questions, card_name the rest of the command line by the same rules
     (unknown when empty, '=' left out, at most 40 characters), dram=unknown. A ROM without
     our build line stands for a vendor ROM: bios=vendor, rom.ours=0 and no other rom. key
-    (no vendor ROM content, AGENTS.md, owner 17 December 2026); with no AA55 at C000:0000 bios=none and
+    (no vendor ROM content, AGENTS.md, owner 17 December 2026), and CR68 as info.s3.trio64.found.cr68, not as the
+    strapping, which that BIOS may have written over (owner, 1 January 2027); with no AA55 at C000:0000 bios=none and
     rom.ours=0. With no chip
     found (a PCI device ID chipfind does not search) exit 1 and chip=NONE, no ID, CR68, memory or clock
     lines, rom.ours still there.
@@ -900,11 +907,13 @@ def t_profiler(c: Ctx) -> str:
     q = profile_run(c, m, 'PROFILER-NOTOURS', 0)
     check(q['bios'] == 'vendor' and {k: v for k, v in q.items() if k.startswith('rom.')} == {'rom.ours': '0'},
           'ROM without our build line: %s' % {k: v for k, v in q.items() if k == 'bios' or k.startswith('rom.')})
+    cr68_found(q, want, 'ROM without our build line')
     m = c.machine()
     m.mu.mem_write(0xC0000, b'\x00\x00')
     q = profile_run(c, m, 'PROFILER-NOROM', 0)
     check(q['bios'] == 'none' and {k: v for k, v in q.items() if k.startswith('rom.')} == {'rom.ours': '0'},
           'no AA55 at C000:0000: %s' % q)
+    cr68_found(q, want, 'no AA55 at C000:0000')
     dev = CHIPS[Machine.chip]['dev']
     CHIPS[Machine.chip]['dev'] = 0x1234
     try:
@@ -912,14 +921,14 @@ def t_profiler(c: Ctx) -> str:
     finally:
         CHIPS[Machine.chip]['dev'] = dev
     check(n['chip'] == 'NONE' and set(n) == set(want) - {k for k in want if k.startswith('info.')} - {
-        's3.trio64.cr68', 'mem.kb', 'mem.type', 'mclk.khz'} | {'profiler'} and n['rom.ours'] == '1',
+        's3.trio64.strapped.cr68', 'mem.kb', 'mem.type', 'mclk.khz'} | {'profiler'} and n['rom.ours'] == '1',
           'no chip: %s' % n)
     h = c.machine().run_com(com, '/H', name='PROFILER.COM')
     check(h.exit == ('exit', 0) and bytes(h.stdout).startswith(b'PROFILER '), '/H: %s' % (h.exit,))
     h = c.machine().run_com(com, '/X', name='PROFILER.COM')
     check(h.exit == ('exit', 1), '/X: %s, expected exit 1' % (h.exit,))
-    return 'chip=%s s3.trio64.cr68=%s mclk.khz=%s; typed, /N, not ours, no ROM, no chip, /H, /X' % (
-        p['chip'], p['s3.trio64.cr68'], p['mclk.khz'])
+    return 'chip=%s s3.trio64.strapped.cr68=%s mclk.khz=%s; typed, /N, not ours, no ROM, no chip, /H, /X' % (
+        p['chip'], p['s3.trio64.strapped.cr68'], p['mclk.khz'])
 
 
 # the DOS tools of TOOLS.ZIP that RUNTESTS.BAT does not run, with why (t_runtests_bat)
