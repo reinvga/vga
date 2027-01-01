@@ -327,7 +327,7 @@ unless the memory's data sheet shows a faster one is met at your memory clock. T
 `0000` is safe on any card: the memory can only get more time than the straps give, never less. It
 costs a little memory bandwidth. Only bits 3-0 are written; the other strapped bits, and CR37, stay
 as the board sets them. Leave it out on a card that works and whose timing holds from boot to boot: there the
-straps are the board maker's choice. With such a ROM in the card the sign-on and PROFILER show the value you
+straps are the board maker's choice. With the timing hardcoded, the sign-on and PROFILER show the value you
 hardcoded, not the straps.
 
 **Example: the STB Powergraph 64** (Trio64V+, 1 MB 1-cycle EDO). Its straps hold, and with 1 MB it
