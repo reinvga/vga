@@ -39,6 +39,7 @@
 ;                                     every wrong bit as upper:lower dword of the 64-bit memory word
 ;                                     (address bit 2 set: upper), errors per byte lane 0-7 (decimal)
 ;   D:MSC CR36= CR3A= CR58= CR66= CR68=   S3TESTS VRAM under load: these registers as the test runs
+;   D:MSB 00= 70= 74= 78= 7C=         S3TESTS VRAM under load: the host bridge's ID and its registers 70h-7Fh
 ;   D:MSP round= pat= step=          S3TESTS VRAM under load, written to the file before the step starts
 ;                                     (msstep, vramload.inc): every step of round 0, then only step W.
 ;                                     After a lock-up the last one is where the card stopped
