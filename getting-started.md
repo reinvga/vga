@@ -132,9 +132,6 @@ you need", above) and the profile:
 | `HARDCODE_CR68=<bits>` | the fix for floating DRAM timing straps ("Workaround for a rare hardware issue", below): POST writes CR68 bits 3-0, the DRAM timing, as the four binary digits given; `0000` is the slowest timing. Off by default; `build.s3.trio64.hardcode_cr68=<bits>` in the profile does the same |
 | `SRA7=off` | turns off the 2-MCLK CPU writes (SRA bit 7), a performance boost the ROM turns on at every memory clock. Turn it off if you see graphical glitches and the memory clock is above 55 MHz ("The 2-MCLK writes", below). `build.s3.trio64.sra7=off` in the profile does the same |
 
-If the card locks up or shows wrong pixels under Windows at a clock its memory takes, try `build.s3.trio64.pci.burst=0` in the
-profile, which turns the PCI read bursts off ([bios.md](bios.md), "A ROM for one card"). It is an experiment: no card needs it for certain yet.
-
 **The memory clock.** A higher clock gives the display more memory bandwidth (fewer streaks in video
 playback at high resolutions), but your memory has to take it: its data sheet and `S3MCLK /T` on
 the card ([tools.md](tools.md), "S3MCLK") tell you how far it goes. 50.51 MHz, the clock of the `m50` images, is the safe choice
@@ -155,6 +152,39 @@ build.s3.trio64.sra7=off
 
 and build again (`SRA7=off` on the command line does the same for one build). If the glitches stay,
 the bit is not the cause: turn it back on and lower the memory clock instead.
+
+### PCI bus settings
+
+Two profile lines change how the card behaves on the PCI bus. Leave them out unless you have a reason: the
+defaults are right for a card that works. Try them if the machine locks up, or single pixels read back wrong,
+under Windows, and a lower memory clock helps but you do not want to give up the speed.
+
+| Profile line | Without the line | What it does |
+| --- | --- | --- |
+| `build.s3.trio64.pci.burst=0` | `1`, bursts on | In a read burst the card sends several pieces of data in a row for one request. `0` makes it send one at a time. Reading the screen may get slower; writing to it does not use read bursts |
+| `build.s3.trio64.pci.disconnect=1` | `0`, disconnects off | Lets the card end a transfer it is not ready for, so that the CPU tries again later. With `0` the card holds the PCI bus until it is ready |
+
+To turn read bursts off, add this line to the profile before `end=1`:
+
+```
+build.s3.trio64.pci.burst=0
+```
+
+and build the ROM again (`make profile-rom PROFILE=MYCARD.TXT`). There is no command line option for these two.
+
+- **Bursts off turn disconnects on.** The chip requires it, so `pci.burst=0` gives you `pci.disconnect=1` too,
+  even if the profile says `0`. The build prints an info line when it does this.
+- **You can have disconnects alone:** `pci.disconnect=1` without the other line leaves bursts on.
+- **Use the whole name.** A line with only `pci.burst=0` is ignored without a message. When a setting is not the
+  default, the build prints a line such as `PCI read bursts off, PCI disconnects on`; look for it.
+- **They work on the Trio64 and the Trio64V+,** in the 256-colour, 15/16-bit and 24/32-bit VESA modes, which
+  Windows uses. Text, the standard VGA modes and the 16-colour modes always run with the defaults.
+- **To check a running card,** start WRENCH or WRENCHR under Windows 98: the `CHIP: memory:` line of the log
+  says whether bursts and disconnects are on.
+
+These are for finding a fault, not a known cure. The Hercules Terminator 64 test board has bursts off in its
+profile while we look into a lock-up under Windows. Disconnects alone did not stop it. The registers behind the
+lines are in [bios.md](bios.md), "A ROM for one card".
 
 ### Find the highest memory clock
 
