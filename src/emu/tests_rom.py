@@ -57,13 +57,18 @@ Tests
       (CR3A bit 7) and disconnects (CR66 bits 7 and 3) of the packed and direct colour modes, bursts on and
       disconnects off after POST, in every other mode and after a 4F04h restore of one; no write
       has CR66 bit 3 = 1 (REG-2) or CR3A bit 7 = 1 (T64-PCI-1) with CR66 bit 7 = 0; burst=0 turns the
-      disconnects on with an info line; no key and both defaults give the same image; another value is refused. Needs NASM and build/fonts
+      disconnects on with an info line; no key gives the chip's defaults, bursts on and disconnects on with the 765
+      image, off with the 764 one, and the same image as both written out; another value is refused. Needs NASM and build/fonts
       (make fonts): without them a SKIP
   rom.image.reserved_keys_build
       a --board profile's keys without an effect yet, build.monitor.lcd=0|1 (default 1) and
       build.vbe2_instead_of_font14=0|1 (default 0): 0, 1 and no key give the same image, the value
       that is not the default with an info line; another value is refused. Needs NASM and build/fonts (make
       fonts): without them a SKIP
+  rom.image.unknown_keys_build
+      build.py --board warns of each key of a profile it does not know and builds the same image as without it;
+      no warning for a known key, a comment, an info. key or the profiles of bench/boards. Needs NASM and
+      build/fonts (make fonts): without them a SKIP
   rom.image.rom_kb_build
       a --board profile's build.rom.kb=32|64 (make bench-roms) is the file's size in KB: 64, and
       no key, the 32 KB image twice, 32 the same image once; --pad replaces the key;
@@ -193,7 +198,7 @@ Tests
       (INT 10h the system BIOS's again) the init runs as a first call
 """
 from __future__ import annotations
-import os, re, struct, subprocess, sys, tempfile
+import glob, os, re, struct, subprocess, sys, tempfile
 from typing import Any, Callable
 
 from dmt113 import DMT
@@ -566,7 +571,7 @@ def t_fifo_m_build(c: Ctx) -> str:
 # t_pci_build: (build.s3.trio64.pci.burst, .disconnect; None without the line), CR3A bit 7 and CR66 bits 7 and 3
 # in a packed or direct colour mode on a Trio64V+, and on a Trio64, where bit 3 is reserved
 PCI_BUILDS: tuple[tuple[int | None, int | None, int, int, int], ...] = (
-    (None, 1, 0x00, 0x88, 0x80), (0, None, 0x80, 0x88, 0x80), (0, 0, 0x80, 0x88, 0x80), (0, 1, 0x80, 0x88, 0x80))
+    (None, 0, 0x00, 0x00, 0x00), (None, 1, 0x00, 0x88, 0x80), (0, None, 0x80, 0x88, 0x80), (0, 0, 0x80, 0x88, 0x80), (0, 1, 0x80, 0x88, 0x80))
 PCI_PACKED = (0x101, 0x111, 0x112, 0x114, 0x8114)
 PCI_VGA = ((0x0003, 0), (0x0012, 0), (0x0013, 0), (0x4F02, 0x102), (0x4F02, 0x108))
 
@@ -600,6 +605,8 @@ def _pci_run(rom: bytes, what: str, cr3a: int, cr66: int) -> int:
     start = (0, 0)
     verify('POST', False)
     for left in ((0x00, 0x00), (0x00, 0x80), (0x00, 0x88), (0x80, 0x88)):      # what a driver left
+        if left[0] and not cr66:
+            continue                    # bursts off without disconnects: not a legal state to start from (T64-PCI-1)
         for ax, bx, packed in [(0x4F02, n, True) for n in PCI_PACKED] + [(a, b, False) for a, b in PCI_VGA]:
             crtc[0x3A], crtc[0x66] = start = (crtc.get(0x3A, 0) & 0x7F | left[0], crtc.get(0x66, 0) & 0x77 | left[1] & cr66)
             m.int10(ax, bx=bx)
@@ -617,8 +624,8 @@ def _pci_run(rom: bytes, what: str, cr3a: int, cr66: int) -> int:
 
 
 def t_pci_build(c: Ctx) -> str:
-    """A --board profile's build.s3.trio64.pci.burst=0|1 and build.s3.trio64.pci.disconnect=0|1 (default 1 and 0; owner,
-    1 January 2027): CR3A bit 7 = 1 disables the PCI read bursts and needs CR66 bit 7 = 1 first (T64-PCI-1); CR66 bit 7
+    """A --board profile's build.s3.trio64.pci.burst=0|1 and build.s3.trio64.pci.disconnect=0|1 (default 1, and 1 on the
+    Trio64V+, 0 on the Trio64; owner, 1 January 2027): CR3A bit 7 = 1 disables the PCI read bursts and needs CR66 bit 7 = 1 first (T64-PCI-1); CR66 bit 7
     = 1 enables the disconnects, on a Trio64V+ with bit 3, which hangs the chip without bit 7 (REG-2, VP-REG-2).
     In the packed and direct colour modes alone, with both images on their own chip and the 765 image on a Trio64
     too. Bursts off turn the disconnects on, and build.py says so in an info line. Without the keys, or with the defaults written out, the image is the same. Refused: another value."""
@@ -629,14 +636,15 @@ def t_pci_build(c: Ctx) -> str:
     build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
              '--sha', '00000000']
     key = 'build.s3.trio64.pci.'
+    default = {'765': 1, '764P': 0}         # the disconnects without the key
 
     def image(tmp: str, chip: str, burst: int | None, disconnect: int | None) -> bytes:
         lines = ['%s%s=%d' % (key, k, v) for k, v in (('burst', burst), ('disconnect', disconnect)) if v is not None]
         r = _cr68_build(tmp, build, chip, '\n'.join(lines))
         check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
-        check((b'PCI read bursts' in r.stdout) == ((burst, disconnect) not in ((None, None), (1, 0))),
+        check((b'PCI read bursts' in r.stdout) == ((burst != 0, default[chip] if disconnect is None else disconnect) != (True, default[chip])),
               '%s %s: build.py prints %r' % (chip, lines, r.stdout))
-        check((b'pci.disconnect=1 too' in r.stdout) == (burst == 0 and not disconnect),
+        check((b'pci.disconnect=1 too' in r.stdout) == (burst == 0 and not (default[chip] if disconnect is None else disconnect)),
               '%s %s: the info line: build.py prints %r' % (chip, lines, r.stdout))
         with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
             return f.read()
@@ -650,7 +658,7 @@ def t_pci_build(c: Ctx) -> str:
                 check(r.returncode != 0 and (key + line).encode() in r.stderr, '%s%s: not refused' % (key, line))
             for chip, model in (('765', 'vplus'), ('764P', 'trio64')):
                 Machine.chip, Machine.cr2f = model, None
-                check(image(tmp, chip, None, None) == image(tmp, chip, 1, 0), '%s: the defaults change the image' % chip)
+                check(image(tmp, chip, None, None) == image(tmp, chip, 1, default[chip]), '%s: the defaults change the image' % chip)
                 for burst, disconnect, cr3a, vplus, trio64 in PCI_BUILDS:
                     rom = image(tmp, chip, burst, disconnect)
                     what = '%s, burst %s, disconnect %s' % (chip, burst, disconnect)
@@ -689,6 +697,34 @@ def t_reserved_keys_build(c: Ctx) -> str:
             r = _cr68_build(tmp, build, '765', line)
             check(r.returncode != 0 and line.encode() in r.stderr, '%s: not refused' % line)
     return 'the same image with 0, 1 and no key, for 2 keys; 2 lines refused'
+
+
+def t_unknown_keys_build(c: Ctx) -> str:
+    """build.py --board warns on stderr of each key of a profile it does not know, a mistyped build input say, and
+    builds the same image as without it. No warning for a known key, a comment or any info. key, nor for the
+    profiles of bench/boards."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+             '--sha', '00000000']
+    images = set()
+    with tempfile.TemporaryDirectory() as tmp:
+        for lines, unknown in (('', []), ('build.s3.trio64.pci.burst=1\ninfo.pci.nothing=1\n# a=b', []),
+                               ('build.pci.burst=0\ncolour=red', ['build.pci.burst', 'colour'])):
+            r = _cr68_build(tmp, build, '764X', 'build.rom.kb=64\n' + lines)
+            check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
+            got = re.findall(r'unknown key (\S+), ignored', r.stderr.decode())
+            check(got == unknown, '%r: warnings for %s, expected %s' % (lines, got, unknown))
+            with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
+                images.add(f.read())
+        check(len(images) == 1, 'an unknown key changes the image')
+        boards = sorted(glob.glob(os.path.join(REPO, 'bench', 'boards', '*.prf')))
+        for prf in boards:
+            r = subprocess.run(build + ['-o', os.path.join(tmp, 'card.vbi'), '--board', prf], capture_output=True)
+            check(b'unknown key' not in r.stderr, '%s: %s' % (prf, r.stderr.decode(errors='replace').strip()))
+    return '2 unknown keys named, the image unchanged; none in %d board profiles' % len(boards)
 
 
 # t_rom_kb_build: (build.rom.kb or None, --pad or None, the file's size in KB expected)
@@ -1777,6 +1813,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.fifo_m_build', t_fifo_m_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.pci_build', t_pci_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.reserved_keys_build', t_reserved_keys_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.unknown_keys_build', t_unknown_keys_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.rom_kb_build', t_rom_kb_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),
     ('rom.image.listing', t_listing, 'rom emu cleanroom clean'),

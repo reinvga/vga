@@ -233,8 +233,9 @@ the owner. First the bits stayed 0 in every mode, as POST-36x has them, since WR
 clear gain with them set. On 31 December 2026 the owner decided to set them on the Trio64V+ as the
 Hercules' own BIOS does: on (bit 7, then bit 3) in a packed or direct colour mode set, off (bit 3, then
 bit 7) in every other, in ROM 1.0.33 (issue #501). On 1 January 2027 the owner made them a build input of a
-board profile, off by default, from ROM 1.0.34 ([bios.md](../bios.md), "A ROM for one card"), so the release
-images meet POST-36x and MODE-177 again and the dirty side need not be told.
+board profile ([bios.md](../bios.md), "A ROM for one card"), off by default in ROM 1.0.34 and on by default on
+the Trio64V+ from ROM 1.0.35; the Trio64 keeps them off. MODE-177 lists CR66 among the registers no mode set
+writes, so the dirty side is still to be told of the Trio64V+'s departure.
 Milestones 12 (Trio64UV+) and 13 (Aurora64V+, AV-ID-1) are opened (issues #516, #517),
 and milestone 7 is split into 7a, 7b and 7c. The export's tools now carry S3ALIAS and WRENCH
 (src/w9xbench), and its emulator counts engine commands through the MMIO window and takes the chip

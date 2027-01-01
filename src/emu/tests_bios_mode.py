@@ -71,11 +71,11 @@ Tests
   bios.mode.never_written
       no mode set (AH=00h 00h-13h and 4F02h every VESA mode, with and without the keep
       bit) writes a register of MODE-177: SR10/SR11, CR36, CR37, CR68, CR59/CR5A, CR41,
-      CR52, CR6B, CR6C, CR66, SRA, SRD (issue #365), except CR66 bit 0 on an image with HAS_CR66_ENH
-      (86c765_*.vbi; bios.mode.cr66_enh_off)
+      CR52, CR6B, CR6C, CR66, SRA, SRD (issue #365), except CR66 bits 7, 3 and 0 on an image with
+      HAS_CR66_ENH and HAS_PCI_DISC (86c765_*.vbi; bios.mode.cr66_enh_off, rom.image.pci_build)
   bios.mode.cr66_enh_off
       on an image with HAS_CR66_ENH (86c765_*.vbi) a VGA mode set (AH=00h 03h, 12h, 13h, 4F02h
-      102h) leaves CR66 bit 0 = 0 and the other bits as found, and a packed or direct colour
+      102h) leaves CR66 bit 0 = 0 and bits 6-4, 2 and 1 as found, and a packed or direct colour
       mode set (4F02h 101h, 111h, 114h) leaves bit 0 as found (MODE-163, VP-REG-1; issue #500);
       on the 86c764 images no mode set writes CR66 (bios.mode.never_written)
   bios.mode.cr31_memory_path
@@ -824,8 +824,8 @@ def t_int10_sra(c: RomCtx) -> None:
 
 # The registers no mode set writes (spec B MODE-177): SR10/SR11 (MCLK), CR36, CR37, CR68 (strapping),
 # CR59/CR5A (the linear base, the PCI BAR), CR41, CR52, CR6B, CR6C (BIOS flag registers), SRA, SRD, and
-# CR66 except, on a Trio64V+, its bit 0 in a VGA mode set (MODE-163). A board profile may ask for more of
-# CR66 (rom.image.pci_build)
+# CR66 except, on a Trio64V+, its bit 0 in a VGA mode set (MODE-163) and its bits 7 and 3, the PCI
+# disconnects (the owner's decision on MQ-20, issue #501; rom.image.pci_build)
 MODE177 = {('SR', i) for i in (0x0A, 0x0D, 0x10, 0x11)} | {
     ('CR', i) for i in (0x36, 0x37, 0x68, 0x59, 0x5A, 0x41, 0x52, 0x6B, 0x6C, 0x66)}
 
@@ -840,13 +840,14 @@ def t_int10_never_written(c: RomCtx) -> str:
     calls = [('AH=00h %02Xh' % (n | b), n | b, 0) for n in std for b in (0, 0x80)]
     calls += [('4F02h %04Xh' % (n | b), 0x4F02, n | b) for n in vesa for b in (0, 0x8000)]
     enh = 0x01 if rom_has('HAS_CR66_ENH') else 0    # MODE-177 leaves CR66 bit 0 to MODE-163 (VGA modes)
+    disc = 0x88 if rom_has('HAS_PCI_DISC') else 0   # and the PCI disconnects are MQ-20's (issue #501)
     bad: dict[str, set[str]] = {}
     for name, ax, bx in calls:
         m.wlog = []
         m.int10(ax, bx=bx)
         vga = ax != 0x4F02 or bx & 0x1FF not in TTY_MODES
         for w in m.wlog:
-            if (w[0], w[1]) == ('CR', 0x66) and not (w[2] ^ w[3]) & ~(enh if vga else 0):
+            if (w[0], w[1]) == ('CR', 0x66) and not (w[2] ^ w[3]) & ~(disc | (enh if vga else 0)):
                 continue
             if (w[0], w[1]) in MODE177:
                 bad.setdefault('%s%02X' % (w[0], w[1]), set()).add(name)
@@ -866,19 +867,19 @@ def t_int10_cr66(c: RomCtx) -> str:
     as well as 4AE8h bit 0, by read-modify-write: on the Hercules Terminator 64 a CR66 bit 0 = 1
     left by a display driver kept acting in a VGA mode whose mode set wrote 4AE8h = 0000h (MODE-163,
     VP-REG-1; issue #500). A packed or direct colour mode set leaves bit 0 as found (MODE-132 asks
-    nothing of it). The others stay as found, bits 7 and 3, the PCI disconnects, too. The model
-    keeps CR66 as plain storage. CR66 bit 1 (the engine's software reset on the V+) is never put in."""
+    nothing of it). Bits 7 and 3, the PCI disconnects, are rom.image.pci_build's; the others stay as
+    found. The model keeps CR66 as plain storage. CR66 bit 1 (the engine's software reset on the V+) is never put in."""
     if not rom_has('HAS_CR66_ENH'):
         raise Skip('the image does not clear CR66 bit 0 (its profile: HAS_CR66_ENH = 0; T32/64 CR66 bits '
                    '5-0 reserved); bios.mode.never_written sees no CR66 write')
     m, _ = c.hooked()
     for put in (0x01, 0x89, 0xC9):
-        for calls, keep in ((CR66_VGA, 0xFE), (CR66_PACKED, 0xFF)):
+        for calls, keep in ((CR66_VGA, 0x76), (CR66_PACKED, 0x77)):
             for name, ax, bx in calls:
                 m.r['crtc'][0x66] = put                 # a display driver's CR66
                 m.int10(ax, bx=bx)
-                cr66 = m.r['crtc'].get(0x66, 0)
-                check(cr66 == put & keep, '%s with CR66 = %02Xh before: CR66 = %02Xh, expected '
+                cr66 = m.r['crtc'].get(0x66, 0) & 0x77
+                check(cr66 == put & keep, '%s with CR66 = %02Xh before: CR66 bits 6-4, 2-0 = %02Xh, expected '
                       '%02Xh (MODE-163)' % (name, put, cr66, put & keep))
     m.r['crtc'][0x66] = 0
     m.int10(0x0003)
