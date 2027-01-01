@@ -269,6 +269,7 @@ class Mode:
                  timing: Timing, extra: dict[str, int], mclk: float = MCLK_DEFAULT, fifo_m_mclk: bool = False) -> None:
         self.number, self.ah00, self.kind, self.x, self.y = number, ah00, kind, x, y
         self.fifo_m_mclk = fifo_m_mclk                     # the profile's HAS_FIFO_M_MCLK
+        self.pci_burst = True                              # False: CR3A bit 7 is pci_bus_mode's (generate)
         self.fifo_rule = 'MODE-153' if fifo_m_mclk else 'MODE-137; issue #156'  # the M's source, for the comments
         pclk, (ha, hfp, hs, hbp), hpol, (va, vfp, vs, vbp), vpol = timing
         self.text = kind == 'text'
@@ -438,7 +439,7 @@ class Mode:
                     (0x5E, 0xFF, self.cr5e(), 'CR5E: vertical bits 10 (MODE-115, MODE-116)'),
                     (0x3B, 0xFF, fetch & 0xFF, 'CR3B: FIFO fetch start, CR00 - 5 (MODE-134)' if fetch == self.ht - 10
                      else 'CR3B: FIFO fetch start, CR02 + 4, not CR00 - 5 (issue #165)'),
-                    (0x3A, 0xBF, 0x14 | self.refresh, 'CR3A: 8-bit path, %d refreshes a line (MODE-130)' % self.refresh),
+                    (0x3A, 0xBF if self.pci_burst else 0x3F, 0x14 | self.refresh, 'CR3A: 8-bit path, %d refreshes a line (MODE-130)' % self.refresh),
                     (0x54, 0xFF, cr54(self.fifo_m), 'CR54: FIFO M = %d with 2 or 4 MB (%s)'
                      % (self.fifo_m, self.fifo_rule))]
         rows = []
@@ -550,17 +551,19 @@ def fifo_modes(vgaref: str) -> list[int]:
 
 
 def generate(vgaref: str, mclk: float = MCLK_DEFAULT, fifo_m_mclk: bool = False,
-             fifo_m: dict[int, int] | None = None) -> tuple[str, str]:
+             fifo_m: dict[int, int] | None = None, pci_burst: bool = True) -> tuple[str, str]:
     """The text of vga/vbe/vesamodes.inc and of s3-trio64/vbe/vesaregs.inc (write_out), the display FIFO M for an MCLK of mclk MHz: by MODE-137's bound in each
     mode, or with fifo_m_mclk (a profile's HAS_FIFO_M_MCLK, the Trio64V+) one M in MCLKs in all.
     fifo_m: a board profile's own M by mode number (build.py, build.s3.trio64.fifo_m.<mode>h), in place of
-    the bound with every memory size."""
+    the bound with every memory size. pci_burst False (build.s3.trio64.pci.burst=0): the CR3A rows leave bit 7,
+    which s3-trio64/hw/pcibus.inc has set by then, as it is."""
     s = vgaparm.Sources(vgaref)
     ms = []
     for row in modes(s):
         if row[0] in HELD:
             continue
         m = Mode(s, *row, mclk=mclk, fifo_m_mclk=fifo_m_mclk)
+        m.pci_burst = pci_burst
         if fifo_m and m.number in fifo_m:
             m.fifo_m = m.fifo_m1 = fifo_m[m.number]
             m.fifo_rule = 'the board profile, not MODE-137'

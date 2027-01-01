@@ -165,7 +165,7 @@
 ;   vbe/                vbe.inc (the window, line, start, memory size, DAC width), pm.inc (the
 ;                       syncs of VBE/PM), vesaregs.inc (the S3 registers of each VESA mode)
 ;   765/                the 86C765's own: ddcserial.inc, the DDC lines through its serial port
-;                       (HAS_DDC_SERIAL), pcidisc.inc, its PCI disconnects (HAS_PCI_DISC)
+;                       (HAS_DDC_SERIAL)
 ; and at the end of the image, below 8000h:
 ;   the mode data  std_modes (vga/mode/modes.inc) and the VESA modes (vga/vbe/vesamodes.inc and
 ;                  s3-trio64/vbe/vesaregs.inc, written by vesaparm.py from DMT and IBM timings),

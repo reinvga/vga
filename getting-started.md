@@ -132,6 +132,9 @@ you need", above) and the profile:
 | `HARDCODE_CR68=<bits>` | the fix for floating DRAM timing straps ("Workaround for a rare hardware issue", below): POST writes CR68 bits 3-0, the DRAM timing, as the four binary digits given; `0000` is the slowest timing. Off by default; `build.s3.trio64.hardcode_cr68=<bits>` in the profile does the same |
 | `SRA7=off` | turns off the 2-MCLK CPU writes (SRA bit 7), a performance boost the ROM turns on at every memory clock. Turn it off if you see graphical glitches and the memory clock is above 55 MHz ("The 2-MCLK writes", below). `build.s3.trio64.sra7=off` in the profile does the same |
 
+If the card locks up or shows wrong pixels under Windows at a clock its memory takes, try `build.s3.trio64.pci.burst=0` in the
+profile, which turns the PCI read bursts off ([bios.md](bios.md), "A ROM for one card"). It is an experiment: no card needs it for certain yet.
+
 **The memory clock.** A higher clock gives the display more memory bandwidth (fewer streaks in video
 playback at high resolutions), but your memory has to take it: its data sheet and `S3MCLK /T` on
 the card ([tools.md](tools.md), "S3MCLK") tell you how far it goes. 50.51 MHz, the clock of the `m50` images, is the safe choice

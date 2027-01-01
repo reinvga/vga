@@ -9,6 +9,9 @@
 %include "s3-trio64/defs.inc"    ; the family's names
 %include "s3-trio64/hw/ext.inc"  ; the keys, the write protections, the wake-up
 %include "s3-trio64/hw/engine.inc"      ; the graphics engine's steps
+%if PCI_DISCONNECT
+%include "s3-trio64/hw/pcibus.inc"      ; pci_bus_mode: a board profile's PCI bursts and disconnects
+%endif
 %include "s3-trio64/post/chip.inc"      ; chip_post: the chip's POST steps
 %include "s3-trio64/post/memsize.inc"   ; the memory size
 %include "s3-trio64/post/s3state.inc"   ; the engine, the S3 registers after POST, chip_lock
@@ -20,9 +23,6 @@
 %include "s3-trio64/gfx/vesascroll.inc" ; chip_vesa_scroll: its scroll with the graphics engine
 %include "s3-trio64/vbe/vbe.inc"        ; VBE's window, line, start, memory size, DAC width
 %include "s3-trio64/vbe/pm.inc"         ; chip_dpms_set, chip_dpms_get: VBE/PM's syncs
-%if HAS_PCI_DISC
-%include "s3-trio64/765/pcidisc.inc"    ; pci_disconnects: the Trio64V+'s PCI bus disconnects
-%endif
 section modedata
 %include "s3-trio64/vbe/vesaregs.inc"   ; the S3 registers of each VESA mode (vesaparm.py)
 section .text

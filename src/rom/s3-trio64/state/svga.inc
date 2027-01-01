@@ -69,8 +69,8 @@ s3_regs_restore:
 .idle:  mov dx, S3_ADV_FUNC
         movzx ax, byte [es:di+S3_STATE_REGS]    ; 4AE8h follows the list in the block
         out dx, ax
-%if HAS_PCI_DISC
-        call pci_disconnects    ; CR66 bits 7 and 3 as the restored mode has them (issue #501)
+%if PCI_DISCONNECT
+        call pci_bus_mode       ; CR3A bit 7, CR66 bits 7 and 3 as the restored mode has them
 %endif
         call s3_list_load       ; CR40 as saved among them
         mov al, 0x15            ; the clock of SR12, SR13 in (MODE-121, REG-1)

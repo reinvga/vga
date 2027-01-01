@@ -58,8 +58,8 @@ chip_mode_prepare:
 ;              kept acting after a 4AE8h = 0000h, and the VGA mode had wrong colours (MODE-163,
 ;              VP-REG-1; issue #500). Here, in the engine step before MISC, so a driver's
 ;              put-back at this step (issue #220) comes before the mode's registers
-; Both: on the Trio64V+ (HAS_PCI_DISC) the PCI disconnects follow the mode, CR66 bits 7 and 3 = 1 in
-; the packed and direct colour modes, 0 in the others (pci_disconnects, s3-trio64/765/pcidisc.inc)
+; Both: in an image with PCI_DISCONNECT 1 the PCI bursts and disconnects follow the mode, as the board
+; profile has them in the packed and direct colour modes (pci_bus_mode, s3-trio64/hw/pcibus.inc)
 ; In: DS = 0040h, the S3 registers unlocked. Clobbers: AX, BL, CX, DX, DI.
 load_engine:
         call current_mode_row
@@ -72,8 +72,8 @@ load_engine:
         jne .vga
         inc ax                  ; 0001h: enhanced mode (MODE-132)
         out dx, ax
-%if HAS_PCI_DISC
-        jmp pci_disconnects     ; AL = 01h: on
+%if PCI_DISCONNECT
+        jmp pci_bus_mode        ; AL = 01h: a packed or direct colour mode
 %else
         ret
 %endif
@@ -81,9 +81,9 @@ load_engine:
 %if HAS_CR66_ENH
         MOD_CR 0x66, 0x01, 0x00 ; CR66 bit 0 = 0 as well (MODE-163, VP-REG-1)
 %endif
-%if HAS_PCI_DISC
-        xor al, al              ; off
-        call pci_disconnects
+%if PCI_DISCONNECT
+        xor al, al              ; another mode
+        call pci_bus_mode
 %endif
         jmp engine_close        ; MODE-149 (s3-trio64/hw/engine.inc)
 
