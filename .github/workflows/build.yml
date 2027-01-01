@@ -1,5 +1,5 @@
 # Summary: CI.md.
-# Four jobs (emu-suite runs as four: one per domain, vga in two parts). typecheck runs make typecheck: mypy on our
+# Four jobs (emu-suite runs as four: one per domain, tools in two parts). typecheck runs make typecheck: mypy on our
 # Python code (every signature typed, pyproject.toml [tool.mypy]) and src/funclen.py (no function
 # over 120 lines),
 # python-conventions.md; an error fails the build. tools builds the DOS tools and WRENCH.EXE
@@ -12,7 +12,7 @@
 # licence asks. rom does not test them: emu-suite runs every rom_test.py test (make vbios-test) on
 # the _m55_64kb images, as tests.py rom.<name>, so a run here would repeat it. Both zips are uploaded
 # as they are (not zipped again). emu-suite then runs the emulator suite, src/emu/tests.py, on
-# those two artifacts (of the ROMs, the _m55_64kb images only: owner, 15 December 2026), one job per domain (vga, vbe, tools; vga in two parts), through src/emu/suite.py (each VALIDATE and S3TESTS test group in a process of its own,
+# those two artifacts (of the ROMs, the _m55_64kb images only: owner, 15 December 2026), one job per domain (vga, vbe, tools; tools in two parts), through src/emu/suite.py (each VALIDATE and S3TESTS test group in a process of its own,
 # the Trio64-only tests in the 764 group, and on the Trio64V+ model with 86c765_m55_64kb.vbi the tests that
 # depend on the chip model (the 765 group) and the tests of its own build (765_rom, 765_tools));
 # only a new failure fails it.
@@ -186,13 +186,13 @@ jobs:
   # NASM 3.02. A test or check listed in tests.py EXPECTED_FAIL reports XFAIL, and a SKIP that
   # EXPECTED_SKIP does not list is a FAIL (a test that stopped running for a missing input), so only
   # a new failure (FAIL or XPASS) fails the build. src/emu/suite.py splits the
-  # tests over 34 emulator processes (each VALIDATE and S3TESTS test group, tests.py validate.<tag> and
+  # tests over some 55 emulator processes (each VALIDATE and S3TESTS test group, tests.py validate.<tag> and
   # s3tests.<tag>, /G;
   # the slow tests outside them, the longest alone; the rest), as many at a time as the runner has
   # cores (suite.py's default), the slowest first, each with its
   # own output and logs (emu-logs/<name>.txt, emu-logs/<name>/); it then prints the outputs and one
   # summary line that adds them up, and fails when any process found a FAIL or an XPASS or ended
-  # without its summary. The results go to the job summary and the emu-suite-<tag> artifact (vga-1, vga-2, vbe, tools). The suite
+  # without its summary. The results go to the job summary and the emu-suite-<tag> artifact (vga, vbe, tools-1, tools-2). The suite
   # runs once: every test with 86c764_m55_64kb.vbi on the Trio64 model (--chip 764p), the tests whose result
   # depends on the chip once more with 86c765_m55_64kb.vbi on the Trio64V+ model, in the 765 group
   # (suite.py --rom765), the tests of the ROM's code (POST, INT 10h, VBE, the modes; VALIDATE and
@@ -205,10 +205,9 @@ jobs:
   # One job per domain (suite.py --domain, DOMAINS): vga (POST, the ROM's own tests, the standard
   # modes and BIOS functions, MDA/CGA/EGA), vbe (the VESA BIOS and the memory sizes) and tools (the
   # DOS tools themselves and the negative controls of their lines), side by side; each test is in
-  # one domain, so the jobs together run what one suite run does, and a red job names the area. vga
-  # took twice as long as the others (10 minutes against 4, run 50142893419), so it runs as two jobs,
-  # suite.py --part 1/2 and 2/2: its processes split by their time (suite.py SECONDS), each process
-  # in one of them.
+  # one domain, so the jobs together run what one suite run does, and a red job names the area. tools
+  # has more than half of the suite's work, so it runs as two jobs, suite.py --part 1/2 and 2/2: its
+  # processes split by their time (suite.py SECONDS), each process in one of them.
   emu-suite:
     name: emu-suite (${{ matrix.domain }}${{ matrix.part && format(' {0}', matrix.part) || '' }})
     needs: [tools, rom]
@@ -216,10 +215,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {domain: vga, part: 1/2, tag: vga-1}
-          - {domain: vga, part: 2/2, tag: vga-2}
+          - {domain: vga, tag: vga}
           - {domain: vbe, tag: vbe}
-          - {domain: tools, tag: tools}
+          - {domain: tools, part: 1/2, tag: tools-1}
+          - {domain: tools, part: 2/2, tag: tools-2}
     runs-on:
       group: Default
       labels: [bigger]

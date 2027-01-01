@@ -80,7 +80,10 @@ statement about the model, not about a card)
     no monitor sense, POST-42; the monitor model of milestone 5 went with M5-DROP, issue #187).
   - A port read advances the virtual clock by 3 PIT counts (about one ISA I/O cycle) and a port
     write by 2; a read of 3DAh/3BAh adds 22 and a read of the BIOS tick 40, so that polling loops
-    end quickly. No timing claim rests on these counts.
+    end quickly. During post() a latch of PIT channel 2 adds Machine.hold_step (2000, 1.7 ms) more: the
+    sign-on's hold of about 4 s polls that channel, some 300,000 latches without it, 98 % of the time a
+    POST took. The hold lasts as long on the virtual clock, to within 3 ms (rom.post.signon_hold,
+    model.hold_step). No timing claim rests on these counts.
   - The PCI configuration header is the one read on the project's Trio64V2 card (PCI_CONFIG), a
     card observation, for every chip model. The card is bus 0, device 9, function 0 (PCI_ADDR =
     0048h, as INT 1Ah B102h reports): configuration mechanism 1 reads of any other address read
@@ -983,6 +986,8 @@ class Machine:
         r = self.r
         if self._out_first(port, size, val):
             return
+        if port == 0x43 and val == 0x80 and self.in_post:
+            self.t += self.hold_step                    # the sign-on's hold polls channel 2: pass the time faster
         self._ge_count(port, size, val)
         if port == 0x4AE8 and size == 2 and r['crtc'].get(0x40, 0) & 1:
             self.advfunc = val                          # advanced function control, behind CR40 bit 0 (T32/64 18)
@@ -1881,7 +1886,11 @@ class Machine:
         limit = limit or Machine.post_limit
         # mov ax,<ax> ; call far C000:0003 ; hlt
         self.mu.mem_write(STUB, b'\xB8' + struct.pack('<H', ax) + b'\x9A\x03\x00\x00\xC0\xF4')
-        self._start(0, STUB, STUB + 8, limit)
+        self.in_post = True
+        try:
+            self._start(0, STUB, STUB + 8, limit)
+        finally:
+            self.in_post = False
         cs, ip = self._reg(UC_X86_REG_CS), self._reg(UC_X86_REG_IP)
         if cs != 0 or ip != STUB + 8:
             where = '%04X:%04X' % (cs, ip)
@@ -1966,6 +1975,9 @@ class Machine:
     mcb_first: int                                      # set by _psp: the first MCB (AH=52h)
     noop: list[dict[str, int]] | None = None
     noop_hits = 0
+    hold_step = 2000                                    # PIT counts a latch of channel 2 adds during post(): the
+                                                        # sign-on's hold in few polls (0: poll it all)
+    in_post = False                                     # post() is running
     calls: set[tuple[int, int, int]] | None = None                                        # a set: (AX, BX, DL) of every INT 10h call after POST
     call_limit = 50_000_000                             # instructions an INT 10h call of a test may take
     vram: Any = 2                                            # MB the CR36 bits 7-5 report: 1, 2 (the card) or 4

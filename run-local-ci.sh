@@ -136,10 +136,10 @@ if [ $built = 0 ]; then
 		(cd "$W/cov" && step coverage make coverage JOBS=$((cores > 1 ? cores / 2 : 1))
 		 cp -r build/coverage "$O/coverage") &
 	fi
-	suite vga-1 --domain vga --part 1/2 &
-	suite vga-2 --domain vga --part 2/2 &
+	suite vga --domain vga &
 	suite vbe --domain vbe &
-	suite tools --domain tools &
+	suite tools-1 --domain tools --part 1/2 &
+	suite tools-2 --domain tools --part 2/2 &
 	wait
 fi
 

@@ -7,8 +7,8 @@ side by side, then one result from all of them.
 --domain runs the tests of one domain alone (DOMAINS below; CI runs one job per domain), each process
 with only its tests of that domain; without it every test runs. --part K/N runs part K of N of the
 processes, split by their time (SECONDS): each process, slowest first, goes to the part with the
-least time so far, so the N parts together run every process once (CI runs the vga domain as two
-jobs, --part 1/2 and 2/2, each about as long as the vbe and tools jobs).
+least time so far, so the N parts together run every process once (CI runs the tools domain as two
+jobs, --part 1/2 and 2/2).
 
 The tests.py arguments (--rom, --chip, --build, --nasm, ...) go to every process. The processes:
 each VALIDATE and S3TESTS group (tests.py validate.<tag> and s3tests.<tag>, /G <tag>) as "tests.py
@@ -54,10 +54,9 @@ SUMMARY = re.compile(r'^(\d+) passed, (\d+) failed, (\d+) expected failures, (\d
 REST_PARTS = {
     'tool.validate.dac_retry': ('tool.validate.dac_retry',),            # whole VALIDATE runs, one a process
     'tool.validate.pass2_faults': ('tool.validate.pass2_faults',),
-    'rom.post.signon_timing': ('rom.post.signon_timing',),             # the sign-on's hold at each MCLK
-    'rom.image.cr68_build': ('rom.image.cr68_build',),                 # its own ROMs, 30 POSTs
-    'rom.image.ras_build': ('rom.image.ras_build',),                   # its own ROMs, 12 POSTs with the sign-on's hold
     'validate_runs': ('tool.common.summary', 'tool.validate.group_option', 'tool.validate.debug_log'),  # the other VALIDATE runs
+    'validate_runs_vga': ('tool.validate.debug_log_vga',),
+    'modefuzz': ('tool.modefuzz.actions', 'tool.modefuzz.restore', 'tool.modefuzz.run'),
     's3tests_runs': ('tool.s3tests.chip_id', 'tool.s3tests.debug_log', 'tool.s3tests.window_b_faults', 'tool.s3tests.quick'),  # and S3TESTS runs
     'ref.vgatest': ('ref.vgatest',),                                   # IBM's VGATEST
     'tool.vgalog.program_trace': ('tool.vgalog.program_trace',),                 # VGALOG's POST trace
@@ -105,8 +104,6 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
     # 765_rom: the emulator tests of the ROM alone, rom.*, bios.* and app.* (a name ending in a dot
     # takes every test it starts); 765_tools: the VALIDATE and S3TESTS groups of the standard modes and BIOS functions,
     # the same code reached through the DOS tools. A test an earlier group on the chip has runs once.
-    # rom.post.signon_timing, the slowest of them (156 s on CI), in a group of its own before 765_rom
-    '765_signon_timing': ('765', (), ('rom.post.signon_timing',)),
     '765_rom': ('765', (),
                 ('rom.', 'bios.', 'app.', 'model.engine', 'model.a0000_window')),
     '765_tools': ('765', (),
@@ -129,7 +126,7 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
                     'bios.vbe.functions', 'bios.vbe.fifo_m', 's3tests.post', 'validate.vesafn')),
 }
 # the groups that run 86c765_*.vbi (--rom765) whatever chip model they are on
-ROM765_GROUPS = ('765', '765_signon_timing', '765_rom', '765_tools', '765_on_764', '765_1mb', '765_4mb', '765_cr2f54', '765_cr2f41')
+ROM765_GROUPS = ('765', '765_rom', '765_tools', '765_on_764', '765_1mb', '765_4mb', '765_cr2f54', '765_cr2f41')
 # The tests whose result depends on the video memory size, run once more at 1 MB (tests.py --vram 1),
 # and at 4 MB (the groups at the end),
 # on each image, besides their run at the size the suite is given (issue #331: the whole suite at 1 MB
@@ -171,22 +168,35 @@ CHIP_SKIP = ('rom.post.signon_chips', 'rom.image.mclk_build', 'rom.image.pll_lim
              'rom.image.rom_kb_build', 'rom.image.fifo_m_build', 'rom.image.pci_build', 'rom.image.reserved_keys_build',
              'rom.image.unknown_keys_build', 'rom.image.profile_keys_doc', 'rom.image.ras_build',
              'rom.image.dmt_timings')
-# Seconds each process took, to start the slowest first and for --part: the processes of the vga
-# domain as CI's vga job ran them (4 at a time on its 4-core runner, run 50142893419; rest and 765_rom
-# less the tests since in processes of their own), the others on two cores (taskset -c 0,1, 3 at a
-# time, as on CI's former 2-core runner, with fastuc.py); a process not listed counts as the slowest
-# (not measured yet). The vbe and tools jobs have processes of the same name with other tests, so
-# these times are the vga domain's. Refresh from the "ended" lines of a CI run when they shift.
-SECONDS = {'ref.vgatest': 158, '765': 96, '765_rom': 257, '765_signon_timing': 156, '765_tools': 57, '765_on_764': 13, '764_on_765': 63,
-           '764': 13, 'tool.validate.pass2_faults': 57, 'validate_runs': 47, 'tool.validate.dac_retry': 46, 'rest': 212,
-           'rom.post.signon_timing': 115, 'rom.image.cr68_build': 69,
-           'tool.vgalog.program_trace': 32, 'vbe_rom': 97, 'tool.vbeshow.run': 26,
-           'validate.pass2': 17, 'validate.vgamodes': 33, 'validate.core': 23, 'validate.vesamodes': 5,
-           'validate.vesamodes_1mb': 4, 'validate.biosfn': 12, 'validate.vesafn': 3, 'validate.vesafn_1mb': 2,
-           'validate.post': 10, 'validate.bench': 1, 'validate.bench_1mb': 1}
-SECONDS.update({'validate.whole': 140, '764x': 89, '764_4mb': 32, '765_4mb': 49, 'negctl_vgamodes': 40, 'negctl_biosfn': 46, 'negctl_runs': 60,
-                '764_1mb': 17, '765_1mb': 37, 's3tests_runs': 14, 's3tests.vesamodes': 8, 's3tests.vesafn': 8, 's3tests.pass2': 6,
-                's3tests.post': 10, 's3tests.core': 17, 's3tests.vgamodes': 10})
+# Seconds each process took in each domain's CI job (4 at a time on its 4-core runner), to start the
+# slowest first and for --part; processes of one name have other tests in each domain. A process not
+# listed counts as the slowest (not measured yet). Refresh from the "ended" lines of a CI run when
+# they shift (CI.md).
+SECONDS: dict[str, dict[str, int]] = {
+    'vga': {
+        'rest': 84, 'ref.vgatest': 73, '765_rom': 68, '765_tools': 40, 'tool.validate.dac_retry': 30,
+        'validate.vgamodes': 15, 'validate.core': 10, '764x': 5, 's3tests.core': 5, '764': 3, '764_4mb': 3,
+        '764_on_765': 3, '765': 3, '765_4mb': 3, 's3tests_runs': 3, '765_cr2f41': 2, '765_cr2f54': 2,
+        'validate.biosfn': 2, '764_1mb': 1, '765_1mb': 1, '765_on_764': 1, 's3tests.post': 1,
+        's3tests.vgamodes': 1, 'validate.post': 1, 'vbe_rom': 1,
+    },
+    'vbe': {
+        'tool.validate.pass2_faults': 60, '765_rom': 40, 'rest': 30, '764_4mb': 29, '765_4mb': 20, '765': 17,
+        'validate.pass2': 16, '765_1mb': 9, '764_1mb': 8, 'vbe_rom': 8, '764_on_765': 5, 's3tests.vesamodes': 5,
+        '765_tools': 4, 'validate.vesamodes': 4, 's3tests.vesamodes_1mb': 3, 'validate.vesafn': 3,
+        'validate.vesamodes_1mb': 3, '764x': 1, 's3tests.764': 1, 's3tests.764_1mb': 1, 's3tests.765': 1,
+        's3tests.765_1mb': 1, 's3tests.bench': 1, 's3tests.bench_1mb': 1, 's3tests.pass2': 1,
+        's3tests.vesafn': 1, 's3tests.vesafn_1mb': 1, 's3tests_runs': 1, 'validate.bench': 1,
+        'validate.bench_1mb': 1, 'validate.vesafn_1mb': 1,
+    },
+    'tools': {
+        'validate.whole': 110, 'modefuzz': 90, 'negctl_biosfn': 81, 'negctl_vgamodes': 78, 'negctl_runs': 74,
+        '765': 70, 'rest': 62, 'tool.vbeshow.run': 62, 'validate_runs': 50, 'validate_runs_vga': 40,
+        's3tests_runs': 30, 's3tests.whole': 24, 'stdshow': 21, '764x': 16, '764_4mb': 9, 'vbe_rom': 8,
+        '764_1mb': 6, 'tool.vgalog.program_trace': 5, '765_4mb': 3, '765_1mb': 2, '765_cr2f41': 1,
+        '765_cr2f54': 1,
+    },
+}
 KEYS = ('passed', 'failed', 'expected failures', 'unexpected passes', 'skipped')
 
 
@@ -232,14 +242,22 @@ def in_domain(jobs: list[tuple[str, list[str]]], tags: dict[str, list[str]], dom
     return out
 
 
-def part_of(jobs: list[tuple[str, list[str]]], k: int, n: int) -> list[tuple[str, list[str]]]:
+def seconds(name: str, domain: str | None) -> int | None:
+    """The time of a process (SECONDS) in the domain's job, or in all of them without --domain; None when
+    it is not measured."""
+    times = [t[name] for d, t in SECONDS.items() if domain in (None, d) and name in t]
+    return sum(times) if times else None
+
+
+def part_of(jobs: list[tuple[str, list[str]]], k: int, n: int, domain: str | None) -> list[tuple[str, list[str]]]:
     """--part k/n: the jobs (sorted slowest first) of part k of n, each job to the part with the least
     time (SECONDS) so far, the first such part on a tie; an unmeasured job counts as SECONDS' slowest."""
-    worst = max(SECONDS.values())
+    worst = max(s for t in SECONDS.values() for s in t.values())
     load, out = [0.0] * n, []
     for job in jobs:
         p = load.index(min(load))
-        load[p] += SECONDS.get(job[0], worst)
+        took = seconds(job[0], domain)
+        load[p] += worst if took is None else took
         if p == k - 1:
             out.append(job)
     return out
@@ -354,12 +372,13 @@ def main() -> None:
         jobs = in_domain(jobs, tags, a.domain)
     else:
         jobs.append(('rest', ['--skip', ','.join(named)]))
-    jobs.sort(key=lambda j: -SECONDS.get(j[0], 1e9))
+    times = {n: seconds(n, a.domain) for n, _ in jobs}
+    jobs.sort(key=lambda j: (times[j[0]] is not None, -(times[j[0]] or 0)))      # not measured first, then the slowest
     if a.part:
         k, n = (int(v) for v in a.part.split('/'))
         if not 1 <= k <= n:
             ap.error('--part K/N needs 1 <= K <= N')
-        jobs = part_of(jobs, k, n)
+        jobs = part_of(jobs, k, n, a.domain)
     print('suite: %s%s%d processes, %d at a time, slowest first: %s; outputs in %s'
           % ('domain %s, ' % a.domain if a.domain else '', 'part %s, ' % a.part if a.part else '', len(jobs), a.at_once, ' '.join(n for n, _ in jobs), a.out),
           flush=True)

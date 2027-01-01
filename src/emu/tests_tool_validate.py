@@ -23,7 +23,10 @@ Tests
       and with the card faults of 25 November 2026 (planar banks aliased, VRAM bit 15 of
       the upper dword), register dumps follow; on the console the same output and D:RES
       records (issue #106); and /V /S prints what /S does, with a well-formed VALIDATE.DBG and a
-      D:TEST record for each result line, for those groups and for vgamodes,biosfn
+      D:TEST record for each result line, for those groups
+  tool.validate.debug_log_vga
+      the same of /V /S against /S for vgamodes,biosfn (a test of its own: the suite runs the two
+      side by side)
   tool.validate.window_b_faults
       negative controls of VALIDATE's 'VBE window B, 4F05-4F07 in std modes' line, fixtures on
       the INT 10h entry: window B and 4F06h/4F07h in modes 03h and 13h accepted with nothing
@@ -157,11 +160,15 @@ def t_validate_vlog(c: Ctx) -> str:
     one with the faults of the 25 November card runs (vlog_faults), that one also at 1 MB, where only
     the 104h planar check finds them. The same run with stdout on the console prints the same and logs
     the same D:RES records (issue #106: the console output is held outside the program's segment). And
-    /V /S against /S, for those groups and for the VGA groups vgamodes,biosfn (vlog_same_as_quiet)."""
+    /V /S against /S for those groups (vlog_same_as_quiet); t_validate_vlog_vga has the VGA groups."""
     note = vlog_run(c, 'validate', VLOG_GROUPS)
-    com = c.tool('VALIDATE.COM')
-    n = sum(vlog_same_as_quiet(c, com, groups) for groups in ('vesamodes,vesafn,bench', 'vgamodes,biosfn'))
+    n = vlog_same_as_quiet(c, c.tool('VALIDATE.COM'), 'vesamodes,vesafn,bench')
     return '%s; /V prints what /S does (%d lines)' % (note, n)
+
+
+def t_validate_vlog_vga(c: Ctx) -> str:
+    """VALIDATE /V /S against /S for the VGA groups vgamodes,biosfn (vlog_same_as_quiet)."""
+    return '/V prints what /S does (%d lines)' % vlog_same_as_quiet(c, c.tool('VALIDATE.COM'), 'vgamodes,biosfn')
 
 
 def vlog_same_as_quiet(c: Ctx, com: bytes, groups: str) -> int:
@@ -515,6 +522,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.validate.group_option', t_validate_groups, 'rom vga tools card cleanroom clean'),
     ('tool.validate.dac_retry', t_validate_dac_retry, 'vga card cleanroom clean'),
     ('tool.validate.debug_log', t_validate_vlog, 'vbe tools card vram cleanroom clean'),
+    ('tool.validate.debug_log_vga', t_validate_vlog_vga, 'vga tools card cleanroom clean'),
     ('tool.validate.window_b_faults', t_validate_winb, 'vbe card cleanroom clean'),
     ('tool.validate.vesa_text', t_validate_vesa_text, 'vbe card vram cleanroom clean'),
     ('tool.validate.pass2_faults', t_validate_pass2, 'vga vbe card cleanroom clean'),
