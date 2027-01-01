@@ -212,7 +212,7 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
   | Card | 1-cycle EDO | 2-cycle EDO |
   | --- | --- | --- |
   | STB, 1 MB, 50.51 MHz | locked up at the first linear read of one pattern (dwords FFFFFFFFh and 00000000h in turn), every time; the other five patterns clean | 280 passes clean, that pattern too |
-  | STB with the Hercules' two added chips, 2 MB | 610 passes clean at 51.01 MHz, that pattern too | 880 passes clean: 240 at 50.51, 240 at 51.01 and 400 at 45 MHz |
+  | STB with the Hercules' two added chips, 2 MB | 610 passes clean at 51.01 MHz (600 of them perhaps at 50.51; the log does not say), that pattern too | 880 passes clean: 240 at 50.51, 240 at 51.01 and 400 at 45 MHz |
   | Hercules, 51.01 MHz | 2 lock-ups in about 183 passes with 2 MB; none in 100 with 1 MB | none in 1270 passes: 656 with 2 MB, 614 with 1 MB |
   | Hercules, 45 MHz | not run | none in 200 passes with 2 MB; then, after the card was taken out and its two added memory chips moved, 4 lock-ups in five runs (about 136 passes): one with the two chips swapped, three with both out (1 MB) |
 

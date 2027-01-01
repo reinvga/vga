@@ -566,7 +566,7 @@ disconnects off):
 
 - **STB Powergraph 64, 1 MB, 50.51 MHz:** with 1-cycle EDO (CR36 bits 3-2 = 00b) it locks up at the first linear read of
   pattern 3 (dwords FFFFFFFFh and 00000000h in turn), every time; the other patterns run clean. With 2-cycle EDO 280 passes ran clean.
-- **The STB with the Hercules' two added chips, 2 MB:** no error and no lock-up: 1-cycle EDO 610 passes at 51.01 MHz, pattern 3 too; 2-cycle 240 at
+- **The STB with the Hercules' two added chips, 2 MB:** no error and no lock-up: 1-cycle EDO 610 passes at 51.01 MHz (600 of them perhaps at 50.51; the log does not say), pattern 3 too; 2-cycle 240 at
   50.51 MHz, 240 at 51.01 and 400 at 45. So those chips are good, and the STB's lock-up needs its 1 MB, 32-bit memory.
 - **Hercules Terminator 64, 51.01 MHz:** with 1-cycle EDO two lock-ups in about 183 passes with 2 MB, none in 100 with 1 MB. With 2-cycle EDO none in 1270
   passes.
