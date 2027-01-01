@@ -144,6 +144,10 @@ slowest. The profile's `s3.trio64.cr68` line is only the strap as read; it never
 **LCD monitors.** `build.monitor.lcd=0` or `1`, default 1, tunes the modes for LCD monitors. It is always on for now: `0` is
 accepted but changes nothing, and the build says so.
 
+**Reserved: `build.vbe2_instead_of_font14=0` or `1`**, VBE 2.0 in the image in place of the 8x14 font. Not in use yet: `1` is
+accepted but changes nothing, and the build says so. The default is 0 on the Trio64 and the Trio64V+, and 1 on the
+Trio64V2, which has no image yet.
+
 **The PCI bus.** Two profile keys, with no make option, for a card that locks up or reads wrong on its
 motherboard. They work with both images and hold in the 256-colour and direct colour VESA modes, which
 Windows 98 sets its desktop through:

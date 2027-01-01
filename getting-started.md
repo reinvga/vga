@@ -191,6 +191,12 @@ lines are in [bios.md](bios.md), "A ROM for one card".
 `build.monitor.lcd=1` in the profile tunes the modes for LCD monitors. It is the default, and always on for now: you can
 write `build.monitor.lcd=0`, but it changes nothing yet, and the build prints an info line that says so.
 
+### Reserved: VBE 2.0 instead of the 8x14 font
+
+`build.vbe2_instead_of_font14=0` or `1` is reserved and not in use yet: it changes nothing in the ROM. It is meant for
+putting VBE 2.0 in the ROM in the space of the 8x14 font. The default is `0` for the Trio64 and the Trio64V+, and `1` for the
+Trio64V2, which has no ROM here yet.
+
 ### Find the highest memory clock
 
 S3MCLK, in the tools zip, tests the card's whole video memory at one clock after another and tells

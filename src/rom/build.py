@@ -94,7 +94,11 @@ pci.burst=0 turns pci.disconnect=1 on, whatever the profile has for it, and buil
 s3-trio64/hw/pcibus.inc has the details.
 
 `build.monitor.lcd=0|1` in the --board profile, default 1, tunes the modes for LCD monitors. It is always on for now:
-0 is accepted, changes nothing in the image, and build.py says so (monitor_key).
+0 is accepted, changes nothing in the image, and build.py says so (reserved_keys).
+
+`build.vbe2_instead_of_font14=0|1` in the --board profile is reserved and not in use yet: VBE 2.0 in the image in place
+of the 8x14 font. Its default is 0 on the Trio64 and the Trio64V+, and 1 on the Trio64V2, which has no image yet. 1 is
+accepted, changes nothing, and build.py says so (reserved_keys).
 
 `build.rom.kb=32|64` in the --board profile is the size in KB of the board's ROM chip, and so of the
 file: 64 (the default) the image twice, 32 once. --pad given as well replaces it.
@@ -541,13 +545,20 @@ def pci_keys(path: str, values: dict[str, str]) -> tuple[bool, bool]:
     return burst, disconnect
 
 
-def monitor_key(path: str, values: dict[str, str]) -> None:
-    """The profile's build.monitor.lcd=0|1, the modes tuned for LCD monitors: checked, but always on for now."""
-    value = values.get("build.monitor.lcd", "1")
-    if value not in ("0", "1"):
-        die("%s: build.monitor.lcd=%s, expected 0 (off) or 1 (on)" % (path, value))
-    if value == "0":
-        print("build.py: info: %s: build.monitor.lcd=0 has no effect yet: the modes are always tuned for LCDs" % path)
+# the keys of a profile that change nothing yet: the value the image is built with, and what build.py says of the
+# other. A Trio64V2 image, when there is one, has 1 for build.vbe2_instead_of_font14
+RESERVED_KEYS = {"build.monitor.lcd": ("1", "the modes are always tuned for LCDs"),
+                 "build.vbe2_instead_of_font14": ("0", "the key is reserved")}
+
+
+def reserved_keys(path: str, values: dict[str, str]) -> None:
+    """The profile's keys of RESERVED_KEYS, 0 or 1: checked, with an info line for a value that has no effect yet."""
+    for key, (default, why) in RESERVED_KEYS.items():
+        value = values.get(key, default)
+        if value not in ("0", "1"):
+            die("%s: %s=%s, expected 0 (off) or 1 (on)" % (path, key, value))
+        if value != default:
+            print("build.py: info: %s: %s=%s has no effect yet: %s" % (path, key, value, why))
 
 
 def board_args(args: argparse.Namespace) -> bool:
@@ -628,7 +639,7 @@ def board(path: str) -> Board:
         die("%s: build.rom.kb=%s, expected one of %s" % (path, kb, ", ".join(ROM_KB)))
     fifo_m = fifo_m_keys(path, chip, values)
     pci = pci_keys(path, values)
-    monitor_key(path, values)
+    reserved_keys(path, values)
     if "build.mclk" in values:
         try:
             return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7, int(kb),

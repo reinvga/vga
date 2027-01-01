@@ -59,9 +59,10 @@ Tests
       has CR66 bit 3 = 1 (REG-2) or CR3A bit 7 = 1 (T64-PCI-1) with CR66 bit 7 = 0; burst=0 turns the
       disconnects on with an info line; no key and both defaults give the same image; another value is refused. Needs NASM and build/fonts
       (make fonts): without them a SKIP
-  rom.image.monitor_lcd_build
-      a --board profile's build.monitor.lcd=0|1 (default 1, always on for now): 0, 1 and no key give the same
-      image, 0 with an info line; another value is refused. Needs NASM and build/fonts (make
+  rom.image.reserved_keys_build
+      a --board profile's keys without an effect yet, build.monitor.lcd=0|1 (default 1) and
+      build.vbe2_instead_of_font14=0|1 (default 0): 0, 1 and no key give the same image, the value
+      that is not the default with an info line; another value is refused. Needs NASM and build/fonts (make
       fonts): without them a SKIP
   rom.image.rom_kb_build
       a --board profile's build.rom.kb=32|64 (make bench-roms) is the file's size in KB: 64, and
@@ -664,9 +665,10 @@ def t_pci_build(c: Ctx) -> str:
         done, 2 * len(PCI_BUILDS))
 
 
-def t_monitor_lcd_build(c: Ctx) -> str:
-    """A --board profile's build.monitor.lcd=0|1 (default 1) tunes the modes for LCD monitors, always on for now: the
-    image is the same with 0, 1 and no key, and build.py says of 0 that it has no effect. Refused: another value."""
+def t_reserved_keys_build(c: Ctx) -> str:
+    """A --board profile's keys that change nothing yet: build.monitor.lcd=0|1 (default 1, the modes tuned for LCD
+    monitors) and build.vbe2_instead_of_font14=0|1 (default 0, reserved). The image is the same with 0, 1 and no
+    key, and build.py says of the value that is not the default that it has no effect. Refused: another value."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
     if not os.path.isdir(fonts):
@@ -675,16 +677,18 @@ def t_monitor_lcd_build(c: Ctx) -> str:
              '--sha', '00000000']
     images = set()
     with tempfile.TemporaryDirectory() as tmp:
-        for line in ('', 'build.monitor.lcd=1', 'build.monitor.lcd=0'):
+        for line, info in (('', False), ('build.monitor.lcd=1', False), ('build.monitor.lcd=0', True),
+                           ('build.vbe2_instead_of_font14=0', False), ('build.vbe2_instead_of_font14=1', True)):
             r = _cr68_build(tmp, build, '765', line)
             check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
-            check((b'no effect yet' in r.stdout) == line.endswith('=0'), '%r: build.py prints %r' % (line, r.stdout))
+            check((b'no effect yet' in r.stdout) == info, '%r: build.py prints %r' % (line, r.stdout))
             with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
                 images.add(f.read())
-        check(len(images) == 1, 'build.monitor.lcd changes the image')
-        r = _cr68_build(tmp, build, '765', 'build.monitor.lcd=2')
-        check(r.returncode != 0 and b'build.monitor.lcd=2' in r.stderr, 'build.monitor.lcd=2: not refused')
-    return 'the same image with 0, 1 and no key; 2 refused'
+        check(len(images) == 1, 'a key without an effect changes the image')
+        for line in ('build.monitor.lcd=2', 'build.vbe2_instead_of_font14=yes'):
+            r = _cr68_build(tmp, build, '765', line)
+            check(r.returncode != 0 and line.encode() in r.stderr, '%s: not refused' % line)
+    return 'the same image with 0, 1 and no key, for 2 keys; 2 lines refused'
 
 
 # t_rom_kb_build: (build.rom.kb or None, --pad or None, the file's size in KB expected)
@@ -1772,7 +1776,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.sra7_build', t_sra7_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.fifo_m_build', t_fifo_m_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.pci_build', t_pci_build, 'rom s3 emu cleanroom clean'),
-    ('rom.image.monitor_lcd_build', t_monitor_lcd_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.reserved_keys_build', t_reserved_keys_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.rom_kb_build', t_rom_kb_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.layers', t_layers, 'rom s3 emu cleanroom clean'),
     ('rom.image.listing', t_listing, 'rom emu cleanroom clean'),
