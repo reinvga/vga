@@ -71,7 +71,7 @@ its header describes them.
 | `HAS_FIFO_M_MCLK` | Display FIFO M set per mode | One FIFO M in every mode (MODE-153) |
 | `HAS_FC_LPB` | Feature connector off | Feature connector on (POST-36e) |
 | `HAS_CR66_ENH` | CR66 left alone in a mode set | A VGA mode set clears CR66 bit 0 (MODE-163) |
-| `HAS_PCI_DISC` | PCI disconnects off; `pci.disconnect=1` in a profile sets CR66 bit 7 alone | On in the 256-colour and direct colour VESA modes, CR66 bits 7 and 3 ("A ROM for one card", below) |
+| `HAS_PCI_DISC` | `pci.disconnect=1` in a profile sets CR66 bit 7 alone ("A ROM for one card", below) | It sets CR66 bits 7 and 3 |
 
 **The wrong image on a card.** Both chips have the PCI ID 5333:8811, so either image boots on either
 chip. A 764 image on a Trio64V+ works but has no DDC, shows no type for 1-cycle EDO memory and
@@ -146,7 +146,7 @@ Trio64V+ alone; the others are for both chips unless the table says so.
 | `build.s3.trio64.hardcode_cr68` | four binary digits | off: the card's straps set it | `HARDCODE_CR68=` | The memory timing; `0000` is the slowest and the safe value ("The memory timing", below) |
 | `build.s3.trio64.sra7` | `on`, `off` | `on` | `SRA7=` | CPU writes in 2 memory clocks instead of 3 ("Memory clock", above); `off` is for a card that shows glitches |
 | `build.s3.trio64.pci.burst` | `0`, `1` | `1` | | PCI read bursts ("The PCI bus", below) |
-| `build.s3.trio64.pci.disconnect` | `0`, `1` | `1` on the Trio64V+, `0` on the Trio64 | | PCI disconnects ("The PCI bus", below) |
+| `build.s3.trio64.pci.disconnect` | `0`, `1` | `0` | | PCI disconnects ("The PCI bus", below) |
 | `build.s3.trio64.fifo_m.<mode>h` | `0` to `31` | worked out from the memory clock | | Trio64 only: the display FIFO M of one VESA mode, against streaks ("The display FIFO M", below) |
 | `build.s3.trio64v.hardcode_edo_cycles` | `1`, `2` | the card's straps choose | | The memory type: 1-cycle or 2-cycle EDO ("1-cycle or 2-cycle EDO", below) |
 | `build.s3.trio64v.ras.short_low` | `0`, `1` | `0` | | A RAS low time of 2.5 memory clocks ("Shorter RAS times", below) |
@@ -186,12 +186,13 @@ Two keys for a card that locks up or reads wrong on its motherboard. They are fo
   a time (CR3A bit 7 = 1). Reading the screen may get slower; writing to it does not use read bursts.
 - **`pci.disconnect`:** `1` lets the card end a transfer it is not ready for, so that the CPU tries again later, instead of
   holding the bus (CR66 bit 7) and, on the Trio64V+, do so when its Command FIFO is full or busy (bit 3).
+  **It lost writes to video memory on our STB Powergraph 64** (#646), so it is off by default.
 - **Bursts off need the disconnects on** (T64-PCI-1): `pci.burst=0` turns `pci.disconnect=1` on, whatever the profile has,
   and the build prints an info line about it.
 - **Where they hold:** in the 256-colour and direct colour VESA modes, which Windows 98 sets its desktop through. In every
   other mode and after POST bursts are on and disconnects off.
-- **To check a running card,** see the `CHIP: memory:` line of WRENCH's log. S3TESTS and VALIDATE pass with either setting; they
-  do not test it.
+- **To check a running card,** see the `CHIP: memory:` line of WRENCH's log. After a change to either key,
+  run `S3TESTS /V /S /G vesafn` too: its "VRAM all banks" line is the test that found the lost writes.
 
 #### 1-cycle or 2-cycle EDO
 
@@ -292,7 +293,7 @@ profile's `build.mclk`: work them out again when you change it.
 | ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
 | STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 51.01 MHz | As the Hercules, as a precaution: no palette error seen on it |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). PCI read bursts off and disconnects on (`pci.burst=0`, `pci.disconnect=1`), against the lock-up in WRENCH, which they only make rare; so 2-cycle EDO too (`hardcode_edo_cycles=2`, 1 January 2027), on trial ("1-cycle or 2-cycle EDO", above). The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). 2-cycle EDO (`hardcode_edo_cycles=2`, 1 January 2027) against the lock-up in WRENCH, on trial ("1-cycle or 2-cycle EDO", above). PCI read bursts were off in ROM 1.0.34 to 1.0.41, which only made the lock-up rare, and are on again, as bursts off need the disconnects (#646). The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 
@@ -365,7 +366,7 @@ The 765 image follows these rules. Most of them come from faults seen on the car
 | CR6F | Never read | On both V+ boards the read changes CR38 and CR39 until the next POST (#267). So the image assumes LPB mode |
 | CR54, display FIFO M | 30h in every mode | On this chip MM81EC, not M, keeps the display from running dry (MODE-153, #364) |
 | CR66 bit 0 | Cleared by a VGA mode set | Left set by Windows, it gave the shut-down screen wrong colours (#500) |
-| CR66 bits 7 and 3, PCI disconnects | On in the 256-colour and direct colour VESA modes, off after POST and in every other mode. Bit 7 goes on first and off last. A board profile can turn them off (`build.s3.trio64.pci.disconnect=0`, "A ROM for one card") | The Hercules' own BIOS has them so (VP-REG-2; owner decision on MQ-20, #501). No cure for the WRENCH lock-up on the Hercules. ROM 1.0.34 alone had them off by default. Bit 3 without bit 7 hangs the chip (REG-2) |
+| CR66 bits 7 and 3, PCI disconnects | Off. A board profile can turn them on in the 256-colour and direct colour VESA modes (`build.s3.trio64.pci.disconnect=1`, "A ROM for one card"); bit 7 then goes on first and off last | With them on, the STB Powergraph 64 lost the last writes to video memory before a bank switch (1 January 2027, #646; owner decision on MQ-20). ROM 1.0.33 and 1.0.35 to 1.0.41 had them on, as the Hercules' own BIOS has (VP-REG-2, #501); no cure for the WRENCH lock-up on the Hercules. Bit 3 without bit 7 hangs the chip (REG-2) |
 | SRD bits 1-0, feature connector | On (11b) after POST, and no mode set changes it | Supports the VESA feature connector (decision SRD-LPB, #504) |
 
 The feature connector (VAFC) is untested: no device has been on it (#387). Its limit is a 37.5 MHz

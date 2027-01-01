@@ -57,8 +57,8 @@ Tests
       (CR3A bit 7) and disconnects (CR66 bits 7 and 3) of the packed and direct colour modes, bursts on and
       disconnects off after POST, in every other mode and after a 4F04h restore of one; no write
       has CR66 bit 3 = 1 (REG-2) or CR3A bit 7 = 1 (T64-PCI-1) with CR66 bit 7 = 0; burst=0 turns the
-      disconnects on with an info line; no key gives the chip's defaults, bursts on and disconnects on with the 765
-      image, off with the 764 one, and the same image as both written out; another value is refused. Needs NASM and build/fonts
+      disconnects on with an info line; no key gives the defaults, bursts on and disconnects off,
+      and the same image as both written out; another value is refused. Needs NASM and build/fonts
       (make fonts): without them a SKIP
   rom.image.ras_build
       a --board profile's build.s3.trio64v.ras.short_low=0|1 (Trio64V+): with 1 POST writes MM81EC = 0000B000h (bit 15,
@@ -644,8 +644,8 @@ def _pci_run(rom: bytes, what: str, cr3a: int, cr66: int) -> int:
 
 
 def t_pci_build(c: Ctx) -> str:
-    """A --board profile's build.s3.trio64.pci.burst=0|1 and build.s3.trio64.pci.disconnect=0|1 (default 1, and 1 on the
-    Trio64V+, 0 on the Trio64; owner, 1 January 2027): CR3A bit 7 = 1 disables the PCI read bursts and needs CR66 bit 7 = 1 first (T64-PCI-1); CR66 bit 7
+    """A --board profile's build.s3.trio64.pci.burst=0|1 and build.s3.trio64.pci.disconnect=0|1 (defaults 1 and 0;
+    owner, 1 January 2027, issue #646): CR3A bit 7 = 1 disables the PCI read bursts and needs CR66 bit 7 = 1 first (T64-PCI-1); CR66 bit 7
     = 1 enables the disconnects, on a Trio64V+ with bit 3, which hangs the chip without bit 7 (REG-2, VP-REG-2).
     In the packed and direct colour modes alone, with both images on their own chip and the 765 image on a Trio64
     too. Bursts off turn the disconnects on, and build.py says so in an info line. Without the keys, or with the defaults written out, the image is the same. Refused: another value."""
@@ -656,15 +656,14 @@ def t_pci_build(c: Ctx) -> str:
     build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
              '--sha', '00000000']
     key = 'build.s3.trio64.pci.'
-    default = {'765': 1, '764P': 0}         # the disconnects without the key
 
     def image(tmp: str, chip: str, burst: int | None, disconnect: int | None) -> bytes:
         lines = ['%s%s=%d' % (key, k, v) for k, v in (('burst', burst), ('disconnect', disconnect)) if v is not None]
         r = _cr68_build(tmp, build, chip, '\n'.join(lines))
         check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
-        check((b'PCI read bursts' in r.stdout) == ((burst != 0, default[chip] if disconnect is None else disconnect) != (True, default[chip])),
+        check((b'PCI read bursts' in r.stdout) == (burst == 0 or disconnect == 1),
               '%s %s: build.py prints %r' % (chip, lines, r.stdout))
-        check((b'pci.disconnect=1 too' in r.stdout) == (burst == 0 and not (default[chip] if disconnect is None else disconnect)),
+        check((b'pci.disconnect=1 too' in r.stdout) == (burst == 0 and not disconnect),
               '%s %s: the info line: build.py prints %r' % (chip, lines, r.stdout))
         with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
             return f.read()
@@ -678,7 +677,7 @@ def t_pci_build(c: Ctx) -> str:
                 check(r.returncode != 0 and (key + line).encode() in r.stderr, '%s%s: not refused' % (key, line))
             for chip, model in (('765', 'vplus'), ('764P', 'trio64')):
                 Machine.chip, Machine.cr2f = model, None
-                check(image(tmp, chip, None, None) == image(tmp, chip, 1, default[chip]), '%s: the defaults change the image' % chip)
+                check(image(tmp, chip, None, None) == image(tmp, chip, 1, 0), '%s: the defaults change the image' % chip)
                 for burst, disconnect, cr3a, vplus, trio64 in PCI_BUILDS:
                     rom = image(tmp, chip, burst, disconnect)
                     what = '%s, burst %s, disconnect %s' % (chip, burst, disconnect)
