@@ -948,12 +948,15 @@ def t_s3tests_vram_load(c: Ctx) -> str:
     check(rec[0].startswith('D:MSS passes=%d ' % (3 * rounds)), '/M 3: %s' % rec)
     for arm in 'WCB':                                   # the model has no memory at 2 MB: B logs X
         _load_line(c, 'ARM' + arm, 'PASS', ' /M 1' + arm)
+    for name, sel, passes in (('ONE', 'C3', 2), ('BUT', 'C-3', 10), ('BUTALL', '-3', 10)):
+        _, rec = _load_line(c, name, 'PASS', ' /M 1%s' % sel)
+        check(rec[0].startswith('D:MSS passes=%d ' % passes), '/M 1%s: %s' % (sel, rec))
     line, rec = _load_line(c, 'ESC', 'PASS', ' /M 9999', lambda m: m.keys.append(0x011B))
     check('(Esc)' in line and rec[0].startswith('D:MSS passes=2 '), 'Esc: %s %s' % (line, rec))
-    for bad in ('/M', '/M 0', '/M 10000', '/M x', '/M W'):
+    for bad in ('/M', '/M 0', '/M 10000', '/M x', '/M W', '/M 1C-9'):
         r = c.machine().run_com(c.tool('S3TESTS.COM'), '/S ' + bad)
         check(r.exit == ('exit', 1) and b'bad argument' in r.stdout, '%s: not refused: %s' % (bad, r.exit))
-    return 'clean PASS, wrong reads 0002, wrong writes 0001, a stuck engine 0004; /M 1, 3, the arms W C B, Esc, 5 refused'
+    return 'clean PASS, wrong reads 0002, wrong writes 0001, a stuck engine 0004; /M 1, 3, the arms W C B, one pattern, Esc, 6 refused'
 
 
 def t_s3tests_streams_drift(c: Ctx) -> str:

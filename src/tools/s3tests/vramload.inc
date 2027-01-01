@@ -61,8 +61,10 @@ ENG_PIX     equ 0xE2E8
 ;   C  the CPU alone: no fill, copy or text, the reads as always
 ;   B  as W, and after each pattern 1 MB of the computer's own memory (from 2 MB up) read by INT 15h AH=87h and
 ;      not compared: the BIOS call without the card. Needs 3 MB of memory
+; After the letter a digit 0 to 5 (msptab): that pattern alone; after the letter or the number - and a digit: every
+; pattern but that one.
 ; msparse: /M n (tool_opt): SI at the text after the M. Out: SI past the number, CF = 1 for no number from
-; 1 to 9999. Clobbers AX, BX.
+; 1 to 9999. Clobbers AX, BX, CX.
 msparse:
         xor bx,bx
 .sp:    lodsb
@@ -93,7 +95,26 @@ msparse:
         jne .noarm
 .arm:   mov [msarm],al
         inc si
-.noarm:
+.noarm: xor ah,ah                       ; then a digit: that pattern alone, or - and a digit: all but that one
+        mov al,[si]
+        cmp al,'-'
+        jne .pd
+        dec ah
+        inc si
+        mov al,[si]
+.pd:    sub al,'0'
+        cmp al,MSPATN
+        jae .np
+        inc si
+        mov cl,al
+        mov al,1
+        shl al,cl
+        xor al,ah
+        mov [mspsel],al
+        jmp .pok
+.np:    or ah,ah                        ; a - without a pattern
+        jnz .bad
+.pok:
         mov [msrounds],bx
         mov byte [mslong],1
         clc
@@ -153,13 +174,19 @@ vram_load:
         call vrclr                      ; the sums by data bit and byte lane (vrlane)
         mov word [mspat],0
         MSTEP 'O'
+        call msregs3
         call msopen
         call mstick
         mov [msstart],eax
         cmp byte [msfail],0
         jne .end
 .round: mov word [mspat],0
-.pat:   call mspattern
+.pat:   mov cl,[mspat]
+        mov al,[mspsel]
+        shr al,cl
+        test al,1
+        jz .next
+        call mspattern
         jc .end
         cmp byte [mslong],0
         jne .long
@@ -618,6 +645,28 @@ msread: push es
         out dx,ax
 .o:     ret
 
+; msregs3: /V's D:MSC, the registers a lock-up may depend on, after the mode set and its /O.
+msregs3:
+        VS 'D:MSC'
+        mov si,.t
+.l:     lodsb
+        or al,al
+        jz .e
+        push ax
+        VS ' CR'
+        pop ax
+        push ax
+        call vhex2
+        VS '='
+        pop ax
+        call rdcr
+        mov al,ah
+        call vhex2
+        jmp .l
+.e:     call vnl
+        ret
+.t      db 0x36,0x3A,0x58,0x66,0x68,0
+
 ; msram: 1 MB from address 200000h to [msbufb], 32 KB at a time, by the same INT 15h as the linear reads.
 msram:  xor bx,bx
 .l:     push bx
@@ -845,6 +894,7 @@ msfail  db 0                            ; 1: the engine did not get idle
 mslong  db 0                            ; 1: /M, no time limit
 msesc   db 0
 mslin   db 0
+mspsel  db 0xFF                         ; the patterns that run, a bit each
 msarm   db 0                            ; the arm of /M, 0 = all of it
 mslfbok db 0
 mscr58  db 0
