@@ -85,6 +85,9 @@ Tests
   tool.s3tests.lpb_on
       S3TESTS group 765 on the Trio64V+ model with MMFF00 bit 0 = 1 (the LPB on, #424): the
       line "LPB as found, in 101h" WARN 01 with MMFF00=00000001, every Streams line PASS
+  tool.s3tests.streams_ras_low
+      S3TESTS group 765 on the Trio64V+ model with MM81EC bit 15 = 1 (a board build's RAS low time): every
+      Streams line PASS; with another FIFO threshold too, the first line WARN 01
 """
 from __future__ import annotations
 import os, re, struct, tempfile
@@ -916,6 +919,25 @@ def t_s3tests_lpb_on(c: Ctx) -> str:
     return 'LPB WARN 01, MMFF00=00000001'
 
 
+def t_s3tests_streams_ras_low(c: Ctx) -> str:
+    """S3TESTS group 765 with MM81EC bit 15 = 1, the RAS low time of 2.5 MCLKs (VP-MEM-6) that a board build may
+    ask for (build.s3.trio64v.ras.short_low=1): every Streams line PASS, the first with MM81EC=0000B000. The
+    FIFO fields are still judged: with the primary threshold 13 (0000B400h) the first line is WARN 01."""
+    if Machine.chip != 'vplus':
+        raise Skip('no Streams Processor lines on the %s model (group 765)' % CHIPS[Machine.chip]['name'])
+    for value, want in ((0xB000, 'PASS'), (0xB400, 'WARN 01')):
+        m = c.machine()
+        m.attach_streams(STREAMS_STB_POWER_ON)[0x81EC] = 0x1FF0_0000 | value      # bits 31-19 reserved, as on the STB
+        r = m.run_com(c.tool('S3TESTS.COM'), '/S /G 765', max_insn=6_000_000_000)
+        c.save('S3TESTS-RAS-%04X' % value, r)
+        check(r.exit is not None and r.exit[0] == 'exit', 'S3TESTS did not end: %s' % (r.exit,))
+        sp = [l for _, l in tagged(r.stdout.decode('latin1'), 'S3TESTS') if l.startswith('Streams ')]
+        check(len(sp) == 8 and re.match(r'Streams as found, in 101h +MM81EC=0000%04X\(0000B000\)  %s$' % (value, want), sp[0])
+              is not None, 'MM81EC = %04Xh: the first line %s, expected %s' % (value, sp[:1], want))
+        check(all(l.endswith('  PASS') for l in sp[1:7]), 'MM81EC = %04Xh: the mode lines %s' % (value, sp[1:7]))
+    return 'MM81EC 0000B000h PASS, 0000B400h WARN 01'
+
+
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.s3tests.chip_id', t_s3tests_nochip, 's3 card cleanroom clean'),
@@ -933,5 +955,6 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('tool.s3tests.quick', t_s3tests_q, 's3 vbe tools card cleanroom clean'),
     ('tool.s3tests.streams_drift', t_s3tests_streams_drift, 's3 tools card cleanroom clean'),
     ('tool.s3tests.streams_none', t_s3tests_streams_none, 's3 tools card cleanroom clean'),
+    ('tool.s3tests.streams_ras_low', t_s3tests_streams_ras_low, 's3 tools card cleanroom clean'),
     ('tool.s3tests.lpb_on', t_s3tests_lpb_on, 's3 tools card cleanroom clean'),
 ]

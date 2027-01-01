@@ -69,7 +69,8 @@ s3-trio64/post/chip.inc). Without it nothing writes CR68; a profile's `s3.trio64
 strap as read and never turns it on.
 
 A key of one chip family is named for it, <maker>.<family>.<name> (profile format 3, PROFILER):
-`s3.trio64.cr68`, and `build.s3.trio64.` for such a build key. A format 2 profile (`format=2`, or
+`s3.trio64.cr68`, and `build.s3.trio64.` for such a build key; `build.s3.trio64v.` for one that only the
+Trio64V+ has (ras.short_low). A format 2 profile (`format=2`, or
 none) names them without it, `cr68` and `build.mclk_skip`: board() reads
 those names as the format 3 ones (PROFILE_V2).
 
@@ -92,6 +93,11 @@ and direct colour modes, for a card that is not stable on its motherboard. The d
 bursts 1; disconnects 1 on the Trio64V+, 0 on the Trio64. Bursts off need the disconnects on (CR66 bit 7 before CR3A bit 7, T64-PCI-1), so
 pci.burst=0 turns pci.disconnect=1 on, whatever the profile has for it, and build.py says so.
 s3-trio64/hw/pcibus.inc has the details.
+
+`build.s3.trio64v.ras.short_low=0|1` in the --board profile of a Trio64V+, default 0, has POST set MM81EC bit 15: the
+DRAM's RAS low time is 2.5 MCLKs in place of CR68 bit 2's 3.5 or 4.5 (VP-MEM-6), which makes single memory accesses
+faster. Every release image leaves the bit 0 (POST-49, decision MM81EC-OBS). The time must stay within the DRAM's data
+sheet (tRAS, tRC) at the MCLK, which only the profile's maker knows: build.py prints the RAS times in ns (ras_line).
 
 `build.monitor.lcd=0|1` in the --board profile, default 1, tunes the modes for LCD monitors. It is always on for now:
 0 is accepted, changes nothing in the image, and build.py says so (reserved_keys).
@@ -135,7 +141,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.35"
+VERSION = "1.0.36"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -356,6 +362,7 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--map", metavar="FILE",
                     help="also write NASM's section and symbol map to FILE, for src/emu/codemap.py (where"
                          " each section of the listing starts)")
+    ap.set_defaults(ras_short_low=False, cr68=None)     # a --board profile's (board_args)
     ap.add_argument("--pad", type=int,
                     help="the file size in KB, the image repeated in every 32 KB block"
                          " (ROM-4): 64 for a 64 KB EEPROM (the default), 128 for a"
@@ -424,7 +431,7 @@ def main() -> None:
                            + ["-DMCLK_SR10=0x%02X" % sr10, "-DMCLK_SR11=0x%02X" % sr11]
                            + ["-DMCLK_SRA=0x%02X" % sra_value(args.sra7)]
                            + ['-DPROFILE="%s"' % profile.path]
-                           + cr68_defines(args)
+                           + dram_defines(args)
                            + ["-DPCI_BURST=%d" % burst, "-DPCI_DISCONNECT=%d" % disconnect]
                            + ["--before", "[map sections symbols %s]" % mapfile] + [
                             "-i", os.path.abspath(args.fonts) + os.sep,
@@ -477,18 +484,36 @@ def main() -> None:
     if fifo_m:
         print("build.py: FIFO M from the profile, not MODE-137's: %s"
               % ", ".join("%03Xh %d" % n for n in sorted(fifo_m.items())))
-    print_board_inputs(args.chip, args.hardcode_cr68, burst, disconnect)
+    print_board_inputs(args, burst, disconnect, mhz)
     print("build.py: free space %d bytes (%.2f KB) of the %d KB image, between the code and the"
           " mode data" % (free, free / 1024, IMAGE_SIZE // 1024))
 
 
-def print_board_inputs(chip: str, cr68: int | None, burst: bool, disconnect: bool) -> None:
+def print_board_inputs(args: argparse.Namespace, burst: bool, disconnect: bool, mhz: float) -> None:
     """The lines on the board inputs that are not the default."""
-    if (burst, disconnect) != pci_defaults(chip):
+    cr68: int | None = args.hardcode_cr68
+    if (burst, disconnect) != pci_defaults(args.chip):
         print("build.py: PCI read bursts %s, PCI disconnects %s in the packed and direct colour modes, from the"
               " profile" % ("on" if burst else "off", "on" if disconnect else "off"))
     if cr68 is not None:
         print("build.py: POST writes CR68 bits 3-0 = %sb, bits 7-4 as strapped (POST-18)" % format(cr68, "04b"))
+    if args.ras_short_low:
+        print(ras_line(args.cr68 if cr68 is None else cr68, args.ras_short_low, mhz))
+
+
+def ras_line(cr68: int | None, short_low: bool, mhz: float) -> str:
+    """The DRAM's RAS times of a profile's build.s3.trio64v.ras.short_low, in MCLKs and ns: the low time 2.5 MCLKs by
+    MM81EC bit 15, else CR68 bit 2's 3.5 or 4.5; the precharge CR68 bit 3's 2.5 or 3.5 (VP-MEM-6; V+ 7.3). cr68 is
+    the CR68 the card runs with, None when it is not known: a profile taken with another BIOS than ours may show what
+    that BIOS wrote, not the strapping (AGENTS.md, the PROFILER exception)."""
+    if cr68 is None:
+        return ("build.py: RAS times changed, from the profile, but not known: run PROFILER with our ROM in the card"
+                " (bios=ours) for its s3.trio64.cr68, or give build.s3.trio64.hardcode_cr68")
+    low = 2.5 if short_low else 3.5 if cr68 & 4 else 4.5
+    high = 2.5 if cr68 & 8 else 3.5
+    return ("build.py: RAS low %.1f MCLKs = %.1f ns, precharge %.1f MCLKs = %.1f ns, together %.1f ns, from the profile:"
+            " check them against tRAS, tRP and tRC of the DRAM's data sheet"
+            % (low, low * 1000 / mhz, high, high * 1000 / mhz, (low + high) * 1000 / mhz))
 
 
 def cr68_bits(text: str) -> int:
@@ -499,10 +524,11 @@ def cr68_bits(text: str) -> int:
     return int(text, 2)
 
 
-def cr68_defines(args: argparse.Namespace) -> list[str]:
-    """NASM's CR68 write for POST (post_linear): bits 3-0's value; none without the build input
-    (POST-18, decision CR68-BOARD)."""
-    return [] if args.hardcode_cr68 is None else ["-DBOARD_CR68=0x%02X" % args.hardcode_cr68]
+def dram_defines(args: argparse.Namespace) -> list[str]:
+    """NASM's DRAM timing inputs for POST: the CR68 write (post_linear), bits 3-0's value, none without the build
+    input (POST-18, decision CR68-BOARD), and MM81EC bit 15 (post_streams)."""
+    cr68 = [] if args.hardcode_cr68 is None else ["-DBOARD_CR68=0x%02X" % args.hardcode_cr68]
+    return cr68 + ["-DRAS_SHORT_LOW=%d" % args.ras_short_low]
 
 
 FIFO_M_KEY = "build.s3.trio64.fifo_m."
@@ -553,6 +579,17 @@ def pci_keys(path: str, chip: str, values: dict[str, str]) -> tuple[bool, bool]:
     return burst, disconnect
 
 
+def ras_short_low_key(path: str, chip: str, values: dict[str, str]) -> bool:
+    """The profile's build.s3.trio64v.ras.short_low=0|1, off without the line: MM81EC bit 15, a Trio64V+ register."""
+    value = values.get("build.s3.trio64v.ras.short_low", "0")
+    if value not in ("0", "1"):
+        die("%s: build.s3.trio64v.ras.short_low=%s, expected 0 (off) or 1 (on)" % (path, value))
+    if value == "1" and not chips.load(chip).has("HAS_STREAMS"):
+        die("%s: build.s3.trio64v.ras.short_low=1 is for the Trio64V+ image: the %s has no MM81EC (VP-MEM-6)"
+            % (path, chip))
+    return value == "1"
+
+
 # the keys of a profile that change nothing yet: the value the image is built with, and what build.py says of the
 # other. A Trio64V2 image, when there is one, has 1 for build.vbe2_instead_of_font14
 RESERVED_KEYS = {"build.monitor.lcd": ("1", "the modes are always tuned for LCDs"),
@@ -583,6 +620,7 @@ def board_args(args: argparse.Namespace) -> bool:
     args.sra7 = args.sra7 or prof.sra7
     args.fifo_m = prof.fifo_m
     args.pci = prof.pci
+    args.ras_short_low, args.cr68 = prof.ras_short_low, prof.cr68
     if args.pad is None:
         args.pad = prof.rom_kb
     if args.mclk is None:
@@ -609,6 +647,8 @@ class Board(NamedTuple):
     rom_kb: int             # build.rom.kb=32|64: the board's ROM chip, the file size in KB; PAD_KB without it
     fifo_m: dict[int, int]  # build.s3.trio64.fifo_m.<mode>h=M: the display FIFO M by VESA mode, else MODE-137's
     pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else pci_defaults
+    ras_short_low: bool     # build.s3.trio64v.ras.short_low=1: POST sets MM81EC bit 15, RAS low 2.5 MCLKs (VP-MEM-6)
+    cr68: int | None        # s3.trio64.cr68 with bios=ours, the strapping: for the RAS times build.py prints, never written
 
 
 # the keys of a format 2 profile (or one with no format line) and their format 3 names: the chip
@@ -621,7 +661,8 @@ PROFILE_V2 = {"cr68": "s3.trio64.cr68", "build.mclk_skip": "build.s3.trio64.mclk
 PROFILE_KEYS = {"profiler", "format", "bios", "date", "card_name", "dram", "chip", "s3.trio64.cr68", "mem.kb",
                 "mem.type", "mclk.khz", "rom.ours", "source", "end", "build.mclk", "build.overclock", "build.rom.kb",
                 "build.s3.trio64.mclk_skip", "build.s3.trio64.hardcode_cr68", "build.s3.trio64.sra7",
-                "build.s3.trio64.pci.burst", "build.s3.trio64.pci.disconnect", *RESERVED_KEYS}
+                "build.s3.trio64.pci.burst", "build.s3.trio64.pci.disconnect",
+                "build.s3.trio64v.ras.short_low", *RESERVED_KEYS}
 
 
 def warn_unknown_keys(path: str, values: dict[str, str]) -> None:
@@ -663,17 +704,20 @@ def board(path: str) -> Board:
         die("%s: build.rom.kb=%s, expected one of %s" % (path, kb, ", ".join(ROM_KB)))
     fifo_m = fifo_m_keys(path, chip, values)
     pci = pci_keys(path, chip, values)
+    ras_low = ras_short_low_key(path, chip, values)
+    strap = values.get("s3.trio64.cr68", "") if values.get("bios") == "ours" else ""    # else its BIOS may have written it
+    cr68 = int(strap, 16) if re.fullmatch(r"[0-9A-Fa-f]{2}", strap) else None
     reserved_keys(path, values)
     if "build.mclk" in values:
         try:
             return Board(chip, float(values["build.mclk"]), overclock, True, skip_ok, hard, sra7, int(kb),
-                         fifo_m, pci)
+                         fifo_m, pci, ras_low, cr68)
         except ValueError:
             die("%s: build.mclk=%s is not a clock in MHz" % (path, values["build.mclk"]))
     khz = values.get("mclk.khz", "unknown")
     mclk = int(khz) / 1000 if khz.isdigit() else None
     return Board(chip, mclk, overclock, values.get("bios") == "ours", skip_ok, hard, sra7, int(kb), fifo_m,
-                 pci)
+                 pci, ras_low, cr68)
 
 
 def pcir(rom: bytearray) -> int:

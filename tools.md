@@ -318,7 +318,8 @@ the 22 registers of MM8180-MM81FC as VGAREGS `/M` does (below), through the new 
 AH=87h in a mode with the enhanced functions on; the code is shared
 ([src/tools/common/streams.inc](src/tools/common/streams.inc)). It only reads them. The first line,
 `Streams as found, in 101h`, reads them after 4F02h 8101h, as the run before left them, and WARN 01
-when MM81EC is not 3000h, its power-on value, which POST leaves (POST-49) and MODE-153 has every mode
+when MM81EC is not 3000h (or B000h: bit 15, the shorter RAS low time, is a board build's choice, `build.s3.trio64v.ras.short_low=1`,
+and is not judged), its power-on value, which POST leaves (POST-49) and MODE-153 has every mode
 set write back (since the cleanroom export of 12 December 2026). Our ROM writes it at POST only: its
 write in every mode set (ROM 0.9.18, #364) locked Windows 98 on the STB (#372). A WARN, as both rules
 are should rules and a driver's value may stay until the next POST. Then one line per mode set, `Streams after mode 03h`, `12h`,
@@ -885,7 +886,9 @@ has it; [bios.md](bios.md), "A ROM for one card"), and `build.s3.trio64.fifo_m.<
 (`build.s3.trio64.fifo_m.114h=3`), the display FIFO M of that VESA mode in place of the computed one (Trio64
 only; the VI-940's and VI-941B's profiles have it; same section), and
 `build.s3.trio64.pci.burst=0|1` (default 1) and `build.s3.trio64.pci.disconnect=0|1` (default 1 on the Trio64V+, 0 on the Trio64; turned on by
-`pci.burst=0`), the PCI read bursts and disconnects in the packed and direct colour modes (the Hercules' bench profile has bursts off, disconnects on; same section).
+`pci.burst=0`), the PCI read bursts and disconnects in the packed and direct colour modes (the Hercules' bench profile has bursts off, disconnects on; same section), and
+`build.s3.trio64v.ras.short_low=0|1` (default 0, Trio64V+ only), the DRAM's RAS low time of 2.5 MCLKs (MM81EC bit 15;
+same section).
 
 ### VGALOG
 

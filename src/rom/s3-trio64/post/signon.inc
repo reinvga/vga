@@ -176,7 +176,8 @@ signon_mclk:
 ; strapping pins float or give a timing its memory does not meet: a build with --hardcode-cr68 BITS
 ; does it (BOARD_CR68, post_linear; the ECS VI-941B's bench image, 0000), so the line shows the
 ; board's timing whichever set it; the chip images never write CR68
-; (the strapping stands); on the Trio64V+ also because POST leaves MM81EC bits 15-16 = 0 (VP-MEM-6). A project choice (owner, 14 December 2026): a board whose
+; (the strapping stands); on the Trio64V+ also because POST leaves MM81EC bits 15-16 = 0 (VP-MEM-6). A
+; build with RAS_SHORT_LOW 1 sets bit 15 there (post_streams), and l is 2.5 whatever CR68 bit 2 is. A project choice (owner, 14 December 2026): a board whose
 ; strapping pins float shows it on every boot (the ECS VI-941B).
 signon_timing:
         mov si, s_ras
@@ -199,6 +200,14 @@ signon_timing:
         and al, 1
         neg al
         add al, '4'             ; bit 2: '4' (4.5) or '3' (3.5)
+%if RAS_SHORT_LOW
+        push ax
+        call ext_chip_match     ; only where post_streams wrote MM81EC
+        pop ax
+        jnz .low
+        mov al, '2'             ; MM81EC bit 15 = 1: 2.5 (VP-MEM-6)
+.low:
+%endif
         call putc
         mov si, s_cas
         call puts

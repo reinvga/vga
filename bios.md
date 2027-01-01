@@ -161,6 +161,14 @@ Bursts off need the disconnects on (T64-PCI-1), so `burst=0` enables `disconnect
 for it, and the build prints an info line about it. In every other mode and
 after POST bursts are on and disconnects off. S3TESTS and VALIDATE pass with either setting; they do not test it.
 
+**The RAS low time.** `build.s3.trio64v.ras.short_low=1` (default 0, Trio64V+ only, no make option) has POST write
+MM81EC = 0000B000h in place of 00003000h: bit 15 = 1 makes the DRAM's RAS low time 2.5 MCLKs, whatever CR68 bit 2
+says (3.5 or 4.5; VP-MEM-6), so a single memory access takes one MCLK less, or two. The release images and a profile
+without the key leave the bit 0 (POST-49, decision MM81EC-OBS). It is offered for a custom ROM (owner, 1 January 2027):
+check tRAS and tRC in the DRAM's data sheet at the clock you build. The build prints the times in ns, from the
+profile's `hardcode_cr68` or, with `bios=ours`, its `s3.trio64.cr68` (another BIOS may have written CR68); the sign-on shows `2.5` as the low time. At 51.01 MHz 2.5 MCLKs are
+49.0 ns, just too short for a 50 ns part.
+
 **The display FIFO M** (CR54 bits 7-3) is how many memory cycles the CPU and the graphics engine get
 before the display FIFO is filled again: too high and the picture streaks under load, lower and drawing
 is slower. The ROM computes it for each mode from the memory clock (MODE-137). A profile can give its own,
@@ -264,7 +272,7 @@ The 765 image follows these rules. Most of them come from faults seen on the car
 
 | Register | Rule | Why |
 | --- | --- | --- |
-| MM81EC, streams FIFO | POST writes 00003000h, its power-on value. A mode set never writes it | Undoes what a driver left. Written in every mode set, it locked Windows 98 at the login on the STB (decision VP-FIFO-5, #372) |
+| MM81EC, streams FIFO | POST writes 00003000h, its power-on value (0000B000h with `ras.short_low=1`, "A ROM for one card"). A mode set never writes it | Undoes what a driver left. Written in every mode set, it locked Windows 98 at the login on the STB (decision VP-FIFO-5, #372) |
 | MM81EC | Never read | A dword read stopped both V+ boards |
 | The other streams registers and the LPB | Never written | A power-on or a program sets them (MODE-162, #314) |
 | CR6F | Never read | On both V+ boards the read changes CR38 and CR39 until the next POST (#267). So the image assumes LPB mode |
