@@ -215,6 +215,9 @@ With both keys and CR68 bits 3-2 = 11b, at 51.01 MHz (the Hercules, whose V53C16
   build cannot, because it does not know your memory. It knows the times only from `hardcode_cr68` or from a profile made
   with our ROM, so build a first ROM without these keys and run PROFILER with it in the card.
 - **Too short a time gives wrong pixels or a machine that locks up.** Remove the keys, or lower the memory clock.
+- **Times inside the data sheet's limits are no guarantee.** Our Hercules locked up under Windows 98 with both keys, in round
+  26 of WRENCHR, 1 January 2027 (ROM 1.0.39, 51.01 MHz, PCI read bursts off). With neither key, ROM 1.0.34 ran 200 rounds
+  clean at that clock. Our own Hercules build has the keys off; that they are the cause is not proven.
 - **The sign-on shows the times.** A display driver may write CR58 later: WRENCH's `CHIP: RAS:` line shows them under Windows.
 
 #### The display FIFO M
@@ -264,7 +267,7 @@ profile's `build.mclk`: work them out again when you change it.
 | ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
 | ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
 | STB Powergraph 64 | 86C765, 1 MB 1-cycle EDO | 51.01 MHz | As the Hercules, as a precaution: no palette error seen on it |
-| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). PCI read bursts off and disconnects on (`pci.burst=0`, `pci.disconnect=1`), on trial against the lock-up in WRENCH; shorter RAS times (`ras.short_low=1`, `ras.short_precharge=1`), on trial for speed |
+| Hercules Terminator 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). PCI read bursts off and disconnects on (`pci.burst=0`, `pci.disconnect=1`), on trial against the lock-up in WRENCH. The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
 | Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 
