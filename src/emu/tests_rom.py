@@ -221,7 +221,7 @@ from dmt113 import DMT
 from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.x86_const import UC_X86_REG_AX
 from vgaemu import CHIPS, Machine, chip_ids
-from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TestFn, VBE12_MODES, check, rom_has,
+from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TestFn, VBE12_MODES, check, edo_after_post, rom_has,
                      fifo_cr54, fifo_m_table, need_nasm)
 
 
@@ -782,12 +782,6 @@ def t_ras_build(c: Ctx) -> str:
     finally:
         Machine.chip, Machine.cr2f = saved
     return 'MM81EC 0000B000h with short_low=1, 00003000h without; CR58 bit 7 = short_precharge; the sign-on follows; 6 lines refused'
-
-
-def edo_after_post(strap: int) -> int:
-    """CR36 bits 4-0 after POST on a card strapped so: the Trio64V+ image sets 2-cycle EDO, bits 3-2 = 10b, on a
-    Trio64V+ strapped for 1-cycle, 00b (EDO_CYCLES' default; owner, 1 January 2027, a departure from POST-47); all others keep."""
-    return strap | 0x08 if rom_has('HAS_EDO1') and Machine.chip == 'vplus' and strap & 0x0C == 0 else strap
 
 
 EDO_KEY = 'build.s3.trio64v.hardcode_edo_cycles='

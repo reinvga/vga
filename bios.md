@@ -74,7 +74,7 @@ its header describes them.
 | `HAS_PCI_DISC` | `pci.disconnect=1` in a profile sets CR66 bit 7 alone ("A ROM for one card", below) | It sets CR66 bits 7 and 3 |
 
 **The wrong image on a card.** Both chips have the PCI ID 5333:8811, so either image boots on either
-chip. A 764 image on a Trio64V+ works but has no DDC, shows no type for 1-cycle EDO memory and
+chip. A 764 image on a Trio64V+ works but has no DDC, leaves 1-cycle EDO memory as strapped (with the lock-ups of "1-cycle or 2-cycle EDO", below), shows no type for it and
 sizes a 4 MB EDO card as 2 MB. Flash the 765 image there (#450), unless the board straps the chip to
 Trio64-compatible mode, which needs the 764 image
 ([getting-started.md](getting-started.md), "Which ROM image").
@@ -198,7 +198,7 @@ Two keys for a card that locks up or reads wrong on its motherboard. They are fo
 
 A Trio64V+ reads and writes EDO memory in one MCLK a page cycle or in two (CR36 bits 3-2; VP-MEM-3). The board straps
 which. **From ROM 1.0.43 POST sets 2-cycle EDO whatever the strap says** (owner, 1 January 2027), a departure from POST-47,
-which leaves the strap. `build.s3.trio64v.hardcode_edo_cycles` chooses:
+which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; asked as Q-2027-01-01-2). `build.s3.trio64v.hardcode_edo_cycles` chooses:
 
 | Value | CR36 bits 3-2 | The chip's limit (MEM-1) | Page cycle at 51.01 MHz | The sign-on says |
 | --- | --- | --- | --- | --- |
@@ -216,20 +216,24 @@ which leaves the strap. `build.s3.trio64v.hardcode_edo_cycles` chooses:
 
   Under Windows 98 the Hercules locked up in WRENCHR by round 4 in five runs out of five with 1-cycle EDO and bursts on, and ran 200
   rounds clean with 2-cycle, in one run that had the PCI disconnects on.
+- **The memory chips:** both cards have V53C16258H50, whose data sheet gives a page cycle of at least 19 ns. 1-cycle EDO is
+  shorter than that at 54.89 MHz (18.2 ns) and at 59.96 MHz (16.7 ns); 2-cycle EDO never is.
 - **What is not known:** whether 2-cycle EDO ends the Hercules' lock-ups or only makes them rarer, and whether both cards have the same fault. This
   default with the disconnects off has not run under Windows on either card yet.
 - **What it does not cure:** the Hercules with 2 MB reads a wrong byte about twice in three passes at 51.01 MHz with either type, most
-  of them on byte lane 4, also after the two added chips were swapped.
+  of them on byte lane 4, also after the two added chips were swapped. With those chips out (1 MB) it read about one wrong byte a pass,
+  and a few wrong dwords at 45 MHz too, without a lock-up in one run.
 - **What it costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window. On the
   Hercules the two drawing tests we compared, WRENCH's GG3 and GG5, took 3 % and 7 % longer; on the STB, whose memory is 32 bits wide, a memory test took 16 %
   longer. Video playback and the modes that need the
-  most bandwidth are not tested with it yet: look for streaks there.
+  most bandwidth are not tested with it yet: look for streaks there. The tightest case is a 1 MB card in 1024x768 in 256 colours with a
+  video overlay, about 99 of the 101 MB/s its memory can give at 50.51 MHz (calculated).
 - **What `1` is for:** the speed, on a card you are ready to see lock up. Check first that the memory's data sheet gives a
   page cycle (tPC, also called tHPC) no longer than the one the build prints. The build also says how far
   the clock is above 50 MHz, and does not refuse it (decision MCLK-RANGE).
 - **A fast page card keeps its type** with either value, and so does a Trio64, which has one EDO type (T64-MEM-5). The build
   refuses the key for the 764 image.
-- **PROFILER on such a ROM** shows the type the ROM set as `mem.type`, not the strap.
+- **The sign-on and PROFILER's `mem.type`** show the type the ROM set, not the strap.
 
 #### Shorter RAS times
 

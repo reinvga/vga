@@ -5,7 +5,7 @@
 ; The sign-on is three lines, every chip value read while the chip's registers are unlocked (the
 ; chip's parts by the family, s3-trio64/post/signon.inc):
 ;   S3 86C765 Video BIOS. Version 0.9.19
-;   Trio64V+ rev 54, 2MB 1-cycle EDO at 50.1MHz, RAS 3.5+4.5 CAS +6.5ns
+;   Trio64V+ rev 54, 2MB EDO at 50.1MHz, RAS 3.5+4.5 CAS +6.5ns
 ;   Build reinVGA-0.9.19-a76af67e
 ; (an 86C764-P: "S3 86C764-P ...", "Trio64 rev 02, 2MB FPM at 50.1MHz, RAS 3.5+4.5 CAS +6.5ns").
 ; Line 1 names the chip maker and the chip part so hardware information tools identify the card

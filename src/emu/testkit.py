@@ -43,6 +43,12 @@ def rom_has(cap: str) -> bool:
     return ROM_PROFILE.has(cap)
 
 
+def edo_after_post(strap: int) -> int:
+    """CR36 bits 4-0 after POST on a card strapped so: the Trio64V+ image sets 2-cycle EDO, bits 3-2 = 10b, on a
+    Trio64V+ strapped for 1-cycle, 00b (EDO_CYCLES' default; owner, 1 January 2027, a departure from POST-47); all others keep."""
+    return strap | 0x08 if rom_has('HAS_EDO1') and Machine.chip == 'vplus' and strap & 0x0C == 0 else strap
+
+
 TOOLS = os.path.join(REPO, 'src', 'tools')
 
 

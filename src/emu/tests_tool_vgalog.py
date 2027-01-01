@@ -47,7 +47,7 @@ from unicorn import UC_HOOK_INSN
 from unicorn.x86_const import (UC_X86_INS_OUT, UC_X86_REG_BX, UC_X86_REG_CS, UC_X86_REG_DX, UC_X86_REG_IP,
                                UC_X86_REG_SP, UC_X86_REG_SS)
 from vgaemu import ComResult, Machine, chip_ids
-from testkit import Ctx, Skip, TOOLS, TestFn, check, vendor_checks
+from testkit import Ctx, Skip, TOOLS, TestFn, check, edo_after_post, vendor_checks
 
 
 def rom_version(rom: bytes) -> bytes:
@@ -61,7 +61,7 @@ def rom_version(rom: bytes) -> bytes:
 def vgalog_info(c: Ctx, m: Machine, blk: bytes, what: str, tail: bytes = bytes(8)) -> None:
     """Check the hardware fields, the ROM version and the /W trailer of the 32-byte VGALOG block."""
     ids = chip_ids()
-    cr36 = {1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram]
+    cr36 = edo_after_post({1: 0xD2, 2: 0x92, 4: 0x12}[Machine.vram])
     if Machine.chip in ('trio64', 'trio32'):
         cr36 |= 0x0C if Machine.vram == 4 else 0x08
     elif Machine.chip == 'uvplus':

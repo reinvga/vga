@@ -70,7 +70,7 @@
 ; both kinds of file after their header (so files from different cards and ROMs can be told apart):
 ;   +0  CR2D, CR2E, CR2F, CR30: the chip (88 11 = 86C732/764 Trio32/Trio64 or, CR2F bit 6 set, the
 ;       86C765 Trio64V+; 89 01 = 86C775/785 Trio64V2), read with the S3 registers unlocked
-;   +4  CR36 (memory size and type, as strapped)    +5  ROM size in 512-byte blocks (C000:0002)
+;   +4  CR36 (memory size and type, as POST left)   +5  ROM size in 512-byte blocks (C000:0002)
 ;   +6  SR10, +7 SR11 (the memory clock PLL the POST set)
 ;   +8  the ROM version: the word after "Version" or "Vers." in C000:0000-00FFh, up to 15 characters,
 ;       zero-padded; without it, what follows our own sign-on's build line "Build reinVGA-" anywhere

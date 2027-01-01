@@ -205,7 +205,7 @@ post_pci:
 ; sheet allows it, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5 longer (MEM-2). It is on before
 ; post_streams shortens the low time (RAS_SHORT_LOW), so the low time is never 2.5 MCLKs in a build with both;
 ; no mode set writes the bit.
-; The EDO type, CR36 bits 3-2, is the board's strap, and POST-47 leaves it. The Trio64V+ image departs from that (owner,
+; The EDO type, CR36 bits 3-2, is the board's strap, and POST-47 (and POST-14, POST-36z) leaves it. The Trio64V+ image departs from that (owner,
 ; 1 January 2027): it sets 2-cycle EDO, 10b, or what a profile's build.s3.trio64v.hardcode_edo_cycles asks, 00b for
 ; 1-cycle (EDO_CYCLES; VP-MEM-3). Why: with 1-cycle EDO our STB locks the machine up when the CPU reads video
 ; memory through the linear window, an access V+ 7.4 does not support with 1-cycle EDO (VP-MEM-1), and with 2-cycle
