@@ -71,8 +71,8 @@ Tests
   bios.mode.never_written
       no mode set (AH=00h 00h-13h and 4F02h every VESA mode, with and without the keep
       bit) writes a register of MODE-177: SR10/SR11, CR36, CR37, CR68, CR59/CR5A, CR41,
-      CR52, CR6B, CR6C, CR66, SRA, SRD (issue #365), except CR66 bits 7, 3 and 0 on an image with
-      HAS_CR66_ENH and HAS_PCI_DISC (86c765_*.vbi; bios.mode.cr66_enh_off, rom.image.pci_build)
+      CR52, CR6B, CR6C, CR66, SRA, SRD (issue #365), except CR66 bit 0 on an image with
+      HAS_CR66_ENH (86c765_*.vbi; bios.mode.cr66_enh_off)
   bios.mode.cr66_enh_off
       on an image with HAS_CR66_ENH (86c765_*.vbi) a VGA mode set (AH=00h 03h, 12h, 13h, 4F02h
       102h) leaves CR66 bit 0 = 0 and bits 6-4, 2 and 1 as found, and a packed or direct colour
