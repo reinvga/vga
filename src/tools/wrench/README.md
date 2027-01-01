@@ -152,17 +152,28 @@ Logs from before issue #627 have no `returned` line: there a missing `done` cove
   longer, so the fifteen-minute budget can end it with SKIP lines; `/P1` makes it shorter.
 - Without `/T` the calls and the log are as they were.
 
-**The chip's state (`CHIP:` lines):** at the start and after each GDI mode set the log has a line with the registers
-a lock-up may depend on, as the display driver left them:
+**The chip's state (`CHIP:` lines):** at the start and after each GDI mode set the log has the registers
+a lock-up may depend on, as the display driver left them. At the start, on a Hercules Terminator 64 (example values):
 
-      CHIP: after the mode set: CR36 92, CR40 21, CR66 88, SRD 03, SR10 42, SR11 37 (MCLK 51.01 MHz), 9AE8h 0400 (engine idle, queue empty)
+      CHIP: at the start: CR36 92, CR40 21, CR66 98, SRD 03, SR10 47, SR11 7D (MCLK 50.51 MHz), 9AE8h 0400 (engine idle, queue empty)
+      CHIP: memory: CR3A 16 (PCI read bursts on), CR66 98 (PCI disconnects on), CR54 30, CR58 12, CR60 FF, CR68 FF, SRA 80, SR15 02
+      CHIP: RAS: low 3.5 MCLKs = 69.3 ns, precharge 2.5 MCLKs = 49.5 ns (MM81EC 00003000)
+      CHIP: refresh: screen 60.45 Hz, 628 lines, 37.97 kHz; DRAM 2 row(s) a line, 512 rows in 6.74 ms
 
-- CR36 is the memory type and size, CR66 the PCI disconnects (bits 7 and 3), SRD the feature connector (bits 1-0),
-  SR10 and SR11 the memory clock, and 9AE8h the engine's status (GP_STAT).
+- First line: CR36 is the memory type and size, CR66 the PCI disconnects (bits 7 and 3), SRD the feature connector
+  (bits 1-0), SR10 and SR11 the memory clock, and 9AE8h the engine's status (GP_STAT).
+- `memory`: CR3A bit 7 = 1 turns the PCI read bursts off, CR54 and CR60 are the display FIFO, CR58 bit 7 moves half an
+  MCLK from the RAS precharge to the RAS low time, CR68 is the board's strapped DRAM timing (bit 3 RAS precharge, bit 2
+  RAS low, bits 1-0 CAS and OE stretch), SRA bit 7 = 1 the 2-MCLK CPU writes. Our ROM sets CR3A and CR66 in each mode set.
+- `RAS`, at the start only: the times those registers and, on the Trio64V+, MM81EC (bit 15 RAS low, bit 16 precharge)
+  give at the memory clock. MM81EC is memory-mapped: WRENCH has Windows map the page through the DPMI call 0800h
+  and reads it once, when the driver has the new MMIO on. Otherwise the line says why not and uses CR68 alone.
+- `refresh`, at the start only: the screen's rate is measured over nine vertical retraces; the DRAM's refresh cycles a line
+  are from CR3A bits 2-0 or CR11 bit 6, and the time for 512 rows follows from them (compare the DRAM's data sheet).
 - Only on the Trio64 family. On another chip there is no line.
-- With `/S` the line also comes before each GDI readback of the screen, except G7's, which is timed. After a hang of the
+- With `/S` the first line also comes before each GDI readback of the screen, except G7's, which is timed. After a hang of the
   graphics engine alone, the last line would show it busy or its queue not empty.
-- The line is read through the ports. CR38, CR39 and SR8 are opened, SR9 bit 7 (MMIO only, set by the driver) is
+- All but MM81EC are read through the ports. CR38, CR39 and SR8 are opened, SR9 bit 7 (MMIO only, set by the driver) is
   cleared for the one read of 9AE8h, and all are put back. Those writes and the log line come between the drawing and
   the readback, right where the lock-ups are, so `/S` is not part of `/T` or `/L`: find the lock without it first.
 
