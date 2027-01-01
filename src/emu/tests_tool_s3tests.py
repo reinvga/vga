@@ -840,7 +840,7 @@ def t_s3tests_q(c: Ctx) -> str:
 def _load_line(c: Ctx, name: str, want: str, opts: str = '', fault: Callable[[Machine], None] | None = None,
                linear: bool = True) -> tuple[str, list[str]]:
     """S3TESTS /V /S /G vesafn with opts on a machine with fault put in: its 'VRAM under load' line, which must
-    end in want, and the D:MSR and D:MSS records."""
+    end in want, and the D:MSR and D:MSS records. Checks the step records (D:MSP) too."""
     m = c.machine()
     m.linear_copy = linear
     if Machine.chip == 'vplus':
@@ -854,6 +854,12 @@ def _load_line(c: Ctx, name: str, want: str, opts: str = '', fault: Callable[[Ma
     check(len(lines) == 1 and lines[0].endswith('  ' + want), '%s: expected one line ending in %s: %s' % (name, want, lines))
     check(('no linear copy' in lines[0]) == (not linear), '%s: %s' % (name, lines[0]))
     dbg = check_dbg(r.files.get('S3TESTS.DBG'), 'S3TESTS.DBG')
+    steps = [l for l in dbg if l.startswith('D:MSP')]
+    check(steps[0] == 'D:MSP round=0 pat=0 step=O', '%s: the first step record: %s' % (name, steps[0]))
+    want_steps = {'CLEAN': 'WFTRBCFTLM', 'STUCK': 'WF', 'NOINT15': 'WFTRBCFTL'}.get(name)
+    if want_steps is not None:                          # of the first pattern; a stuck engine ends them at the fill
+        got = ''.join(l[-1] for l in steps[1:] if ' pat=0 ' in l)
+        check(got == want_steps, '%s: the steps of pattern 0: %s' % (name, got))
     return lines[0], [l for l in dbg if l.startswith(('D:MSR', 'D:MSS'))]
 
 

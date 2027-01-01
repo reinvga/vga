@@ -26,7 +26,8 @@
 ; The line gives the memory size, the mode, the passes, and with errors their number and the first address.
 ; 'no linear copy': no BAR0 or INT 15h AH=87h refused, so every read was through A0000h. SKIP: no VESA BIOS, a chip
 ; without the Trio64's engine, less than 64 KB + 2 KB of DOS memory free above the tool's own, mode refused.
-; /V: D:MSR for the first 16 errors, D:MSS a summary (vdebug.inc). The banks go through CR6A and not 4F05h, so
+; /V: D:MSP before each step, in the file before the step starts, so that the log of a card that locks up ends at
+; the step that did it (the STB, 1 January 2027); D:MSR for the first 16 errors, D:MSS a summary (vdebug.inc). The banks go through CR6A and not 4F05h, so
 ; that a resident VGALOG or /V does not log a thousand calls.
 
 MS_ROUNDS equ 5
@@ -46,6 +47,13 @@ ENG_PIX     equ 0xE2E8
         mov ax,%2
         mov dx,%1
         out dx,ax
+%endmacro
+
+%macro MSTEP 1                          ; /V: the step that starts now, one letter (msstep)
+        push ax
+        mov al,%1
+        call msstep
+        pop ax
 %endmacro
 
 ; msparse: /M n (tool_opt): SI at the text after the M. Out: SI past the number, CF = 1 for no number from
@@ -127,6 +135,8 @@ vram_load:
         mov [msfail],al
         mov word [msseed],0xACE1
         call vrclr                      ; the sums by data bit and byte lane (vrlane)
+        mov word [mspat],0
+        MSTEP 'O'
         call msopen
         call mstick
         mov [msstart],eax
@@ -166,6 +176,7 @@ vram_load:
 ; mspattern: the two passes of pattern [mspat]. CF = 1: stop (the engine hangs, or MS_MAXERR errors).
 mspattern:
         call msbuild
+        MSTEP 'W'
         call mswrite
         call mstext
         jc .f
@@ -182,6 +193,38 @@ mspattern:
 .r:     ret
 .f:     mov byte [msfail],1
         ret                             ; CF as it came
+
+; msstep: /V's D:MSP, written to the file at once. Every step of the first round, then only the W that starts
+; each pattern: a long run stays a load on the card and not on the disk. AL = the step:
+;   O  the engine opened (msopen)               R  the read through A0000h
+;   W  the CPU writes all memory                B  the engine fills half the memory
+;   F  the engine fills the text strip          C  the engine copies the other half over it
+;   T  the text: 8 registers, then CPU data     L  linear addressing on, and the first block read by INT 15h
+;                                               M  the other blocks
+; Keeps every register and the flags. Never between a command that waits for CPU data and the data.
+msstep: pushf
+        cmp byte [cs:vflag],1
+        jne .x
+        pushad
+        cmp al,'W'
+        je .l
+        cmp word [msround],0
+        jne .r
+.l:     push ax
+        VS 'D:MSP round='
+        movzx eax,word [msround]
+        call vdec
+        VS ' pat='
+        movzx eax,word [mspat]
+        call vdec
+        VS ' step='
+        pop ax
+        call vput
+        call vnl
+        call vflush
+.r:     popad
+.x:     popf
+        ret
 
 mstick: push es                         ; EAX = the BIOS tick count
         mov ax,0x40
@@ -415,10 +458,12 @@ msblt:  mov cx,[banks]
         jnz .f                          ; odd rounds: to the lower half
         mov bx,cx
 .f:     mov [msdst],bx
+        MSTEP 'B'
         call msfillr
         jc .r
         call mswait
         jc .r
+        MSTEP 'C'
         EOUT ENG_CUR_X,0
         mov bx,[msdst]
         mov ax,bx
@@ -453,10 +498,12 @@ mstext: mov ax,[msstrip]
         shl bx,4
         mov [mstxty],bx
         mov cx,16
+        MSTEP 'F'
         call msfillr
         jc .r
         call mswait
         jc .r
+        MSTEP 'T'
         EOUT ENG_CUR_X,0                ; 8 writes, what the Trio32's FIFO takes
         EOUT ENG_CUR_Y,[mstxty]
         EOUT ENG_MAJ,1023
@@ -483,7 +530,10 @@ mstext: mov ax,[msstrip]
 msread: push es
         inc dword [mspass]
         cmp byte [mslin],0
-        je .go
+        jne .lin
+        MSTEP 'R'
+        jmp .go
+.lin:   MSTEP 'L'
         mov al,0x58                     ; linear addressing on, the 4 MB window (T32/64 CR58 bits 4, 1-0)
         call rdcr
         mov [mscr58],ah
@@ -496,7 +546,12 @@ msread: push es
         shr si,1
         call msbank
         call msrdblk
-        xor si,si
+        cmp byte [mslin],0
+        je .cmp
+        cmp word [msblk],0
+        jne .cmp
+        MSTEP 'M'
+.cmp:   xor si,si
         xor di,di
         mov cx,MS_BLOCK/4
 .c:     mov es,[msbufb]

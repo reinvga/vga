@@ -265,7 +265,9 @@ Video memory under load (owner, 1 January 2027): `VRAM under load, CPU and engin
   clock, memory type or RAS times.
 - **A PASS is no proof** that the card is free of the WRENCH fault: that one came a few times in millions of reads, and no card has
   failed this test yet. A card that locks up under this load locks up here too, and then RUNTESTS writes no archive;
-  the last line of `S3TESTS.LOG` is then this test's name.
+  the last line of `S3TESTS.LOG` is then this test's name, and with `/V` the last `D:MSP` record of `S3TESTS.DBG` names the
+  step that ran: O engine setup, W CPU writes, F strip fill, T text, R read through A0000h, B fill, C copy, L linear window on and
+  its first block, M the other blocks. Round 0 logs every step, later rounds only W.
 
 The emulator test `tool.s3tests.vram_load` puts in each fault, among them the lost writes of issue #646.
 
