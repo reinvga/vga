@@ -162,7 +162,7 @@ under Windows, and a lower memory clock helps but you do not want to give up the
 | Profile line | Without the line | What it does |
 | --- | --- | --- |
 | `build.s3.trio64.pci.burst=0` | `1`, bursts on | In a read burst the card sends several pieces of data in a row for one request. `0` makes it send one at a time. Reading the screen may get slower; writing to it does not use read bursts |
-| `build.s3.trio64.pci.disconnect=1` | `0`, disconnects off | Lets the card end a transfer it is not ready for, so that the CPU tries again later. With `0` the card holds the PCI bus until it is ready |
+| `build.s3.trio64.pci.disconnect=0` or `1` | `1`, on, on the Trio64V+; `0`, off, on the Trio64 | `1` lets the card end a transfer it is not ready for, so that the CPU tries again later. With `0` the card holds the PCI bus until it is ready |
 
 To turn read bursts off, add this line to the profile before `end=1`:
 
@@ -174,7 +174,8 @@ and build the ROM again (`make profile-rom PROFILE=MYCARD.TXT`). There is no com
 
 - **Bursts off turn disconnects on.** The chip requires it, so `pci.burst=0` gives you `pci.disconnect=1` too,
   even if the profile says `0`. The build prints an info line when it does this.
-- **You can have disconnects alone:** `pci.disconnect=1` without the other line leaves bursts on.
+- **You can have disconnects alone:** `pci.disconnect=1` without the other line leaves bursts on. That is the
+  default on the Trio64V+.
 - **Use the whole name.** A line with only `pci.burst=0` is ignored without a message. When a setting is not the
   default, the build prints a line such as `PCI read bursts off, PCI disconnects on`; look for it.
 - **They work on the Trio64 and the Trio64V+,** in the 256-colour, 15/16-bit and 24/32-bit VESA modes, which

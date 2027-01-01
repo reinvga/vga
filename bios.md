@@ -71,7 +71,7 @@ its header describes them.
 | `HAS_FIFO_M_MCLK` | Display FIFO M set per mode | One FIFO M in every mode (MODE-153) |
 | `HAS_FC_LPB` | Feature connector off | Feature connector on (POST-36e) |
 | `HAS_CR66_ENH` | CR66 left alone in a mode set | A VGA mode set clears CR66 bit 0 (MODE-163) |
-| `HAS_PCI_DISC` | `pci.disconnect=1` in a profile sets CR66 bit 7 alone | It sets bit 3 too ("A ROM for one card", below) |
+| `HAS_PCI_DISC` | PCI disconnects off; `pci.disconnect=1` in a profile sets CR66 bit 7 alone | On in the 256-colour and direct colour VESA modes, CR66 bits 7 and 3 ("A ROM for one card", below) |
 
 **The wrong image on a card.** Both chips have the PCI ID 5333:8811, so either image boots on either
 chip. A 764 image on a Trio64V+ works but has no DDC, shows no type for 1-cycle EDO memory and
@@ -155,7 +155,7 @@ Windows 98 sets its desktop through:
 | Profile key | Default | Meaning |
 | --- | --- | --- |
 | `build.s3.trio64.pci.burst=0` or `1` | 1, on | 0 disables the chip's PCI read bursts (CR3A bit 7 = 1) |
-| `build.s3.trio64.pci.disconnect=0` or `1` | 0, off | 1 lets the chip end a PCI cycle with a disconnect instead of holding the bus (CR66 bit 7) and, on the Trio64V+, do so when its Command FIFO is full or busy (bit 3) |
+| `build.s3.trio64.pci.disconnect=0` or `1` | 1, on, on the Trio64V+; 0, off, on the Trio64 | 1 lets the chip end a PCI cycle with a disconnect instead of holding the bus (CR66 bit 7) and, on the Trio64V+, do so when its Command FIFO is full or busy (bit 3) |
 
 Bursts off need the disconnects on (T64-PCI-1), so `burst=0` enables `disconnect=1` too, whatever the profile has
 for it, and the build prints an info line about it. In every other mode and
@@ -270,7 +270,7 @@ The 765 image follows these rules. Most of them come from faults seen on the car
 | CR6F | Never read | On both V+ boards the read changes CR38 and CR39 until the next POST (#267). So the image assumes LPB mode |
 | CR54, display FIFO M | 30h in every mode | On this chip MM81EC, not M, keeps the display from running dry (MODE-153, #364) |
 | CR66 bit 0 | Cleared by a VGA mode set | Left set by Windows, it gave the shut-down screen wrong colours (#500) |
-| CR66 bits 7 and 3, PCI disconnects | Off after POST, and no mode set changes them, unless a board profile asks for them (`build.s3.trio64.pci.disconnect=1`, "A ROM for one card") | They were no cure for the WRENCH lock-up on the Hercules (owner decision, 1 January 2027). ROM 1.0.33 alone had them on in the 256-colour and direct colour VESA modes, as the Hercules' own BIOS has (VP-REG-2, MQ-20, #501). Bit 3 without bit 7 hangs the chip (REG-2) |
+| CR66 bits 7 and 3, PCI disconnects | On in the 256-colour and direct colour VESA modes, off after POST and in every other mode. Bit 7 goes on first and off last. A board profile can turn them off (`build.s3.trio64.pci.disconnect=0`, "A ROM for one card") | The Hercules' own BIOS has them so (VP-REG-2; owner decision on MQ-20, #501). No cure for the WRENCH lock-up on the Hercules. ROM 1.0.34 alone had them off by default. Bit 3 without bit 7 hangs the chip (REG-2) |
 | SRD bits 1-0, feature connector | On (11b) after POST, and no mode set changes it | Supports the VESA feature connector (decision SRD-LPB, #504) |
 
 The feature connector (VAFC) is untested: no device has been on it (#387). Its limit is a 37.5 MHz

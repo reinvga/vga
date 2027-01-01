@@ -16,14 +16,15 @@
 ;   HAS_CR66_ENH     a VGA mode set clears CR66 bit 0 (EN ENH) as well as 4AE8h bit 0 (MODE-163,
 ;                    VP-REG-1; s3-trio64/mode/s3regs.inc load_engine)
 ;   HAS_PCI_DISC     CR66 bit 3, the PCI disconnect on a full or busy Command FIFO (VP-REG-2, REG-2),
-;                    which PCI_DISCONNECT 1 turns on with bit 7 (s3-trio64/hw/pcibus.inc)
+;                    which PCI_DISCONNECT 1 turns on with bit 7 (s3-trio64/hw/pcibus.inc); it also
+;                    makes 1 the default of PCI_DISCONNECT
 ; Values:
 ;   CHIP_CR30, CHIP_CR2E, CHIP_CR2F_MASK, CHIP_CR2F_BITS   the chip's IDs (ext_chip_match)
 ;   VGA_CR54         CR54 in the VGA modes (s3-trio64/mode/s3regs.inc)
 ; Build inputs of a board profile (build.py passes both; 0 or 1; s3-trio64/hw/pcibus.inc):
 ;   PCI_BURST        PCI read bursts (CR3A bit 7 = 0) in the packed and direct colour modes, default 1
-;   PCI_DISCONNECT   PCI disconnects (CR66 bits 7 and 3) in the same modes, default 0; PCI_BURST 0
-;                    needs it 1 (T64-PCI-1), and build.py turns it on then. 0: no mode set writes the bits
+;   PCI_DISCONNECT   PCI disconnects (CR66 bits 7 and 3) in the same modes, default HAS_PCI_DISC; PCI_BURST
+;                    0 needs it 1 (T64-PCI-1), and build.py turns it on then. 0: no mode set writes the bits
 
 CAPABILITY HAS_DDC_SERIAL
 CAPABILITY HAS_3C3_WAKE
@@ -43,7 +44,7 @@ VALUE VGA_CR54
 %define PCI_BURST        1
 %endif
 %ifndef PCI_DISCONNECT
-%define PCI_DISCONNECT   0
+%define PCI_DISCONNECT   HAS_PCI_DISC
 %endif
 %if PCI_BURST == 0 && PCI_DISCONNECT == 0
 %error "PCI_BURST 0 needs PCI_DISCONNECT 1 (T64-PCI-1)"

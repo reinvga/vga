@@ -883,7 +883,7 @@ hardware issue"; [bios.md](bios.md), "A ROM for one card"), and
 has it; [bios.md](bios.md), "A ROM for one card"), and `build.s3.trio64.fifo_m.<mode>h=M`, one line a mode
 (`build.s3.trio64.fifo_m.114h=3`), the display FIFO M of that VESA mode in place of the computed one (Trio64
 only; the VI-940's and VI-941B's profiles have it; same section), and
-`build.s3.trio64.pci.burst=0|1` (default 1) and `build.s3.trio64.pci.disconnect=0|1` (default 0, turned on by
+`build.s3.trio64.pci.burst=0|1` (default 1) and `build.s3.trio64.pci.disconnect=0|1` (default 1 on the Trio64V+, 0 on the Trio64; turned on by
 `pci.burst=0`), the PCI read bursts and disconnects in the packed and direct colour modes (the Hercules' bench profile has bursts off, disconnects on; same section).
 
 ### VGALOG

@@ -89,7 +89,7 @@ reports it.
 `build.s3.trio64.pci.burst=0|1` and `build.s3.trio64.pci.disconnect=0|1` in the --board profile turn the chip's PCI
 read bursts (CR3A bit 7 = 0) and PCI disconnects (CR66 bit 7 and, on the Trio64V+, bit 3) on or off in the packed
 and direct colour modes, for a card that is not stable on its motherboard. The defaults, and every release image:
-bursts 1, disconnects 0. Bursts off need the disconnects on (CR66 bit 7 before CR3A bit 7, T64-PCI-1), so
+bursts 1; disconnects 1 on the Trio64V+, 0 on the Trio64. Bursts off need the disconnects on (CR66 bit 7 before CR3A bit 7, T64-PCI-1), so
 pci.burst=0 turns pci.disconnect=1 on, whatever the profile has for it, and build.py says so.
 s3-trio64/hw/pcibus.inc has the details.
 
@@ -135,7 +135,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.34"
+VERSION = "1.0.35"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -184,9 +184,12 @@ SRA7_CHOICES = ("auto", "on", "off")                # build.py --sra7, a profile
 # brings 13h and Mode X writes back above its own BIOS (performance.md); s3-trio64/mode/s3regs.inc has
 # the measurements below 57 MHz (issue #186)
 SRA7_DEFAULT = 0x80
-# PCI read bursts on, PCI disconnects off in the packed and direct colour modes (owner, 1 January 2027), unless
-# a board profile's build.s3.trio64.pci.burst and .disconnect say otherwise (s3-trio64/hw/pcibus.inc)
-PCI_DEFAULT = (True, False)
+# The PCI bus in the packed and direct colour modes, unless a board profile's build.s3.trio64.pci.burst and
+# .disconnect say otherwise (owner, 1 January 2027; s3-trio64/hw/pcibus.inc). Read bursts: on, on every chip.
+# Disconnects: on in the images whose chip profile has this capability, the Trio64V+'s, which can disconnect on a
+# full or busy Command FIFO (CR66 bit 3, VP-REG-2); off on the Trio64, which has CR66 bit 7 alone
+PCI_BURST_DEFAULT = True
+PCI_DISCONNECT_DEFAULT = "HAS_PCI_DISC"
 FREF = 14.31818                                 # MHz, the PLL reference (PLL-3)
 
 
@@ -371,7 +374,7 @@ def main() -> None:
         ap.error("-o/--out is required")
     skip_ok = board_args(args) if args.board else False
     fifo_m: dict[int, int] = args.fifo_m if args.board else {}
-    burst, disconnect = args.pci if args.board else PCI_DEFAULT
+    burst, disconnect = args.pci if args.board else pci_defaults(args.chip)
     if args.pad is None:
         args.pad = PAD_KB
     if args.pad < IMAGE_SIZE // 1024 or args.pad % (IMAGE_SIZE // 1024):
@@ -474,14 +477,14 @@ def main() -> None:
     if fifo_m:
         print("build.py: FIFO M from the profile, not MODE-137's: %s"
               % ", ".join("%03Xh %d" % n for n in sorted(fifo_m.items())))
-    print_board_inputs(args.hardcode_cr68, burst, disconnect)
+    print_board_inputs(args.chip, args.hardcode_cr68, burst, disconnect)
     print("build.py: free space %d bytes (%.2f KB) of the %d KB image, between the code and the"
           " mode data" % (free, free / 1024, IMAGE_SIZE // 1024))
 
 
-def print_board_inputs(cr68: int | None, burst: bool, disconnect: bool) -> None:
+def print_board_inputs(chip: str, cr68: int | None, burst: bool, disconnect: bool) -> None:
     """The lines on the board inputs that are not the default."""
-    if (burst, disconnect) != PCI_DEFAULT:
+    if (burst, disconnect) != pci_defaults(chip):
         print("build.py: PCI read bursts %s, PCI disconnects %s in the packed and direct colour modes, from the"
               " profile" % ("on" if burst else "off", "on" if disconnect else "off"))
     if cr68 is not None:
@@ -528,11 +531,16 @@ def fifo_m_keys(path: str, chip: str, values: dict[str, str]) -> dict[int, int]:
     return out
 
 
-def pci_keys(path: str, values: dict[str, str]) -> tuple[bool, bool]:
-    """The profile's build.s3.trio64.pci.burst=0|1 and .disconnect=0|1, PCI_DEFAULT without the lines. Bursts off
+def pci_defaults(chip: str) -> tuple[bool, bool]:
+    """The PCI read bursts and disconnects of the chip's image without the profile's lines."""
+    return PCI_BURST_DEFAULT, chips.load(chip).has(PCI_DISCONNECT_DEFAULT)
+
+
+def pci_keys(path: str, chip: str, values: dict[str, str]) -> tuple[bool, bool]:
+    """The profile's build.s3.trio64.pci.burst=0|1 and .disconnect=0|1, pci_defaults without the lines. Bursts off
     turn the disconnects on: CR66 bit 7 must be 1 before CR3A bit 7 is set (T64-PCI-1)."""
     got = []
-    for name, default in zip(("burst", "disconnect"), PCI_DEFAULT):
+    for name, default in zip(("burst", "disconnect"), pci_defaults(chip)):
         value = values.get("build.s3.trio64.pci." + name, str(int(default)))
         if value not in ("0", "1"):
             die("%s: build.s3.trio64.pci.%s=%s, expected 0 (off) or 1 (on)" % (path, name, value))
@@ -600,7 +608,7 @@ class Board(NamedTuple):
     sra7: str | None        # build.s3.trio64.sra7=on|off: SRA bit 7 on or off in place of SRA7_DEFAULT (issue #467)
     rom_kb: int             # build.rom.kb=32|64: the board's ROM chip, the file size in KB; PAD_KB without it
     fifo_m: dict[int, int]  # build.s3.trio64.fifo_m.<mode>h=M: the display FIFO M by VESA mode, else MODE-137's
-    pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else PCI_DEFAULT
+    pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else pci_defaults
 
 
 # the keys of a format 2 profile (or one with no format line) and their format 3 names: the chip
@@ -638,7 +646,7 @@ def board(path: str) -> Board:
     if kb not in ROM_KB:
         die("%s: build.rom.kb=%s, expected one of %s" % (path, kb, ", ".join(ROM_KB)))
     fifo_m = fifo_m_keys(path, chip, values)
-    pci = pci_keys(path, values)
+    pci = pci_keys(path, chip, values)
     reserved_keys(path, values)
     if "build.mclk" in values:
         try:

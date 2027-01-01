@@ -10,7 +10,7 @@
 %include "s3-trio64/hw/ext.inc"  ; the keys, the write protections, the wake-up
 %include "s3-trio64/hw/engine.inc"      ; the graphics engine's steps
 %if PCI_DISCONNECT
-%include "s3-trio64/hw/pcibus.inc"      ; pci_bus_mode: a board profile's PCI bursts and disconnects
+%include "s3-trio64/hw/pcibus.inc"      ; pci_bus_mode: the PCI bursts and disconnects by mode
 %endif
 %include "s3-trio64/post/chip.inc"      ; chip_post: the chip's POST steps
 %include "s3-trio64/post/memsize.inc"   ; the memory size

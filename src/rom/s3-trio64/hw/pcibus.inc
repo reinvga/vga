@@ -1,8 +1,9 @@
-; s3-trio64/hw/pcibus.inc - the PCI read bursts and disconnects a board profile asks for
+; s3-trio64/hw/pcibus.inc - the PCI read bursts and disconnects of the packed and direct colour modes
 ; Layer: S3 Trio64 family
 ;
-; Two build inputs of a board profile (build.py; s3-trio64/hooks.inc has the defaults), for a card
-; that is not stable on its motherboard with the default:
+; Two build inputs, which a board profile may change for a card that is not stable on its motherboard
+; (build.py; s3-trio64/hooks.inc has the defaults: bursts on; disconnects on on the Trio64V+, off on the
+; Trio64):
 ;   PCI_BURST 0        build.s3.trio64.pci.burst=0: CR3A bit 7 = 1, PCI read bursts disabled; build.py turns
 ;                      PCI_DISCONNECT on with it
 ;   PCI_DISCONNECT 1   build.s3.trio64.pci.disconnect=1: CR66 bit 7 = 1, the chip may end a PCI cycle
@@ -10,15 +11,18 @@
 ;                      with the Command FIFO (or the LPB output FIFO) full and for a read with the
 ;                      Command FIFO not empty (V+ CR66, 6.1.2; VP-REG-2; bit 3 is reserved on a Trio64)
 ; They hold in the packed and direct colour modes alone: every other mode set and POST turn bursts on and
-; disconnects off (POST-36m, POST-36x, POST-50e). With PCI_DISCONNECT 0, the default, this file is left out
-; and no mode set writes the bits (MODE-177).
+; disconnects off (POST-36m, POST-36x, POST-50e). With PCI_DISCONNECT 0, the default
+; on the Trio64, this file is left out and no mode set writes the bits (MODE-177). With 1 a mode set
+; departs from MODE-177, which lists CR66 among the registers no mode set writes.
 ;
 ; The order: CR66 bit 7 must be 1 before CR3A bit 7 is set (T64-PCI-1). Bit 3 = 1 with bit 7 = 0 "is illegal and causes a system hang" (REG-2; UV+ ER010-B
 ; item 1). So CR66 bit 7 goes on first and off last.
 ;
-; ROM 1.0.33 had the disconnects on in every Trio64V+ image (owner decision of 31 December 2026 on spec B
-; MQ-20, issue #501: the Hercules Terminator 64's own BIOS has them so, VP-REG-2). They were no cure for the
-; lock-up of WRENCH on that board; from 1.0.34 they are off unless the profile asks (owner, 1 January 2027).
+; The disconnects are on in every Trio64V+ image by owner decision on spec B MQ-20 (31 December 2026 and 1
+; January 2027, issue #501): the Hercules Terminator 64's own BIOS has them so (VP-REG-2). They are no cure
+; for the lock-up of WRENCH on that board. ROM 1.0.34 alone had them off without the profile's line. The
+; Trio64 keeps them off (POST-36x): it has no bit 3, no BIOS of a Trio64 board is known to us to set bit 7, and
+; no test shows a gain.
 
 ; pci_bus_mode: the bits as the mode and the profile want them. The other bits of CR3A and CR66 are kept: bit 0
 ; of CR66 is load_engine's (MODE-163), bit 1 resets the engine. The mode's own CR3A row leaves bit 7 alone in an
