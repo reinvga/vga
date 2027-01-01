@@ -887,8 +887,9 @@ has it; [bios.md](bios.md), "A ROM for one card"), and `build.s3.trio64.fifo_m.<
 only; the VI-940's and VI-941B's profiles have it; same section), and
 `build.s3.trio64.pci.burst=0|1` (default 1) and `build.s3.trio64.pci.disconnect=0|1` (default 1 on the Trio64V+, 0 on the Trio64; turned on by
 `pci.burst=0`), the PCI read bursts and disconnects in the packed and direct colour modes (the Hercules' bench profile has bursts off, disconnects on; same section), and
-`build.s3.trio64v.ras.short_low=0|1` (default 0, Trio64V+ only), the DRAM's RAS low time of 2.5 MCLKs (MM81EC bit 15;
-same section).
+`build.s3.trio64v.ras.short_low=0|1` (default 0, Trio64V+ only), the DRAM's RAS low time of 2.5 MCLKs (MM81EC bit 15),
+and `build.s3.trio64.ras.short_precharge=0|1` (default 0), the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5
+longer (CR58 bit 7); the Hercules' bench profile has both (same section).
 
 ### VGALOG
 

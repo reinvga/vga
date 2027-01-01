@@ -199,12 +199,16 @@ post_pci:
 ; 7-4 (monitor information, memory data bus size, T64-MEM-6) and CR37 keep the strapping, as POST-18
 ; must. It comes before post_mclk and mem_size, so the memory runs the MCLK POST loads with it
 ; (POST-23) and is sized with it; no mode set writes CR68 (MODE-177). Without the define nothing
-; writes CR68. Clobbers: AX, BL.
+; writes CR68. CR58 bit 7 = 1 only in a board build whose profile has build.s3.trio64.ras.short_precharge=1
+; (RAS_SHORT_PRECHARGE; owner, 1 January 2027): a departure from POST-13 and POST-18 for a DRAM whose data
+; sheet allows it, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5 longer (MEM-2). It is on before
+; post_streams shortens the low time (RAS_SHORT_LOW), so the low time is never 2.5 MCLKs in a build with both;
+; no mode set writes the bit. Clobbers: AX, BL.
 ; ---------------------------------------------------------------------------
 post_linear:
         jc .cr58
         MOD_CR 0x5A, 0x7F, 0x00
-.cr58:  MOD_CR 0x58, 0x98, 0x00
+.cr58:  MOD_CR 0x58, 0x98, RAS_SHORT_PRECHARGE << 7
 %ifdef BOARD_CR68
         MOD_CR 0x68, 0x0F, BOARD_CR68   ; POST-18, CR68-BOARD: bits 3-0 a board input
 %endif

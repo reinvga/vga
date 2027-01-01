@@ -56,6 +56,7 @@ REST_PARTS = {
     'tool.validate.pass2_faults': ('tool.validate.pass2_faults',),
     'rom.post.signon_timing': ('rom.post.signon_timing',),             # the sign-on's hold at each MCLK
     'rom.image.cr68_build': ('rom.image.cr68_build',),                 # its own ROMs, 30 POSTs
+    'rom.image.ras_build': ('rom.image.ras_build',),                   # its own ROMs, 12 POSTs with the sign-on's hold
     'validate_runs': ('tool.common.summary', 'tool.validate.group_option', 'tool.validate.debug_log'),  # the other VALIDATE runs
     's3tests_runs': ('tool.s3tests.chip_id', 'tool.s3tests.debug_log', 'tool.s3tests.window_b_faults', 'tool.s3tests.quick'),  # and S3TESTS runs
     'ref.vgatest': ('ref.vgatest',),                                   # IBM's VGATEST

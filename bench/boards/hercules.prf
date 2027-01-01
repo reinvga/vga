@@ -21,4 +21,6 @@ build.mclk=51.01
 build.rom.kb=64
 build.s3.trio64.pci.burst=0
 build.s3.trio64.pci.disconnect=1
+build.s3.trio64v.ras.short_low=1
+build.s3.trio64.ras.short_precharge=1
 end=1

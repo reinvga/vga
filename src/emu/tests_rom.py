@@ -64,7 +64,8 @@ Tests
       a --board profile's build.s3.trio64v.ras.short_low=0|1 (Trio64V+): with 1 POST writes MM81EC = 0000B000h (bit 15,
       RAS low 2.5 MCLKs), no mode set writes it, the sign-on shows the time and build.py prints it in ns; on
       a Trio64 nothing is written and the sign-on shows the strapping; with bios=vendor the times are not known; no key and 0 give the same image and
-      00003000h; another value, and 1 for the Trio64 image, are refused. Needs NASM and build/fonts (make
+      00003000h; another value, and 1 for the Trio64 image, are refused. And .short_precharge=0|1 (both images): with
+      1 CR58 bit 7 = 1 from POST on, before MM81EC is written, kept by the mode sets, 0 without. Needs NASM and build/fonts (make
       fonts): without them a SKIP
   rom.image.reserved_keys_build
       a --board profile's keys without an effect yet, build.monitor.lcd=0|1 (default 1) and
@@ -679,14 +680,17 @@ def t_pci_build(c: Ctx) -> str:
         done, 2 * len(PCI_BUILDS))
 
 
-RAS_KEY = 'build.s3.trio64v.ras.'
+RAS_LOW, RAS_PRE = 'build.s3.trio64v.ras.short_low=', 'build.s3.trio64.ras.short_precharge='
 
 
-def _ras_post(rom: bytes, what: str, cr68: int, mm81ec: int | None, shown: str) -> None:
+def _ras_post(rom: bytes, what: str, cr68: int, mm81ec: int | None, shown: str, cr58: int = 0) -> None:
     """POST on CR68 = cr68: one write of MM81EC = mm81ec through the window (none with None), none by a mode set
-    after it, CR68 as strapped, and the sign-on's RAS times as shown."""
+    after it, CR68 as strapped, CR58 bit 7 = cr58 in every write of POST and the mode sets, whatever a warm boot
+    found, and the sign-on's RAS times as shown."""
     m = Recorder(rom)
     m.r['crtc'][0x68] = cr68
+    m.r['crtc'][0x58] = 0x80 ^ cr58                     # a warm boot finds the other value
+    m.wlog = []
     if mm81ec is not None:
         m.attach_streams({o: 0 for o in range(0x8180, 0x8200, 4)})
     m.post()
@@ -700,6 +704,13 @@ def _ras_post(rom: bytes, what: str, cr68: int, mm81ec: int | None, shown: str) 
         m.int10(ax, bx=bx)
     if mm81ec is not None:
         check(len(m.streams_win_log) == 1, '%s: a mode set wrote MM81EC (MODE-153)' % what)
+    wrote = [w[:3] for w in m.wlog if w[:2] in (('CR', 0x58), ('CR', 0x53))]     # CR53 = 10h: the MM81EC write follows
+    got = [w[2] & 0x80 for w in wrote if w[1] == 0x58]
+    check(got and set(got) == {cr58} and m.r['crtc'][0x58] & 0x80 == cr58, '%s: CR58 bit 7 written %s, now %02Xh, expected %02Xh'
+          % (what, ['%02X' % v for v in got], m.r['crtc'][0x58] & 0x80, cr58))
+    if mm81ec is not None:
+        check(('CR', 0x53, 0x10) in wrote and ('CR', 0x58) in [w[:2] for w in wrote[:wrote.index(('CR', 0x53, 0x10))]],
+              '%s: CR58 not written before MM81EC: %s' % (what, wrote))
     check(m.r['crtc'][0x68] == cr68, '%s: CR68 = %02Xh, strapped %02Xh (POST-18)' % (what, m.r['crtc'][0x68], cr68))
 
 
@@ -707,7 +718,9 @@ def t_ras_build(c: Ctx) -> str:
     """A --board profile's build.s3.trio64v.ras.short_low=0|1 (default 0; owner, 1 January 2027): POST sets MM81EC bit 15,
     the RAS low time 2.5 MCLKs in place of CR68 bit 2's (VP-MEM-6), on a Trio64V+ alone; without it MM81EC
     = 00003000h (POST-49, decision MM81EC-OBS). The sign-on and build.py show the times. The image is the same
-    without the key and with 0. Refused: another value, and 1 for the Trio64 image."""
+    without the key and with 0. Refused: another value, and 1 for the Trio64 image. And build.s3.trio64.ras.short_precharge=0|1
+    (default 0), on both images: CR58 bit 7, 0.5 MCLK from the precharge to the low time (MEM-2), 0 without it
+    (POST-13, POST-18)."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
     if not os.path.isdir(fonts):
@@ -715,8 +728,8 @@ def t_ras_build(c: Ctx) -> str:
     build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
              '--sha', '00000000']
 
-    def image(tmp: str, lines: str, printed: str) -> bytes:
-        r = _cr68_build(tmp, build, '765', lines)           # CR68 = 8Dh, 50.11 MHz
+    def image(tmp: str, lines: str, printed: str, chip: str = '765') -> bytes:
+        r = _cr68_build(tmp, build, chip, lines)           # CR68 = 8Dh, 50.11 MHz
         check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
         out = r.stdout.decode(errors='replace')
         check(printed in out if printed else 'RAS low' not in out, '%r: build.py prints %r, expected %r' % (lines, out, printed))
@@ -726,24 +739,36 @@ def t_ras_build(c: Ctx) -> str:
     saved = Machine.chip, Machine.cr2f
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            for chip, line in (('765', 'short_low=2'), ('765', 'short_low=on'), ('765', 'short_low='), ('764P', 'short_low=1')):
-                r = _cr68_build(tmp, build, chip, RAS_KEY + line)
-                check(r.returncode != 0 and (RAS_KEY + line).encode() in r.stderr, '%s, %s: not refused' % (chip, line))
+            for chip, line in (('765', RAS_LOW + '2'), ('765', RAS_LOW + 'on'), ('765', RAS_LOW), ('764P', RAS_LOW + '1'),
+                               ('765', RAS_PRE + '2'), ('764P', RAS_PRE + 'on')):
+                r = _cr68_build(tmp, build, chip, line)
+                check(r.returncode != 0 and line.encode() in r.stderr, '%s, %s: not refused' % (chip, line))
             Machine.chip, Machine.cr2f = 'vplus', None
             plain = image(tmp, '', '')
-            check(plain == image(tmp, RAS_KEY + 'short_low=0', ''), 'short_low=0 changes the image')
-            short = image(tmp, RAS_KEY + 'short_low=1',
+            zero = RAS_LOW + '0\n' + RAS_PRE + '0'
+            check(plain == image(tmp, zero, ''), 'both keys 0 change the image')
+            short = image(tmp, RAS_LOW + '1',
                           'RAS low 2.5 MCLKs = 49.9 ns, precharge 2.5 MCLKs = 49.9 ns, together 99.8 ns')
-            image(tmp, RAS_KEY + 'short_low=1\nbuild.mclk=50.11\nbios=vendor', 'RAS times changed, from the profile, but not known')
-            for cr68, strapped, low in ((0xFF, '2.5+3.5', '2.5+2.5'), (0xF0, '3.5+4.5', '3.5+2.5')):
+            image(tmp, RAS_LOW + '1\nbuild.mclk=50.11\nbios=vendor', 'RAS times changed, from the profile, but not known')
+            pre = image(tmp, RAS_PRE + '1',
+                        'RAS low 4.0 MCLKs = 79.8 ns, precharge 2.0 MCLKs = 39.9 ns, together 119.7 ns')
+            both = image(tmp, RAS_LOW + '1\n' + RAS_PRE + '1',
+                         'RAS low 3.0 MCLKs = 59.9 ns, precharge 2.0 MCLKs = 39.9 ns, together 99.8 ns')
+            trio64 = image(tmp, RAS_PRE + '1', 'RAS low 4.0 MCLKs', '764P')
+            for cr68, strapped, low, moved, three in ((0xFF, '2.5+3.5', '2.5+2.5', '2.0+4.0', '2.0+3.0'),
+                                                      (0xF0, '3.5+4.5', '3.5+2.5', '3.0+5.0', '3.0+3.0')):
+                _ras_post(pre, 'short_precharge=1', cr68, 0x3000, moved, 0x80)
+                _ras_post(both, 'both keys', cr68, 0xB000, three, 0x80)
                 _ras_post(plain, 'no key', cr68, 0x3000, strapped)
                 _ras_post(short, 'short_low=1', cr68, 0xB000, low)
                 Machine.chip = 'trio64'
                 _ras_post(short, 'short_low=1 on a Trio64', cr68, None, strapped)
+                _ras_post(both, 'both keys on a Trio64', cr68, None, moved, 0x80)
+                _ras_post(trio64, 'the Trio64 image, short_precharge=1', cr68, None, moved, 0x80)
                 Machine.chip = 'vplus'
     finally:
         Machine.chip, Machine.cr2f = saved
-    return 'MM81EC 0000B000h with short_low=1, 00003000h without; the sign-on follows; 4 lines refused'
+    return 'MM81EC 0000B000h with short_low=1, 00003000h without; CR58 bit 7 = short_precharge; the sign-on follows; 6 lines refused'
 
 
 def t_reserved_keys_build(c: Ctx) -> str:
