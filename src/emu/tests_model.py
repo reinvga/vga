@@ -42,6 +42,10 @@ Tests
       (emulator only, every chip model) REG-5: a write to SR9+ while SR8 does not hold
       the unlock key xxxx0110b is dropped, the Trio64V2 included (CLK-3; the V2 book
       does not redefine SR8); bits 3-0 of SR8 are the key, bits 7-4 don't-care
+  model.hold_step
+      (emulator only) the shortcut through the sign-on's hold (Machine.hold_step) changes nothing but
+      the time: POST with it and with every poll leaves the same memory, registers, DAC, video
+      memory, engine and sign-on, and the virtual clock within 5 ms
 """
 from __future__ import annotations
 from typing import Any
@@ -51,7 +55,7 @@ from unicorn.x86_const import UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_EDI, UC_X
 from vgaregs import advance_dac, crtc_write_protected, port_selected, read_register, seq_read, write_register
 from vgaemu import Engine, EngineError, Machine
 from vgaplanar import decode_planar, read_planar, write_planar
-from testkit import Ctx, Skip, TestFn, check, need_nasm
+from testkit import IMAGE, Ctx, Recorder, Skip, TestFn, check, need_nasm
 
 
 def engine_io(m: Machine, writes: list[tuple[int, int]], reads: int = 0) -> list[int]:
@@ -573,6 +577,26 @@ def t_planar_memory(c: Ctx) -> str:
     return 'VGA write modes 0-3, read modes 0-1, masks, wrap and latches'
 
 
+def t_hold_step(c: Ctx) -> str:
+    """POST with Machine.hold_step, the shortcut through the sign-on's hold, against POST with every poll of
+    the hold emulated (hold_step 0): all a test can see after it is the same, the virtual clock within 5 ms."""
+    def post(step: int) -> tuple[dict[str, Any], bytes]:
+        m = Recorder(c.rom[:IMAGE])
+        m.hold_step = step
+        m.post()
+        snap = m.post_snapshot()
+        snap['engine'] = vars(snap['engine'])
+        return snap, bytes(m.tty)
+
+    (full, tty0), (fast, tty1) = post(0), post(Machine.hold_step)
+    check(tty0 and tty0 == tty1, 'the sign-on differs: %r, %r' % (tty0, tty1))
+    differ = [k for k in full if k != 't' and full[k] != fast[k]]
+    check(not differ, 'POST leaves another state with hold_step %d: %s' % (Machine.hold_step, differ))
+    ms = (fast['t'] - full['t']) / 1193.182
+    check(abs(ms) < 5, 'POST lasts %.1f ms longer on the virtual clock with hold_step %d' % (ms, Machine.hold_step))
+    return 'the same state and sign-on, POST %.1f ms longer' % ms
+
+
 # the tests of this module: name, test, categories (tests.py TAGS)
 TESTS: list[tuple[str, TestFn, str]] = [
     ('model.engine', t_engine_model, 's3 emu vram cleanroom clean'),
@@ -583,4 +607,5 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('model.dos_exe', t_dos_exe, 'tools emu cleanroom clean'),
     ('model.sr8_readback', t_sr8_readback, '764 emu'),
     ('model.sr8_lock', t_sr8_lock, 's3 emu'),
+    ('model.hold_step', t_hold_step, 'vga emu'),
 ]
