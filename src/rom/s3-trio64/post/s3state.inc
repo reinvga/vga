@@ -107,7 +107,10 @@ section .text
 ; second after the login, with the write first in the mode set and with it after CR67, CR54 and
 ; CR60 alike, and logged in with the write at POST only (test images w365a, w365d, w365e, 13
 ; December 2026; issue #372), the evidence of VP-FIFO-5. None of MM81EC bits 15-18 (the timing
-; overrides) is set: the power-on value stays (decision MM81EC-OBS). On a chip that is not a Trio64V+
+; overrides) is set: the power-on value stays (decision MM81EC-OBS). The one exception is a board build
+; whose profile has build.s3.trio64v.ras.short_low=1 (RAS_SHORT_LOW; owner, 1 January 2027): bit 15 = 1,
+; the RAS low time 2.5 MCLKs in place of CR68 bit 2's 3.5 or 4.5 (VP-MEM-6; V+ 7.3, MM81EC), for a
+; DRAM whose data sheet allows it at the MCLK, which the profile's maker checks. On a chip that is not a Trio64V+
 ; (ext_chip_match, s3-trio64/post/chip.inc; the image may boot on a Trio64, which shares its PCI ID)
 ; nothing is written.
 ; In: the S3 registers unlocked (CR38 = 48h). Clobbers: AX, BL, CX, DX.
@@ -119,7 +122,7 @@ post_streams:
         SET_CR 0x53, 0x10       ; the Trio64-type MMIO window at A8000h-AFFFFh (CR53 bits 5-3 = 010b)
         mov ax, 0xA000
         mov es, ax
-        mov dword [es:0x81EC], 0x00003000
+        mov dword [es:0x81EC], 0x00003000 | RAS_SHORT_LOW << 15
         SET_CR 0x53, 0x00       ; video memory at A0000h again (POST-50 (a))
         pop es
         jmp engine_close        ; CR40 bit 0 = 0, as POST leaves it

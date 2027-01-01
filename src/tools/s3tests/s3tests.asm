@@ -3723,7 +3723,9 @@ s_tbf   db 'FIFO M 0000',0              ; fifo_one's name
 ; (MM81C0-MM81C8, MM81D0-MM81D8, MM81F0-MM81FC, MM81CC bits 31-8, MM81DC bits 29-0) can change
 ; with no write: on the STB MM81C0 bit 4 read 0, 1 and 0 again over the seven reads of one run
 ; (765_016, issue #325). Those fields get one INFO line after the mode lines.
-;   Streams as found, in 101h   warn 01  MM81EC (bits 18, 16-0) not 3000h, the power-on value POST
+;   Streams as found, in 101h   warn 01  MM81EC (bits 18, 16-0) not 3000h, or B000h with bit 15 = 1, the
+;                               RAS low time of 2.5 MCLKs a board build may ask for (VP-MEM-6, a profile's
+;                               build.s3.trio64v.ras.short_low=1; printed as found). 3000h is the power-on value POST
 ;                               leaves (POST-49) and MODE-153 has the 4F02h 8101h before the read
 ;                               write back (our ROM: POST only, #372); a WARN, as both are should
 ;                               rules and a driver's value may stay
@@ -3765,7 +3767,9 @@ s3_streams:
         jb .c
         mov eax,[mmsbuf+SP_EC]
         and eax,[spmask+SP_EC]
-        mov ebx,0x3000
+        mov ebx,eax
+        and ebx,0x8000                  ; bit 15 as found: a board build's RAS low time (VP-MEM-6)
+        or bx,0x3000
         cmp eax,ebx
         je .p0
         WARNB 1

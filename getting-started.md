@@ -188,6 +188,28 @@ These are for finding a fault, not a known cure. The Hercules Terminator 64 test
 profile while we look into a lock-up under Windows. Disconnects alone did not stop it. The registers behind the
 lines are in [bios.md](bios.md), "A ROM for one card".
 
+### Shorter memory timing (Trio64V+)
+
+One profile line makes single accesses to the card's memory faster. It is off by default, and only worth trying if you
+can read the data sheet of your card's memory chips:
+
+| Profile line | Without the line | What it does |
+| --- | --- | --- |
+| `build.s3.trio64v.ras.short_low=1` | `0`, off | The memory's RAS low time is 2.5 memory clocks, not the 3.5 or 4.5 the card is wired for |
+
+Add it before `end=1` and build the ROM. The build prints the times you get, for example at 60 MHz:
+
+```
+build.py: RAS low 2.5 MCLKs = 41.7 ns, precharge 2.5 MCLKs = 41.7 ns, together 83.4 ns, ...
+```
+
+- **Use a profile made with our ROM:** build a first ROM without the line, run PROFILER with it in the card, and add the
+  line to that profile. From a profile made with the card's own BIOS the build cannot tell you the times.
+- **Compare them with the data sheet:** RAS low must be at least tRAS, precharge at least tRP, and the two together at
+  least tRC. The build cannot check this for you, because it does not know your memory chips.
+- **Too short a time gives wrong pixels or a machine that locks up.** Remove the line, or lower the memory clock.
+- **Trio64V+ only:** the build refuses the line for a Trio64.
+
 ### LCD monitors
 
 `build.monitor.lcd=1` in the profile tunes the modes for LCD monitors. It is the default, and always on for now: you can

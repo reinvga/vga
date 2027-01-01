@@ -21,10 +21,12 @@
 ; Values:
 ;   CHIP_CR30, CHIP_CR2E, CHIP_CR2F_MASK, CHIP_CR2F_BITS   the chip's IDs (ext_chip_match)
 ;   VGA_CR54         CR54 in the VGA modes (s3-trio64/mode/s3regs.inc)
-; Build inputs of a board profile (build.py passes both; 0 or 1; s3-trio64/hw/pcibus.inc):
+; Build inputs of a board profile (build.py passes them all; 0 or 1; the PCI ones s3-trio64/hw/pcibus.inc):
 ;   PCI_BURST        PCI read bursts (CR3A bit 7 = 0) in the packed and direct colour modes, default 1
 ;   PCI_DISCONNECT   PCI disconnects (CR66 bits 7 and 3) in the same modes, default HAS_PCI_DISC; PCI_BURST
 ;                    0 needs it 1 (T64-PCI-1), and build.py turns it on then. 0: no mode set writes the bits
+;   RAS_SHORT_LOW    POST sets MM81EC bit 15, the DRAM's RAS low time 2.5 MCLKs (VP-MEM-6), default 0
+;                    (POST-49, decision MM81EC-OBS); needs HAS_STREAMS (post_streams)
 
 CAPABILITY HAS_DDC_SERIAL
 CAPABILITY HAS_3C3_WAKE
@@ -48,4 +50,10 @@ VALUE VGA_CR54
 %endif
 %if PCI_BURST == 0 && PCI_DISCONNECT == 0
 %error "PCI_BURST 0 needs PCI_DISCONNECT 1 (T64-PCI-1)"
+%endif
+%ifndef RAS_SHORT_LOW
+%define RAS_SHORT_LOW    0
+%endif
+%if RAS_SHORT_LOW && HAS_STREAMS == 0
+%error "RAS_SHORT_LOW 1 needs HAS_STREAMS 1 (MM81EC, VP-MEM-6)"
 %endif

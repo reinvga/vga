@@ -91,7 +91,7 @@ CHIP_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # g
     '765': ('765', ('chip.engine_init', 'chip.engine_two_step', 'bios.vbe.ddc_faults'),
             ('tool.nextname.run', 'model.sr8_lock', 'tool.common.locks_kept', 'tool.common.no_cr6f_read', 'tool.ddcread.run', 'tool.s3mclk.run', 'tool.profiler.run', 'bios.vbe.ddc', 'tool.s3tests.ddc_probe', 'tool.vgaregs.pci_devices', 'validate.vesamodes', 's3tests.vesamodes',
              'rom.post.signon', 'rom.post.memsize', 'bios.vbe.fifo_m', 's3tests.765', 's3tests.765_1mb', 'chip.streams_kept', 'tool.s3tests.streams_drift',
-             'tool.s3tests.streams_none', 'tool.s3tests.lpb_on', 'tool.vgaregs.streams', 'tool.vgaregs.streams_as_found', 'negctl.s3tests.765', 'negctl.validate.vesafn', 's3tests.whole', 'rom.post.memsize_bank')),
+             'tool.s3tests.streams_none', 'tool.s3tests.streams_ras_low', 'tool.s3tests.lpb_on', 'tool.vgaregs.streams', 'tool.vgaregs.streams_as_found', 'negctl.s3tests.765', 'negctl.validate.vesafn', 's3tests.whole', 'rom.post.memsize_bank')),
     # the 86C764X (CR2F 20h, the DSP-3364P) on 86c764_*.vbi: the tests whose result depends on the chip
     # model (issue #331: CI ran no 764X before; the whole suite on it gave the 764p results), and
     # PROFILER's chip code (764X by CR2F)
@@ -168,7 +168,7 @@ REV_GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {     # gr
 # generator, none runs the image's code
 CHIP_SKIP = ('rom.post.signon_chips', 'rom.image.mclk_build', 'rom.image.pll_limits', 'rom.image.cr68_build', 'rom.image.listing',
              'rom.image.rom_kb_build', 'rom.image.fifo_m_build', 'rom.image.pci_build', 'rom.image.reserved_keys_build',
-             'rom.image.unknown_keys_build',
+             'rom.image.unknown_keys_build', 'rom.image.ras_build',
              'rom.image.dmt_timings')
 # Seconds each process took, to start the slowest first and for --part: the processes of the vga
 # domain as CI's vga job ran them (4 at a time on its 4-core runner, run 50142893419; rest and 765_rom
