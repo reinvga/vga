@@ -601,6 +601,8 @@ def _pci_run(rom: bytes, what: str, cr3a: int, cr66: int) -> int:
     start = (0, 0)
     verify('POST', False)
     for left in ((0x00, 0x00), (0x00, 0x80), (0x00, 0x88), (0x80, 0x88)):      # what a driver left
+        if left[0] and not cr66:
+            continue                    # bursts off without disconnects: not a legal state to start from (T64-PCI-1)
         for ax, bx, packed in [(0x4F02, n, True) for n in PCI_PACKED] + [(a, b, False) for a, b in PCI_VGA]:
             crtc[0x3A], crtc[0x66] = start = (crtc.get(0x3A, 0) & 0x7F | left[0], crtc.get(0x66, 0) & 0x77 | left[1] & cr66)
             m.int10(ax, bx=bx)
