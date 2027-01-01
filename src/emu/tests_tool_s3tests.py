@@ -948,7 +948,7 @@ def t_s3tests_vram_load(c: Ctx) -> str:
     check(rec[0].startswith('D:MSS passes=%d ' % (3 * rounds)), '/M 3: %s' % rec)
     for arm in 'WCB':                                   # the model has no memory at 2 MB: B logs X
         _load_line(c, 'ARM' + arm, 'PASS', ' /M 1' + arm)
-    for name, sel, passes in (('ONE', 'C3', 2), ('BUT', 'C-3', 10), ('BUTALL', '-3', 10)):
+    for name, sel, passes in (('ONE', 'C3', 2), ('BUT', 'C-3', 10), ('BUTALL', '-3', 10), ('FLUSH', 'CF', 12), ('FLUSH3', 'C3F', 2)):
         _, rec = _load_line(c, name, 'PASS', ' /M 1%s' % sel)
         check(rec[0].startswith('D:MSS passes=%d ' % passes), '/M 1%s: %s' % (sel, rec))
     line, rec = _load_line(c, 'ESC', 'PASS', ' /M 9999', lambda m: m.keys.append(0x011B))

@@ -63,6 +63,8 @@ ENG_PIX     equ 0xE2E8
 ;      not compared: the BIOS call without the card. Needs 3 MB of memory
 ; After the letter a digit 0 to 5 (msptab): that pattern alone; after the letter or the number - and a digit: every
 ; pattern but that one.
+; Last an F: after the writes to a bank one dword of it is read, so that writes still waiting in the chipset
+; reach the card before the next bank is set (the lost writes of issue #646, CR66 bit 7 = 1).
 ; msparse: /M n (tool_opt): SI at the text after the M. Out: SI past the number, CF = 1 for no number from
 ; 1 to 9999. Clobbers AX, BX, CX.
 msparse:
@@ -114,7 +116,13 @@ msparse:
         jmp .pok
 .np:    or ah,ah                        ; a - without a pattern
         jnz .bad
-.pok:
+.pok:   mov al,[si]                     ; last an F: a read of the card after each bank of writes
+        and al,0xDF
+        cmp al,'F'
+        jne .nof
+        mov byte [msflush],1
+        inc si
+.nof:
         mov [msrounds],bx
         mov byte [mslong],1
         clc
@@ -481,7 +489,10 @@ mswrite:
         pop ds
         dec dx
         jnz .h
-        pop si
+        cmp byte [msflush],0
+        je .nf
+        mov eax,[es:0]
+.nf:    pop si
         inc si
         cmp si,[banks]
         jb .b
@@ -894,6 +905,7 @@ msfail  db 0                            ; 1: the engine did not get idle
 mslong  db 0                            ; 1: /M, no time limit
 msesc   db 0
 mslin   db 0
+msflush db 0                            ; 1: a read after each bank of writes
 mspsel  db 0xFF                         ; the patterns that run, a bit each
 msarm   db 0                            ; the arm of /M, 0 = all of it
 mslfbok db 0
