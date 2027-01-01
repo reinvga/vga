@@ -139,7 +139,11 @@ is four binary digits, always written out:
 | 1-0 | CAS/OE stretch and WE delay: 00 = 6.5, 01 = 5, 10 = 3.5, 11 = 0 ns |
 
 Choose it from the DRAM's data sheet (tRP, tRAS, tRC) at the clock you build, or use `0000`, the
-slowest. The profile's `s3.trio64.cr68` line is only the strap as read; it never turns this on.
+slowest. This is the memory timing the data book describes in
+CR68 (T32/64 7.3, table 5-2): a card sets it by its straps, or its BIOS by programming. The profile's
+`s3.trio64.strapped.cr68` line is only the strap as read; it never turns this on. Without the key the ROM
+leaves the straps' timing, and the build prints an info line that a few cards need it hardcoded
+([getting-started.md](getting-started.md), "Workaround for a rare hardware issue").
 
 **LCD monitors.** `build.monitor.lcd=0` or `1`, default 1, tunes the modes for LCD monitors. It is always on for now: `0` is
 accepted but changes nothing, and the build says so.
@@ -166,7 +170,7 @@ MM81EC = 0000B000h in place of 00003000h: bit 15 = 1 makes the DRAM's RAS low ti
 says (3.5 or 4.5; VP-MEM-6), so a single memory access takes one MCLK less, or two. The release images and a profile
 without the key leave the bit 0 (POST-49, decision MM81EC-OBS). It is offered for a custom ROM (owner, 1 January 2027):
 check tRAS and tRC in the DRAM's data sheet at the clock you build. The build prints the times in ns, from the
-profile's `hardcode_cr68` or, with `bios=ours`, its `s3.trio64.cr68` (another BIOS may have written CR68); the sign-on shows `2.5` as the low time. At 51.01 MHz 2.5 MCLKs are
+profile's `hardcode_cr68` or, with `bios=ours`, its `s3.trio64.strapped.cr68` (another BIOS may have written CR68); the sign-on shows `2.5` as the low time. At 51.01 MHz 2.5 MCLKs are
 49.0 ns, just too short for a 50 ns part: add the key below.
 
 **The RAS precharge.** `build.s3.trio64.ras.short_precharge=1` (default 0, both images, no make option) has POST set

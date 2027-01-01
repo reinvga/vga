@@ -1,5 +1,5 @@
 profiler=unknown
-format=3
+format=4
 bios=ours
 date=2026-12-17
 card_name=ExpertColor DSP-3364P
@@ -11,7 +11,7 @@ info.pci.subsystem_id=0000:0000
 info.s3.trio64.cr2d=88
 info.s3.trio64.cr2e=11
 info.s3.trio64.cr2f=20
-s3.trio64.cr68=8D
+s3.trio64.strapped.cr68=8D
 mem.kb=2048
 mem.type=fpm
 mclk.khz=50113

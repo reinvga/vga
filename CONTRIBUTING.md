@@ -70,7 +70,9 @@ them, the ECS VI-941B, it is the memory timing that moves; on the other two (the
 DSP-3364P and the ECS VI-940) only pins a PCI card does not use move. And 4 of the 17 Trio64 BIOSes
 we know of write a fixed memory timing at start-up whatever the pins say. Our ROM leaves the timing as the pins set it, so a board with
 floating pins needs a build of its own. A profile records these pins, and several profiles from
-separate power-ons show whether they move.
+separate power-ons show whether they move. With our ROM you can also see it on the screen: if the `RAS` or `CAS`
+numbers in the sign-on change from one power-on to the next, the memory timing pins float, and your ROM should
+be built with the timing hardcoded ([getting-started.md](getting-started.md), "Workaround for a rare hardware issue").
 
 1. Power the PC off, wait a few seconds, and power it on again. A reset or Ctrl+Alt+Del is not
    enough: the pins are read only when the power comes on.
@@ -110,7 +112,7 @@ anywhere: you decide what to attach. A profile holds:
 - the card name and DRAM part number you typed;
 - the chip, its PCI ID, revision and subsystem ID and its ID registers (CR2D, CR2E, CR2F), which say which
   revision of the chip your card has;
-- the chip's strapping register CR68;
+- register CR68, which holds the memory timing: the card's strapping, or what its own BIOS wrote there;
 - the amount and type of video memory;
 - the memory clock the BIOS set;
 - whether the video ROM is ours (`bios=`). It contains nothing of any other ROM: no text from it

@@ -129,7 +129,7 @@ you need", above) and the profile:
 | `MCLK=` | the memory clock in MHz, 50 to 60 but not 55 to 57; the nearest clock the chip can make is taken (`MCLK=54.9` gives 54.89 MHz, `MCLK=60` 59.96 MHz). Without it, the profile's `build.mclk=`, else the clock in the profile |
 | `OVERCLOCK=1` | allow a clock above 60 MHz, up to 70: beyond the data book, at your own risk (the same as `build.overclock=1` in the file) |
 | `NASM=` | the NASM 3.02 binary, if it is not `nasm/nasm-3.02/nasm` in the checkout ([bios.md](bios.md), "Requirements") |
-| `HARDCODE_CR68=<bits>` | the fix for floating DRAM timing straps ("Workaround for a rare hardware issue", below): POST writes CR68 bits 3-0, the DRAM timing, as the four binary digits given; `0000` is the slowest timing. Off by default; `build.s3.trio64.hardcode_cr68=<bits>` in the profile does the same |
+| `HARDCODE_CR68=<bits>` | the memory timing, for a card whose straps for it float or are missing ("Workaround for a rare hardware issue", below): POST writes CR68 bits 3-0, the DRAM timing, as the four binary digits given; `0000` is the slowest timing. Off by default; `build.s3.trio64.hardcode_cr68=<bits>` in the profile does the same |
 | `SRA7=off` | turns off the 2-MCLK CPU writes (SRA bit 7), a performance boost the ROM turns on at every memory clock. Turn it off if you see graphical glitches and the memory clock is above 55 MHz ("The 2-MCLK writes", below). `build.s3.trio64.sra7=off` in the profile does the same |
 
 **The memory clock.** A higher clock gives the display more memory bandwidth (fewer streaks in video
@@ -280,20 +280,35 @@ nothing permanent: the next boot loads the ROM's clock again.
 
 ### Workaround for a rare hardware issue
 
-A few cards have a hardware fault: strapping pins on the board that should be tied high or low are
-left floating. The chip reads them at power-on into CR68, and bits 3-0 of it set the DRAM timing (the
-RAS precharge, the RAS low time and the CAS/OE stretch). On such a card the timing changes from one power-on to the next,
-and in some boots it is shorter than the memory needs. Of our test cards the ECS VI-941B does this:
-its CR68 timing reads Dh, 4h, 2h or 0h from boot to boot. Our ROM normally leaves CR68 as the board
-straps it, so it cannot fix this by itself; a ROM built for the card can.
+The chip needs to know how fast the card's memory is: the RAS precharge, the RAS low time and the CAS/OE
+stretch. The S3 data book describes two ways to set this memory timing, bits 3-0 of register CR68: strapping
+pins on the board, which the chip reads at power-on, or the BIOS, which writes the register. Our ROM relies
+on the straps and leaves CR68 alone. That is right for most cards, but not for these few:
 
-**Is your card one of them?** The sign-on shows the timing at every boot, as `RAS p+l`: for example
-`RAS 3.5+4.5` or `RAS 2.5+3.5`. Power the machine off and on a few times (a real power-off, not a
-reset) and watch that part of the sign-on, or run PROFILER after each power-on into a new file
-(CONTRIBUTING.md, "Optional: profile it after several power-ons") and compare the `s3.trio64.cr68` lines (`cr68` in a profile
-from a PROFILER built before 18 December 2026). If
-`RAS` or `CAS` changes, or bits 3-0 of that value differ between the files, the pins float. Random memory errors
-or picture faults that come and go between boots are what it looks like in use.
+- **The straps float.** The pins should be tied high or low but are left unconnected, so the timing changes
+  from one power-on to the next, and in some boots it is shorter than the memory needs. Of our test cards
+  the ECS VI-941B does this: its CR68 timing reads Dh, 4h, 2h or 0h from boot to boot.
+- **The straps are missing or wrong, and the card's own BIOS sets the timing instead.** Of the 17 Trio64
+  BIOSes we know of, 4 write a fixed timing whatever the straps say. With our ROM such a card may run
+  with a timing that does not suit its memory.
+
+For both, build a ROM that writes the timing itself: `hardcode_cr68`, below. It is off unless you ask for it,
+and the build prints an info line to remind you.
+
+**Is your card one of them?** Our sign-on shows the timing at every boot, for example
+`RAS 3.5+4.5 CAS +6.5ns` or `RAS 2.5+3.5 CAS +0ns`. Power the machine off and on a few times (a real power-off, not a
+reset) and watch that part. **If the `RAS` or `CAS` numbers change from one power-on to the next, the straps
+float: hardcode the value, as below.** You can also run PROFILER after each power-on into a new file
+(CONTRIBUTING.md, "Optional: profile it after several power-ons"): the straps float if the last digit of
+CR68 differs between the files. The key is `s3.trio64.strapped.cr68` with our ROM and
+`info.s3.trio64.found.cr68` with another BIOS; older profiles have `s3.trio64.cr68` or `cr68`. In use, floating
+straps look like random memory errors or picture faults that come and go between boots.
+
+Numbers that stay the same do not prove the straps right: missing straps can read the same every time. And
+with the card's own BIOS, a CR68 that stays the same may be what that BIOS wrote. So if you cannot tell, or the
+card shows picture faults or memory errors with our ROM that it does not have with its own, build with `0000`. For
+the first try on a card nobody has tested, `0000` is the careful choice. Keep the card's original ROM
+chip, or a copy of it, so you can go back.
 
 **The workaround.** Add one line to the card's profile, before `end=1`:
 
@@ -311,8 +326,9 @@ unless the memory's data sheet shows a faster one is met at your memory clock. T
 
 `0000` is safe on any card: the memory can only get more time than the straps give, never less. It
 costs a little memory bandwidth. Only bits 3-0 are written; the other strapped bits, and CR37, stay
-as the board sets them. Leave it out on a card whose timing holds from boot to boot: there the straps are
-the board maker's choice.
+as the board sets them. Leave it out on a card that works and whose timing holds from boot to boot: there the
+straps are the board maker's choice. With the timing hardcoded, the sign-on and PROFILER show the value you
+hardcoded, not the straps.
 
 **Example: the STB Powergraph 64** (Trio64V+, 1 MB 1-cycle EDO). Its straps hold, and with 1 MB it
 stays near the default clock (`build.mclk=51.01` in its profile, [bios.md](bios.md), "Bench boards"), so the profile alone is enough:
