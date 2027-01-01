@@ -68,7 +68,7 @@ Tests
       1 CR58 bit 7 = 1 from POST on, before MM81EC is written, kept by the mode sets, 0 without. Needs NASM and build/fonts (make
       fonts): without them a SKIP
   rom.image.edo_build
-      a --board profile's build.s3.trio64v.edo_cycles=1|2: POST sets CR36 bits 3-2 = 00b or 10b on a Trio64V+
+      a --board profile's build.s3.trio64v.hardcode_edo_cycles=1|2: POST sets CR36 bits 3-2 = 00b or 10b on a Trio64V+
       strapped for either EDO type, with CR39 = A5h, and the sign-on names the type; a fast page or reserved
       strap, and a Trio64, keep theirs; no mode set writes CR36; build.py prints the page cycle in ns; no key leaves
       the strap; another value, and the key for the Trio64 image, are refused. Needs NASM and build/fonts (make
@@ -787,7 +787,7 @@ def t_ras_build(c: Ctx) -> str:
     return 'MM81EC 0000B000h with short_low=1, 00003000h without; CR58 bit 7 = short_precharge; the sign-on follows; 6 lines refused'
 
 
-EDO_KEY = 'build.s3.trio64v.edo_cycles='
+EDO_KEY = 'build.s3.trio64v.hardcode_edo_cycles='
 EDO_SHOWN = {0x00: 'MB 1-cycle EDO at ', 0x08: 'MB EDO at ', 0x0C: 'MB FPM at ', 0x04: 'MB at '}     # CR36 bits 3-2
 
 
@@ -820,7 +820,7 @@ def _edo_post(rom: bytes, what: str, strap: int, want: int) -> None:
 
 
 def t_edo_build(c: Ctx) -> str:
-    """A --board profile's build.s3.trio64v.edo_cycles=1|2 (owner, 1 January 2027; a departure from POST-47): POST sets
+    """A --board profile's build.s3.trio64v.hardcode_edo_cycles=1|2 (owner, 1 January 2027; a departure from POST-47): POST sets
     1-cycle or 2-cycle EDO, CR36 bits 3-2 = 00b or 10b (VP-MEM-3), on a Trio64V+ strapped for EDO; a fast page (11b) or
     reserved (01b) strap and a Trio64 keep theirs, as every strap does without the key (POST-47). build.py prints the
     page cycle, and with 1-cycle EDO how far the clock is above the chip's 50 MHz (MEM-1). Refused: another value, and

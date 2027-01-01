@@ -206,7 +206,7 @@ post_pci:
 ; post_streams shortens the low time (RAS_SHORT_LOW), so the low time is never 2.5 MCLKs in a build with both;
 ; no mode set writes the bit.
 ; The EDO type, CR36 bits 3-2, is the board's strap, and no chip image writes it (POST-47). Only a board build whose
-; profile has build.s3.trio64v.edo_cycles=1 or 2 (EDO_CYCLES; owner, 1 January 2027) sets it, a departure from POST-47:
+; profile has build.s3.trio64v.hardcode_edo_cycles=1 or 2 (EDO_CYCLES; owner, 1 January 2027) sets it, a departure from POST-47:
 ; 00b 1-cycle or 10b 2-cycle EDO (VP-MEM-3), which CR39 = A5h lets it write (V+ CR36, CR39). Bit 3 alone tells the two
 ; apart, so a fast page strap (11b) and the reserved 01b stay as they are: bit 2 = 1. Not on a Trio64, which reserves 00b
 ; (T64-MEM-5; ext_chip_match). It comes before post_mclk and mem_size, as CR68 does, and no mode set writes

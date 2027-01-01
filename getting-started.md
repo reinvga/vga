@@ -136,7 +136,7 @@ that worked.
 | The `RAS` or `CAS` numbers in the sign-on change between power-ons, or memory errors come and go | `build.s3.trio64.hardcode_cr68=0000` ("Workaround for a rare hardware issue", below) |
 | Streaks in video playback | a higher `build.mclk`, if your memory takes it ("Find the highest memory clock", below); on a Trio64, a lower `build.s3.trio64.fifo_m.<mode>h` |
 | Single wrong pixels, or trails behind windows, with a clock above 55 MHz | `build.s3.trio64.sra7=off` ("The 2-MCLK writes", below); if that does not help, a lower `build.mclk` |
-| The machine locks up under Windows | a lower `build.mclk`; then `build.s3.trio64.pci.burst=0`; on a Trio64V+ whose sign-on says `1-cycle EDO`, `build.s3.trio64v.edo_cycles=2`, a little slower (["1-cycle or 2-cycle EDO"](bios.md#1-cycle-or-2-cycle-edo)) |
+| The machine locks up under Windows | a lower `build.mclk`; then `build.s3.trio64.pci.burst=0`; on a Trio64V+ whose sign-on says `1-cycle EDO`, `build.s3.trio64v.hardcode_edo_cycles=2`, a little slower (["1-cycle or 2-cycle EDO"](bios.md#1-cycle-or-2-cycle-edo)) |
 
 **The memory clock.** A higher clock gives the display more memory bandwidth, but your memory has to take it: its data
 sheet and `S3MCLK /T` on the card ("Find the highest memory clock", below) tell you how far it goes. 50.51 MHz, the clock

@@ -148,7 +148,7 @@ Trio64V+ alone; the others are for both chips unless the table says so.
 | `build.s3.trio64.pci.burst` | `0`, `1` | `1` | | PCI read bursts ("The PCI bus", below) |
 | `build.s3.trio64.pci.disconnect` | `0`, `1` | `1` on the Trio64V+, `0` on the Trio64 | | PCI disconnects ("The PCI bus", below) |
 | `build.s3.trio64.fifo_m.<mode>h` | `0` to `31` | worked out from the memory clock | | Trio64 only: the display FIFO M of one VESA mode, against streaks ("The display FIFO M", below) |
-| `build.s3.trio64v.edo_cycles` | `1`, `2` | the card's straps choose | | The memory type: 1-cycle or 2-cycle EDO ("1-cycle or 2-cycle EDO", below) |
+| `build.s3.trio64v.hardcode_edo_cycles` | `1`, `2` | the card's straps choose | | The memory type: 1-cycle or 2-cycle EDO ("1-cycle or 2-cycle EDO", below) |
 | `build.s3.trio64v.ras.short_low` | `0`, `1` | `0` | | A RAS low time of 2.5 memory clocks ("Shorter RAS times", below) |
 | `build.s3.trio64.ras.short_precharge` | `0`, `1` | `0` | | Half a memory clock moved from the RAS precharge to the RAS low time ("Shorter RAS times", below) |
 | `build.s3.trio64.mclk_skip` | `allow` | off | | Allows 55 to 57 MHz, for our test bench only ("Memory clock", above) |
@@ -196,7 +196,7 @@ Two keys for a card that locks up or reads wrong on its motherboard. They are fo
 #### 1-cycle or 2-cycle EDO
 
 A Trio64V+ reads and writes EDO memory in one MCLK a page cycle or in two (CR36 bits 3-2; VP-MEM-3). The board straps
-which, and without the key POST leaves it (POST-47). `build.s3.trio64v.edo_cycles` has POST set it (owner, 1 January 2027):
+which, and without the key POST leaves it (POST-47). `build.s3.trio64v.hardcode_edo_cycles` has POST set it (owner, 1 January 2027):
 
 | Value | CR36 bits 3-2 | The chip's limit (MEM-1) | Page cycle at 51.01 MHz | The sign-on says |
 | --- | --- | --- | --- | --- |

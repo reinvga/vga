@@ -457,7 +457,7 @@ def print_board_inputs(args: argparse.Namespace, burst: bool, disconnect: bool, 
 
 
 def edo_line(cycles: int, mhz: float) -> str:
-    """The memory type of a profile's build.s3.trio64v.edo_cycles and its page cycle in ns, 1 or 2 MCLKs (V+ 7.4); with
+    """The memory type of a profile's build.s3.trio64v.hardcode_edo_cycles and its page cycle in ns, 1 or 2 MCLKs (V+ 7.4); with
     1-cycle EDO above EDO1_MHZ also how far above."""
     line = ("build.py: POST sets %d-cycle EDO, from the profile, whatever the card's straps say (a fast page card keeps its"
             " type): a page cycle is %.1f ns, check it against tPC (tHPC) of the DRAM's data sheet" % (cycles, cycles * 1000 / mhz))
@@ -564,12 +564,12 @@ def ras_keys(path: str, chip: str, values: dict[str, str]) -> tuple[bool, bool]:
     return got[0], got[1]
 
 
-EDO_KEY = "build.s3.trio64v.edo_cycles"
+EDO_KEY = "build.s3.trio64v.hardcode_edo_cycles"
 EDO1_MHZ = 50.0         # 1-cycle EDO on a Trio64V+, its feature list (MEM-1, VP-MEM-3); no build is refused for it (MCLK-RANGE)
 
 
 def edo_key(path: str, chip: str, values: dict[str, str]) -> int:
-    """The profile's build.s3.trio64v.edo_cycles=1|2, the EDO type POST sets on a Trio64V+ (CR36 bits 3-2 = 00b, 10b); 0
+    """The profile's build.s3.trio64v.hardcode_edo_cycles=1|2, the EDO type POST sets on a Trio64V+ (CR36 bits 3-2 = 00b, 10b); 0
     without the line, as strapped. The Trio64 has no 1-cycle EDO (T64-MEM-5)."""
     value = values.get(EDO_KEY)
     if value is None:
@@ -642,7 +642,7 @@ class Board(NamedTuple):
     pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else pci_defaults
     ras: tuple[bool, bool]  # build.s3.trio64v.ras.short_low, build.s3.trio64.ras.short_precharge: MM81EC bit 15, CR58 bit 7 (ras_keys)
     cr68: int | None        # s3.trio64.strapped.cr68 with bios=ours, the strapping: for the RAS times build.py prints, never written
-    edo_cycles: int         # build.s3.trio64v.edo_cycles=1|2, 0 as strapped (edo_key)
+    edo_cycles: int         # build.s3.trio64v.hardcode_edo_cycles=1|2, 0 as strapped (edo_key)
 
 
 # the keys of an older profile and their format 4 names, by its format line: format 2 (or 1, or no format
