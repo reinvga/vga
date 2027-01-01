@@ -815,7 +815,8 @@ numbers if they differ, and remove the note under the table.
 
 Asked by the owner while looking for the lock-up of WRENCH and WRENCHR on the Hercules Terminator 64 under Windows 98.
 The owner suspects the PCI read bursts on this motherboard, with a higher chance at a higher memory clock. The facts have
-CR66 of that board's own BIOS (VP-REG-2) but nothing on CR3A bit 7 of any board.
+CR66 of that board's own BIOS (VP-REG-2) but nothing on CR3A bit 7 of any board. WRENCHR log 025 (1 January 2027,
+50.51 MHz, bursts off) is clean in 200 rounds; logs 023 and 024, with them on, stop in round 2.
 
 **Plan while open:** the bursts become a build input of a board profile (PR #633), on by default and off for the
 Hercules on trial. If its own BIOS has them off, that supports keeping them off there; if it has them on, the cause is

@@ -1657,8 +1657,9 @@ Hercules Terminator 64 (CR2F = 54h) in a VIA MVP3 motherboard with an AMD K6-2, 
 sometimes stops for good while the CPU reads the whole screen back after text was drawn (the keyboard is dead too), and some
 aligned dwords of the screen read wrong once and right the next time. This came at memory clocks of 50.51 and 51.01 MHz, in
 the second to fifth round of a repeated test, and not in 200 rounds at 45.00 MHz. With CR3A bit 7 = 1 and CR66 bits 7 and 3 = 1
-in the packed modes, at 50.51 MHz, the test got further than in the two runs before it with the bursts on. That is one
-run, so it does not prove that the bursts are the cause. CR66 bits 7 and 3 = 1 alone did not help.
+in the packed modes, at 50.51 MHz, the test ran all 200 rounds with no stop and no wrong read; the two runs before it, at
+the same clock with the bursts on, stopped in the second round. It is one run, not yet repeated with the bursts on again.
+CR66 bits 7 and 3 = 1 alone did not help.
 
 **Tried:** the Trio32/Trio64 and Trio64V+ data books, CR3A and CR66: what the bits do and their order, but not when a
 BIOS should disable the bursts. VP-REG-2: CR66 = 89h in the packed modes and 00h in the VGA modes on a Trio64V+ board
