@@ -34,12 +34,12 @@ card with its own BIOS and send us the profile, so we can decide the board's mem
 clock and, where its DRAM timing straps float, CR68. What that BIOS left is observed, never
 copied (the open-source rules of [clean-room.md](fact-base/common/clean-room.md): facts may be
 taken, a vendor's strings and sets of choices may not):
-- the profile holds only what a build or a board decision uses (format 2, owner 17 December 2026):
+- the profile holds only what a build or a board decision uses (owner, 17 December 2026):
   the chip, its PCI ID and revision and its ID registers CR2D-CR2F (owner, 31 December 2026: fixed in the chip, not left
   by a BIOS, and the parts of the folder its runs are kept in), its PCI subsystem ID (owner, the same day: the
   board's public identification, though on the Trio64V2 the card's BIOS writes it; for identification only), the memory type and size, CR68 and the memory clock in kHz;
 - CR68 is never taken into a build from such a profile, because a vendor BIOS may write it: PROFILER
-  names it `info.s3.trio64.found.cr68` there, which no build reads, and `s3.trio64.strapped.cr68`, the
+  names it `info.s3.trio64.found.cr68` there, which no build reads, and `info.s3.trio64.strapped.cr68`, the
   card's own strapping, only with our ROM (owner, 1 January 2027). It may show that a board's straps float;
 - the memory clock is one observation per board, weighed with the DRAM part's data sheet and
   S3MCLK /T, never a vendor's table of clocks or its PLL values;

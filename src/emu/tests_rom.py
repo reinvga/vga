@@ -35,7 +35,7 @@ Tests
   rom.image.cr68_build
       build.py --board without the CR68 write, with --hardcode-cr68 BITS (make profile-rom
       HARDCODE_CR68=BITS) and with the profile's build.s3.trio64.hardcode_cr68=BITS (issues
-      #435, #505), the 764 and the 765 image from a profile whose s3.trio64.strapped.cr68 line is a
+      #435, #505), the 764 and the 765 image from a profile whose info.s3.trio64.strapped.cr68 line is a
       strap: POST's only CR68 writes set bits 3-0 to BITS and keep bits 7-4 as strapped, for
       several straps; no CR37 write; no CR68 write in modes 03h and 101h after POST
       (MODE-177); CR58 bit 7 = 0 (POST-18, decision CR68-BOARD). Without it POST writes no
@@ -404,11 +404,11 @@ CR68_INFO = b'A few cards need it hardcoded, build.s3.trio64.hardcode_cr68=0000'
 
 
 def _cr68_build(tmp: str, build: list[str], chip: str, how: str) -> subprocess.CompletedProcess[bytes]:
-    """build.py --board from a profile of chip with its s3.trio64.strapped.cr68 line, the strap as read, and
+    """build.py --board from a profile of chip with its info.s3.trio64.strapped.cr68 line, the strap as read, and
     how: a build key in the profile or a build.py option; into tmp/card.vbi."""
     prf = os.path.join(tmp, 'card.prf')
     with open(prf, 'w') as f:
-        f.write('profiler=unknown\nformat=4\nbios=ours\nchip=%s\ns3.trio64.strapped.cr68=8D\nmclk.khz=50113\n%send=1\n'
+        f.write('profiler=unknown\nformat=4\nbios=ours\nchip=%s\ninfo.s3.trio64.strapped.cr68=8D\nmclk.khz=50113\n%send=1\n'
                 % (chip, how + '\n' if how.startswith('build.') else ''))
     return subprocess.run(build + ['-o', os.path.join(tmp, 'card.vbi'), '--board', prf]
                           + ([how] if how.startswith('--') else []), capture_output=True)
@@ -450,7 +450,7 @@ def t_cr68_build(c: Ctx) -> str:
     per-board DRAM timing, by read-modify-write, bits 7-4 as strapped, and nothing of CR37, once at
     POST and in no mode set; CR58 bit 7 = 0 after POST (POST-18 as changed by decision CR68-BOARD;
     post_linear in s3-trio64/post/chip.inc; issues #435, #505). The profile's
-    build.s3.trio64.hardcode_cr68=BITS does the same; its s3.trio64.strapped.cr68 line (the strap as read)
+    build.s3.trio64.hardcode_cr68=BITS does the same; its info.s3.trio64.strapped.cr68 line (the strap as read)
     alone does not, and without them POST writes no CR68. A value that is not four binary digits
     (the old =1 among them) is refused. A build without the write prints an info line
     that a few cards need it. Both images, each on its chip's model, built through --board
@@ -731,8 +731,7 @@ def t_ras_build(c: Ctx) -> str:
     """A --board profile's build.s3.trio64v.ras.short_low=0|1 (default 0; owner, 1 January 2027): POST sets MM81EC bit 15,
     the RAS low time 2.5 MCLKs in place of CR68 bit 2's (VP-MEM-6), on a Trio64V+ alone; without it MM81EC
     = 00003000h (POST-49, decision MM81EC-OBS). The sign-on and build.py show the times. The image is the same
-    without the key and with 0. CR68 is also read by its name in a
-    format 2 and a format 3 profile. Refused: another value, and 1 for the Trio64 image. And build.s3.trio64.ras.short_precharge=0|1
+    without the key and with 0. Refused: another value, and 1 for the Trio64 image. And build.s3.trio64.ras.short_precharge=0|1
     (default 0), on both images: CR58 bit 7, 0.5 MCLK from the precharge to the low time (MEM-2), 0 without it
     (POST-13, POST-18)."""
     nasm = need_nasm()
@@ -764,8 +763,7 @@ def t_ras_build(c: Ctx) -> str:
             short = image(tmp, RAS_LOW + '1',
                           'RAS low 2.5 MCLKs = 49.9 ns, precharge 2.5 MCLKs = 49.9 ns, together 99.8 ns')
             image(tmp, RAS_LOW + '1\nbuild.mclk=50.11\nbios=vendor', 'RAS times changed, from the profile, but not known')
-            for old in ('format=3\ns3.trio64.cr68=F0', 'format=2\ncr68=F0'):     # an older profile's name for the strap
-                image(tmp, RAS_LOW + '1\n' + old, 'RAS low 2.5 MCLKs = 49.9 ns, precharge 3.5 MCLKs')
+            image(tmp, RAS_LOW + '1\ninfo.s3.trio64.strapped.cr68=F0', 'RAS low 2.5 MCLKs = 49.9 ns, precharge 3.5 MCLKs')
             pre = image(tmp, RAS_PRE + '1',
                         'RAS low 4.0 MCLKs = 79.8 ns, precharge 2.0 MCLKs = 39.9 ns, together 119.7 ns')
             both = image(tmp, RAS_LOW + '1\n' + RAS_PRE + '1',

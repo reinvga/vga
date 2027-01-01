@@ -12,15 +12,15 @@
 ;   set), the PCI BIOS reads and the keyboard.
 ;   What a vendor BIOS left is observed, never copied (fact-base/common/clean-room.md, open-
 ;   source rules: facts may be taken, a vendor's strings and sets of choices may not; owner, 17
-;   December 2026). Formats 2 to 4 print only what a build or a board decision uses (owner, 17
+;   December 2026). It prints only what a build or a board decision uses (owner, 17
 ;   December 2026): no CR36, CR37, SR10 or SR11, and nothing of the video ROM but whether it is ours:
 ;   - the PCI ID and revision and CR2D-CR2F name the chip and its revision (owner, 31 December 2026): they
 ;     are fixed in the chip, not left by a BIOS, and give the folder NEXTNAME files the card's runs in. The
 ;     PCI subsystem ID is the board's public identification, whoever wrote it (owner, the same day);
 ;   - the chip, the memory type (CR36 bits 3-2) and size are facts of the board;
 ;   - CR68 is read whatever ROM ran, but a vendor BIOS may write it, so its key says which it is:
-;     s3.trio64.strapped.cr68 with our ROM, info.s3.trio64.found.cr68 with any other, which no build
-;     reads (owner, 1 January 2027; build.s3.trio64.hardcode_cr68, issues #435, #505);
+;     info.s3.trio64.strapped.cr68 with our ROM, info.s3.trio64.found.cr68 with any other. Neither goes
+;     into a ROM; build.py prints the RAS times from the first (owner, 1 January 2027; build.s3.trio64.hardcode_cr68, issues #435, #505);
 ;   - the memory clock (mclk.khz) is the clock that BIOS chose: one observation per board, next to the
 ;     DRAM part's data sheet and S3MCLK /T; the PLL values themselves are not printed;
 ;   - nothing of a vendor ROM's content is printed: no text, no CRC and no byte sum;
@@ -44,15 +44,10 @@
 ;   available. The first line names the tool and its version, the last is "end=1": a file without
 ;   it was cut short. A reader skips keys it does not know; a change that would make an old reader
 ;   misread a key gets a new format number. A key of one chip family is named for it,
-;   <maker>.<family>.<name> (s3.trio64.strapped.cr68), so a profile of another family's card can carry its own
-;   keys next to the shared ones (format 3, owner 18 December 2026).
+;   <maker>.<family>.<name> (info.s3.trio64.cr2d), so a profile of another family's card can carry its own
+;   keys next to the shared ones (owner, 18 December 2026).
 ;     profiler=<VERSION>      the tool version (version.inc)
-;     format=4                this layout (format 3, until 1 January 2027, had s3.trio64.cr68= whatever
-;                             ROM ran; format 2, PROFILER 1.2.3 builds before 18 December
-;                             2026, had cr68= for it; format 1, PROFILER 1.2.2 and
-;                             before, also had the PCI
-;                             IDs, CR2D-CR30, CR6F, CR36, CR37, SR10/SR11 and the ROM's size, sum,
-;                             CRC-32 and build line)
+;     format=4                this layout; no build reads the names of an older one (owner, 1 January 2027)
 ;     bios=ours               the video ROM at C000h: ours (it holds our build line, as rom.ours=1),
 ;                             vendor (an option ROM, AA55, without it) or none (no AA55)
 ;     date=2026-12-17         the DOS date the profile was taken (INT 21h AH=2Ah), YYYY-MM-DD
@@ -69,10 +64,9 @@
 ;                             (V2-PCI-1): it names the board's maker and model (owner, 31 December 2026)
 ;     info.s3.trio64.cr2d=88  the chip's ID registers: the device ID,
 ;     info.s3.trio64.cr2e=11  its low byte,
-;     info.s3.trio64.cr2f=02  and the chip's revision. An info. key tells a person which card this is; no build
-;                             reads it. These six came with PROFILER 1.4.0 (builds from 31 December 2026); a
-;                             format 3 profile made before has none of them
-;     s3.trio64.strapped.cr68=8D   CR68 with our ROM (bios=ours), the card's strapping as read at power-on
+;     info.s3.trio64.cr2f=02  and the chip's revision. An info. key tells a person about the card and never
+;                             goes into a ROM (owner, 31 December 2026)
+;     info.s3.trio64.strapped.cr68=8D   CR68 with our ROM (bios=ours), the card's strapping as read at power-on
 ;                             (issue #436); bits 3-0 the DRAM timing. Our POST writes no part of it (POST-18),
 ;                             except in a ROM built with hardcode_cr68: then bits 3-0 are that value
 ;     info.s3.trio64.found.cr68=8D   in its place with any other BIOS: CR68 as found, the strapping or what
@@ -265,7 +259,7 @@ reglines:
         mov [cr36],al
         cmp byte [ours],0
         je .found
-        KEY 's3.trio64.strapped.cr68'
+        KEY 'info.s3.trio64.strapped.cr68'
         jmp .cr68
 .found: KEY 'info.s3.trio64.found.cr68'
 .cr68:  mov al,0x68

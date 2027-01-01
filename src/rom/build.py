@@ -51,8 +51,8 @@ only this script's reader needs:
   --chip or --speed as well as --board is an error.
 - a clock a vendor BIOS chose (bios= not ours) is observed, never copied into a build (AGENTS.md, the PROFILER
   exception): board_args asks for build.mclk or --mclk.
-- a key of one chip family is named for it, <maker>.<family>.<name>; the names of older profile formats are read as the
-  present ones (PROFILE_OLD).
+- a key of one chip family is named for it, <maker>.<family>.<name>. The names of older profile formats are
+  not read (owner, 1 January 2027): each gets the warning for an unknown key.
 - with build.s3.trio64.mclk_skip=allow (the ECS VI-940's bench image, owner, 17 December 2026) POST still leaves SR15
   bit 7 = 0, which the data book asks to be set with SRA bit 7 when linear addressing is used (T64-MEM-4).
 - the DRAM timing keys reach NASM through dram_defines; s3-trio64/post/chip.inc (post_linear) and post_streams write the
@@ -90,7 +90,7 @@ IMAGE_SIZE = 32 * 1024
 # that changes src/rom (build.py --bump, make rom-bump; src/rom/CLAUDE.md). The sign-on shows
 # "Version <VERSION>" and "Build reinVGA-<VERSION>-<short SHA of the last src/rom commit>", both
 # padded (ABC_FIELD, VERSION_FIELD); VALIDATE (VROMID) and VGALOG read the second.
-VERSION = "1.0.40"
+VERSION = "1.0.41"
 # the sign-on's version field, padded with trailing spaces to this many characters, so the banner
 # is as long, and POST makes as many INT 10h calls, whatever the version, the SHA and the "+"
 # (project choice: a NUL would end the string early and change the count again)
@@ -475,7 +475,7 @@ def ras_line(cr68: int | None, short_low: bool, short_precharge: bool, mhz: floa
     (AGENTS.md, the PROFILER exception)."""
     if cr68 is None:
         return ("build.py: RAS times changed, from the profile, but not known: run PROFILER with our ROM in the card"
-                " (bios=ours) for its s3.trio64.strapped.cr68, or give build.s3.trio64.hardcode_cr68")
+                " (bios=ours) for its info.s3.trio64.strapped.cr68, or give build.s3.trio64.hardcode_cr68")
     half = 0.5 if short_precharge else 0.0
     low = (2.5 if short_low else 3.5 if cr68 & 4 else 4.5) + half
     high = (2.5 if cr68 & 8 else 3.5) - half
@@ -641,19 +641,13 @@ class Board(NamedTuple):
     fifo_m: dict[int, int]  # build.s3.trio64.fifo_m.<mode>h=M: the display FIFO M by VESA mode, else MODE-137's
     pci: tuple[bool, bool]  # build.s3.trio64.pci.burst and .disconnect=0|1, else pci_defaults
     ras: tuple[bool, bool]  # build.s3.trio64v.ras.short_low, build.s3.trio64.ras.short_precharge: MM81EC bit 15, CR58 bit 7 (ras_keys)
-    cr68: int | None        # s3.trio64.strapped.cr68 with bios=ours, the strapping: for the RAS times build.py prints, never written
+    cr68: int | None        # info.s3.trio64.strapped.cr68 with bios=ours, the strapping: for the RAS times build.py prints alone
     edo_cycles: int         # build.s3.trio64v.hardcode_edo_cycles=1|2, 0 as strapped (edo_key)
 
 
-# the keys of an older profile and their format 4 names, by its format line: format 2 (or 1, or no format
-# line) had no chip family prefix, format 3 had s3.trio64.cr68 whatever BIOS ran
-PROFILE_V2 = {"cr68": "s3.trio64.strapped.cr68", "build.mclk_skip": "build.s3.trio64.mclk_skip"}
-PROFILE_OLD = {"1": PROFILE_V2, "2": PROFILE_V2, "3": {"s3.trio64.cr68": "s3.trio64.strapped.cr68"}}
-
-
 # the keys of a format 4 profile: PROFILER's lines, source= of bench/boards, and the build inputs; also every
-# build.s3.trio64.fifo_m.<mode>h (fifo_m_keys checks the mode) and info.*, which no build reads
-PROFILE_KEYS = {"profiler", "format", "bios", "date", "card_name", "dram", "chip", "s3.trio64.strapped.cr68", "mem.kb",
+# build.s3.trio64.fifo_m.<mode>h (fifo_m_keys checks the mode) and info.*, which no build takes into the ROM
+PROFILE_KEYS = {"profiler", "format", "bios", "date", "card_name", "dram", "chip", "mem.kb",
                 "mem.type", "mclk.khz", "rom.ours", "source", "end", "build.mclk", "build.overclock", "build.rom.kb",
                 "build.s3.trio64.mclk_skip", "build.s3.trio64.hardcode_cr68", "build.s3.trio64.sra7",
                 "build.s3.trio64.pci.burst", "build.s3.trio64.pci.disconnect",
@@ -669,7 +663,7 @@ def warn_unknown_keys(path: str, values: dict[str, str]) -> None:
 
 def board(path: str) -> Board:
     """The build inputs of the board profile at path (PROFILER's key=value lines; an unknown key is
-    skipped with a warning; an older profile's keys by their format 4 names, PROFILE_OLD)."""
+    skipped with a warning)."""
     values: dict[str, str] = {}
     with open(path) as f:
         for line in f:
@@ -678,8 +672,6 @@ def board(path: str) -> Board:
                 values[key] = value
     if values.get("end") != "1":
         die("%s: no end=1 line, the profile is cut short" % path)
-    old = PROFILE_OLD.get(values.get("format", "2"), {})
-    values = {old.get(k, k): v for k, v in values.items()}
     warn_unknown_keys(path, values)
     chip = re.sub(r"\D.*", "", values.get("chip", ""))      # 764P, 764X: 764
     if chip not in chips.codes():
@@ -701,7 +693,7 @@ def board(path: str) -> Board:
     pci = pci_keys(path, chip, values)
     ras = ras_keys(path, chip, values)
     edo = edo_key(path, chip, values)
-    strap = values.get("s3.trio64.strapped.cr68", "") if values.get("bios") == "ours" else ""    # else its BIOS may have written it
+    strap = values.get("info.s3.trio64.strapped.cr68", "") if values.get("bios") == "ours" else ""    # else its BIOS may have written it
     cr68 = int(strap, 16) if re.fullmatch(r"[0-9A-Fa-f]{2}", strap) else None
     reserved_keys(path, values)
     if "build.mclk" in values:

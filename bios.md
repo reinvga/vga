@@ -155,8 +155,8 @@ Trio64V+ alone; the others are for both chips unless the table says so.
 | `build.monitor.lcd` | `0`, `1` | `1` | | Modes tuned for LCD monitors. Always on for now: `0` changes nothing, and the build says so |
 | `build.vbe2_instead_of_font14` | `0`, `1` | `0` (a Trio64V2 image will have `1`) | | Reserved, for VBE 2.0 in the space of the 8x14 font: `1` changes nothing yet, and the build says so |
 
-- **Of PROFILER's lines the build uses** `format`, `chip`, `bios`, `end` and, only with `bios=ours`, `mclk.khz` and
-  `s3.trio64.strapped.cr68` (for the RAS times it prints, never for the ROM). A clock the card's own BIOS chose is not copied.
+- **Of PROFILER's lines the build uses** `chip`, `bios`, `end` and, only with `bios=ours`, `mclk.khz` and
+  `info.s3.trio64.strapped.cr68` (for the RAS times it prints, never for the ROM). A clock the card's own BIOS chose is not copied.
 - **Write the whole name.** A name the build does not know is ignored with a warning (`unknown key pci.burst, ignored`).
 - **A wrong value stops the build.** Only `build.overclock` and `build.s3.trio64.mclk_skip` are not checked: anything but the
   value in the table counts as off.

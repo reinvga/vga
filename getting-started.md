@@ -225,8 +225,8 @@ and the build prints an info line to remind you.
 reset) and watch that part. **If the `RAS` or `CAS` numbers change from one power-on to the next, the straps
 float: hardcode the value, as below.** You can also run PROFILER after each power-on into a new file
 (CONTRIBUTING.md, "Optional: profile it after several power-ons"): the straps float if the last digit of
-CR68 differs between the files. The key is `s3.trio64.strapped.cr68` with our ROM and
-`info.s3.trio64.found.cr68` with another BIOS; older profiles have `s3.trio64.cr68` or `cr68`. In use, floating
+CR68 differs between the files. The key is `info.s3.trio64.strapped.cr68` with our ROM and
+`info.s3.trio64.found.cr68` with another BIOS. In use, floating
 straps look like random memory errors or picture faults that come and go between boots.
 
 Numbers that stay the same do not prove the straps right: missing straps can read the same every time. And
