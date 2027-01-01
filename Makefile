@@ -84,10 +84,10 @@ NOTICE = build/COPYLEFT.TXT build/FONTS.TXT
 # commit elsewhere leaves the image as it was (issue #34); build/sha.txt changes when it does, so a
 # new src/rom commit or a change in src/rom builds the ROM again
 SHA := $(shell git log -1 --format=%H -- src/rom 2>/dev/null | cut -c1-8)$(shell git diff --quiet HEAD -- src/rom 2>/dev/null || echo +)
-# the same for the tools (version.inc: VERSION-GITSHA on their first line), "+" when src/tools has
-# changes not committed; build/toolsha.txt builds them again when it changes. VERSION=x overrides
+# the same for the tools (version.inc: VERSION-GITSHA on their first line), "+" when src/tools or
+# src/probes has changes not committed; build/toolsha.txt builds them again when it changes. VERSION=x overrides
 # the base version of version.inc
-TOOLSHA := $(shell git rev-parse --short=8 HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- src/tools 2>/dev/null || echo +)
+TOOLSHA := $(shell git rev-parse --short=8 HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- src/tools src/probes 2>/dev/null || echo +)
 TOOLDEFS = $(if $(TOOLSHA),-DGITSHA="'$(TOOLSHA)'") $(if $(VERSION),-DVERSION="'$(VERSION)'")
 
 all: tools build/TOOLS.ZIP vbios $(NOTICE)
@@ -194,8 +194,7 @@ build/ZIP.EXE: src/tools/ZIP.EXE | build
 # gates of gates.sh, or it is not kept. It is built in $(WRENCH_DIR) and copied next to the tools, as
 # build/WRENCH.EXE, by make tools. Not in TOOLS: make check and make coverage build $(TOOLS) alone and
 # need no toolchain. Its version is the tools' (version.inc) with the same SHA.
-# WRENCHR.EXE is the same source with -DWRENCH_REPEAT: the GDI steps where the Trio64V+ locked up, repeated.
-#   make wrench           build/WRENCH.EXE and build/WRENCHR.EXE alone
+#   make wrench           build/WRENCH.EXE alone
 #   make wrench-toolchain only the toolchain
 WRENCH_SRC = src/tools/wrench
 WRENCH_TC ?= cache/mingw-lite-16.2.0-r1
@@ -219,21 +218,30 @@ $(WRENCH_DIR):
 $(WRENCH_DIR)/wrench-rc.o: $(WRENCH_SRC)/wrench.rc $(WRENCH_SRC)/wrench.ico | $(WRENCH_GCC) $(WRENCH_DIR)
 	"$(WRENCH_CROSS)windres" -I $(WRENCH_SRC) -O coff -o $@ $<
 
-$(WRENCHR): WRENCH_DEFS = -DWRENCH_REPEAT
+# WRENCH and the probe built on it (make probes, below); WRENCH_C: the program's C file
+$(WRENCH): WRENCH_C = $(WRENCH_SRC)/bench.c
+$(WRENCHR): WRENCH_C = src/probes/wrenchr/wrenchr.c
+$(WRENCHR): src/probes/wrenchr/wrenchr.c
 $(WRENCH) $(WRENCHR): $(WRENCH_SRC)/bench.c $(WRENCH_DIR)/wrench-rc.o $(WRENCH_SRC)/gates.sh $(wildcard $(WRENCH_SRC)/exports/*.txt) build/toolsha.txt | $(WRENCH_GCC) $(WRENCH_DIR)
-	"$(WRENCH_CROSS)gcc" $(WRENCH_CFLAGS) $(WRENCH_DEFS) -o $@.part $< $(WRENCH_DIR)/wrench-rc.o $(WRENCH_LDLIBS)
+	"$(WRENCH_CROSS)gcc" $(WRENCH_CFLAGS) -o $@.part $(WRENCH_C) $(WRENCH_DIR)/wrench-rc.o $(WRENCH_LDLIBS)
 	bash $(WRENCH_SRC)/gates.sh "$(WRENCH_CROSS)objdump" $@.part $(WRENCH_SRC)/exports
 	mv $@.part $@
 
 build/WRENCH.EXE build/WRENCHR.EXE: build/%: $(WRENCH_DIR)/% | build
 	cp $< $@
 
-wrench: build/WRENCH.EXE build/WRENCHR.EXE
+wrench: build/WRENCH.EXE
 
-tools: $(TOOLS) build/WRENCH.EXE build/WRENCHR.EXE
+# The probes (src/probes/): programs for one open question on one card, not tools for general use (owner,
+# 1 January 2027). Built only by make probes, into build/: not by make or make tools, not in TOOLS.ZIP,
+# not in CI.
+# WRENCHR.EXE, WRENCH's GDI steps where the Trio64V+ locked up, repeated (src/probes/wrenchr/README.md)
+probes: build/WRENCHR.EXE
+
+tools: $(TOOLS) build/WRENCH.EXE
 
 # the tools in one flat archive, to copy to the DOS machine
-build/TOOLS.ZIP: $(TOOLS) build/WRENCH.EXE build/WRENCHR.EXE
+build/TOOLS.ZIP: $(TOOLS) build/WRENCH.EXE
 	rm -f $@
 	zip -j -q $@ $^
 
@@ -390,4 +398,4 @@ clean:
 
 FORCE:
 
-.PHONY: wrench wrench-toolchain bench-roms profile-rom coverage all tools nasm-check clean FORCE fonts return-export return-export-test typecheck layers rom-bump rom-compare vbios vbios-test check
+.PHONY: wrench wrench-toolchain probes bench-roms profile-rom coverage all tools nasm-check clean FORCE fonts return-export return-export-test typecheck layers rom-bump rom-compare vbios vbios-test check

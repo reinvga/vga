@@ -49,7 +49,7 @@ Actions cache, keyed on toolchain.sh.
 | Job | Needs | Does | Publishes |
 | --- | --- | --- | --- |
 | typecheck | | `make typecheck`: mypy and the function length check ([python-conventions.md](python-conventions.md)) | |
-| tools | | `make build/TOOLS.ZIP`, the DOS tools, WRENCH.EXE and WRENCHR.EXE (with their CPU and import gates) | `tools-<version>-<shortsha>.zip` |
+| tools | | `make build/TOOLS.ZIP`, the DOS tools and WRENCH.EXE (with its CPU and import gates); not the probes (`src/probes/`, `make probes`) | `tools-<version>-<shortsha>.zip` |
 | rom | | ROM version check, `make vbios` | `rom-<version>-<shortsha>.zip` |
 | emu-suite (vga), (vbe), (tools 1/2), (tools 2/2) | tools, rom | the emulator suite on the two zips above, one job per domain, tools in two parts | `emu-suite-<tag>`: vga, vbe, tools-1, tools-2 (output and logs) |
 

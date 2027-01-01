@@ -24,9 +24,8 @@
  *   /L [n] loop: repeat one short sequence of calls, arm n or all nine, to
  *          find which calls a lock-up needs; not with /D, /V, /B ("Loop" below)
  *   /R n   rounds of each /L arm, 1..10000 (default 300)
- * WRENCHR.EXE is the same source built with -DWRENCH_REPEAT: it repeats the
- * GDI steps where the Trio64V+ locked up (see "WRENCHR" below).
- *   WRENCHR.EXE [/R 1..10000] [/T] [/P 1..10] [/S]
+ * The probe WRENCHR.EXE (src/probes/wrenchr/wrenchr.c) includes this file with
+ * WRENCH_REPEAT defined: it repeats the GDI steps where the Trio64V+ locked up.
  * No switches runs both groups. Without /B, BASE.TXT is loaded when present
  * and scores are geometric means of speed / baseline * 100. Without a
  * baseline the log says that raw median frames/s are reported. Copy a
@@ -169,17 +168,6 @@
  * The arms leave out what GG5 has besides: the fill of the window before the
  * text and the SetPixel after it. WRENCHR repeats GG5 itself.
  *
- * WRENCHR (the build with WRENCH_REPEAT): the lock-ups on the Trio64V+ cards
- * (issues #532 and #627) all came at 16 bpp, in the text steps of the function
- * check or in GG5. WRENCHR runs those steps with the step before and the step
- * after, by the functions of the full run, /R rounds in a row (default 200):
- *   640x480x16: mode set; Rectangle, Ellipse, TextOut, ExtTextOut, StretchBlt
- *   800x600x16: mode set; the same five; GG3 and GG5, /P passes each
- * and the next round's mode set comes after GG5, as in the full run. A line
- * "REPEAT round n of m" starts each round, so the log of a run that locked
- * says how many rounds were clean. No fifteen-minute budget, no score, no
- * BASE.TXT; /D, /V and /B are refused. ERRORS counts per step and round.
- *
  * Every log line is committed with FlushFileBuffers. The header retains the
  * Windows, msvcrt.dll and ddraw.dll versions, generic option-ROM size,
  * checksum, CRC-32 and printable sign-on runs, display devices, driver
@@ -210,14 +198,17 @@
 #define WIN_H 480
 #define SP_PROGRESS_HOLD_MS 750
 
-/* The repeat build, WRENCHR.EXE (see "WRENCHR" above). A constant and not
- * #ifdef blocks, so both builds compile all of the code. */
+/* The repeat build, the probe WRENCHR.EXE, whose own steps (sp_run_repeat) are in
+ * src/probes/wrenchr/wrenchr.c. A constant and not #ifdef blocks, so both builds
+ * compile all of this file. */
 #ifdef WRENCH_REPEAT
 #define SP_REPEAT_BUILD 1
 #define WRENCH_NAME "WRENCHR"
+static void sp_run_repeat(void);
 #else
 #define SP_REPEAT_BUILD 0
 #define WRENCH_NAME "WRENCH"
+#define sp_run_repeat() ((void)0)
 #endif
 /* project choice: 300 clean rounds put a lock's rate below 1 % per round with
  * 95 % confidence (3 / 300); on the Hercules 3 of the 32 readbacks after text
@@ -6168,65 +6159,6 @@ static void sp_run_all(void)
 	    sp_budget_elapsed() / 1000.0, g_sp_visual_ms / 1000.0);
 	out("Unstable readbacks (two reads of one screen differed, not counted in ERRORS): %d\n",
 		g_sp_unstable);
-}
-
-/* ------------------------------------------------------------ WRENCHR */
-
-/* The text steps of the function check, with the shapes before and the
- * StretchBlt after them. */
-static void sp_repeat_text(const SPMode *m)
-{
-	SPGdi g;
-	char name[64], mtext[32];
-	sp_mode_text(m, mtext, sizeof mtext);
-	snprintf(name, sizeof name, "GDI function check %s", mtext);
-	progress(name);
-	out("\nGDI function check %s, shapes, text and StretchBlt only\n", mtext);
-	if (sp_gdi_begin(&g, m)) {
-		sp_gdi_shapes_text(&g);
-		sp_gdi_stretchblt(&g, m);
-	}
-	sp_gdi_end(&g);
-}
-
-/* GG5 with GG3 before it, as in sp_gdi_workloads. At 16 bpp GG4 is a SKIP
- * there, so what follows GG5 is the next mode set, as here. */
-static void sp_repeat_gg5(const SPMode *m)
-{
-	SPGdi g;
-	out("\nGDI game workloads %dx%dx%d, GG3 and GG5 only (median of %d)\n",
-	    m->w, m->h, m->bpp, g_sp_passes);
-	if (sp_gdi_begin(&g, m)) {
-		SP_REPEAT(sp_gg3(&g, m, -1, 0));
-		SP_REPEAT(sp_gg5(&g, m, -1, 0));
-	}
-	sp_gdi_end(&g);
-}
-
-static void sp_run_repeat(void)
-{
-	static const SPMode small = {640, 480, 16, 0, 0}, large = {800, 600, 16, 0, 0};
-	memset(&g_sp_desktop, 0, sizeof g_sp_desktop);
-	g_sp_desktop.dmSize = sizeof g_sp_desktop;
-	g_sp_have_desktop = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &g_sp_desktop);
-	if (!g_sp_have_desktop)
-		out("  WARNING: current desktop mode could not be saved\n");
-	while (g_rounds_done < g_rounds) {
-		out("\nREPEAT round %d of %d, %.1f s into the run, ERRORS so far %d\n",
-		    g_rounds_done + 1, g_rounds, (now_ms() - g_sp_start) / 1000.0, g_errors);
-		if (!sp_gdi_set_mode(&small))
-			break;
-		sp_repeat_text(&small);
-		if (!sp_gdi_set_mode(&large))
-			break;
-		sp_repeat_text(&large);
-		sp_repeat_gg5(&large);
-		g_rounds_done++;
-	}
-	sp_restore_desktop();
-	out("\nRun time: %.1f s\n", (now_ms() - g_sp_start) / 1000.0);
-	out("Unstable readbacks (two reads of one screen differed, not counted in ERRORS): %d\n",
-	    g_sp_unstable);
 }
 
 /* --------------------------------------------------------------- /L loop */
