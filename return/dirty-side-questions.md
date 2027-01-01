@@ -1667,3 +1667,30 @@ reading CR2F = 54h; it does not give CR3A. Open question 8 of spec A covers CR3A
 
 **Wanted:** the values of CR3A and CR66 for each board, mode and desktop asked for, and a rule for CR3A bit 7 in the packed and
 direct colour modes, or the statement that the boards' own BIOSes leave the bursts on.
+
+## Q-2027-01-01-2
+
+**Milestone:** later
+
+**Rules:** POST-14, POST-36z, POST-39, POST-47, MEM-1, VP-MEM-1, VP-MEM-3
+
+**Question:** May POST set 2-cycle EDO (CR36 bits 3-2 = 10b) on a Trio64V+ whose board straps 1-cycle EDO (00b), and leave fast
+page (11b) and the reserved 01b as strapped?
+1. What does a program read in CR36 on the two project Trio64V+ boards with their own BIOSes, after POST, after 4F02h 101h
+   and 111h, and on the Windows 98 SE desktop?
+2. Does any Trio64V+ BIOS write CR36 bits 3-2?
+3. Should the same hold for the Trio64V2 (1-cycle EDO up to 60 MHz)?
+
+**Observed:** with the clean ROM, in plain DOS, PCI read bursts on and disconnects off, a test that writes all memory, draws
+with the engine and reads it back:
+- STB Powergraph 64 (CR2F 41h, 1 MB, 50.51 MHz): with 00b the machine stops for good at the first read of one pattern (dwords FFFFFFFFh
+  and 00000000h in turn) through the linear window, every time. With 10b, 280 passes clean.
+- Hercules Terminator 64 (CR2F 54h): at 51.01 MHz two stops in about 183 passes with 00b and 2 MB, none in 100 with 00b and 1 MB, none in 1270
+  with 10b. At 45 MHz, with 10b, none in 200 passes, then, after the card had been taken out and its two added
+  memory chips moved, four stops in five runs, about 136 passes: one with 2 MB, three with those chips out (1 MB).
+  500 passes at 45 MHz without the linear window did not stop.
+
+**Tried:** V+ 7.4: CPU accesses through the linear window are not supported with 1-cycle EDO, 2-cycle EDO is used for them
+automatically. V+ section 1: 50 MHz for 1-cycle EDO, 60 MHz for EDO. V+ CR36 and CR39: the bits can be written with CR39 = A5h.
+
+**Wanted:** the values asked for, and POST-47 (with POST-14, POST-36z and POST-39) amended for the Trio64V+, or the reason not to.

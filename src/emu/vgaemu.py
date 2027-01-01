@@ -73,8 +73,8 @@ statement about the model, not about a card)
     the fixture's strapping, Machine.vram; the type on the Trio64UV+ is its data
     book's reset default). CR36 bits 7-5, the size code, read back as last written
     (POST writes the size it found, POST-15), so a wrong size shows in the sign-on and 4F00h as on a
-    card (issue #330), and so do bits 3-2, the memory type, which a board build of the ROM may
-    write (build.s3.trio64v.hardcode_edo_cycles); bits 4, 1 and 0 stay the straps.
+    card (issue #330), and so do bits 3-2, the memory type, which the Trio64V+ image
+    writes (2-cycle EDO, or build.s3.trio64v.hardcode_edo_cycles); bits 4, 1 and 0 stay the straps.
   - A port the model does not decode reads FFh (FFFFh for a word), and so do the mono or colour CRTC
     ports that the MISC I/O select bit leaves undecoded; writes to them are dropped.
   - 3C2h reads the constant 10h: no display is modelled on the SENSE line (the clean ROM performs

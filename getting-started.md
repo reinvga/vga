@@ -141,7 +141,7 @@ that worked.
 | The `RAS` or `CAS` numbers in the sign-on change between power-ons, or memory errors come and go | `build.s3.trio64.hardcode_cr68=0000` ("Workaround for a rare hardware issue", below) |
 | Streaks in video playback | a higher `build.mclk`, if your memory takes it ("Find the highest memory clock", below); on a Trio64, a lower `build.s3.trio64.fifo_m.<mode>h` |
 | Single wrong pixels, or trails behind windows, with a clock above 55 MHz | `build.s3.trio64.sra7=off` ("The 2-MCLK writes", below); if that does not help, a lower `build.mclk` |
-| The machine locks up under Windows | a lower `build.mclk`; on a Trio64V+ whose sign-on says `1-cycle EDO`, `build.s3.trio64v.hardcode_edo_cycles=2`, a little slower (["1-cycle or 2-cycle EDO"](bios.md#1-cycle-or-2-cycle-edo)); last `build.s3.trio64.pci.burst=0`, and then check with `S3TESTS /V /S /G vesafn` that the card loses no writes to its memory ("The PCI bus" in [bios.md](bios.md)) |
+| The machine locks up under Windows | on a Trio64V+ whose sign-on says `1-cycle EDO`, a ROM of version 1.0.43 or later, which sets 2-cycle EDO (["1-cycle or 2-cycle EDO"](bios.md#1-cycle-or-2-cycle-edo)); then a lower `build.mclk`; last `build.s3.trio64.pci.burst=0`, and then check with `S3TESTS /V /S /G vesafn` that the card loses no writes to its memory ("The PCI bus" in [bios.md](bios.md)) |
 
 **The memory clock.** A higher clock gives the display more memory bandwidth, but your memory has to take it: its data
 sheet and `S3MCLK /T` on the card ("Find the highest memory clock", below) tell you how far it goes. 50.51 MHz, the clock
@@ -258,7 +258,7 @@ as the board sets them. Leave it out on a card that works and whose timing holds
 straps are the board maker's choice. With the timing hardcoded, the sign-on and PROFILER show the value you
 hardcoded, not the straps.
 
-**Example: the STB Powergraph 64** (Trio64V+, 1 MB 1-cycle EDO). Its straps hold, and with 1 MB it
+**Example: the STB Powergraph 64** (Trio64V+, 1 MB EDO). Its straps hold, and with 1 MB it
 stays near the default clock (`build.mclk=51.01` in its profile, [bios.md](bios.md), "Bench boards"), so the profile alone is enough:
 
 ```
@@ -266,7 +266,7 @@ make profile-rom PROFILE=bench/boards/stb.prf
 ```
 
 This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ image at 51.01 MHz with no CR68 write; the
-sign-on shows `1MB 1-cycle EDO at 51.0MHz`.
+sign-on shows `1MB EDO at 51.0MHz`: 2-cycle EDO, which the ROM sets on every Trio64V+ with EDO memory.
 
 **Example: the ECS VI-941B** (Trio64, 2 MB fast page). Its CR68 timing straps float (they read Dh,
 4h, 2h or 0h from boot to boot), so its profile has `build.s3.trio64.hardcode_cr68=0000`. Its

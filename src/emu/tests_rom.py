@@ -70,8 +70,8 @@ Tests
   rom.image.edo_build
       a --board profile's build.s3.trio64v.hardcode_edo_cycles=1|2: POST sets CR36 bits 3-2 = 00b or 10b on a Trio64V+
       strapped for either EDO type, with CR39 = A5h, and the sign-on names the type; a fast page or reserved
-      strap, and a Trio64, keep theirs; no mode set writes CR36; build.py prints the page cycle in ns; no key leaves
-      the strap; another value, and the key for the Trio64 image, are refused. Needs NASM and build/fonts (make
+      strap, and a Trio64, keep theirs; no mode set writes CR36; build.py prints the page cycle in ns; no key is
+      2-cycle EDO; another value, and the key for the Trio64 image, are refused. Needs NASM and build/fonts (make
       fonts): without them a SKIP
   rom.image.reserved_keys_build
       a --board profile's keys without an effect yet, build.monitor.lcd=0|1 (default 1) and
@@ -199,7 +199,7 @@ Tests
       86c765_*.vbi on the Trio64V+ model (CR2F 40h, 41h, 54h; CR6F bit 0 = 0 and 1, never
       read by POST, #267): 3C3h = 01h after the unlock (POST-46), CR65 bits 4-3 and CR66
       bit 3 cleared, bit 3 before bit 7 (POST-50 d, e), the sign-on names the chip and
-      1-cycle EDO (POST-44, POST-47); on a Trio64 model CR65 bit 2 kept, and the 3C3h write
+      2-cycle EDO, "EDO" (POST-44, POST-47); on a Trio64 model CR65 bit 2 kept, and the 3C3h write
       only from an image whose profile has HAS_3C3_WAKE (86c765_*.vbi, suite group 765_on_764)
   rom.post.no_sound
       POST makes no sound: no 61h write with the speaker data bit set
@@ -221,7 +221,7 @@ from dmt113 import DMT
 from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.x86_const import UC_X86_REG_AX
 from vgaemu import CHIPS, Machine, chip_ids
-from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TestFn, VBE12_MODES, check, rom_has,
+from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TestFn, VBE12_MODES, check, edo_after_post, rom_has,
                      fifo_cr54, fifo_m_table, need_nasm)
 
 
@@ -819,8 +819,8 @@ def _edo_post(rom: bytes, what: str, strap: int, want: int) -> None:
 def t_edo_build(c: Ctx) -> str:
     """A --board profile's build.s3.trio64v.hardcode_edo_cycles=1|2 (owner, 1 January 2027; a departure from POST-47): POST sets
     1-cycle or 2-cycle EDO, CR36 bits 3-2 = 00b or 10b (VP-MEM-3), on a Trio64V+ strapped for EDO; a fast page (11b) or
-    reserved (01b) strap and a Trio64 keep theirs, as every strap does without the key (POST-47). build.py prints the
-    page cycle, and with 1-cycle EDO how far the clock is above the chip's 50 MHz (MEM-1). Refused: another value, and
+    reserved (01b) strap and a Trio64 keep theirs (POST-47). Without the key it is as with 2, and build.py prints nothing
+    of it; with the key it prints the page cycle, and with 1-cycle EDO how far the clock is above the chip's 50 MHz (MEM-1). Refused: another value, and
     the key for the Trio64 image."""
     nasm = need_nasm()
     fonts = os.path.join(c.build, 'fonts')
@@ -847,13 +847,13 @@ def t_edo_build(c: Ctx) -> str:
                     rom = f.read()
                 for strap in EDO_SHOWN:
                     Machine.chip, Machine.cr2f = 'vplus', None
-                    _edo_post(rom, line or 'no key', strap, strap if edo is None or strap & 0x04 else edo)
+                    _edo_post(rom, line or 'no key', strap, strap if strap & 0x04 else 0x08 if edo is None else edo)
                     Machine.chip = 'trio64'
                     _edo_post(rom, (line or 'no key') + ' on a Trio64', strap, strap)
                     posts += 2
     finally:
         Machine.chip, Machine.cr2f = saved
-    return '%d POSTs: CR36 bits 3-2 as the key asks on an EDO card, else as strapped; 6 lines refused' % posts
+    return '%d POSTs: CR36 bits 3-2 as the key asks on an EDO card, 10b without it; other cards as strapped; 6 lines refused' % posts
 
 
 def t_reserved_keys_build(c: Ctx) -> str:
@@ -1211,8 +1211,8 @@ def t_memsize(c: RomCtx) -> None:
     100b, 000b) and the sign-on shows it; on 1 MB the 2 MB pages wrap; SRA bit 6 is set only on
     fast page while 4 MB is tried, and stays 1 only with 4 MB, also when a warm boot left SRA = C0h.
     An image whose profile has HAS_4MB_EDO (86c765_*.vbi) tries 4 MB with EDO too (POST-48), on any
-    model; with HAS_EDO1 on the Trio64V+ model (always 1-cycle EDO there) the sign-on names the type
-    "1-cycle EDO" (POST-47). A warm boot that left
+    model; with HAS_EDO1 on the Trio64V+ model (always strapped for 1-cycle EDO there) POST sets 2-cycle
+    EDO and the sign-on names the type "EDO" (edo_after_post, POST-47). A warm boot that left
     memory-mapped I/O on (CR53 bit 4 or 4AE8h bit 5) gives the same size on 1, 2 and 4 MB: POST
     turns it off before the memory test (POST-40, issue #330)."""
     # (MB, fast page, CR36 bits 7-5): the 4 MB candidate is tried on fast page memory only, with SRA
@@ -1221,7 +1221,7 @@ def t_memsize(c: RomCtx) -> None:
     # when a warm boot left it set (SRA = C0h before POST: the dirty side's finding of 28 November
     # 2026, issue #189). The Trio64V+ tries 4 MB with EDO as well (POST-48, VP-MEM-4)
     edo4 = rom_has('HAS_4MB_EDO')                   # the image tries 4 MB with EDO too (its profile, POST-48)
-    edo1 = rom_has('HAS_EDO1') and Machine.chip == 'vplus'   # and the model's CR36 reads 00b, 1-cycle EDO
+    edo1 = rom_has('HAS_EDO1') and Machine.chip == 'vplus'   # the model is strapped for 1-cycle EDO, 00b
     for mb, fpm, code in ((1, False, 0x6), (2, False, 0x4), (2, True, 0x4), (4, True, 0x0)):
         m = _memsize_post(c, mb, fpm, _warm_sra)
         card = '%d MB %s card' % (mb, 'fast page' if fpm else 'EDO')
@@ -1233,7 +1233,7 @@ def t_memsize(c: RomCtx) -> None:
         set6 = any(w[0] == 'SR' and w[1] == 0x0A and w[2] & 0x40 for w in m.wlog or [])
         check(set6 == (fpm or edo4), '%s: SRA bit 6 %s during POST' % (card, 'set' if set6 else 'never set'))
         if edo1:
-            check(b'MB 1-cycle EDO ' in m.tty, '%s: sign-on %r, expected 1-cycle EDO (POST-47)' % (card, bytes(m.tty)))
+            check(b'MB EDO at ' in m.tty, '%s: sign-on %r, expected EDO (2-cycle, POST-47)' % (card, bytes(m.tty)))
     # memory-mapped I/O left on: A0000h-A7FFFh is the engine's (T32/64 13.3.1), so a memory test
     # through it finds no size and keeps the 1 MB code (A-5b); the model's CR36 bits 7-5 read back
     # as written, so a wrong code shows in the sign-on as on a card
@@ -1421,7 +1421,7 @@ def t_post_state(c: RomCtx) -> None:
     and MISC with clock select 11b: after POST each row holds its value (POST-36b to y), the chip is
     locked (POST-8), CR58 bits 7, 4, 3 = 0 (POST-13; bit 7 a must of POST-18), 4AE8h = 0000h
     (POST-31); MISC bit 3 = 0 at every SR10, SR11 and SR15 write of the MCLK load (POST-26); CR36
-    bits 4-0 written only as read, and no write to CR37, CR68 or CR6D and above (POST-36z, CONV-11;
+    bits 4-0 written only as read, or with 2-cycle EDO set on a Trio64V+ (edo_after_post), and no write to CR37, CR68 or CR6D and above (POST-36z, CONV-11;
     POST-18 as changed by decision CR68-BOARD forbids CR37 and CR68 bits 7-4, and allows bits 3-0 as a
     per-board build input, which the chip images never write); INT 42h = the system BIOS's
     INT 10h handler before POST and INT 6Dh = the INT 10h entry (TAB-30)."""
@@ -1461,7 +1461,10 @@ def t_post_state(c: RomCtx) -> None:
             late.append('SR%02X with MISC %02Xh' % (idx, misc))
     check(not late, 'the MCLK load with MISC bit 3 = 1, the programmable pixel clock (POST-26): ' + ', '.join(late))
     wrong = sorted({'CR%02X' % w[1] for w in m.wlog if w[0] == 'CR' and (w[1] in (0x37, 0x68) or w[1] >= 0x6D
-                    or w[1] == 0x36 and w[2] & 0x1F != strap)})
+                    or w[1] == 0x36 and w[2] & 0x1F not in (strap, edo_after_post(strap)))})
+    got = m.r['crtc'].get(0x36, 0) & 0x1F
+    check(got == edo_after_post(strap), 'CR36 bits 4-0 = %02Xh after POST, strapped %02Xh, expected %02Xh (POST-47)'
+          % (got, strap, edo_after_post(strap)))
     check(not wrong, 'POST wrote %s (POST-36z, POST-14, POST-18, CONV-11)' % ', '.join(wrong))
     v42, v6d, v10 = m.mem(0x42 * 4, 4), m.mem(0x6D * 4, 4), m.mem(0x10 * 4, 4)
     check(v42 == bios10, 'INT 42h = %04X:%04X, expected the system BIOS\'s INT 10h F000:F065 (TAB-30)'
@@ -1822,7 +1825,7 @@ def t_vplus(c: RomCtx) -> None:
     so the Trio64-compatible mode takes the same rows. 3C3h = 01h is written after the unlock even
     though the chip answered the 46E8h wake-up (POST-46); CR65 bits 4-3 cleared from 18h
     (POST-50d); CR66 bit 3 cleared from 88h while bit 7 is still 1, bit 7 after (POST-50e, REG-2);
-    the sign-on names the chip, the memory size and 1-cycle EDO (POST-44, POST-47). On the Trio64 model
+    the sign-on names the chip, the memory size and EDO, 2-cycle (POST-44, POST-47; edo_after_post). On the Trio64 model
     (86C764-P): CR65 bit 2 kept (its setup port select, from 1Ch to 04h), the CR66 order the same.
     The 3C3h write is the image's, on any model: 01h from an image whose profile has HAS_3C3_WAKE
     (86c765_*.vbi), none from the others (86c764_*.vbi); the chip and the CR65 values are the model's."""
@@ -1855,7 +1858,7 @@ def t_vplus(c: RomCtx) -> None:
                 # the size the model has (--vram), which POST finds (rom.post.memsize, POST-48)
                 want = 'S3 86C765 Video BIOS. Version '
                 check(want.encode() in m.tty, '%s: sign-on %r, expected %r' % (what, bytes(m.tty), want))
-                want = '\r\nTrio64V+ rev %02X, %dMB 1-cycle EDO at ' % (chip_ids()[2], Machine.vram)
+                want = '\r\nTrio64V+ rev %02X, %dMB EDO at ' % (chip_ids()[2], Machine.vram)
                 check(want.encode() in m.tty, '%s: sign-on %r, expected %r' % (what, bytes(m.tty), want))
     finally:
         Machine.cr2f = saved

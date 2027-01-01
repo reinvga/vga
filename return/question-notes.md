@@ -823,3 +823,10 @@ CR66 of that board's own BIOS (VP-REG-2) but nothing on CR3A bit 7 of any board.
 **Plan while open:** the bursts become a build input of a board profile (PR #633), on by default and off for the
 Hercules on trial. If its own BIOS has them off, that supports keeping them off there; if it has them on, the cause is
 more likely something our ROM sets differently.
+
+### Q-2027-01-01-2: 2-cycle EDO on a Trio64V+ strapped for 1-cycle (open, 1 January 2027)
+
+The owner made 2-cycle EDO the default of the Trio64V+ image (ROM 1.0.43, PR #650) after the STB's repeatable lock-up. It is proven on
+the STB in DOS only; the Hercules did not lock up with it at 51.01 MHz and did four times at 45 MHz ([bios.md](../bios.md), "1-cycle or 2-cycle EDO").
+
+**Plan while open:** the default stays; `build.s3.trio64v.hardcode_edo_cycles=1` in a profile gives 1-cycle EDO.

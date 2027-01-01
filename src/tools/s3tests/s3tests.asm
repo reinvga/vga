@@ -5965,7 +5965,7 @@ s_na    db 'n/a$'
 s_mclk  db 'S3   MCLK SR10 SR11 kHz/chip max ......... $'
 s_khz   db ' kHz$'
 s_mbrd  db ' board max 70000$'
-s_edo   db 'S3   CR36 memory type (strapping) ........ $'
+s_edo   db 'S3   CR36 memory type .................... $'
 memnames dw s_m00,s_m01,s_m10,s_m11      ; CR36 bits 3-2: Trio64V+ and Trio64V2 (01b SGRAM on the V2/GX)
 memn64  dw s_mrs,s_mrs,s_medo,s_m11      ; Trio32/Trio64
 memnvg  dw s_m00,s_mrs,s_m10,s_mrs       ; ViRGE
