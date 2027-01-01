@@ -127,6 +127,23 @@ How we use profiles made with a card's own BIOS is set out in [AGENTS.md](AGENTS
 facts about the board from them, never anything of the vendor BIOS itself. This keeps our ROM a
 clean-room work ([cleanroom-process.md](cleanroom-process.md)).
 
+## Send us a WRENCH log (with our ROM)
+
+WRENCH and WRENCHR test our ROM under Windows 98 SE, through the display driver ([tools.md](tools.md),
+"WRENCH"). If you run our ROM on your card, their logs are welcome, above all when a test fails, the
+picture is wrong or the PC locks up. After a lock-up, the log still holds every step that finished.
+
+- **With our ROM only.** Both programs check this and refuse to run with any other ROM. The log's
+  `Video ROM` lines must show `Build reinVGA-`. Don't send a log made with the card's own BIOS, for
+  example from an old version without this check: it is data we may not use ([AGENTS.md](AGENTS.md)).
+- **Look through it before you post it.** Issues are public. The log holds its own file path, the
+  Windows version, details of the display driver, and the PCI IDs of the display cards Windows knows,
+  also of cards you have taken out.
+
+The log's first lines name the file it was written to. Open an
+[issue](https://github.com/reinvga/vga/issues/new), attach that file, and say what you saw on the screen,
+which motherboard you have, and whether the PC locked up.
+
 ## Contributing code
 
 Code and documentation come as a pull request against main. The ROM is a clean-room work
