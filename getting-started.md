@@ -123,6 +123,9 @@ you need", above) and the profile:
    The ROM is `build/profile/rom/mycard_64kb.vbi`, or `mycard_32kb.vbi` for a 32 KB chip. Burn it as any other image
    ([docs/flashing.md](docs/flashing.md)); the sign-on shows the memory clock and the DRAM timing.
 
+These are the command line options. Most are also keys you can write in the profile, where there are more
+("Every profile key", below):
+
 | Option | Meaning |
 | --- | --- |
 | `PROFILE=` | the PROFILER profile (required) |
@@ -152,6 +155,117 @@ build.s3.trio64.sra7=off
 
 and build again (`SRA7=off` on the command line does the same for one build). If the glitches stay,
 the bit is not the cause: turn it back on and lower the memory clock instead.
+
+### Every profile key
+
+A profile is a plain text file with one `key=value` on each line. PROFILER writes the lines about your card. You add the
+`build.` lines, which say how you want your ROM, with any text editor, anywhere before the last line, `end=1`. For
+example:
+
+```
+profiler=1.4.1
+format=4
+bios=ours
+card_name=My card
+dram=V53C16258H50
+chip=765
+s3.trio64.strapped.cr68=FF
+mem.kb=2048
+mem.type=edo1
+mclk.khz=50515
+rom.ours=1
+build.mclk=51.01
+build.s3.trio64.hardcode_cr68=0000
+end=1
+```
+
+Most cards need no `build.` line at all when the profile was made with our ROM, and only `build.mclk` when it was made with
+the card's own BIOS. Add others only for a reason:
+
+| What you see | Try |
+| --- | --- |
+| The `RAS` or `CAS` numbers in the sign-on change between power-ons, or memory errors come and go | `build.s3.trio64.hardcode_cr68=0000` ("Workaround for a rare hardware issue", below) |
+| A first ROM for a card nobody has tested | `build.s3.trio64.hardcode_cr68=0000` and `build.mclk=50.51` |
+| Streaks in video playback | a higher `build.mclk`, if your memory takes it; on a Trio64, a lower `build.s3.trio64.fifo_m.<mode>h` ("Streaks in one mode", below) |
+| Single wrong pixels, or trails behind windows, with a clock above 55 MHz | `build.s3.trio64.sra7=off`; if that does not help, a lower `build.mclk` |
+| The machine locks up under Windows | a lower `build.mclk`; then `build.s3.trio64.pci.burst=0` ("PCI bus settings", below) |
+
+**The keys you can add.** "Command line" is the `make profile-rom` option for the same setting; it wins over the profile.
+
+| Key | Values | Without the line | Cards | What it does |
+| --- | --- | --- | --- | --- |
+| `build.mclk` | MHz, 50 to 60, but not 55 to 57; up to 70 with `build.overclock=1` | `mclk.khz`, if `bios=ours`; else the build stops and asks for it | all | The memory clock. The nearest clock the chip can make is used. Command line: `MCLK=` |
+| `build.overclock` | `1` | off | all | Allows a clock above 60 MHz, beyond the data book, at your own risk. Command line: `OVERCLOCK=1` |
+| `build.rom.kb` | `32`, `64` | `64` | all | The size of the ROM file. Only for `make bench-roms`: `make profile-rom` always builds both sizes |
+| `build.s3.trio64.hardcode_cr68` | four binary digits, such as `0000` | off: the card's straps set it | all | The memory timing, as the data book describes it in CR68. `0000` is the slowest and the safe value ("Workaround for a rare hardware issue", below). Command line: `HARDCODE_CR68=` |
+| `build.s3.trio64.sra7` | `on`, `off` | `on` | all | The CPU writes to video memory in 2 memory clocks instead of 3 ("The 2-MCLK writes", above). Command line: `SRA7=` |
+| `build.s3.trio64.pci.burst` | `0`, `1` | `1`, on | all | PCI read bursts ("PCI bus settings", below). `0` turns `pci.disconnect` on |
+| `build.s3.trio64.pci.disconnect` | `0`, `1` | `1` on the Trio64V+, `0` on the Trio64 | all | PCI disconnects ("PCI bus settings", below) |
+| `build.s3.trio64.fifo_m.<mode>h` | `0` to `31` | worked out from the memory clock | Trio64 | How long the CPU and the graphics engine may use the memory before the picture gets it, in one VESA mode ("Streaks in one mode", below) |
+| `build.s3.trio64v.ras.short_low` | `0`, `1` | `0`, off | Trio64V+ | Shorter RAS low time ("Shorter memory timing", below) |
+| `build.s3.trio64.ras.short_precharge` | `0`, `1` | `0`, off | all | Shorter RAS precharge, longer RAS low time ("Shorter memory timing", below) |
+| `build.s3.trio64.mclk_skip` | `allow` | off | all | Allows a clock from 55 to 57 MHz. For our own test bench: the chip needs settings there that our ROM does not use. Take a clock just below 55 instead |
+| `build.monitor.lcd` | `0`, `1` | `1`, on | all | Modes tuned for LCD monitors. `0` changes nothing yet ("LCD monitors", below) |
+| `build.vbe2_instead_of_font14` | `0`, `1` | `0` | all | Reserved: changes nothing yet |
+
+"All" means the Trio64 and the Trio64V+. A name with `s3.trio64.` is for both of them unless the table says otherwise;
+`s3.trio64v.` is for the Trio64V+ only.
+
+**The lines PROFILER writes.** Leave them as they are. The build reads only these:
+
+| Key | What the build does with it |
+| --- | --- |
+| `format` | tells it which names an older profile uses. Older profiles still build |
+| `chip` | picks the Trio64 or the Trio64V+ ROM |
+| `bios` | `ours`: made with our ROM in the card. Only then are the next two used |
+| `mclk.khz` | the memory clock, when there is no `build.mclk`. A clock the card's own BIOS chose is never copied |
+| `s3.trio64.strapped.cr68` | the memory timing your card is wired for. Only for the times the build prints when you use a `ras.` key; it never changes the ROM |
+| `end` | must be `1`: it shows that the file is complete |
+
+The others are for people: the card's name, its memory chips and size, and every line that starts with `info.`.
+[tools.md](tools.md), "PROFILER", explains each.
+
+**Good to know**
+
+- **Write the whole name.** The build ignores a name it does not know and prints a warning such as
+  `unknown key build.pci.burst, ignored`. Read what the build prints.
+- **A wrong value stops the build** with a message that names the line. Two keys are not checked like that:
+  `build.overclock` works only as `1` and `build.s3.trio64.mclk_skip` only as `allow`; anything else counts as off.
+- **If a key is there twice, the last line counts.** Only a `fifo_m` line for the same mode, written once as `10Fh` and once as
+  `10fh`, stops the build.
+- **A line that starts with `#` is a comment.** Put it in front of a line to turn that line off.
+- **Change one thing at a time,** and keep the ROM that worked.
+
+**Please send us your profile,** also when our ROM works well on your card. Fill in the card's name and the part number
+on its memory chips, and tell us which `build.` lines you needed: that helps the next owner of the same card. How to
+send it is in [CONTRIBUTING.md](CONTRIBUTING.md), "Send it to us".
+
+### Streaks in one mode
+
+This is for the Trio64 only. The picture and the drawing share the card's memory. Before the picture gets its turn, the
+CPU and the graphics engine may use the memory for a while, and the number M says how long. Too high, and the picture
+streaks when much is drawn; lower, and drawing is slower. The ROM works out M for each mode from the memory clock. If one
+mode still streaks, for example in video playback, give that mode a lower number:
+
+```
+build.s3.trio64.fifo_m.114h=3
+```
+
+`114h` is the VESA mode, always with the `h`, and `3` is M, from 0 to 31. Write one line for each mode:
+
+| Size | 256 colours | 32K colours | 64K colours | 16M colours |
+| --- | --- | --- | --- | --- |
+| 320x200 | | `10Dh` | `10Eh` | `10Fh` |
+| 640x400 | `100h` | | | |
+| 640x480 | `101h` | `110h` | `111h` | `112h` |
+| 800x600 | `103h` | `113h` | `114h` | `115h` |
+| 1024x768 | `105h` | `116h` | `117h` | |
+| 1280x1024 | `107h` | | | |
+
+Windows 98 uses these modes too, so the number also holds for the desktop. To see the M you have now, run WRENCH at that
+size and colour depth and find `CR54` in its `CHIP: memory:` line: it is a hex number, and M is that number divided by
+8, without the fraction (`CR54 30` is 48, so M is 6). Go down by one or two at a time. M fits one memory clock: choose it again when you change
+`build.mclk`. On a Trio64V+ the build refuses the key, because that chip has one M for all modes.
 
 ### PCI bus settings
 

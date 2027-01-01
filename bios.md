@@ -118,7 +118,9 @@ the tPC of its data sheet (T32/64 7.4).
 make profile-rom PROFILE=<file> [MCLK=<MHz>] [OVERCLOCK=1] [HARDCODE_CR68=<bits>] [SRA7=on|off]
 ```
 
-builds `build/profile/rom/<file>_64kb.vbi` and `_32kb.vbi`. The profile gives the chip. An option on
+builds `build/profile/rom/<file>_64kb.vbi` and `_32kb.vbi`. [getting-started.md](getting-started.md), "Every profile
+key", is the list of all keys for the user who builds a ROM; a new key goes into it (`rom.image.profile_keys_doc` checks
+that). This section has the registers and the decisions behind them. The profile gives the chip. An option on
 the command line wins over the same key in the profile:
 
 | Option | Profile key | Meaning |
