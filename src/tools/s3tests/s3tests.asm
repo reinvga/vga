@@ -160,7 +160,7 @@ tool_done:
         jmp restore_locks
 
 ; tool_opt: /O CR31+04 (toolbox.inc tk_main passes every letter it does not know): a register
-; override after every VESA and S3 mode set (ovparse, ovi10). /M n, n with W, C or B right after it: the rounds and the arm of VRAM under load (msparse,
+; override after every VESA and S3 mode set (ovparse, ovi10). /M n: the rounds and the parts of VRAM under load (msparse,
 ; vramload.inc). Other letters are ignored.
 tool_opt:
         cmp al,'O'
