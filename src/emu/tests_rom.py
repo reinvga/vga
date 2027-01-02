@@ -67,6 +67,11 @@ Tests
       00003000h; another value, and 1 for the Trio64 image, are refused. And .short_precharge=0|1 (both images): with
       1 CR58 bit 7 = 1 from POST on, before MM81EC is written, kept by the mode sets, 0 without. Needs NASM and build/fonts (make
       fonts): without them a SKIP
+  rom.image.ras_m60_build
+      the Trio64V+ image above 57 MHz: POST clears CR68 bit 3 and sets CR58 bit 7 before it loads the MCLK, the
+      sign-on shows RAS 3.0+4.0, or 3.0+5.0 on a card strapped for the longer low time, and build.py prints the times; the
+      image at 54.89 MHz, the Trio64's at 59.96 and a profile with short_precharge= or hardcode_cr68= do not get it.
+      Needs NASM and build/fonts (make fonts): without them a SKIP
   rom.image.edo_build
       a --board profile's build.s3.trio64v.hardcode_edo_cycles=1|2: POST sets CR36 bits 3-2 = 00b or 10b on a Trio64V+
       strapped for either EDO type, with CR39 = A5h, and the sign-on names the type; a fast page or reserved
@@ -222,7 +227,7 @@ from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.x86_const import UC_X86_REG_AX
 from vgaemu import CHIPS, Machine, chip_ids
 from testkit import (Ctx, FIFO_M, FIFO_M_VPLUS, IMAGE, REPO, Recorder, RomCtx, RomTest, SCREEN_OFF_US, Skip, TestFn, VBE12_MODES, check, edo_after_post, rom_has,
-                     fifo_cr54, fifo_m_table, need_nasm)
+                     fifo_cr54, fifo_m_table, need_nasm, ras_m60)
 
 
 def pcir(rom: bytes) -> int:
@@ -695,9 +700,9 @@ def t_pci_build(c: Ctx) -> str:
 RAS_LOW, RAS_PRE = 'build.s3.trio64v.ras.short_low=', 'build.s3.trio64.ras.short_precharge='
 
 
-def _ras_post(rom: bytes, what: str, cr68: int, mm81ec: int | None, shown: str, cr58: int = 0) -> None:
+def _ras_post(rom: bytes, what: str, cr68: int, mm81ec: int | None, shown: str, cr58: int = 0, left: int | None = None) -> None:
     """POST on CR68 = cr68: one write of MM81EC = mm81ec through the window (none with None), none by a mode set
-    after it, CR68 as strapped, CR58 bit 7 = cr58 in every write of POST and the mode sets, whatever a warm boot
+    after it, CR68 as strapped or = left, written before the MCLK is loaded (SR10), CR58 bit 7 = cr58 in every write of POST and the mode sets, whatever a warm boot
     found, and the sign-on's RAS times as shown."""
     m = Recorder(rom)
     m.r['crtc'][0x68] = cr68
@@ -723,7 +728,12 @@ def _ras_post(rom: bytes, what: str, cr68: int, mm81ec: int | None, shown: str, 
     if mm81ec is not None:
         check(('CR', 0x53, 0x10) in wrote and ('CR', 0x58) in [w[:2] for w in wrote[:wrote.index(('CR', 0x53, 0x10))]],
               '%s: CR58 not written before MM81EC: %s' % (what, wrote))
-    check(m.r['crtc'][0x68] == cr68, '%s: CR68 = %02Xh, strapped %02Xh (POST-18)' % (what, m.r['crtc'][0x68], cr68))
+    want = cr68 if left is None else left
+    check(m.r['crtc'][0x68] == want, '%s: CR68 = %02Xh, strapped %02Xh, expected %02Xh (POST-18)'
+          % (what, m.r['crtc'][0x68], cr68, want))
+    regs = [w[:2] for w in m.wlog]
+    check(regs.count(('CR', 0x68)) == (left is not None), '%s: %d writes of CR68' % (what, regs.count(('CR', 0x68))))
+    check(left is None or regs.index(('CR', 0x68)) < regs.index(('SR', 0x10)), '%s: CR68 written after SR10' % what)
 
 
 def t_ras_build(c: Ctx) -> str:
@@ -782,6 +792,48 @@ def t_ras_build(c: Ctx) -> str:
     finally:
         Machine.chip, Machine.cr2f = saved
     return 'MM81EC 0000B000h with short_low=1, 00003000h without; CR58 bit 7 = short_precharge; the sign-on follows; 6 lines refused'
+
+
+def t_ras_m60_build(c: Ctx) -> str:
+    """The Trio64V+ image above 57 MHz, _m60 (owner, 2 January 2027; a departure from POST-18): POST sets a RAS timing for
+    EDO memory of 60 ns or faster, CR58 bit 7 = 1 and CR68 bit 3 = 0, before it loads the MCLK: 3.0 MCLKs of precharge
+    and the strapped low time and 0.5; CR68 bit 2 and 1-0 stay, so no strap is made faster. None of it in the image
+    at 54.89 MHz, in the Trio64's at 59.96, or with a profile's short_precharge= or hardcode_cr68=, which alone hold then."""
+    nasm = need_nasm()
+    fonts = os.path.join(c.build, 'fonts')
+    if not os.path.isdir(fonts):
+        raise Skip('%s not found (make fonts)' % fonts)
+    build = [sys.executable, os.path.join(REPO, 'src', 'rom', 'build.py'), '--nasm', nasm, '--fonts', fonts,
+             '--sha', '00000000']
+
+    def image(tmp: str, chip: str, lines: str, timed: bool) -> bytes:
+        r = _cr68_build(tmp, build, chip, lines)
+        check(r.returncode == 0, r.stderr.decode(errors='replace').strip())
+        line = b'RAS precharge 3.0 MCLKs = 50.0 ns, RAS low 4.0 = 66.7 ns'
+        check((line in r.stdout) == timed, '%s, %r: build.py prints %r' % (chip, lines, r.stdout))
+        with open(os.path.join(tmp, 'card.vbi'), 'rb') as f:
+            return f.read()
+
+    saved = Machine.chip, Machine.cr2f
+    m60 = 'build.mclk=59.96\n'
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            Machine.chip, Machine.cr2f = 'vplus', None
+            timed = image(tmp, '765', m60, True)
+            for cr68, shown, left in ((0xFF, '3.0+4.0', 0xF7), (0xFC, '3.0+4.0', 0xF4), (0xF8, '3.0+5.0', 0xF0),
+                                      (0xF7, '3.0+4.0', 0xF7), (0x80, '3.0+5.0', 0x80)):
+                _ras_post(timed, 'the V+ image at 59.96 MHz', cr68, 0x3000, shown, 0x80, left)
+            _ras_post(image(tmp, '765', m60 + RAS_LOW + '1', True), 'short_low=1 at 59.96 MHz', 0xFF, 0xB000, '3.0+3.0', 0x80, 0xF7)
+            _ras_post(image(tmp, '765', 'build.mclk=54.9', False), 'the V+ image at 54.89 MHz', 0xFF, 0x3000, '2.5+3.5')
+            _ras_post(image(tmp, '765', m60 + RAS_PRE + '0', False), 'short_precharge=0 at 59.96 MHz', 0xFF, 0x3000, '2.5+3.5')
+            _ras_post(image(tmp, '765', m60 + RAS_PRE + '1', False), 'short_precharge=1 at 59.96 MHz', 0xFF, 0x3000, '2.0+4.0', 0x80)
+            _ras_post(image(tmp, '765', m60 + 'build.s3.trio64.hardcode_cr68=1111', False), 'hardcode_cr68=1111 at 59.96 MHz',
+                      0xF0, 0x3000, '2.5+3.5', 0, 0xFF)
+            Machine.chip = 'trio64'
+            _ras_post(image(tmp, '764P', m60, False), 'the Trio64 image at 59.96 MHz', 0xFF, None, '2.5+3.5')
+    finally:
+        Machine.chip, Machine.cr2f = saved
+    return 'RAS 3.0+4.0 or 3.0+5.0 at 59.96 MHz on the Trio64V+ image, CR68 bit 3 the only one cleared; 5 builds without it'
 
 
 EDO_KEY = 'build.s3.trio64v.hardcode_edo_cycles='
@@ -1124,15 +1176,18 @@ def t_signon(c: RomCtx) -> None:
 def signon_timing(cr68: int) -> str:
     """The DRAM timing the sign-on shows for CR68 (signon_timing, s3-trio64/post/signon.inc; T32/64
     table 5-2 and CR68): RAS precharge (bit 3: 3.5 or 2.5 MCLKs) + RAS low time (bit 2: 4.5 or 3.5
-    MCLKs), and the CAS/OE stretch (bits 1-0: 6.5, 5, 3.5, 0 ns)."""
-    return 'RAS %s+%s CAS +%sns' % ('2.5' if cr68 & 8 else '3.5', '3.5' if cr68 & 4 else '4.5',
-                                    ('6.5', '5', '3.5', '0')[cr68 & 3])
+    MCLKs), and the CAS/OE stretch (bits 1-0: 6.5, 5, 3.5, 0 ns). The Trio64V+ _m60 image has a precharge of 3.0 and the
+    low time 0.5 longer (ras_m60; MEM-2)."""
+    ras = '2.5' if cr68 & 8 else '3.5', '3.5' if cr68 & 4 else '4.5'
+    if ras_m60():
+        ras = '3.0', '4.0' if cr68 & 4 else '5.0'
+    return 'RAS %s+%s CAS +%sns' % (*ras, ('6.5', '5', '3.5', '0')[cr68 & 3])
 
 
 def t_signon_timing(c: RomCtx) -> None:
     """The sign-on's chip line ends with the DRAM timing of the strapping, CR68 bits 3-0, for each
     of the 16 values, whatever CR68 bits 7-4 (the floating straps of the ECS VI-941B); POST does
-    not write CR68 (POST-18)."""
+    not write CR68 (POST-18), but for bit 3 = 0 in the Trio64V+ _m60 image (ras_m60)."""
     for cr68 in range(0x80, 0x90):
         for high in (0x00, 0x70):           # bits 6-4 (monitor ID) float on the boards and are ignored
             m = Recorder(c.rom)
@@ -1142,7 +1197,7 @@ def t_signon_timing(c: RomCtx) -> None:
             want = ', ' + signon_timing(cr68)
             check(len(lines) == 4 and lines[1].endswith(want), 'CR68 = %02Xh: chip line %r, expected it to'
                   ' end with %r' % (cr68 | high, lines[1:2], want))
-            check(m.r['crtc'][0x68] == cr68 | high, 'CR68 = %02Xh after POST, was %02Xh before (POST-18)'
+            check(m.r['crtc'][0x68] == (cr68 | high) & (0xF7 if ras_m60() else 0xFF), 'CR68 = %02Xh after POST, was %02Xh before (POST-18)'
                   % (m.r['crtc'][0x68], cr68 | high))
     c.note('16 timings x 2, e.g. %r' % signon_timing(0x80))
 
@@ -1423,7 +1478,7 @@ def t_post_state(c: RomCtx) -> None:
     (POST-31); MISC bit 3 = 0 at every SR10, SR11 and SR15 write of the MCLK load (POST-26); CR36
     bits 4-0 written only as read, or with 2-cycle EDO set on a Trio64V+ (edo_after_post), and no write to CR37, CR68 or CR6D and above (POST-36z, CONV-11;
     POST-18 as changed by decision CR68-BOARD forbids CR37 and CR68 bits 7-4, and allows bits 3-0 as a
-    per-board build input, which the chip images never write); INT 42h = the system BIOS's
+    per-board build input, which the chip images never write, but for the Trio64V+ _m60 one, ras_m60); INT 42h = the system BIOS's
     INT 10h handler before POST and INT 6Dh = the INT 10h entry (TAB-30)."""
     m = Recorder(c.rom)
     m.r['seq'].update(DIRTY_SR)
@@ -1438,6 +1493,8 @@ def t_post_state(c: RomCtx) -> None:
     m.post()
     bad = []
     for reg, i, mask, want, rule in POST_STATE:
+        if (reg, i) == ('CR', 0x58) and ras_m60():
+            want = 0x80                          # the _m60 image's RAS timing (MEM-2)
         got = (m.r['seq'] if reg == 'SR' else m.r['crtc']).get(i, 0)
         if got & mask != want:
             bad.append('%s%02X = %02Xh (bits %02Xh should be %02Xh, %s)' % (reg, i, got, mask, want, rule))
@@ -1460,7 +1517,7 @@ def t_post_state(c: RomCtx) -> None:
         if (port == 0x3C4 and size == 2 or port == 0x3C5) and idx in (0x10, 0x11, 0x15) and misc & 0x08:
             late.append('SR%02X with MISC %02Xh' % (idx, misc))
     check(not late, 'the MCLK load with MISC bit 3 = 1, the programmable pixel clock (POST-26): ' + ', '.join(late))
-    wrong = sorted({'CR%02X' % w[1] for w in m.wlog if w[0] == 'CR' and (w[1] in (0x37, 0x68) or w[1] >= 0x6D
+    wrong = sorted({'CR%02X' % w[1] for w in m.wlog if w[0] == 'CR' and (w[1] in ((0x37,) if ras_m60() else (0x37, 0x68)) or w[1] >= 0x6D
                     or w[1] == 0x36 and w[2] & 0x1F not in (strap, edo_after_post(strap)))})
     got = m.r['crtc'].get(0x36, 0) & 0x1F
     check(got == edo_after_post(strap), 'CR36 bits 4-0 = %02Xh after POST, strapped %02Xh, expected %02Xh (POST-47)'
@@ -2019,6 +2076,7 @@ TESTS: list[tuple[str, TestFn, str]] = [
     ('rom.image.fifo_m_build', t_fifo_m_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.pci_build', t_pci_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.ras_build', t_ras_build, 'rom s3 emu cleanroom clean'),
+    ('rom.image.ras_m60_build', t_ras_m60_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.edo_build', t_edo_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.reserved_keys_build', t_reserved_keys_build, 'rom s3 emu cleanroom clean'),
     ('rom.image.profile_keys_doc', t_profile_keys_doc, 'rom s3 emu cleanroom clean'),

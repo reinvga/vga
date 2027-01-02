@@ -294,7 +294,7 @@ The /V line `D:EFL` gives CR68, the DRAM timing, as found, not as the strapping.
 only while the BIOS writes none of it. POST-18 (decision CR68-BOARD) lets POST write bits 3-0 as a
 per-board build input, and 4 of the 17 Trio64 BIOSes the dirty side ran write one fixed value
 whatever the strapping (spec A POST-18's black-box observation). Our chip images write none of CR68
-(#420); a board build with `--hardcode-cr68` does (the ECS VI-941B's, #435, #505). CR58 bit 7 and CR6B are BIOS-programmed, not straps (spec A open question 22, decision
+(#420), except bit 3 = 0 in the Trio64V+ image above 57 MHz (`_m60`; [bios.md](bios.md), "Memory clock"); a board build with `--hardcode-cr68` does (the ECS VI-941B's, #435, #505). CR58 bit 7 and CR6B are BIOS-programmed, not straps (spec A open question 22, decision
 STRAP-OBS): S3TESTS only compares them with their values at the start of the run.
 In the emulator (`tool.s3tests.engine_fill`) the values mean nothing: the model has no memory timing
 (every fill takes its bytes / 128 PIT counts).
@@ -917,7 +917,7 @@ read the names of older formats (up to PROFILER 1.4.1): it warns about each and 
 | `info.pci.rev` | PCI revision (configuration byte 08h); always `00` on the Trio64 |
 | `info.pci.subsystem_id` | PCI subsystem vendor and subsystem ID (configuration register 2Ch), as `5333:8901`, as read: `0000:0000` on the Trio64 and the Trio64V+, which do not have it; empty when it cannot be read. On newer chips it names the board's maker and model; on the Trio64V2 the card's BIOS fills it in |
 | `info.s3.trio64.cr2d`, `info.s3.trio64.cr2e`, `info.s3.trio64.cr2f` | the chip's ID registers: the device ID in two bytes, then the chip's revision. |
-| `info.s3.trio64.strapped.cr68` | with our ROM (`bios=ours`): CR68, the card's strapping as read at power-on (issue #436); bits 3-0 are the DRAM timing. Our ROM writes none of it, except one built with `hardcode_cr68`: then bits 3-0 are that value, not the strapping |
+| `info.s3.trio64.strapped.cr68` | with our ROM (`bios=ours`): CR68, the card's strapping as read at power-on (issue #436); bits 3-0 are the DRAM timing. Our ROM writes none of it, with two exceptions: one built with `hardcode_cr68`, where bits 3-0 are that value, and the Trio64V+ image above 57 MHz (`_m60`), where bit 3 is always 0 |
 | `info.s3.trio64.found.cr68` | in its place with any other BIOS: CR68 as found. It is the strapping or what that BIOS wrote; a reading cannot tell them apart |
 | `mem.kb` | video memory by VBE 4F00h, in KB; `none` when 4F00h fails |
 | `mem.type` | CR36 bits 3-2 by chip: `fpm` (fast page), `edo` (Trio32/64), `edo1` (1-cycle EDO), `edo2` (2-cycle EDO), `sgram`, `reserved`. The strap, except that our ROM sets 2-cycle EDO on a Trio64V+ from version 1.0.43 (1-cycle if built with `build.s3.trio64v.hardcode_edo_cycles=1`) |

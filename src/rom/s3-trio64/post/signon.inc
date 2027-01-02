@@ -175,7 +175,7 @@ signon_mclk:
 ; answer to Q-2026-12-17-2) lets POST write bits 3-0 as a per-board build input on a board whose
 ; strapping pins float or give a timing its memory does not meet: a build with --hardcode-cr68 BITS
 ; does it (BOARD_CR68, post_linear; the ECS VI-941B's bench image, 0000), so the line shows the
-; board's timing whichever set it; the chip images never write CR68
+; board's timing whichever set it; the chip images never write CR68, but for bit 3 in the Trio64V+ image above 57 MHz
 ; (the strapping stands); on the Trio64V+ also because POST leaves MM81EC bits 15-16 = 0 (VP-MEM-6). A
 ; build with RAS_SHORT_LOW 1 sets bit 15 there (post_streams), and l is 2.5 whatever CR68 bit 2 is;
 ; one with RAS_SHORT_PRECHARGE 1 sets CR58 bit 7 (post_linear), which makes p 0.5 less and l 0.5 more

@@ -28,6 +28,8 @@
 ;                    (POST-49, decision MM81EC-OBS); needs HAS_STREAMS (post_streams)
 ;   RAS_SHORT_PRECHARGE  POST sets CR58 bit 7, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5
 ;                    longer (MEM-2), default 0 (POST-13, POST-18; post_linear)
+;   RAS_LONG_PRECHARGE  POST clears CR68 bit 3, a RAS precharge of 3.5 MCLKs whatever the strap says, default 0
+;                    (POST-18; post_linear). build.py sets it with RAS_SHORT_PRECHARGE in a Trio64V+ image above 57 MHz
 ;   EDO_CYCLES       1 or 2: POST sets 1-cycle or 2-cycle EDO on a Trio64V+, CR36 bits 3-2 = 00b or 10b
 ;                    (VP-MEM-3; post_linear). Default 2 with HAS_EDO1 (owner, 1 January 2027: a departure from
 ;                    POST-47), else 0, the strapped type
@@ -60,6 +62,9 @@ VALUE VGA_CR54
 %endif
 %ifndef RAS_SHORT_PRECHARGE
 %define RAS_SHORT_PRECHARGE 0
+%endif
+%ifndef RAS_LONG_PRECHARGE
+%define RAS_LONG_PRECHARGE 0
 %endif
 %if RAS_SHORT_LOW && HAS_STREAMS == 0
 %error "RAS_SHORT_LOW 1 needs HAS_STREAMS 1 (MM81EC, VP-MEM-6)"

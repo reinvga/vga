@@ -200,7 +200,8 @@ post_pci:
 ; 7-4 (monitor information, memory data bus size, T64-MEM-6) and CR37 keep the strapping, as POST-18
 ; must. It comes before post_mclk and mem_size, so the memory runs the MCLK POST loads with it
 ; (POST-23) and is sized with it; no mode set writes CR68 (MODE-177). Without the define nothing
-; writes CR68. CR58 bit 7 = 1 only in a board build whose profile has build.s3.trio64.ras.short_precharge=1
+; writes CR68, a Trio64V+ image above 57 MHz apart (the end of this comment). CR58 bit 7 = 1 only there and in a board
+; build whose profile has build.s3.trio64.ras.short_precharge=1
 ; (RAS_SHORT_PRECHARGE; owner, 1 January 2027): a departure from POST-13 and POST-18 for a DRAM whose data
 ; sheet allows it, the RAS precharge 0.5 MCLK shorter and the RAS low time 0.5 longer (MEM-2). It is on before
 ; post_streams shortens the low time (RAS_SHORT_LOW), so the low time is never 2.5 MCLKs in a build with both;
@@ -213,7 +214,15 @@ post_pci:
 ; no ROM is built for (bios.md, "1-cycle or 2-cycle EDO"). CR39 = A5h lets POST write the bits (V+ CR36, CR39). Bit 3 alone tells the two
 ; apart, so a fast page strap (11b) and the reserved 01b stay as they are: bit 2 = 1. Not on a Trio64, which reserves 00b
 ; (T64-MEM-5; ext_chip_match). It comes before post_mclk and mem_size, as CR68 does, and no mode set writes
-; CR36 (MODE-177). Clobbers: AX, BL.
+; CR36 (MODE-177).
+; A Trio64V+ image above 57 MHz, the _m60 one, has both halves of a RAS timing for DRAM of 60 ns or faster (RAS_LONG_PRECHARGE and
+; RAS_SHORT_PRECHARGE; owner, 2 January 2027; build.py ras_timing): CR68 bit 3 = 0 and CR58 bit 7 = 1, a precharge of
+; 3.0 MCLKs and a RAS low time 0.5 MCLK longer than strapped. A board strapped 2.5+3.5 would give 58.4 ns of RAS low and
+; a 100.1 ns cycle at 59.96 MHz, and 60 ns parts ask for 60 and up to 110; this gives 66.7 and 116.7. Only bit 3 is
+; cleared, never set, so no board's cycle gets shorter: one strapped for a low time of 4.5 gets 5.0, and one strapped for a
+; precharge of 3.5 gets 3.0 with the 0.5 in the low time (POST-18: within the DRAM's data sheet at the MCLK
+; POST loads; MEM-2). A departure from POST-18 in two ways: no board asked for it, and CR58 bit 7 = 1.
+; Clobbers: AX, BL.
 ; ---------------------------------------------------------------------------
 post_linear:
         jc .cr58
@@ -221,6 +230,9 @@ post_linear:
 .cr58:  MOD_CR 0x58, 0x98, RAS_SHORT_PRECHARGE << 7
 %ifdef BOARD_CR68
         MOD_CR 0x68, 0x0F, BOARD_CR68   ; POST-18, CR68-BOARD: bits 3-0 a board input
+%endif
+%if RAS_LONG_PRECHARGE
+        MOD_CR 0x68, 0x08, 0x00 ; bit 3 = 0: RAS precharge 3.5 MCLKs, 3.0 with CR58 bit 7 (MEM-2)
 %endif
 %if EDO_CYCLES
         call ext_chip_match
