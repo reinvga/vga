@@ -74,10 +74,9 @@ its header describes them.
 | `HAS_PCI_DISC` | `pci.disconnect=1` in a profile sets CR66 bit 7 alone ("A ROM for one card", below) | It sets CR66 bits 7 and 3 |
 
 **The wrong image on a card.** Both chips have the PCI ID 5333:8811, so either image boots on either
-chip. A 764 image on a Trio64V+ works but has no DDC, leaves 1-cycle EDO memory as strapped (with the lock-ups of "1-cycle or 2-cycle EDO", below), shows no type for it and
-sizes a 4 MB EDO card as 2 MB. Flash the 765 image there (#450), unless the board straps the chip to
-Trio64-compatible mode, which needs the 764 image
-([getting-started.md](getting-started.md), "Which ROM image").
+chip. A 764 image on a Trio64V+ works but has no DDC, leaves 1-cycle EDO memory as strapped (which can lock up the
+machine, "1-cycle or 2-cycle EDO", below), shows no type for it and sizes a 4 MB EDO card as 2 MB. Flash the 765 image there
+(#450), unless the board straps the chip to Trio64-compatible mode, which needs the 764 image ([getting-started.md](getting-started.md), "Which ROM image").
 
 ### Image
 
@@ -102,18 +101,17 @@ the tPC of its data sheet (T32/64 7.4).
 | 55 to 57 MHz | Refused: the data book wants SR15 bit 7 set there when linear addressing is used, as the Windows driver does (T64-MEM-4, decision MCLK-SKIP) |
 | Above 60 MHz, up to 70 | An overclock beyond the data book: only with `--overclock` (`OVERCLOCK=1`; POST-22) |
 
-**A Trio64V+ with EDO memory of 60 ns or faster takes `m60`; one with fast page, slower or unknown memory takes `m50`**
-(owner, 2 January 2027). The ROM does not choose: it cannot know the speed grade. How a user finds the type and the
-speed is in [getting-started.md](getting-started.md), "Which ROM image".
+**A Trio64V+ with EDO memory of 60 ns or faster takes `m60`; one with fast page, slower or unknown memory takes `m50`.**
+The ROM does not choose: it cannot know the speed grade. How to find the type and the speed is in
+[getting-started.md](getting-started.md), "Which ROM image".
 
-- **Why EDO takes `m60`:** the bandwidth. A 1 MB card in 1024x768 in 256 colours with a video overlay needs about 99 MB/s
-  (calculated). With 2-cycle EDO its memory gives 101 at 50.51 MHz, 110 at 54.89 and 120 at 59.96. Video playback still
-  streaked at 54.89 MHz, and not at 59.96.
+- **Why EDO takes `m60`:** the bandwidth. A 1 MB card in 1024x768 in 256 colours with a video overlay needs about 99 MB/s.
+  With 2-cycle EDO its memory gives 101 at 50.51 MHz, 110 at 54.89 and 120 at 59.96, and video playback needs the margin
+  of the last one to be free of streaks.
 - **Why fast page does not:** two MCLKs at 59.96 MHz are 33.4 ns. EDO memory of 60 ns asks for a page cycle of about 25 ns,
   fast page memory of 60 ns for up to 40.
-- **`m60` has its own RAS timing on the Trio64V+.** POST clears CR68 bit 3 and sets CR58 bit 7 (POST-18, MEM-2), a departure
-  from POST-18, which has POST leave both as they are on an ordinary card. A card strapped for the fastest timing, as both our
-  Trio64V+ cards are, would be too fast for 60 ns memory:
+- **`m60` has its own RAS timing on the Trio64V+.** POST clears CR68 bit 3 and sets CR58 bit 7 (MEM-2), where the other
+  images keep the card's own timing (POST-18). A card strapped for the fastest timing would be too fast for 60 ns memory:
 
   | At 59.96 MHz | RAS low | Precharge | Cycle |
   | --- | --- | --- | --- |
@@ -122,20 +120,16 @@ speed is in [getting-started.md](getting-started.md), "Which ROM image".
   | `m60`, 3.0+4.0 | 4.0 MCLKs, 66.7 ns | 3.0 MCLKs, 50.0 ns | 116.7 ns |
 
   The precharge is 3.0 MCLKs on every card. The cycle is never shorter than strapped: a card strapped for the longer RAS
-  low time gets 3.0+5.0. A profile build above
-  57 MHz gets the same timing, unless the profile has `hardcode_cr68` or `short_precharge`: then that alone holds.
+  low time gets 3.0+5.0. A profile build above 57 MHz gets the same timing, unless the profile has
+  `hardcode_cr68` or `short_precharge`: then that alone holds.
 - **A limit:** the Windows 98 driver can set MM81EC bit 15 during video playback, which makes RAS low 3.0 MCLKs, 50.0 ns, too
   short for a single write to 60 ns memory. It is no worse than at 50.11 MHz as strapped, 49.9 ns.
-- **Why 1 MB Trio64 cards take `m50`:** at 54.89 MHz the 1 MB ECS VI-940 streaked in
-  video playback (#254, #284, #305).
-- **Why `m50` is 50.51 MHz and not 50.11:** 50.11 MHz is exactly twice the 25.06 MHz pixel clock of
-  the 640-pixel modes, and there the Hercules Terminator 64 often slips a DAC entry in a palette
-  transfer. At 49.72 MHz it is worse; at 50.51 MHz it is rare, but not gone; from
-  51.01 MHz on it was not seen, so the two Trio64V+ bench boards run that ("Bench boards", below). The
-  cause is not proven (decision MCLK-NOT-2X, #571).
-- **CPU writes in 2 MCLKs** (SRA bit 7) are on at every clock (decision SRA7-ALL). They are faster,
-  and on the ECS VI-941B at 59.96 MHz they cured pixel errors under Windows (#463, #467). The DSP-3364P passed
-  an hour of WRSOAK with them at 69.80 MHz.
+- **Why 1 MB Trio64 cards take `m50`:** at 54.89 MHz they can streak in video playback (#254, #284, #305).
+- **Why `m50` is 50.51 MHz and not 50.11:** 50.11 MHz is exactly twice the 25.06 MHz pixel clock of the 640-pixel modes, and
+  there the Hercules Terminator 64 often shows a wrong palette colour. At 50.51 MHz that is rare; a card that still does it
+  takes `build.mclk=51.01` (decision MCLK-NOT-2X, #571).
+- **CPU writes in 2 MCLKs** (SRA bit 7) are on at every clock, because they are faster (decision SRA7-ALL).
+  `build.s3.trio64.sra7=off` turns them off ("Every profile key", below).
 
 ### A ROM for one card
 
@@ -210,19 +204,19 @@ Two keys for a card that locks up or reads wrong on its motherboard. They are fo
   a time (CR3A bit 7 = 1). Reading the screen may get slower; writing to it does not use read bursts.
 - **`pci.disconnect`:** `1` lets the card end a transfer it is not ready for, so that the CPU tries again later, instead of
   holding the bus (CR66 bit 7) and, on the Trio64V+, do so when its Command FIFO is full or busy (bit 3).
-  **It lost writes to video memory on our STB Powergraph 64** (#646), so it is off by default.
+  **It can lose writes to video memory**, as on the STB Powergraph 64 (#646), so it is off by default.
 - **Bursts off need the disconnects on** (T64-PCI-1): `pci.burst=0` turns `pci.disconnect=1` on, whatever the profile has,
   and the build prints an info line about it.
 - **Where they hold:** in the 256-colour and direct colour VESA modes, which Windows 98 sets its desktop through. In every
   other mode and after POST bursts are on and disconnects off.
 - **To check a running card,** see the `CHIP: memory:` line of WRENCH's log. After a change to either key,
-  run `S3TESTS /V /S /G vesafn` too: its "VRAM all banks" line is the test that found the lost writes.
+  run `S3TESTS /V /S /G vesafn` too: its "VRAM all banks" line shows lost writes.
 
 #### 1-cycle or 2-cycle EDO
 
 A Trio64V+ reads and writes EDO memory in one MCLK a page cycle or in two (CR36 bits 3-2; VP-MEM-3). The board straps
-which. **From ROM 1.0.43 POST sets 2-cycle EDO whatever the strap says** (owner, 1 January 2027), a departure from POST-47,
-which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; asked as Q-2027-01-01-2). `build.s3.trio64v.hardcode_edo_cycles` chooses:
+which, but **POST sets 2-cycle EDO whatever the strap says**, a departure from POST-47, which leaves the strap.
+`build.s3.trio64v.hardcode_edo_cycles` chooses:
 
 | Value | CR36 bits 3-2 | The chip's limit (MEM-1) | Page cycle at 51.01 MHz | The sign-on says |
 | --- | --- | --- | --- | --- |
@@ -230,42 +224,13 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
 | `2`, the default | 10b | 60 MHz | 39.2 ns | `EDO` |
 
 - **Why 2-cycle:** the data book says that CPU accesses through the linear window are not supported with 1-cycle EDO, and that
-  the chip uses 2-cycle EDO for them by itself (V+ 7.4; VP-MEM-1). On our cards they still lock up the machine. The same
-  DOS test, PCI read bursts on and disconnects off (1 January 2027):
-
-  | Card | 1-cycle EDO | 2-cycle EDO |
-  | --- | --- | --- |
-  | STB, 1 MB, 50.51 MHz | locked up at the first linear read of one pattern (dwords FFFFFFFFh and 00000000h in turn), every time; the other five patterns clean | 280 passes clean, that pattern too |
-  | STB with the Hercules' two added chips, 2 MB | 610 passes clean at 51.01 MHz (600 of them perhaps at 50.51; the log does not say), that pattern too | 880 passes clean: 240 at 50.51, 240 at 51.01 and 400 at 45 MHz |
-  | Hercules, 51.01 MHz | 2 lock-ups in about 183 passes with 2 MB; none in 100 with 1 MB | none in 1270 passes: 656 with 2 MB, 614 with 1 MB |
-  | Hercules, 45 MHz | not run | none in 200 passes with 2 MB; then, after the card was taken out and its two added memory chips moved, 4 lock-ups in five runs (about 136 passes): one with the two chips swapped, three with both out (1 MB) |
-
-  Under Windows 98, with PCI read bursts on, the Hercules locked up in WRENCHR by round 4 in five runs out of five with 1-cycle EDO at 50.51 and
-  51.01 MHz. At 45 MHz with 1-cycle EDO one run did all 200 rounds clean. With 2-cycle EDO at 51.01 MHz one run, with the PCI disconnects on, did
-  200 rounds without a lock-up, and 12 screen reads in it differed when repeated.
-  So on the STB the lock-up needs the 32-bit memory of 1 MB. The Hercules locked up with 2 MB too, so 2-cycle EDO stays the default for every
-  memory size.
-- **The memory chips:** both cards have V53C16258H50, whose data sheet gives a page cycle of at least 19 ns. 1-cycle EDO is
-  shorter than that at 54.89 MHz (18.2 ns) and at 59.96 MHz (16.7 ns); 2-cycle EDO never is.
-- **It is no full cure for the Hercules, at 45 MHz.** There it locked up with 2-cycle EDO in four runs of five after the card had been taken out and
-  its added chips moved, also with those chips out. In one session, 2-cycle EDO and the CPU alone: 500 passes at 45 MHz without the linear window
-  clean, 500 at 51.01 MHz with it no lock-up, then at 45 MHz with it a lock-up in the first pass. So it needs reads through the linear window and the
-  slower clock; why is not known. No ROM is built below 50 MHz ("Memory clock", above), and a slower clock is no cure for a lock-up.
-- **Under Windows 98** the Hercules with 1 MB ran all 200 rounds of WRENCHR with this default, bursts on and disconnects off (37 minutes, 51.01 MHz, 1 January
-  2027): no error, no lock-up, every repeated screen read the same. With 1-cycle EDO, 1 MB and the disconnects on it had locked up in round 4, and in round 143
-  with the bursts off.
-- **What it does not cure:** wrong reads on the Hercules, right when repeated, so the memory holds the right data. Its two added chips gave none in
-  the STB, so they are the Hercules board's own. There are two kinds:
-  - One byte, read as FFh or with some bits 1 that should be 0: with 2-cycle EDO about two in three passes with 2 MB and one a pass with 1 MB, at
-    51.01 MHz. None was seen at 45 MHz. Longer RAS and CAS times (CR68) did not help.
-  - One to four bytes with bits wrong both ways, some dwords with the value of the one before: 11, only through the
-    linear window and only after the card had been handled, at 45 MHz with 2-cycle EDO and at 51.01 MHz with 1-cycle.
-- **What it costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window. **A 1 MB card loses the most**, as its memory is
-  32 bits wide: on the Hercules with 1 MB, in 800x600 at 16 bits, WRENCH's GG3 took 25.3 ms and not 16.8, and GG5 0.58 ms and not 0.39, both about 50 % longer. With 2 MB on the
-  Hercules the two drawing tests we compared, WRENCH's GG3 and GG5, took about 3 % and 7 % longer than with 1-cycle EDO and PCI read bursts off; on the STB, whose memory is 32 bits wide, a memory test took 16 %
-  longer. Video playback and the modes that need the
-  most bandwidth are the ones to look for streaks in. The tightest case is a 1 MB card in 1024x768 in 256 colours with a
-  video overlay, and it is why EDO cards take the `m60` image ("Memory clock", above).
+  the chip uses 2-cycle EDO for them by itself (V+ 7.4; VP-MEM-1). In practice 1-cycle EDO can still lock up the machine
+  there, in DOS and under Windows.
+- **The memory's speed:** 1-cycle EDO has a page cycle of 18.2 ns at 54.89 MHz and 16.7 ns at 59.96 MHz. That is too short
+  even for 50 ns memory such as the V53C16258H50, which asks for 19 ns. 2-cycle EDO takes twice as long.
+- **What it costs:** the peak memory bandwidth is halved, except for CPU accesses through the linear window. A 1 MB card
+  loses the most, as its memory is 32 bits wide: some drawing takes about 50 % longer there, against a few percent with
+  2 MB. It is also why EDO cards take the `m60` image ("Memory clock", above).
 - **What `1` is for:** the speed, on a card you are ready to see lock up. Check first that the memory's data sheet gives a
   page cycle (tPC, also called tHPC) no longer than the one the build prints. The build also says how far
   the clock is above 50 MHz, and does not refuse it (decision MCLK-RANGE).
@@ -275,7 +240,7 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
 
 #### Shorter RAS times
 
-Two keys for a custom ROM (owner, 1 January 2027), for someone who can read the data sheet of the card's memory. The
+Two keys for a custom ROM, for someone who can read the data sheet of the card's memory. The
 release images and a profile without the keys leave both bits 0 (POST-13, POST-18, POST-49, decision MM81EC-OBS), except
 that the Trio64V+ above 57 MHz sets CR58 bit 7 together with a longer precharge ("Memory clock", above).
 
@@ -284,8 +249,8 @@ that the Trio64V+ above 57 MHz sets CR58 bit 7 together with a longer precharge 
 - **`short_precharge`** has POST set CR58 bit 7: the precharge is 0.5 MCLK shorter and the RAS low time 0.5 MCLK longer, the
   cycle the same (MEM-2). It is no faster alone: it is for a card where `short_low` makes RAS low a little too short.
 
-With both keys and CR68 bits 3-2 = 11b, at 51.01 MHz (the Hercules, whose V53C16258H50 asks for tRAS 50, tRP 30 and tRC
-90 ns):
+An example: both keys and CR68 bits 3-2 = 11b, at 51.01 MHz, with memory that asks for tRAS 50, tRP 30 and tRC 90 ns
+(V53C16258H50):
 
 | Keys | RAS low | Precharge | Cycle |
 | --- | --- | --- | --- |
@@ -297,9 +262,7 @@ With both keys and CR68 bits 3-2 = 11b, at 51.01 MHz (the Hercules, whose V53C16
   build cannot, because it does not know your memory. It knows the times only from `hardcode_cr68` or from a profile made
   with our ROM, so build a first ROM without these keys and run PROFILER with it in the card.
 - **Too short a time gives wrong pixels or a machine that locks up.** Remove the keys, or lower the memory clock.
-- **Times inside the data sheet's limits are no guarantee.** Our Hercules locked up under Windows 98 with both keys, in round
-  26 of WRENCHR, 1 January 2027 (ROM 1.0.39, 51.01 MHz, PCI read bursts off). Without them it locked up too, only later (rounds
-  138 and 143), so they are not needed for it. Our own Hercules build has the keys off.
+- **Times inside the data sheet's limits are no guarantee.** If the machine locks up, remove these keys first.
 - **The sign-on shows the times.** A display driver may write CR58 later: WRENCH's `CHIP: RAS:` line shows them under Windows.
 
 #### The display FIFO M
@@ -330,13 +293,10 @@ Windows 98 sets its desktop through these modes and keeps the M. To see the pres
 (MODE-153), so its build refuses the key. This is a project choice, below MODE-137's M, for a board that streaks at the
 computed one. It is not the M of the memory clock's PLL (SR11).
 
-**Project decision (owner, 31 December 2026):** the ECS VI-940 and VI-941B profiles take their M from
-12.3 MCLKs for a memory cycle, in place of the 9 of MODE-137: M = floor(F x MCLK / (12.3 x P x B)) - 1. 9 is
-the data book's slowest entry cycle; 12.3 is what S3TESTS' column fill measures for a page open on both
-boards, whose DRAM timing is the slow one (CR68 bits 3-0 = 0000). It may include time of the graphics
-engine itself. Both boards streaked in MPEG playback under Windows 98 at MODE-137's M (ROM 1.0.30) and are
-clean in all modes with these values. The other images keep MODE-137's M. The values belong to the
-profile's `build.mclk`: work them out again when you change it.
+The ECS VI-940 and VI-941B profiles have such values, because both boards streak in video playback at MODE-137's M. Theirs
+comes from 12.3 MCLKs for a memory cycle, in place of MODE-137's 9: M = floor(F x MCLK / (12.3 x P x B)) - 1. 9 is the data
+book's slowest entry cycle; 12.3 is what opening a page takes on these boards, whose DRAM timing is the slow one (CR68 bits
+3-0 = 0000).
 
 ### Bench boards
 
@@ -345,12 +305,12 @@ profile's `build.mclk`: work them out again when you change it.
 
 | Board | Chip, memory | MCLK | Why this clock |
 | --- | --- | --- | --- |
-| ECS VI-940 | 86C764-P, 1 MB fast page | 55.48 MHz | Its own BIOS's clock. It is in the refused range; `build.s3.trio64.mclk_skip=allow` permits it for this bench image only, never for a release |
-| ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and gave streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
-| ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock; S3MCLK passed every step up to 74.84 MHz |
-| STB Powergraph 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | As the Hercules, as a precaution: no palette error seen on it. Its profile keeps 1-cycle EDO (`build.s3.trio64v.hardcode_edo_cycles=1`) |
-| Hercules Terminator 64 | 86C765, 1 MB 1-cycle EDO | 51.01 MHz | The palette fault ("Memory clock", above): 17 and 33 bad DACSOAK starts of 600 at 50.51 MHz, none of 600 at 51.01, 51.31 and 52.50 (31 December 2026, #571). Its lock-ups under WRENCH came with 1-cycle EDO; in DOS it also locked up with 2-cycle EDO, at 45 MHz ("1-cycle or 2-cycle EDO", above). PCI read bursts were off in ROM 1.0.34 to 1.0.41, which only made the lock-up rare, and are on again, as bursts off need the disconnects (#646). The shorter RAS times were on in ROM 1.0.37 to 1.0.39 and are off again, after a lock-up ("Shorter RAS times", above) |
-| Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image yet |
+| ECS VI-940 | 86C764-P, 1 MB fast page | 55.48 MHz | Its own BIOS's clock. It is in the refused range; `build.s3.trio64.mclk_skip=allow` permits it for this bench image only |
+| ECS VI-941B | 86C764-P, 2 MB fast page | 51.90 MHz | Its own BIOS's 59.96 MHz overclocks its 70 ns DRAM and streaks in video. Its CR68 straps float, so `hardcode_cr68=0000` |
+| ExpertColor DSP-3364P | 86C764X, 2 MB fast page | 69.80 MHz | Its own BIOS's clock, an overclock |
+| STB Powergraph 64 | 86C765, 2 MB 1-cycle EDO | 51.01 MHz | A little above `m50`, as a precaution against wrong palette colours ("Memory clock", above). Its profile keeps 1-cycle EDO (`build.s3.trio64v.hardcode_edo_cycles=1`) |
+| Hercules Terminator 64 | 86C765, 1 MB 1-cycle EDO | 59.96 MHz | As the `m60` image: its memory is 50 ns EDO. This board has known memory errors |
+| Gainward GW503A | 86C775, 2 MB 1-cycle EDO | 50.11 MHz | Its own BIOS's clock. Skipped: there is no Trio64V2 image |
 | ST775C rev C | 86C775, 1 MB 1-cycle EDO | 59.96 MHz | Its own BIOS's clock. Skipped, as above |
 
 ## Fonts
@@ -390,11 +350,11 @@ warm boot too. In order:
 | Screen off | Turns the screen off and waits 3 lines | Clocks change next ("Changing modes safely", below; #590) |
 | Pixel clock PLL | Turns it off and on again, with 10 ms pauses, and puts a valid clock in SR12/SR13 | It does not start after some power-ons of the Hercules (#182), and an invalid clock can stop it (#320) |
 | PCI, linear addressing | Turns PCI decoding on and linear addressing off. A build with a CR68 value writes it here | |
-| Engine and MMIO | Waits for a running engine command, then turns memory-mapped I/O off | After Windows, a warm boot finds MMIO on, and a 2 MB card was sized as 1 MB (#330) |
+| Engine and MMIO | Waits for a running engine command, then turns memory-mapped I/O off | After Windows, a warm boot finds MMIO on, and a 2 MB card would be sized as 1 MB (#330) |
 | Memory clock | Loads the build's MCLK | |
 | DRAM start | Eight CAS-before-RAS refresh cycles | Every test card's DRAM sheet accepts these (POST-41, #388) |
 | Memory size | Tries 4, 2 and 1 MB. When none holds, goes on as a 1 MB card, with no message | POST-62; old bank registers are cleared first (#355) |
-| Graphics engine | Resets it, then issues one fill that draws nothing | On the Trio64V+ two engine registers take effect only with a command; without it Windows' drawing failed on the Hercules (POST-63; #342, #503) |
+| Graphics engine | Resets it, then issues one fill that draws nothing | On the Trio64V+ two engine registers take effect only with a command; without it Windows' drawing can fail (POST-63; #342, #503) |
 | S3 registers | Puts them in a known state. On the Trio64V+ also the streams FIFO and the feature connector (below) | |
 | BIOS data and mode 03h | Fills the BIOS data area, then sets 80x25 text, which turns the screen on | |
 | Sign-on | Three lines (below), then locks the S3 registers | |
@@ -412,35 +372,34 @@ Every wait for the graphics engine ends only when it is idle and its queue is em
 
 ### Trio64V+ registers
 
-The 765 image follows these rules. Most of them come from faults seen on the cards.
+The 765 image follows these rules.
 
 | Register | Rule | Why |
 | --- | --- | --- |
-| MM81EC, streams FIFO | POST writes 00003000h, its power-on value (0000B000h with `ras.short_low=1`, "A ROM for one card"). A mode set never writes it | Undoes what a driver left. Written in every mode set, it locked Windows 98 at the login on the STB (decision VP-FIFO-5, #372) |
-| MM81EC | Never read | A dword read stopped both V+ boards |
+| MM81EC, streams FIFO | POST writes 00003000h, its power-on value (0000B000h with `ras.short_low=1`, "A ROM for one card"). A mode set never writes it | Undoes what a driver left. Written in every mode set, it can lock up Windows 98 at the login (decision VP-FIFO-5, #372) |
+| MM81EC | Never read | A dword read can stop the machine |
 | The other streams registers and the LPB | Never written | A power-on or a program sets them (MODE-162, #314) |
-| CR6F | Never read | On both V+ boards the read changes CR38 and CR39 until the next POST (#267). So the image assumes LPB mode |
+| CR6F | Never read | The read changes CR38 and CR39 until the next POST (#267). So the image assumes LPB mode |
 | CR54, display FIFO M | 30h in every mode | On this chip MM81EC, not M, keeps the display from running dry (MODE-153, #364) |
-| CR66 bit 0 | Cleared by a VGA mode set | Left set by Windows, it gave the shut-down screen wrong colours (#500) |
-| CR66 bits 7 and 3, PCI disconnects | Off. A board profile can turn them on in the 256-colour and direct colour VESA modes (`build.s3.trio64.pci.disconnect=1`, "A ROM for one card"); bit 7 then goes on first and off last | With them on, the STB Powergraph 64 lost the last writes to video memory before a bank switch (1 January 2027, #646; owner decision on MQ-20). ROM 1.0.33 and 1.0.35 to 1.0.41 had them on, as the Hercules' own BIOS has (VP-REG-2, #501); no cure for the WRENCH lock-up on the Hercules. Bit 3 without bit 7 hangs the chip (REG-2) |
+| CR66 bit 0 | Cleared by a VGA mode set | Left set by Windows, it gives the shut-down screen wrong colours (#500) |
+| CR66 bits 7 and 3, PCI disconnects | Off. A board profile can turn them on in the 256-colour and direct colour VESA modes (`build.s3.trio64.pci.disconnect=1`, "A ROM for one card"); bit 7 then goes on first and off last | With them on, writes to video memory can be lost before a bank switch (#646). Bit 3 without bit 7 hangs the chip (REG-2) |
 | SRD bits 1-0, feature connector | On (11b) after POST, and no mode set changes it | Supports the VESA feature connector (decision SRD-LPB, #504) |
 
-The feature connector (VAFC) is untested: no device has been on it (#387). Its limit is a 37.5 MHz
-pixel clock, which 102h-105h, 107h, 109h-10Ch and 113h-117h exceed.
+The limit of the feature connector (VAFC) is a 37.5 MHz pixel clock, which 102h-105h, 107h, 109h-10Ch and 113h-117h exceed.
 
 ## Changing modes safely
 
 A mode set, a state restore (AH=1Ch, 4F04h, AH=12h BL=35h) and POST all change clocks or engine
 registers. New code that does so has to follow the same rules:
 
-- **Screen off, then wait 3 lines** (about 97 us) before the first change. Without the wait both
-  V+ boards froze now and then in a mode set (#585, #590). The emulator checks the wait
+- **Screen off, then wait 3 lines** (about 97 us) before the first change. Without the wait a
+  Trio64V+ can freeze in a mode set (#585, #590). The emulator checks the wait
   (`bios.mode.screen_off_wait`, `bios.state.restore_screen_off`, `rom.post.screen_off`); the
   freeze shows only on a card, with MODEFUZZ.
 - **The graphics engine's mode register (4AE8h) first**, before the other registers of a mode set
   (MODE-132, MODE-146; #220).
 - **SR12/SR13 before MISC.** The MISC write loads them into the pixel clock PLL at once, and an invalid
-  value stopped the PLL on the Hercules: no picture until the next POST (#320; `rom.post.dclk_load`).
+  value can stop the PLL: no picture until the next POST (#320; `rom.post.dclk_load`).
 - **An idle engine before CR40 bit 0 goes to 0** (T32/64 11.2.2). An engine still busy after 110 to
   220 ms is reset.
 - **No mode set writes SR0D or SRA** (MODE-177): the monitor's power state and the CPU write speed
@@ -540,7 +499,7 @@ drawing traffic (#156).
 - **4F06h in 102h** takes a line of at most 864 pixels, so that all 600 lines fit the one 64 KB window
   the BIOS draws through. A wider request fails and changes nothing (#498).
 - **4F07h** counts the display start in 4-byte units in the packed and direct colour modes, with every
-  memory size (VBE-64). Seen on the cards with 1 and 2 MB, except a 2 MB Trio64V+ (#511).
+  memory size (VBE-64, #511).
 
 ### VBE/PM (4F10h)
 
@@ -578,5 +537,4 @@ Trio64V+ does this; none of our Trio64 boards wires the DDC lines.
   the chip's DDC lines are in
   [src/rom/s3-trio64/765/ddcserial.inc](src/rom/s3-trio64/765/ddcserial.inc).
 
-Tests: `bios.vbe.ddc`, which does not judge the bus timing. On the STB, Windows 98 names the Dell
-2001FP from its EDID (#310).
+Tests: `bios.vbe.ddc`, which does not judge the bus timing.
