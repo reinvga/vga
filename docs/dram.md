@@ -82,7 +82,7 @@ Speed grade is the maximum RAS access time, taken from the chip marking.
 
 
 
-# S3 Trio64
+# S3 Trio64 (86c764p and 86c764x)
 
 ## Chips and datasheets
 
@@ -140,7 +140,7 @@ The counts add up to 22 because six cards have two grades each.
 
 
 
-# Trio64v2/dx (S3 86C775)
+# S3 Trio64v2/dx (86C775)
 
 
 ## Chips and datasheets
@@ -194,4 +194,35 @@ The speed was readable on 14 cards. The counts add up to 18 because four cards h
 | V53C16258H | Mosel Vitelic | EDO | 3 |
 | VG264265B | Vanguard | EDO | 3 |
 | GM71C4263C | LG Semicon | EDO | 2 |
+
+
+# S3 Trio64uv+ (86c775)
+
+
+## Chips and datasheets
+
+| Name | Manufacturer | Type | Speed grade | Datasheet | Cards |
+|---|---|---|---|---|---|
+| V53C16129HK50 | Mosel Vitelic | EDO (a) | 50 ns | [V53C16128H](https://pdf.elecfans.com/MOSEL/V53C16128H.html) (a) | Flagpoint (Trio64UV+), Mirage+ (Trio64UV+) |
+| AS4C256K16E0-60JC | Alliance | EDO | 60 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) (b) | Mirage+ (Trio64UV+) |
+
+- **(a)** I found no datasheet for the V53C16129H itself. The link is for its close relative, the V53C16128H, which is a 128K x 16 EDO chip. I assumed the same type and size for the V53C16129H.
+- **(b)** The datasheet does not cover the 60 ns grade.
+
+
+## Speed grades, counted once per card
+
+| Speed grade | Cards | Share of the 2 cards |
+|---|---|---|
+| **50 ns** | **2** | 100% |
+| 60 ns | 1 | 50% |
+
+The counts add up to 3 because the two Mirage+ photos show different boards, one with 50 ns chips and one with 60 ns chips.
+
+## Most common chip, ignoring speed grade
+
+| Chip | Manufacturer | Type | Organisation | Cards |
+|---|---|---|---|---|
+| **V53C16129H** | Mosel Vitelic | EDO (assumed) | 128K x 16 (assumed) | **2** |
+| AS4C256K16E0 | Alliance | EDO | 256K x 16 | 1 |
 
