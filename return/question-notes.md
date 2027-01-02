@@ -836,7 +836,7 @@ the STB in DOS only; the Hercules did not lock up with it at 51.01 MHz and did f
 **Background:** the owner plans a beta with ViRGE (86C325) support ([#562](https://github.com/reinvga/vga/issues/562)). The
 ViRGE rows of spec B say that they cover the VGA modes and 101h only, but the pass condition of milestone 15 includes Windows
 98 SE at 800x600 in 256 colours since 31 December 2026, which needs 103h. That is the first question. The second asks for
-the rest of our mode list, and is not needed for milestone 15. The data book
+the rest of our mode list: the owner wants all of it in the first ViRGE ROM (2 January 2027), so both are asked for now. The data book
 ([DB019-B](../datasheets/s3/pdf/db019-b-virge-integrated-3d-accelerator-aug1996-6857e1f3178e1625775493.pdf)) is in the
 repository since 2 January 2027.
 

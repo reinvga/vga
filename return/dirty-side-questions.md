@@ -1724,12 +1724,13 @@ question 26 (g) if only a card can tell; and a row like CONV-3 for the ViRGE dri
 
 ## Q-2027-01-02-2
 
-**Milestone:** later
+**Milestone:** 15
 
 **Rules:** MODE-102 (all modes), MODE-109 (all modes), MODE-122 (all modes), MODE-124 (all modes), MODE-164 to MODE-170, MODE-172 to MODE-176, VBE-10, VBE-52, VBE-74, VBE-75, VG-CLK-2, VG-MEM-4, VG-REG-2, VG-ENG-3
 
-**Question:** Which of the other VESA modes may a ViRGE (86C325) BIOS offer with 2 MB and with 4 MB, and what must a program
-find in each? The modes meant are those of the Trio64's list: 100h, 102h, 104h, 105h, 107h, 108h to 10Ch, 10Dh to 10Fh and
+**Question:** The first ViRGE (86C325) ROM is to offer all the VESA modes of the Trio64's list, not 101h and 103h only (owner,
+2 January 2027), so the answer is needed now, together with Q-2027-01-02-1. Which of the other modes may it offer with 2 MB and
+with 4 MB, and what must a program find in each? The modes meant are those of the Trio64's list: 100h, 102h, 104h, 105h, 107h, 108h to 10Ch, 10Dh to 10Fh and
 110h to 117h. Q-2027-01-02-1 has 103h.
 1. 8, 15 and 16 bits a pixel (100h, 105h, 107h, 10Dh, 10Eh, 110h, 111h, 113h, 114h, 116h, 117h): do the "(all modes)" rows of
    part B hold as written, with MODE-165 to MODE-170 in place of the rows they replace in 101h? That includes the 4 pixels
@@ -1762,5 +1763,5 @@ above, those above 1 MB with 2 MB only, and 106h on no chip.
 - 10.4: the FIFO thresholds are found by trial and error.
 
 **Wanted:** a mode table for the ViRGE like the one of part B, "Later milestones", with the status of each mode for 2 MB
-and 4 MB; rows for the points where it differs from the Trio64; and the rows of part C that hold. Parts may be
-answered on their own; points 1 and 2 are needed first.
+and 4 MB; rows for the points where it differs from the Trio64; and the rows of part C that hold. All six
+points are wanted in the next export.
