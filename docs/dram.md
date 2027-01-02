@@ -15,15 +15,15 @@ Speed grade is the maximum RAS access time, taken from the chip marking.
 | HY514260B JC-60 | Hyundai | FPM | 60 ns | [Search page](https://www.datasheetarchive.com/?q=hy51426) (a) |
 | HY514264B JC-60 | Hyundai | EDO | 60 ns | [Search page](https://www.datasheetarchive.com/?q=hy51426) (a) |
 | HY514264B JC-70 | Hyundai | EDO | 70 ns | [Search page](https://www.datasheetarchive.com/?q=hy51426) (a) |
-| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://manualmachine.com/siemens/hyb514175bj50/4066000-datasheet) |
+| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://www.datasheetarchive.com/datasheet/HYB514175BJ-50/Siemens) |
 | HYB514265BJ-50 (?) | Siemens | EDO | 50 ns | [HYB514265BJ](https://datasheetspdf.com/pdf/381589/Siemens/HYB514265BJ-50/1) |
 | AS4C256K16E0-50JC | Alliance | EDO | 50 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) |
 | AS4C256K16E0-60JC | Alliance | EDO | 60 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) (b) |
 | NN514265J-60 | Nippon Steel (NPNX) | EDO | 60 ns | [Parts listing](https://www.absunshine.com/en/parts/NN514265J-60-NIPPON-67939) (a) |
 | NN514265AJ-50 | Nippon Steel (NPNX) | EDO | 50 ns | [Parts listing](https://www.findchips.com/compare/NN514265AJ-50--vs--NN514265J-50) (a) |
-| MT4C16270DJ-4 | Micron | EDO | 40 ns | [MT4C16270](https://www.semiee.com/file/EOL/Micron%20-MT4C16270.pdf) |
-| MT4C16270DJ-5 (?) | Micron | EDO | 50 ns | [MT4C16270](https://www.semiee.com/file/EOL/Micron%20-MT4C16270.pdf) |
-| MT4C16270DJ-6 | Micron | EDO | 60 ns | [MT4C16270](https://www.semiee.com/file/EOL/Micron%20-MT4C16270.pdf) |
+| MT4C16270DJ-4 | Micron | EDO | 40 ns | [MT4C16270](https://datasheet.datasheetarchive.com/originals/library/Datasheet-02/DSA0025915.pdf) |
+| MT4C16270DJ-5 (?) | Micron | EDO | 50 ns | [MT4C16270](https://datasheet.datasheetarchive.com/originals/library/Datasheet-02/DSA0025915.pdf) |
+| MT4C16270DJ-6 | Micron | EDO | 60 ns | [MT4C16270](https://datasheet.datasheetarchive.com/originals/library/Datasheet-02/DSA0025915.pdf) |
 | KM416C254BJ-5 | Samsung | EDO | 50 ns | [1996 databook, p. 137](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/samsung/_Databooks/1996_Samsung_DRAM_Data_Book.pdf) |
 | KM416C254BJ-6 | Samsung | EDO | 60 ns | [1996 databook, p. 137](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/samsung/_Databooks/1996_Samsung_DRAM_Data_Book.pdf) |
 | KM416C254BLJ-5 (?) | Samsung | EDO | 50 ns | [1996 databook, p. 137](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/samsung/_Databooks/1996_Samsung_DRAM_Data_Book.pdf) |
@@ -98,7 +98,7 @@ Speed grade is the maximum RAS access time, taken from the chip marking.
 | KM416C254BJ-6 | Samsung | EDO | 60 ns | Same databook, p. 137 | TNC 764PCI |
 | HYB514171BJ-60 | Siemens | FPM | 60 ns | [HYB514171BJ](https://manualmachine.com/siemens/hyb514171bj50/4065988-datasheet) | miroCRYSTAL 22SD PCI |
 | HYB514171BJ-70 | Siemens | FPM | 70 ns | [HYB514171BJ](https://manualmachine.com/siemens/hyb514171bj50/4065988-datasheet) (b) | miroCRYSTAL 22SD PCI |
-| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://manualmachine.com/siemens/hyb514175bj50/4066000-datasheet) | SuperGrace SG-S764P |
+| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://www.datasheetarchive.com/datasheet/HYB514175BJ-50/Siemens) | SuperGrace SG-S764P |
 | HYB514260J-45 | Siemens | FPM (d) | 45 ns | [Parts listing](https://www.4starelectronics.com/mfgs/Siemens/SIE-402-15.html) (a) | Surf Media S3-4SA FPM |
 | NN514256J-50 | Nippon Steel (NPNX) | FPM | 50 ns | [Parts listing](https://ic-phoenix.com/N/N18/NN514256P%252D50.html) (a) | Diamond Stealth64 Graphics 2000 |
 | NN514260J-60 (?) | Nippon Steel (NPNX) | FPM | 60 ns | [Parts listing](https://findchips.com/detail/UPD42S4263ALE-60/293710913-NEC%20Electronics%20America%20Inc) (a) | Britek BP-S341 |
@@ -152,7 +152,7 @@ The counts add up to 22 because six cards have two grades each.
 | V53C16258HK40 | Mosel Vitelic | EDO | 40 ns | [V53C16258H](https://pccomponents.com/datasheets/MOSV53C16258HT40.PDF) | Acer PV70, ELSA Winner 1000/T2D-2 |
 | V53C16258HK45 | Mosel Vitelic | EDO | 45 ns | Same datasheet | DataExpert CP765V2 |
 | V53C832HQ35 | Mosel Vitelic | EDO | 35 ns | [V53C832L](https://dtsheet.com/model/3761238) (c) | Cardex 9503-31 |
-| VG264265BJ-4 | Vanguard | EDO | 40 ns | [VG264265BJ](../datasheets/dram/VG264265BJ.PDF) | DataExpert CP765LV2, Cardex 9503-02A |
+| VG264265BJ-4 | Vanguard | EDO | 40 ns | [VG264265BJ](https://datasheet.datasheetarchive.com/originals/library/Datasheets-IS95/DSAH00712963.pdf) | DataExpert CP765LV2, Cardex 9503-02A |
 | VG264265BJ | Vanguard | EDO | Not readable | Same datasheet | Cardex 9503-17 |
 | GM71C4263CJ60 | LG Semicon | EDO | 60 ns | [Parts listing](http://www.o2xygen.com/parts/G/20.htm) (a) | HIS 2775H2S0 |
 | GM71C4263CJ70 | LG Semicon | EDO | 70 ns | Same listing (a) | Eagles 64/325 MK IV |
@@ -203,7 +203,7 @@ The speed was readable on 14 cards. The counts add up to 18 because four cards h
 
 | Name | Manufacturer | Type | Speed grade | Datasheet | Cards |
 |---|---|---|---|---|---|
-| V53C16129HK50 | Mosel Vitelic | EDO | 50 ns | [V53C16129H](../datasheets/dram/V53C16129H.PDF) | Flagpoint (Trio64UV+), Mirage+ (Trio64UV+) |
+| V53C16129HK50 | Mosel Vitelic | EDO | 50 ns | [V53C16129H](https://datasheet.datasheetarchive.com/originals/library/Datasheet-011/DSA00187747.pdf) | Flagpoint (Trio64UV+), Mirage+ (Trio64UV+) |
 | AS4C256K16E0-60JC | Alliance | EDO | 60 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) (a) | Mirage+ (Trio64UV+) |
 
 - **(a)** The datasheet does not cover the 60 ns grade.
