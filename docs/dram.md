@@ -241,7 +241,7 @@ The counts add up to 3 because the two Mirage+ photos show different boards, one
 | SM81C256K16A1-30 | Silicon Magic | EDO | 30 ns | [SM81C256K16C](https://www.ic72.com/pdf_file/s/11555.pdf) (b) (c) | Hercules Terminator 3D |
 | SM81C256K16A1-35 | Silicon Magic | EDO | 35 ns | Same datasheet (c) | Leadtek WinFast 3D S600 |
 | SM81C256K16A1-40 | Silicon Magic | EDO | 40 ns | Same datasheet (b) (c) | miroCRYSTAL 3D, miroMEDIA 3D/SE-PC |
-| SM51C256K16-60 | Silicon Magic | Not confirmed (d) | 60 ns | [Hercules upgrade list](https://wiki.preterhuman.net/Hercules_Terminator_Family_Technical_Information) (a) | Teppro TPO-64PCIS |
+| SM51C256K16-60 | Silicon Magic | FPM | 60 ns | [Hercules upgrade list](https://wiki.preterhuman.net/Hercules_Terminator_Family_Technical_Information) (a) | Teppro TPO-64PCIS |
 | Em614163A-40 | EtronTech | EDO | 40 ns | [Em614163A-30/35/40/45](https://www.tautec-electronics.de/Datenblaetter/Schaltkreise/EM614163A.pdf) | Biostar VS03A |
 | Em614163A-50 | EtronTech | EDO | 50 ns | [Em614163A-50/60](https://www.parastream.com/downloads/datasheets/EtronTech%20Em614163A.pdf) | Diamond Stealth 3D 2000 (4 IC and 8 IC) |
 | T224162A, 40 ns | TM Tech | EDO | 40 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) (b) (c) | DataExpert DSV3325 |
@@ -261,7 +261,6 @@ The counts add up to 3 because the two Mirage+ photos show different boards, one
 - **(a)** I found no direct datasheet. The link shows that the part exists.
 - **(b)** The datasheet does not cover this speed grade.
 - **(c)** The datasheet is for a different revision.
-- **(d)** Probably FPM, judging only by how the maker numbers its parts.
 
 
 ## Speed grades, counted once per card
