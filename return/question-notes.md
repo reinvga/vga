@@ -830,3 +830,15 @@ The owner made 2-cycle EDO the default of the Trio64V+ image (ROM 1.0.43, PR #65
 the STB in DOS only; the Hercules did not lock up with it at 51.01 MHz and did four times at 45 MHz ([bios.md](../bios.md), "1-cycle or 2-cycle EDO").
 
 **Plan while open:** the default stays; `build.s3.trio64v.hardcode_edo_cycles=1` in a profile gives 1-cycle EDO.
+
+### Q-2027-01-02-1 and Q-2027-01-02-2: the VESA modes of the ViRGE (open, 2 January 2027)
+
+**Background:** the owner plans a beta with ViRGE (86C325) support ([#562](https://github.com/reinvga/vga/issues/562)). The
+ViRGE rows of spec B say that they cover the VGA modes and 101h only, but the pass condition of milestone 15 includes Windows
+98 SE at 800x600 in 256 colours since 31 December 2026, which needs 103h. That is the first question. The second asks for
+the rest of our mode list, and is not needed for milestone 15. The data book
+([DB019-B](../datasheets/s3/pdf/db019-b-virge-integrated-3d-accelerator-aug1996-6857e1f3178e1625775493.pdf)) is in the
+repository since 2 January 2027.
+
+**Plan while open:** the VGA modes and 101h can be built from the rules at hand. No other mode is listed in a ViRGE image
+before its rows are imported.

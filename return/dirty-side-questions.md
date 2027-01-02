@@ -1694,3 +1694,73 @@ with the engine and reads it back:
 automatically. V+ section 1: 50 MHz for 1-cycle EDO, 60 MHz for EDO. V+ CR36 and CR39: the bits can be written with CR39 = A5h.
 
 **Wanted:** the values asked for, and POST-47 (with POST-14, POST-36z and POST-39) amended for the Trio64V+, or the reason not to.
+
+## Q-2027-01-02-1
+
+**Milestone:** 15
+
+**Rules:** MODE-164 to MODE-170, POST-76, CONV-3, S3M-7, VBE-132, VG-CLK-2, VG-MEM-4
+
+**Question:** Milestone 15 is to include Windows 98 SE at 800x600 in 256 colours (Q-2026-12-31-3), and the ViRGE rows of
+part B cover the VGA modes and 101h only. What must a program find on a ViRGE (86C325) in VESA mode 103h?
+1. Do the rows that MODE-164 to MODE-170 give for 101h hold for 103h as well, with the values of the "(all modes)"
+   tables for 103h: DCLK 40.091 MHz, 132 character clocks, 628 lines, pitch 800, colour mode 0?
+2. Is the primary stream threshold of 12 in MM8200 (POST-76) right for 103h too, or does it need another value?
+3. What does the Windows 98 SE display driver for the ViRGE, the one Plug and Play installs, need from the BIOS, as
+   CONV-3 says it for the Trio32/64 driver: which 4F02h mode numbers does it set at 800x600 in 256 colours, does it ask for
+   8203h first, does it read the mode list as in VBE-132, and which registers does it expect as the mode set or POST
+   left them (MM8200, CR53, CR58, CR66, MM850C, the memory clock)?
+
+**Observed:** There is no clean ROM for the ViRGE yet. On the Trio64 and the Trio64V+ the clean ROM offers 103h with the
+values above, and milestone 10 was met on 18 December 2026, with the Trio32/64 driver.
+
+**Tried:** the ViRGE data book (DB019-B): table 1-1 lists 800x600 in 8 bits with 2 and 4 MB; table 8-1 and table 4-7 allow
+40.091 MHz in colour mode 0; section 10.4 says that the best FIFO thresholds depend on the system and the mode and are
+found by trial and error. Spec A open question 26 (g) asks for streaks in 101h and the VGA modes only, and
+(h) whether the driver finds the engine working, not which modes it sets. CONV-3 is for the Trio32/64 driver.
+
+**Wanted:** MODE-164 to MODE-170 extended to 103h, or rows of its own; the MM8200 value, with 103h added to open
+question 26 (g) if only a card can tell; and a row like CONV-3 for the ViRGE driver.
+
+## Q-2027-01-02-2
+
+**Milestone:** later
+
+**Rules:** MODE-102 (all modes), MODE-109 (all modes), MODE-122 (all modes), MODE-124 (all modes), MODE-164 to MODE-170, MODE-172 to MODE-176, VBE-10, VBE-52, VBE-74, VBE-75, VG-CLK-2, VG-MEM-4, VG-REG-2, VG-ENG-3
+
+**Question:** Which of the other VESA modes may a ViRGE (86C325) BIOS offer with 2 MB and with 4 MB, and what must a program
+find in each? The modes meant are those of the Trio64's list: 100h, 102h, 104h, 105h, 107h, 108h to 10Ch, 10Dh to 10Fh and
+110h to 117h. Q-2027-01-02-1 has 103h.
+1. 8, 15 and 16 bits a pixel (100h, 105h, 107h, 10Dh, 10Eh, 110h, 111h, 113h, 114h, 116h, 117h): do the "(all modes)" rows of
+   part B hold as written, with MODE-165 to MODE-170 in place of the rows they replace in 101h? That includes the 4 pixels
+   per character clock of 15 and 16 bits (MODE-109), the clock doubling of 107h (MODE-122) and the halved DCLK of
+   10Dh and 10Eh (MODE-102).
+2. 24-bit colour (10Fh, 112h, 115h): with the Streams Processor off (MODE-167) and CR67 bits 7-4 = 1101b, does the chip show 4
+   bytes a pixel with the upper byte unused, as on the Trio64? Or must a BIOS turn the Streams Processor on, use
+   3 bytes a pixel, or leave these modes out?
+3. Planar modes (102h, 104h): is CR66 bit 0 = 0 there, as in the VGA modes? Do they fall under the 40 MHz DCLK limit
+   of the VGA modes or the 80 MHz of the enhanced ones? 102h runs at 40.091 MHz and 104h at 65.148 MHz.
+4. Text modes (108h to 10Ch): do MODE-172 to MODE-176 hold, without the CR54 and CR60 values of MODE-174?
+5. Is one MM8200 value (POST-76) right for every mode, or does the primary stream threshold follow the mode's data rate?
+   The modes go from 25 MB/s in 100h to 160 MB/s in 115h.
+6. Which registers do the save and restore of 4F04h hold on a ViRGE, in place of VBE-74 and VBE-75? Two of the registers
+   listed there, CR50 and CR60, are not described for this chip, and MM8200 is not in the list. Do the other S3 rows of part C (4F05h to
+   4F08h) hold as written?
+
+**Observed:** There is no clean ROM for the ViRGE yet. On the Trio64 and the Trio64V+ the clean ROM offers all the modes
+above, those above 1 MB with 2 MB only, and 106h on no chip.
+
+**Tried:** the ViRGE data book (DB019-B):
+- table 1-1: 640x480 and 800x600 in 4, 8, 16 and 24 bits and 1024x768 in 4, 8 and 16 bits with 2 MB; no text modes and no 320x200;
+- table 8-1: the DCLK limits by colour mode; 115h at 40.091 MHz is below the 56.6 MHz of colour mode 13;
+- 8.2.4: colour mode 13 sends one pixel per VCLK to the DACs, and packed 24-bit colour needs the Streams Processor. It does not
+  say how many bytes a pixel takes in video memory with the Streams Processor off;
+- 15.4 and MMA500 (VG-ENG-3): the engine draws in 8, 16 and 24 bits a pixel, not in 32;
+- CR66 bit 0: 0 for the VGA and the VESA planar modes, 1 for all others;
+- table 4-7: a DCLK cycle of at least 25 ns in "VGA Mode" and 12.5 ns in "Enhanced Mode", without saying which the planar VESA modes are;
+- CR31 bit 6 and CR3A bit 5: high speed text only above 40 MHz, as on the Trio64;
+- 10.4: the FIFO thresholds are found by trial and error.
+
+**Wanted:** a mode table for the ViRGE like the one of part B, "Later milestones", with the status of each mode for 2 MB
+and 4 MB; rows for the points where it differs from the Trio64; and the rows of part C that hold. Parts may be
+answered on their own; points 1 and 2 are needed first.
