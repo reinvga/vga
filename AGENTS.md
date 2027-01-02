@@ -122,7 +122,7 @@ These are runs of our own ROM. The dirty side's runs with the boards' own BIOSes
 - [bios.md](bios.md) is end user documentation, not a scratch pad: what the ROM does and how to set it. No test
   results, run counts, dates, "not tested yet" or ROM version history there.
 - Record why a choice was made (for example why a fix is a WARN, why a timing was kept) next to the
-  code or in [decisions_log.md](decisions_log.md), with the source.
+  code or in [decision_log.md](decision_log.md), with the source.
 - Generated documents and README text: no long dashes, no emoji, no accented letters such as e-acute.
 - In Markdown files, a reference to another Markdown file is a relative link
   (`[fact-base/s3/86c764-rom.md](fact-base/s3/86c764-rom.md)`, from fact-base/s3/ `[86c764-rom.md](86c764-rom.md)`), and so is a reference to a

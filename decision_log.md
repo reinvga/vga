@@ -1,4 +1,4 @@
-# Decisions log
+# Decision log
 
 Why a choice was made in the ROM or the tools. Agents and people can add to it; the newest row goes first. Keep a row
 short: the choice, the reason, who decided, and the issue or pull request that has the evidence. Test results stay in
