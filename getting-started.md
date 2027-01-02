@@ -84,10 +84,24 @@ repository, with its SHA-256 in `nasm-3.02-linux-x86_64_SHA256.txt`.
 
 The release has three images for each chip: `86c764_m50`, `_m55` and `_m60` for the Trio64
 (86C764) cards, `86c765_m50`, `_m55` and `_m60` for the Trio64V+ (86C765) cards. Pick the chip on
-your card, then the memory clock: _m50 (50.51 MHz) for a card with 1 MB, _m55 (54.89 MHz) for a 2 MB
-or 4 MB card that needs the bandwidth, such as for video playback at 1024x768 with 64K colours, _m60 (59.96
-MHz) only for a card whose memory takes it (its data sheet; "Memory clock" in [bios.md](bios.md)).
-In an emulator any one does.
+your card, then the memory clock, by the card's memory. In an emulator any one does.
+
+| Card | Memory | Image |
+| --- | --- | --- |
+| Trio64V+ | EDO, 60 ns or faster, any size | `86c765_m60` (59.96 MHz). Most Trio64V+ cards have this memory |
+| Trio64V+ | fast page (FPM), 70 ns or slower, or you cannot tell | `86c765_m50` (50.51 MHz) |
+| Trio64 | 1 MB | `86c764_m50` |
+| Trio64 | 2 or 4 MB, and you need the bandwidth, such as for video playback at 1024x768 with 64K colours | `86c764_m55` (54.89 MHz), or `86c764_m60` if the memory's data sheet allows it ("Memory clock" in [bios.md](bios.md)) |
+
+**Find the memory type with PROFILER.** Run it on the card, with any BIOS: `mem.type=edo1` or `edo2` is EDO, `fpm` is fast
+page. The sign-on of our ROM says `EDO` or `FPM` too.
+
+**Read the speed on the memory chips.** No program can find it. It is the number at the end of the part number, in ns, often
+without its last digit: `-50` or `-5` is 50 ns, `-60` or `-6` is 60 ns, `-70` or `-7` is 70 ns. A lower number is faster. If
+the chips differ, go by the slowest. [docs/dram.md](docs/dram.md) lists the chips seen on many cards.
+
+**When in doubt, take `_m50`.** It is the slowest clock we build. The price, on a 1 MB Trio64V+, may be streaks in video
+playback at 1024x768, and a 1 MB card with fast page memory has to live with that.
 
 **4 MB cards** are rare, but the ROM supports them: it tries 4 MB first, then 2 and 1, and the sign-on shows the size it
 found. A Trio64 needs fast page memory for 4 MB (the sign-on says `FPM`); with EDO memory it takes 2 MB at most. A Trio64V+
@@ -139,7 +153,7 @@ that worked.
 | --- | --- |
 | Nobody has tested this kind of card yet | `build.s3.trio64.hardcode_cr68=0000` and `build.mclk=50.51` for the first ROM |
 | The `RAS` or `CAS` numbers in the sign-on change between power-ons, or memory errors come and go | `build.s3.trio64.hardcode_cr68=0000` ("Workaround for a rare hardware issue", below) |
-| Streaks in video playback | a higher `build.mclk`, if your memory takes it ("Find the highest memory clock", below); on a Trio64, a lower `build.s3.trio64.fifo_m.<mode>h` |
+| Streaks in video playback | on a Trio64V+ with EDO memory of 60 ns or faster, the `_m60` image or `build.mclk=59.96` ("Which ROM image", above); else a higher `build.mclk`, if your memory takes it ("Find the highest memory clock", below); on a Trio64, a lower `build.s3.trio64.fifo_m.<mode>h` |
 | Single wrong pixels, or trails behind windows, with a clock above 55 MHz | `build.s3.trio64.sra7=off` ("The 2-MCLK writes", below); if that does not help, a lower `build.mclk` |
 | The machine locks up under Windows | on a Trio64V+ whose sign-on says `1-cycle EDO`, a ROM of version 1.0.43 or later, which sets 2-cycle EDO (["1-cycle or 2-cycle EDO"](bios.md#1-cycle-or-2-cycle-edo)); then a lower `build.mclk`; last `build.s3.trio64.pci.burst=0`, and then check with `S3TESTS /V /S /G vesafn` that the card loses no writes to its memory ("The PCI bus" in [bios.md](bios.md)) |
 

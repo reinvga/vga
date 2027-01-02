@@ -68,7 +68,8 @@
 ;                             goes into a ROM (owner, 31 December 2026)
 ;     info.s3.trio64.strapped.cr68=8D   CR68 with our ROM (bios=ours), the card's strapping as read at power-on
 ;                             (issue #436); bits 3-0 the DRAM timing. Our POST writes no part of it (POST-18),
-;                             except in a ROM built with hardcode_cr68: then bits 3-0 are that value
+;                             except in a ROM built with hardcode_cr68: then bits 3-0 are that value, and in
+;                             the Trio64V+ image above 57 MHz (_m60): then bit 3 is 0
 ;     info.s3.trio64.found.cr68=8D   in its place with any other BIOS: CR68 as found, the strapping or what
 ;                             that BIOS wrote, which a reading cannot tell apart
 ;     mem.kb=2048             video memory by VBE 4F00h (TotalMemory x 64 KB), "none" when 4F00h

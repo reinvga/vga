@@ -53,7 +53,7 @@ its header describes them.
 | Part of the name | Values |
 | --- | --- |
 | Chip | `764`: Trio64 (86C764-P, 86C764X). `765`: Trio64V+ (86C765) |
-| Memory clock | `m50`: 50.51 MHz, for 1 MB cards. `m55`: 54.89 MHz, for 2 and 4 MB cards. `m60`: 59.96 MHz, for memory that takes it |
+| Memory clock | `m50`: 50.51 MHz. `m55`: 54.89 MHz. `m60`: 59.96 MHz. Which one a card takes depends on its memory ("Memory clock", below) |
 | Size | `64kb`: for a 64 KB ROM chip, which most cards have. `32kb`: for a 32 KB chip |
 
 `make check` and CI test the `_m55_64kb` images.
@@ -102,8 +102,32 @@ the tPC of its data sheet (T32/64 7.4).
 | 55 to 57 MHz | Refused: the data book wants SR15 bit 7 set there when linear addressing is used, as the Windows driver does (T64-MEM-4, decision MCLK-SKIP) |
 | Above 60 MHz, up to 70 | An overclock beyond the data book: only with `--overclock` (`OVERCLOCK=1`; POST-22) |
 
-- **Why 1 MB cards take `m50`:** at 54.89 MHz the 1 MB ECS VI-940 and STB Powergraph 64 streaked in
-  video playback (#254, #284, #305, #378).
+**A Trio64V+ with EDO memory of 60 ns or faster takes `m60`; one with fast page, slower or unknown memory takes `m50`**
+(owner, 2 January 2027). The ROM does not choose: it cannot know the speed grade. How a user finds the type and the
+speed is in [getting-started.md](getting-started.md), "Which ROM image".
+
+- **Why EDO takes `m60`:** the bandwidth. A 1 MB card in 1024x768 in 256 colours with a video overlay needs about 99 MB/s
+  (calculated). With 2-cycle EDO its memory gives 101 at 50.51 MHz, 110 at 54.89 and 120 at 59.96. Video playback still
+  streaked at 54.89 MHz, and not at 59.96.
+- **Why fast page does not:** two MCLKs at 59.96 MHz are 33.4 ns. EDO memory of 60 ns asks for a page cycle of about 25 ns,
+  fast page memory of 60 ns for up to 40.
+- **`m60` has its own RAS timing on the Trio64V+.** POST clears CR68 bit 3 and sets CR58 bit 7 (POST-18, MEM-2), a departure
+  from POST-18, which has POST leave both as they are on an ordinary card. A card strapped for the fastest timing, as both our
+  Trio64V+ cards are, would be too fast for 60 ns memory:
+
+  | At 59.96 MHz | RAS low | Precharge | Cycle |
+  | --- | --- | --- | --- |
+  | 60 ns EDO asks for (tRAS, tRP, tRC) | 60 ns | 40 ns | 104 to 110 ns |
+  | As strapped, 2.5+3.5 | 3.5 MCLKs, 58.4 ns | 2.5 MCLKs, 41.7 ns | 100.1 ns |
+  | `m60`, 3.0+4.0 | 4.0 MCLKs, 66.7 ns | 3.0 MCLKs, 50.0 ns | 116.7 ns |
+
+  The precharge is 3.0 MCLKs on every card. The cycle is never shorter than strapped: a card strapped for the longer RAS
+  low time gets 3.0+5.0. A profile build above
+  57 MHz gets the same timing, unless the profile has `hardcode_cr68` or `short_precharge`: then that alone holds.
+- **A limit:** the Windows 98 driver can set MM81EC bit 15 during video playback, which makes RAS low 3.0 MCLKs, 50.0 ns, too
+  short for a single write to 60 ns memory. It is no worse than at 50.11 MHz as strapped, 49.9 ns.
+- **Why 1 MB Trio64 cards take `m50`:** at 54.89 MHz the 1 MB ECS VI-940 streaked in
+  video playback (#254, #284, #305).
 - **Why `m50` is 50.51 MHz and not 50.11:** 50.11 MHz is exactly twice the 25.06 MHz pixel clock of
   the 640-pixel modes, and there the Hercules Terminator 64 often slips a DAC entry in a palette
   transfer. At 49.72 MHz it is worse; at 50.51 MHz it is rare, but not gone; from
@@ -143,14 +167,14 @@ Trio64V+ alone; the others are for both chips unless the table says so.
 | `build.mclk` | MHz: 50 to 60 but not 55 to 57; up to 70 with `build.overclock=1` | `mclk.khz`, if `bios=ours`; else the build stops | `MCLK=` | The memory clock; the nearest one the chip can make is used ("Memory clock", above) |
 | `build.overclock` | `1` | off | `OVERCLOCK=1` | Allows a clock above 60 MHz, beyond the data book, at your own risk |
 | `build.rom.kb` | `32`, `64` | `64` | | The file's size in `make bench-roms`; `make profile-rom` always builds both |
-| `build.s3.trio64.hardcode_cr68` | four binary digits | off: the card's straps set it | `HARDCODE_CR68=` | The memory timing; `0000` is the slowest and the safe value ("The memory timing", below) |
+| `build.s3.trio64.hardcode_cr68` | four binary digits | off: the card's straps set it, but for bit 3 on a Trio64V+ above 57 MHz ("Memory clock", above) | `HARDCODE_CR68=` | The memory timing; `0000` is the slowest and the safe value ("The memory timing", below) |
 | `build.s3.trio64.sra7` | `on`, `off` | `on` | `SRA7=` | CPU writes in 2 memory clocks instead of 3 ("Memory clock", above); `off` is for a card that shows glitches |
 | `build.s3.trio64.pci.burst` | `0`, `1` | `1` | | PCI read bursts ("The PCI bus", below) |
 | `build.s3.trio64.pci.disconnect` | `0`, `1` | `0` | | PCI disconnects ("The PCI bus", below) |
 | `build.s3.trio64.fifo_m.<mode>h` | `0` to `31` | worked out from the memory clock | | Trio64 only: the display FIFO M of one VESA mode, against streaks ("The display FIFO M", below) |
 | `build.s3.trio64v.hardcode_edo_cycles` | `1`, `2` | `2` | | The memory type: 1-cycle or 2-cycle EDO ("1-cycle or 2-cycle EDO", below) |
 | `build.s3.trio64v.ras.short_low` | `0`, `1` | `0` | | A RAS low time of 2.5 memory clocks ("Shorter RAS times", below) |
-| `build.s3.trio64.ras.short_precharge` | `0`, `1` | `0` | | Half a memory clock moved from the RAS precharge to the RAS low time ("Shorter RAS times", below) |
+| `build.s3.trio64.ras.short_precharge` | `0`, `1` | `0`; on a Trio64V+ above 57 MHz the timing of `m60` ("Memory clock", above) | | Half a memory clock moved from the RAS precharge to the RAS low time ("Shorter RAS times", below) |
 | `build.s3.trio64.mclk_skip` | `allow` | off | | Allows 55 to 57 MHz, for our test bench only ("Memory clock", above) |
 | `build.monitor.lcd` | `0`, `1` | `1` | | Modes tuned for LCD monitors. Always on for now: `0` changes nothing, and the build says so |
 | `build.vbe2_instead_of_font14` | `0`, `1` | `0` (a Trio64V2 image will have `1`) | | Reserved, for VBE 2.0 in the space of the 8x14 font: `1` changes nothing yet, and the build says so |
@@ -240,8 +264,8 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
   32 bits wide: on the Hercules with 1 MB, in 800x600 at 16 bits, WRENCH's GG3 took 25.3 ms and not 16.8, and GG5 0.58 ms and not 0.39, both about 50 % longer. With 2 MB on the
   Hercules the two drawing tests we compared, WRENCH's GG3 and GG5, took about 3 % and 7 % longer than with 1-cycle EDO and PCI read bursts off; on the STB, whose memory is 32 bits wide, a memory test took 16 %
   longer. Video playback and the modes that need the
-  most bandwidth are not tested with it yet: look for streaks there. The tightest case is a 1 MB card in 1024x768 in 256 colours with a
-  video overlay, about 99 of the 101 MB/s its memory can give at 50.51 MHz (calculated).
+  most bandwidth are the ones to look for streaks in. The tightest case is a 1 MB card in 1024x768 in 256 colours with a
+  video overlay, and it is why EDO cards take the `m60` image ("Memory clock", above).
 - **What `1` is for:** the speed, on a card you are ready to see lock up. Check first that the memory's data sheet gives a
   page cycle (tPC, also called tHPC) no longer than the one the build prints. The build also says how far
   the clock is above 50 MHz, and does not refuse it (decision MCLK-RANGE).
@@ -252,7 +276,8 @@ which leaves the strap (also POST-14, POST-36z and the sign-on rule POST-39; ask
 #### Shorter RAS times
 
 Two keys for a custom ROM (owner, 1 January 2027), for someone who can read the data sheet of the card's memory. The
-release images and a profile without the keys leave both bits 0 (POST-13, POST-18, POST-49, decision MM81EC-OBS).
+release images and a profile without the keys leave both bits 0 (POST-13, POST-18, POST-49, decision MM81EC-OBS), except
+that the Trio64V+ above 57 MHz sets CR58 bit 7 together with a longer precharge ("Memory clock", above).
 
 - **`short_low`** has POST write MM81EC = 0000B000h in place of 00003000h: bit 15 = 1 makes the RAS low time 2.5 MCLKs,
   whatever CR68 bit 2 says (3.5 or 4.5; VP-MEM-6), so a single memory access takes one MCLK less, or two.

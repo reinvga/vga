@@ -49,6 +49,12 @@ def edo_after_post(strap: int) -> int:
     return strap | 0x08 if rom_has('HAS_EDO1') and Machine.chip == 'vplus' and strap & 0x0C == 0 else strap
 
 
+def ras_m60() -> bool:
+    """Does the image under test set the RAS timing of the Trio64V+ image above 57 MHz, _m60 (build.py ras_timing; owner, 2
+    January 2027, a departure from POST-18): CR58 bit 7 = 1, CR68 bit 3 = 0?"""
+    return rom_has('HAS_STREAMS') and IMAGE_MCLK > 57
+
+
 TOOLS = os.path.join(REPO, 'src', 'tools')
 
 
