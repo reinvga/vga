@@ -15,7 +15,7 @@ Speed grade is the maximum RAS access time, taken from the chip marking.
 | HY514260B JC-60 | Hyundai | FPM | 60 ns | [Search page](https://www.datasheetarchive.com/?q=hy51426) (a) |
 | HY514264B JC-60 | Hyundai | EDO | 60 ns | [Search page](https://www.datasheetarchive.com/?q=hy51426) (a) |
 | HY514264B JC-70 | Hyundai | EDO | 70 ns | [Search page](https://www.datasheetarchive.com/?q=hy51426) (a) |
-| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://www.datasheetarchive.com/datasheet/HYB514175BJ-50/Siemens) |
+| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://www.datasheetarchive.com/datasheet/HYB514175BJ-60/Siemens?version=2) |
 | HYB514265BJ-50 (?) | Siemens | EDO | 50 ns | [HYB514265BJ](https://datasheetspdf.com/pdf/381589/Siemens/HYB514265BJ-50/1) |
 | AS4C256K16E0-50JC | Alliance | EDO | 50 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) |
 | AS4C256K16E0-60JC | Alliance | EDO | 60 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) (b) |
@@ -98,7 +98,7 @@ Speed grade is the maximum RAS access time, taken from the chip marking.
 | KM416C254BJ-6 | Samsung | EDO | 60 ns | Same databook, p. 137 | TNC 764PCI |
 | HYB514171BJ-60 | Siemens | FPM | 60 ns | [HYB514171BJ](https://manualmachine.com/siemens/hyb514171bj50/4065988-datasheet) | miroCRYSTAL 22SD PCI |
 | HYB514171BJ-70 | Siemens | FPM | 70 ns | [HYB514171BJ](https://manualmachine.com/siemens/hyb514171bj50/4065988-datasheet) (b) | miroCRYSTAL 22SD PCI |
-| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://www.datasheetarchive.com/datasheet/HYB514175BJ-50/Siemens) | SuperGrace SG-S764P |
+| HYB514175BJ-60 | Siemens | EDO | 60 ns | [HYB514175BJ](https://www.datasheetarchive.com/datasheet/HYB514175BJ-60/Siemens?version=2) | SuperGrace SG-S764P |
 | HYB514260J-45 | Siemens | FPM (d) | 45 ns | [Parts listing](https://www.4starelectronics.com/mfgs/Siemens/SIE-402-15.html) (a) | Surf Media S3-4SA FPM |
 | NN514256J-50 | Nippon Steel (NPNX) | FPM | 50 ns | [Parts listing](https://ic-phoenix.com/N/N18/NN514256P%252D50.html) (a) | Diamond Stealth64 Graphics 2000 |
 | NN514260J-60 (?) | Nippon Steel (NPNX) | FPM | 60 ns | [Parts listing](https://findchips.com/detail/UPD42S4263ALE-60/293710913-NEC%20Electronics%20America%20Inc) (a) | Britek BP-S341 |
