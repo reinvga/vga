@@ -1188,6 +1188,23 @@ static void sp_quit_palette(void)
 			    2000, NULL);
 }
 
+/* Takes the test window off the screen and out of the taskbar, then destroys
+ * it: both ends of a run use it. The desktop mode is set again from the
+ * registry first, because sp_restore_desktop's CDS_FULLSCREEN mode is a
+ * temporary one. Hidden before it is destroyed, and the messages pumped, so
+ * that the shell sees the window go while WRENCH still runs. */
+static void sp_window_close(void)
+{
+	if (!g_wnd)
+		return;
+	ChangeDisplaySettingsA(NULL, 0);
+	ShowWindow(g_wnd, SW_HIDE);
+	pump();
+	DestroyWindow(g_wnd);
+	g_wnd = NULL;
+	pump(); /* what the closed window left in the queue */
+}
+
 static void sp_quit_now(void)
 {
 	const char *how = g_sp_quit_how;
@@ -1211,7 +1228,7 @@ static void sp_quit_now(void)
 	/* DirectDraw still holds the window of an exclusive object, and both go
 	 * with the process. */
 	if (!g_sp_dd_exclusive)
-		DestroyWindow(g_wnd);
+		sp_window_close();
 	ExitProcess(1);
 }
 
@@ -6770,9 +6787,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	if (g_log)
 		fclose(g_log);
 	g_log = NULL;
-	DestroyWindow(g_wnd);
-	g_wnd = NULL;
-	pump(); /* what the closed window left in the queue */
+	sp_window_close();
 	{
 		char shown[MAX_PATH];
 		size_t used;

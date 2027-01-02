@@ -227,10 +227,14 @@ Windows 9x.
 
 **Exit:** for the same reason WRENCH ends its watcher thread itself, at the end of a complete run and on a
 quit: it asks the thread to return, waits for it (at most 2 s, with a `WARNING:` line in the log if it did
-not end) and closes its handle. Up to 1.4.1 the thread was left for the process exit to kill. That is the
-suspected cause of an entry without a name seen in the task list after a complete run on 31 December 2026;
-it was not reproduced, so the cause is not confirmed. The log is closed and the test window destroyed
-before the message box; on a quit with an exclusive DirectDraw object the window goes with the process.
+not end) and closes its handle. Up to 1.4.1 the thread was left for the process exit to kill. That was the
+suspected cause of a taskbar button without a name, seen after a run on 31 December 2026, but on 2 January
+2027 it was reported again on the test machine, with a build that ends the thread (1.4.3). It did not show in 86Box
+(Windows 98 SE, 640x480 and 800x600x16 desktops, finished runs and quits), so the cause is not known. Both exits now
+close the test window the same way (`sp_window_close`): the desktop mode set again from the registry, the
+window hidden, messages pumped, then the window destroyed. This is not yet confirmed as the cure on the test machine. The log is
+closed before the window, and the window before the message box; on a quit with an exclusive DirectDraw object
+the window goes with the process.
 
 **Progress and crash safety:** the current section is drawn on the test window surface with TextOut
 between test sections, never inside a timed loop. A nonempty title remains visible for 750 ms while
