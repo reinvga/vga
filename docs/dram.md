@@ -238,30 +238,30 @@ The counts add up to 3 because the two Mirage+ photos show different boards, one
 | V53C16258HK40 | Mosel Vitelic | EDO | 40 ns | Same datasheet | DataExpert DSV3325, DataExpert Canarias 3000, Diamond Stealth 3D 2000 (4 IC and 8 IC), ELSA Victory 3D, ELSA Victory 3D-4, Cardex Genesis SV rev G, TMC KT-3000 (?) |
 | V53C16258HK50 | Mosel Vitelic | EDO | 50 ns | Same datasheet | Cardex Genesis SV rev B |
 | V53C16256HK45 | Mosel Vitelic | FPM | 45 ns | [V53C16256H](https://datasheetbank.com/pdf-view/V53C16256H-MOSEL.pdf) | HIS 4325H2S0 |
-| SM81C256K16A1-30 | Silicon Magic | EDO | 30 ns | [Parts listing](https://www.absunshine.com/en/categories/dram/256kx16-edo?page=48) (a) | Hercules Terminator 3D |
-| SM81C256K16A1-35 | Silicon Magic | EDO | 35 ns | Same listing (a) | Leadtek WinFast 3D S600 |
-| SM81C256K16A1-40 | Silicon Magic | EDO | 40 ns | Same listing (a) | miroCRYSTAL 3D, miroMEDIA 3D/SE-PC |
-| SM51C256K16-60 | Silicon Magic | Not confirmed (d) | 60 ns | Not found | Teppro TPO-64PCIS |
-| Em614163A-40 | EtronTech | EDO | 40 ns | [Em614163A](https://shot.org/mirrors/dos/dosdays.co.uk/media/etron/Em614163a.pdf) | Biostar VS03A |
-| Em614163A-50 | EtronTech | EDO | 50 ns | Same datasheet (b) | Diamond Stealth 3D 2000 (4 IC and 8 IC) |
-| T224162A, 40 ns | TM Tech | EDO | 40 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) (c) | DataExpert DSV3325 |
+| SM81C256K16A1-30 | Silicon Magic | EDO | 30 ns | [SM81C256K16C](https://www.ic72.com/pdf_file/s/11555.pdf) (b) (c) | Hercules Terminator 3D |
+| SM81C256K16A1-35 | Silicon Magic | EDO | 35 ns | Same datasheet (c) | Leadtek WinFast 3D S600 |
+| SM81C256K16A1-40 | Silicon Magic | EDO | 40 ns | Same datasheet (b) (c) | miroCRYSTAL 3D, miroMEDIA 3D/SE-PC |
+| SM51C256K16-60 | Silicon Magic | Not confirmed (d) | 60 ns | [Hercules upgrade list](https://wiki.preterhuman.net/Hercules_Terminator_Family_Technical_Information) (a) | Teppro TPO-64PCIS |
+| Em614163A-40 | EtronTech | EDO | 40 ns | [Em614163A-30/35/40/45](https://www.tautec-electronics.de/Datenblaetter/Schaltkreise/EM614163A.pdf) | Biostar VS03A |
+| Em614163A-50 | EtronTech | EDO | 50 ns | [Em614163A-50/60](https://www.parastream.com/downloads/datasheets/EtronTech%20Em614163A.pdf) | Diamond Stealth 3D 2000 (4 IC and 8 IC) |
+| T224162A, 40 ns | TM Tech | EDO | 40 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) (b) (c) | DataExpert DSV3325 |
 | T224162A, 45 ns | TM Tech | EDO | 45 ns | Same datasheet (c) | Protac VC963C-3D |
 | T224162B-35J | TM Tech | EDO | 35 ns | Same datasheet | Biostar VS03A, Protac VC963C-3D |
 | AS4C256K16E0-50JC | Alliance | EDO | 50 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) | S3 ViRGE Generic Design |
 | AS4C256K16E0-60JC | Alliance | EDO | 60 ns | Same datasheet (b) | S3 ViRGE Generic Design, PCPartner 8239-24 (?) |
-| NN514265J-50 | Nippon Steel (NPNX) | EDO | 50 ns | [Parts listing](https://www.findchips.com/compare/NN514265AJ-50--vs--NN514265J-50) (a) | EON DP185 |
-| NN514265J-60 | Nippon Steel (NPNX) | EDO | 60 ns | [Parts listing](https://www.absunshine.com/en/parts/NN514265J-60-NIPPON-67939) (a) | Teppro TPO-64PCIS |
+| NN514265J-50 | Nippon Steel (NPNX) | EDO | 50 ns | [NN514265](https://datasheet4u.com/datasheets/Nippon-Steel-Semiconductor/NN514265/544562) | EON DP185 |
+| NN514265J-60 | Nippon Steel (NPNX) | EDO | 60 ns | Same datasheet | Teppro TPO-64PCIS |
 | HYB514265J-50 | Siemens | EDO | 50 ns | [HYB514265BJ](https://datasheetspdf.com/pdf/381589/Siemens/HYB514265BJ-50/1) (c) | Number Nine 9FX Reality 332 |
 | HYB5118165BSJ-50 | Siemens | EDO | 50 ns | [HYB5118165BSJ](https://datasheetq.com/pdf-view/HYB5118165BSJ-50-Infineon.pdf) | ELSA GLoria-L/MX |
 | M11B416256A-25J | EliteMT | EDO | 25 ns | [M11B416256A](https://elparts.mekweb.eu/ds/M11B416256A-30J.pdf) | Cardex Genesis SV rev G |
-| TC5118320BJ-60 | Toshiba | Not confirmed (d) | 60 ns | Not found | VidTech 8400-00-00 |
+| TC5118320BJ-60 | Toshiba | FPM | 60 ns | [Parts listing](https://www.datasheetarchive.com/?q=TC5118320) (a) | VidTech 8400-00-00 |
 | IBM025161LG5D-6H | IBM | VRAM with EDO | 60 ns | [IBM025161](https://static.datasheets.com/doc/2655237-ibm-ibm025160lg5d-60-ds.pdf) | ELSA GLoria-L/MX |
 
 - **(?)** The photo is blurry, so this is my best reading.
-- **(a)** I found no direct datasheet.
+- **(a)** I found no direct datasheet. The link shows that the part exists.
 - **(b)** The datasheet does not cover this speed grade.
 - **(c)** The datasheet is for a different revision.
-- **(d)** Probably FPM, judging only by how the makers number their parts.
+- **(d)** Probably FPM, judging only by how the maker numbers its parts.
 
 
 ## Speed grades, counted once per card
