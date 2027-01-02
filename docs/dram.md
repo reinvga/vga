@@ -19,8 +19,8 @@ Speed grade is the maximum RAS access time, taken from the chip marking.
 | HYB514265BJ-50 (?) | Siemens | EDO | 50 ns | [HYB514265BJ](https://datasheetspdf.com/pdf/381589/Siemens/HYB514265BJ-50/1) |
 | AS4C256K16E0-50JC | Alliance | EDO | 50 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) |
 | AS4C256K16E0-60JC | Alliance | EDO | 60 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) (b) |
-| NN514265J-60 | Nippon Steel (NPNX) | EDO | 60 ns | [Parts listing](https://www.absunshine.com/en/parts/NN514265J-60-NIPPON-67939) (a) |
-| NN514265AJ-50 | Nippon Steel (NPNX) | EDO | 50 ns | [Parts listing](https://www.findchips.com/compare/NN514265AJ-50--vs--NN514265J-50) (a) |
+| NN514265J-60 | Nippon Steel (NPNX) | EDO | 60 ns | [NN514265](https://datasheet4u.com/datasheets/Nippon-Steel-Semiconductor/NN514265/544562) |
+| NN514265AJ-50 | Nippon Steel (NPNX) | EDO | 50 ns | [NN514265](https://datasheet4u.com/datasheets/Nippon-Steel-Semiconductor/NN514265/544562) |
 | MT4C16270DJ-4 | Micron | EDO | 40 ns | [MT4C16270](https://datasheet.datasheetarchive.com/originals/library/Datasheet-02/DSA0025915.pdf) |
 | MT4C16270DJ-5 (?) | Micron | EDO | 50 ns | [MT4C16270](https://datasheet.datasheetarchive.com/originals/library/Datasheet-02/DSA0025915.pdf) |
 | MT4C16270DJ-6 | Micron | EDO | 60 ns | [MT4C16270](https://datasheet.datasheetarchive.com/originals/library/Datasheet-02/DSA0025915.pdf) |
@@ -30,11 +30,11 @@ Speed grade is the maximum RAS access time, taken from the chip marking.
 | KM416C254DJ-5 | Samsung | EDO | 50 ns | [KM416C254D](https://tvsat.com.pl/PDF/K/km416v254d_sam.pdf) |
 | KM416C254DJ-6 | Samsung | EDO | 60 ns | [KM416C254D](https://tvsat.com.pl/PDF/K/km416v254d_sam.pdf) |
 | KM416C256BJ-7 | Samsung | FPM | 70 ns | [1996 databook, p. 129](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/samsung/_Databooks/1996_Samsung_DRAM_Data_Book.pdf) |
-| T224162A-40J | TM Tech | EDO | 40 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) (c) |
+| T224162A-40J | TM Tech | EDO | 40 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) (b) (c) |
 | T224162B-35J | TM Tech | EDO | 35 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) |
-| Em614163A-40 | EtronTech | EDO | 40 ns | [Em614163A](https://shot.org/mirrors/dos/dosdays.co.uk/media/etron/Em614163a.pdf) |
-| Em614163A-60 | EtronTech | EDO | 60 ns | [Em614163A](https://shot.org/mirrors/dos/dosdays.co.uk/media/etron/Em614163a.pdf) (b) |
-| SM81C256K16A1-40 | Silicon Magic | EDO | 40 ns | [C and D versions](https://www.datasheetarchive.com/manufacturers/Silicon-Magic) (c) |
+| Em614163A-40 | EtronTech | EDO | 40 ns | [Em614163A-30/35/40/45](https://www.tautec-electronics.de/Datenblaetter/Schaltkreise/EM614163A.pdf) |
+| Em614163A-60 | EtronTech | EDO | 60 ns | [Em614163A-50/60](https://www.parastream.com/downloads/datasheets/EtronTech%20Em614163A.pdf) |
+| SM81C256K16A1-40 | Silicon Magic | EDO | 40 ns | [SM81C256K16C](https://www.ic72.com/pdf_file/s/11555.pdf) (b) (c) |
 | 424260-70 | NEC | FPM | 70 ns | [µPD424260](https://docs.rs-online.com/31a1/0900766b80030b7a.pdf) |
 | 424210-60 | NEC | EDO | 60 ns | [µPD424210](https://datasheetspdf.com/pdf/916857/NEC/UPD424210/1) |
 | M514265B-60J | OKI | EDO | 60 ns | [MSM514265C](https://assets.sourcengine.com/datasheets/5911d24e-a5f1-4864-8ade-884f2de92e31.pdf) (c) |
@@ -159,10 +159,10 @@ The counts add up to 22 because six cards have two grades each.
 | GM71C4260CJ60 | LG Semicon | FPM | 60 ns | [GM71C4260C](https://datasheetarchive.com/GM71C4260-datasheet.html) | Palit Daytona 64V |
 | KM416C254BJ-6 | Samsung | EDO | 60 ns | [1996 databook, p. 137](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/samsung/_Databooks/1996_Samsung_DRAM_Data_Book.pdf) | HIS 2775H2S0 |
 | KM416C256BJ-6 | Samsung | FPM | 60 ns | Same databook, p. 129 | Eagles 64/325 MK IV |
-| Em614163A-40 | EtronTech | EDO | 40 ns | [Em614163A](https://shot.org/mirrors/dos/dosdays.co.uk/media/etron/Em614163a.pdf) | ASUS PCI-V775V2C |
-| T224162A, 40 ns (?) | TM Tech | EDO | 40 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) (c) | Acer PV70 |
-| NN514265J-50 (?) | Nippon Steel (NPNX) | EDO | 50 ns | [Parts listing](https://www.findchips.com/compare/NN514265AJ-50--vs--NN514265J-50) (a) | DataExpert CP765V2 |
-| SM81C256K16DJ-35 (?) | Silicon Magic | EDO | 35 ns | [Datasheet list](https://www.datasheetarchive.com/manufacturers/Silicon-Magic) | ZXCLXIV S3 Trio64V2 Heritage |
+| Em614163A-40 | EtronTech | EDO | 40 ns | [Em614163A-30/35/40/45](https://www.tautec-electronics.de/Datenblaetter/Schaltkreise/EM614163A.pdf) | ASUS PCI-V775V2C |
+| T224162A, 40 ns (?) | TM Tech | EDO | 40 ns | [T224162B](https://datasheetbank.com/pdf-view/T224162B-TMT.pdf) (b) (c) | Acer PV70 |
+| NN514265J-50 (?) | Nippon Steel (NPNX) | EDO | 50 ns | [NN514265](https://datasheet4u.com/datasheets/Nippon-Steel-Semiconductor/NN514265/544562) | DataExpert CP765V2 |
+| SM81C256K16DJ-35 (?) | Silicon Magic | EDO | 35 ns | [SM81C256K16D](https://www.datasheetarchive.com/datasheet/SM81C256K16DJ-35/Silicon%20Magic) | ZXCLXIV S3 Trio64V2 Heritage |
 | VT514264-35 | Unknown ("VT" logo) | Probably EDO (d) | 35 ns | [Parts listing](https://www.netcomponents.com/sitemap/VT514264-35.html) (a) | Flagpoint CTV2-50A |
 | M5M44260 (?) | Mitsubishi | FPM | Not readable | [M5M44260C](https://static.datasheets.com/doc/22272628-mitsubishi-m5m44260cj-7-ds.pdf) | Eagles 64/325 MK IV |
 
