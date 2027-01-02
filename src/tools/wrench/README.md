@@ -227,12 +227,12 @@ Windows 9x.
 
 **Exit:** for the same reason WRENCH ends its watcher thread itself, at the end of a complete run and on a
 quit: it asks the thread to return, waits for it (at most 2 s, with a `WARNING:` line in the log if it did
-not end) and closes its handle. Up to 1.4.1 the thread was left for the process exit to kill. That was the
-suspected cause of a taskbar button without a name, seen after a run on 31 December 2026, but on 2 January
-2027 it was reported again on the test machine, with a build that ends the thread (1.4.3). It did not show in 86Box
-(Windows 98 SE, 640x480 and 800x600x16 desktops, finished runs and quits), so the cause is not known. Both exits now
-close the test window the same way (`sp_window_close`): the desktop mode set again from the registry, the
-window hidden, messages pumped, then the window destroyed. This is not yet confirmed as the cure on the test machine. The log is
+not end) and closes its handle. Up to 1.4.1 the thread was left for the process exit to kill. Both
+exits close the test window the same way (`sp_window_close`): the desktop mode set again from the registry, the
+shell given time to follow (every top-level window answers a message, then 1 s), the window hidden, 0.5 s more, then
+the window destroyed. The waits are for a taskbar button without a name that a finished WRENCHR left on the test machine
+(2 January 2027) and a finished WRENCH did not. WRENCHR ends straight after a mode change; the shell still busy with that is the
+likely cause, not a proven one. The log is
 closed before the window, and the window before the message box; on a quit with an exclusive DirectDraw object
 the window goes with the process.
 
@@ -286,7 +286,7 @@ lines.
   off counts in ERRORS (owner decision, supersedes the single-sample guard band). `GetAvailableVidMem` is checked for consistency with the initial
   `GetCaps` total (a pool difference is REPORT), and the `GetCaps` total is compared with
   the ground-truth table of bench cards keyed by PCI vendor:device:revision (STB `5333:8811:40`
-  1 MB, Hercules `5333:8811:54` 2 MB, ST775C `5333:8901:04` 1 MB, GW503A `5333:8901:06` 2 MB).
+  2 MB, Hercules `5333:8811:54` 1 MB, ST775C `5333:8901:04` 1 MB, GW503A `5333:8901:06` 2 MB).
   `dwVidMemTotal` is documented (Microsoft Learn, ddraw.h `DDCAPS`) to exclude the primary
   surface and driver-private reservations, so a probe at or below the fitted size logs a
   REPORT with the byte difference (dirty-side issue 488, replacing the exact-equality check of dirty-side PR 473);

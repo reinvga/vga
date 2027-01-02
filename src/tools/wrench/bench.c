@@ -1188,18 +1188,35 @@ static void sp_quit_palette(void)
 			    2000, NULL);
 }
 
+/* Gives the shell time: every top-level window has to answer one message, the
+ * taskbar and the desktop among them (a hung one is skipped), and then ms pass
+ * with our own messages pumped. */
+static void sp_shell_settle(DWORD ms)
+{
+	DWORD start = GetTickCount();
+	SendMessageTimeoutA(HWND_BROADCAST, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 2000, NULL);
+	do {
+		pump();
+		Sleep(20);
+	} while (GetTickCount() - start < ms);
+}
+
 /* Takes the test window off the screen and out of the taskbar, then destroys
  * it: both ends of a run use it. The desktop mode is set again from the
  * registry first, because sp_restore_desktop's CDS_FULLSCREEN mode is a
- * temporary one. Hidden before it is destroyed, and the messages pumped, so
- * that the shell sees the window go while WRENCH still runs. */
+ * temporary one. Hidden before it is destroyed, and the shell given time
+ * before and after that: WRENCHR, which comes here straight from a mode change,
+ * left an empty button in the taskbar without the waits, and a full WRENCH run,
+ * whose mode DirectDraw has put back by then, did not (owner, 2 January 2027).
+ * The cause is not proven; the shell still busy with the mode change fits. */
 static void sp_window_close(void)
 {
 	if (!g_wnd)
 		return;
 	ChangeDisplaySettingsA(NULL, 0);
+	sp_shell_settle(1000);
 	ShowWindow(g_wnd, SW_HIDE);
-	pump();
+	sp_shell_settle(500);
 	DestroyWindow(g_wnd);
 	g_wnd = NULL;
 	pump(); /* what the closed window left in the queue */
@@ -2021,8 +2038,8 @@ typedef struct {
 } SPVidmemTruth;
 
 static const SPVidmemTruth sp_vidmem_truth[] = {
-	{0x5333, 0x8811, 0x40, 1, "STB Powergraph 64, 1 MB"},
-	{0x5333, 0x8811, 0x54, 2, "Hercules Terminator 64, 2 MB"},
+	{0x5333, 0x8811, 0x40, 2, "STB Powergraph 64, 2 MB"},
+	{0x5333, 0x8811, 0x54, 1, "Hercules Terminator 64, 1 MB"},
 	{0x5333, 0x8901, 0x04, 1, "ST775C rev C, 1 MB EDO"},
 	{0x5333, 0x8901, 0x06, 2, "Gainward GW503A, 2 MB EDO"},
 	{0x5333, 0x8811, 0x00, 0, "VI-940 (1 MB), VI-941B (2 MB) and DSP-3364P (2 MB) all read PCI 8811 rev 00h"}
