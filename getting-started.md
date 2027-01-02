@@ -266,7 +266,10 @@ make profile-rom PROFILE=bench/boards/stb.prf
 ```
 
 This builds `build/profile/rom/stb_64kb.vbi` (and `stb_32kb.vbi`), the Trio64V+ image at 51.01 MHz with no CR68 write; the
-sign-on shows `1MB EDO at 51.0MHz`: 2-cycle EDO, which the ROM sets on every Trio64V+ with EDO memory.
+sign-on shows `1MB 1-cycle EDO at 51.0MHz`. The profile asks for it with `build.s3.trio64v.hardcode_edo_cycles=1`, for the speed: with 1 MB
+two drawing tests took 50 to 57 % longer with 2-cycle EDO, which the ROM sets on every other Trio64V+ with EDO memory. The price: our card still locks
+up in a DOS memory test with it, though not in 800 rounds of a Windows test. If yours locks up, take that line out
+(["1-cycle or 2-cycle EDO"](bios.md#1-cycle-or-2-cycle-edo)).
 
 **Example: the ECS VI-941B** (Trio64, 2 MB fast page). Its CR68 timing straps float (they read Dh,
 4h, 2h or 0h from boot to boot), so its profile has `build.s3.trio64.hardcode_cr68=0000`. Its

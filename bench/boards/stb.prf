@@ -18,5 +18,6 @@ mclk.khz=50113
 rom.ours=1
 source=765_036.zip
 build.mclk=51.01
+build.s3.trio64v.hardcode_edo_cycles=1
 build.rom.kb=64
 end=1
