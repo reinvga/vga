@@ -152,8 +152,8 @@ The counts add up to 22 because six cards have two grades each.
 | V53C16258HK40 | Mosel Vitelic | EDO | 40 ns | [V53C16258H](https://pccomponents.com/datasheets/MOSV53C16258HT40.PDF) | Acer PV70, ELSA Winner 1000/T2D-2 |
 | V53C16258HK45 | Mosel Vitelic | EDO | 45 ns | Same datasheet | DataExpert CP765V2 |
 | V53C832HQ35 | Mosel Vitelic | EDO | 35 ns | [V53C832L](https://dtsheet.com/model/3761238) (c) | Cardex 9503-31 |
-| VG264265BJ-4 | Vanguard | EDO | 40 ns | [Parts listing](https://www.datasheets360.com/part/detail/vg264265bj-4/-8718897209892815320/) (a) | DataExpert CP765LV2, Cardex 9503-02A |
-| VG264265BJ | Vanguard | EDO | Not readable | Same listing (a) | Cardex 9503-17 |
+| VG264265BJ-4 | Vanguard | EDO | 40 ns | [VG264265BJ](../datasheets/dram/VG264265BJ.PDF) | DataExpert CP765LV2, Cardex 9503-02A |
+| VG264265BJ | Vanguard | EDO | Not readable | Same datasheet | Cardex 9503-17 |
 | GM71C4263CJ60 | LG Semicon | EDO | 60 ns | [Parts listing](http://www.o2xygen.com/parts/G/20.htm) (a) | HIS 2775H2S0 |
 | GM71C4263CJ70 | LG Semicon | EDO | 70 ns | Same listing (a) | Eagles 64/325 MK IV |
 | GM71C4260CJ60 | LG Semicon | FPM | 60 ns | [GM71C4260C](https://datasheetarchive.com/GM71C4260-datasheet.html) | Palit Daytona 64V |
@@ -196,18 +196,17 @@ The speed was readable on 14 cards. The counts add up to 18 because four cards h
 | GM71C4263C | LG Semicon | EDO | 2 |
 
 
-# S3 Trio64uv+ (86c775)
+# S3 Trio64uv+ (86c767)
 
 
 ## Chips and datasheets
 
 | Name | Manufacturer | Type | Speed grade | Datasheet | Cards |
 |---|---|---|---|---|---|
-| V53C16129HK50 | Mosel Vitelic | EDO (a) | 50 ns | [V53C16128H](https://pdf.elecfans.com/MOSEL/V53C16128H.html) (a) | Flagpoint (Trio64UV+), Mirage+ (Trio64UV+) |
-| AS4C256K16E0-60JC | Alliance | EDO | 60 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) (b) | Mirage+ (Trio64UV+) |
+| V53C16129HK50 | Mosel Vitelic | EDO | 50 ns | [V53C16129H](../datasheets/dram/V53C16129H.PDF) | Flagpoint (Trio64UV+), Mirage+ (Trio64UV+) |
+| AS4C256K16E0-60JC | Alliance | EDO | 60 ns | [AS4C256K16E0](https://static.datasheets.com/doc/18503304-alliance-semiconductor-as4c256k16e0-50jc-ds.pdf) (a) | Mirage+ (Trio64UV+) |
 
-- **(a)** I found no datasheet for the V53C16129H itself. The link is for its close relative, the V53C16128H, which is a 128K x 16 EDO chip. I assumed the same type and size for the V53C16129H.
-- **(b)** The datasheet does not cover the 60 ns grade.
+- **(a)** The datasheet does not cover the 60 ns grade.
 
 
 ## Speed grades, counted once per card
@@ -223,6 +222,6 @@ The counts add up to 3 because the two Mirage+ photos show different boards, one
 
 | Chip | Manufacturer | Type | Organisation | Cards |
 |---|---|---|---|---|
-| **V53C16129H** | Mosel Vitelic | EDO (assumed) | 128K x 16 (assumed) | **2** |
+| **V53C16129H** | Mosel Vitelic | EDO | 128K x 16 | **2** |
 | AS4C256K16E0 | Alliance | EDO | 256K x 16 | 1 |
 
