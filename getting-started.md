@@ -103,6 +103,10 @@ the chips differ, go by the slowest. [docs/dram.md](docs/dram.md) lists the chip
 **When in doubt, take `_m50`.** It is the slowest clock we build. The price, on a 1 MB Trio64V+, may be streaks in video
 playback at 1024x768, and a 1 MB card with fast page memory has to live with that.
 
+**What we have tested on a Trio64V+:** 50 ns EDO memory, which both our cards have. We have not run a card with 60 ns EDO or
+with fast page memory; for those we rely on the memory's data sheets. If you have such a Trio64V+, please tell us how it goes.
+If `_m60` shows wrong pixels or locks up, go back to `_m50`.
+
 **4 MB cards** are rare, but the ROM supports them: it tries 4 MB first, then 2 and 1, and the sign-on shows the size it
 found. A Trio64 needs fast page memory for 4 MB (the sign-on says `FPM`); with EDO memory it takes 2 MB at most. A Trio64V+
 takes 4 MB of either type. 4 MB adds no VESA modes, because the chip's clock limits rule out the ones that would need it. We have
